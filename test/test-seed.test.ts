@@ -1,6 +1,7 @@
 // A test seed, against services' own verifier and host (world.ts): a seed the config lists by its
 // Profiles folder's address (test-seed.ts). Its 24 words open it with no stamp and no passkey; it
-// is in with no verification, by an id of its own; its seed is kept in the tab and held there; it
+// is in with no verification, by an id of its own; its seed is kept in the browser, only while the
+// config lists it, so every tab is in, and held there; it
 // gets credits from a checked person's Give credits (flows/give.ts) and makes profiles with no
 // check, which then post and message like anyone's. Nobody else's seed changes.
 
@@ -18,10 +19,10 @@ import { walletKey } from '../src/flows/profiles.ts'
 import { enterTest } from '../src/flows/start.ts'
 import { drop } from '../src/held.ts'
 import { TYPE_AGAIN, withSeed } from '../src/passkey.ts'
-import { isTestSeed, isTestId, testIdOf } from '../src/test-seed.ts'
+import { addressOfTest, isTestSeed, isTestId, keepIfTest, testIdOf } from '../src/test-seed.ts'
 import { CHECK_FIRST, Said } from '../src/words.ts'
 import { OFFERS, REQUESTS } from './labels.ts'
-import { type World, freshDevice, proveHere, verifiedWith, world } from './world.ts'
+import { type World, freshDevice, memoryStorage, proveHere, verifiedWith, world } from './world.ts'
 
 let w: World
 // A face check's gift big enough to give from, as an ID check's is.
@@ -73,7 +74,7 @@ test('credits from a checked person, twenty into its wallet; then a profile with
   await expect(giveCredits(t.s, t.seed, (await walletKey(giver.seed)).address), 'a test seed gives nothing').rejects.toThrow(ONLY_CHECKED)
 })
 
-test('in with no verification: its profiles listed, in use by its own id; the seed kept in the tab, and gone with Forget', async () => {
+test('in with no verification: its profiles listed, in use by its own id; the seed kept in the browser, every tab of it, and gone with Forget', async () => {
   const t = await aTestSeed()
   const giver = await verifiedWith(w)
   await giveCredits(w, giver.seed, t.address)
@@ -85,12 +86,23 @@ test('in with no verification: its profiles listed, in use by its own id; the se
   expect(device.passkeys(), 'no passkey known, so Start asks for none').toEqual([])
   expect(device.profiles().map((p) => p.label)).toEqual([OFFERS])
 
-  device.keepTestSeed(t.id, t.seed)
-  expect(await withSeed(t.id, async (seed) => seed.slice()), 'held from the tab, with no passkey').toEqual(t.seed)
+  expect(await keepIfTest(t.s, t.seed), 'kept, by its id').toBe(t.id)
+  expect(addressOfTest(t.id)).toBe(t.address)
+  expect(await withSeed(t.id, async (seed) => seed.slice()), 'held from the browser, with no passkey').toEqual(t.seed)
   drop()
-  expect(await withSeed(t.id, async (seed) => seed.slice()), 'after the page let it go, the tab still has it').toEqual(t.seed)
+  // Another tab: the same localStorage, a sessionStorage of its own, as the connect page an AI app opens.
+  globalThis.sessionStorage = memoryStorage()
+  expect(await withSeed(t.id, async (seed) => seed.slice()), 'another tab has it too').toEqual(t.seed)
   drop()
   device.forget()
   expect(device.testSeed(t.id)).toBeNull()
   await expect(withSeed(t.id, async () => undefined)).rejects.toThrow(TYPE_AGAIN)
+})
+
+test('only a test seed the config lists is kept: any other seed, nothing written anywhere', async () => {
+  const t = await aTestSeed()
+  expect(await keepIfTest(w, t.seed), 'none listed').toBeNull()
+  expect(await keepIfTest({ testSeeds: [t.address] }, newSeed()), 'another seed than the one listed').toBeNull()
+  expect([{ ...localStorage }, { ...sessionStorage }]).toEqual([{}, {}])
+  expect(device.testSeed(t.id)).toBeNull()
 })

@@ -12,7 +12,7 @@ beforeEach(freshDevice)
 
 const ID = 'AbCdEfGhIjKlMnOpQrStUv'
 
-test('at every start: what this app keeps stays, anything else goes, in sessionStorage too', () => {
+test('at every start: what this app keeps stays, anything else goes, in sessionStorage too, a test seed kept in one tab before among it', () => {
   device.usePasskey(ID)
   device.saveProfiles([{ label: OFFERS, address: 'A' }])
   device.saveTheme('dark')
@@ -24,14 +24,17 @@ test('at every start: what this app keeps stays, anything else goes, in sessionS
   device.keepUnder({ passkey: ID, check: 'id', payment: 'cs_test_abc' })
   device.readLabels('W', { a: OFFERS })
   device.keepNames({ B: 'Rodrigo' })
+  device.keepTestSeed('test:W', new Uint8Array(32).fill(7))
   localStorage.setItem('stray', '1')
   localStorage.setItem('forest.v', '"2"')
   sessionStorage.setItem('forest.door', '/message')
   sessionStorage.setItem(RELOADED, 'v')
   sessionStorage.setItem('forest.waiting', JSON.stringify({ to: 'some-address' }))
+  sessionStorage.setItem('forest.test', JSON.stringify({ id: 'test:V', seed: '00'.repeat(32) }))
   device.cleanOld()
-  expect(Object.keys(localStorage).sort(), 'when each profile was last used, kept no more, goes too').toEqual(['forest.counted', 'forest.folder', 'forest.ids', 'forest.names', 'forest.passkey', 'forest.passkeys', 'forest.profiles', 'forest.read', 'forest.seen', 'forest.setup', 'forest.theme'])
-  expect({ ...sessionStorage }, "the tab's reload flag, nothing else: a check never leaves the page, so nothing waits through one").toEqual({ [RELOADED]: 'v' })
+  expect(Object.keys(localStorage).sort(), 'when each profile was last used, kept no more, goes too').toEqual(['forest.counted', 'forest.folder', 'forest.ids', 'forest.names', 'forest.passkey', 'forest.passkeys', 'forest.profiles', 'forest.read', 'forest.seen', 'forest.setup', 'forest.test', 'forest.theme'])
+  expect({ ...sessionStorage }, "the tab's reload flag, nothing else: a check never leaves the page, so nothing waits through one, and a test seed is the browser's now").toEqual({ [RELOADED]: 'v' })
+  expect(device.testSeed('test:W'), 'the test seed, kept').toEqual(new Uint8Array(32).fill(7))
   expect(device.under(), "the ID check's payment, kept while it is under way").toEqual({ passkey: ID, check: 'id', payment: 'cs_test_abc' })
   expect(device.theme()).toBe('dark')
 })
@@ -54,7 +57,7 @@ test("an ID as the device keeps it: its kind and own name, its country, its end 
   expect(device.ids()).toEqual([{ kind: 'Identity Card', subtype: 'INE', country: 'MEX', until: '2031-04-30', path: 'stamp/0a1b' }, { kind: 'Passport' }])
 })
 
-test('Forget this device: everything but the ids of the passkeys it knows, so Start never makes a second one', () => {
+test('Forget this device, or Leave this test seed: everything but the ids of the passkeys it knows, so Start never makes a second one', () => {
   device.knowPasskey('OtherPasskeyIdOtherPass')
   device.usePasskey(ID)
   device.saveProfiles([{ label: OFFERS, address: 'A' }])
@@ -69,6 +72,7 @@ test('Forget this device: everything but the ids of the passkeys it knows, so St
   device.noteMade('b', { maker: 'Bitwarden' })
   device.keepNames({ B: 'Rodrigo' })
   device.keepIds([{ kind: 'Passport', country: 'ESP', until: '2032-05-11' }])
+  device.keepTestSeed('test:W', new Uint8Array(32).fill(7))
   device.forget()
   expect({ ...localStorage }).toEqual({ 'forest.passkeys': JSON.stringify(['OtherPasskeyIdOtherPass', ID]) })
   expect([device.passkey(), device.under(), device.theme(), device.checks(), device.cursors(), device.seen(), device.connections(), device.knownKeys(), device.folder(), device.madeHere(), device.ids(), device.names()]).toEqual([null, null, 'device', [], {}, {}, [], [], null, {}, [], {}])

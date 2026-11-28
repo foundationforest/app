@@ -6,18 +6,20 @@ import { createRoot } from 'react-dom/client'
 import './unlocked.ts'
 
 import { App } from './App.tsx'
+import { config } from './config.ts'
 import { cleanOld, passkey, profiles, saveProfiles, testSeed, theme } from './device.ts'
 import { forgetDevice } from './forget.ts'
 import { hold } from './held.ts'
 import { listed } from './markets.ts'
-import { isTestId } from './test-seed.ts'
+import { addressOfTest, isTestId, isTestSeed } from './test-seed.ts'
 import { applyTheme } from './theme.ts'
 
 cleanOld()
-// A test seed in use: held again in the tab that kept its seed; in any other, it isn't in here.
+// A test seed in use: held again from what this browser keeps, in every tab, while the config
+// lists it; one it no longer lists, or none kept, and it isn't in here (test-seed.ts).
 const id = passkey()
 if (id && isTestId(id)) {
-  const seed = testSeed(id)
+  const seed = isTestSeed(config, addressOfTest(id)) ? testSeed(id) : null
   if (seed) hold(id, seed)
   else forgetDevice()
 }

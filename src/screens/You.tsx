@@ -7,17 +7,20 @@
 // their names, the main one first (Passkeys.tsx); Email, Every morning or Off (Email.tsx); and About
 // Forest (About.tsx); last, Appearance, with three icon buttons at its right, Auto, Light and Dark,
 // each named for screen readers, a tap applying it at once. At the foot, Forget this device, red
-// text, asking again in its own place, Forget this device?, with Cancel and Forget (forget.ts).
-// Nothing here asks the passkey.
+// text, asking again in its own place, Forget this device?, with Cancel and Forget (forget.ts); for
+// a test seed, Leave this test seed in its place, plain, asking nothing, since its words open it
+// again: it forgets the device, the test seed with it, in every tab from their next load
+// (test-seed.ts). Nothing here asks the passkey.
 
 import { useState } from 'react'
 
-import { type Check, FIRST, type Theme, madeHere, saveTheme, theme as savedTheme } from '../device.ts'
+import { type Check, FIRST, type Theme, passkey as inUse, madeHere, saveTheme, theme as savedTheme } from '../device.ts'
 import { idName } from '../documents.ts'
 import { forgetDevice } from '../forget.ts'
 import { useBackups, useChecks, useConnections, useEmail, useIdCheck, useIds } from '../hooks.ts'
 import { type IconName, Icon } from '../icons.tsx'
 import { nameOf, numbered } from '../managers.ts'
+import { isTestId } from '../test-seed.ts'
 import { applyTheme } from '../theme.ts'
 import { FORGET_LINE } from '../forget.ts'
 import { AskAgain, Opens, Seg, Top, Unverified, Verified } from '../ui.tsx'
@@ -79,17 +82,31 @@ export function You({ onForgot, onCheck, onChecks, onPasskeys, onAiApps, onEmail
         </div>
       </div>
       <div className="lone">
-        <AskAgain
-          words="Forget this device"
-          yes="Forget"
-          ask="Forget this device?"
-          line={FORGET_LINE}
-          icon="sign-out"
-          onYes={() => {
-            forgetDevice()
-            onForgot()
-          }}
-        />
+        {isTestId(inUse()) ? (
+          <button
+            type="button"
+            className="plain"
+            onClick={() => {
+              forgetDevice()
+              onForgot()
+            }}
+          >
+            <Icon name="sign-out" bold />
+            Leave this test seed
+          </button>
+        ) : (
+          <AskAgain
+            words="Forget this device"
+            yes="Forget"
+            ask="Forget this device?"
+            line={FORGET_LINE}
+            icon="sign-out"
+            onYes={() => {
+              forgetDevice()
+              onForgot()
+            }}
+          />
+        )}
       </div>
     </main>
   )
