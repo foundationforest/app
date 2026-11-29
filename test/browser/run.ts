@@ -424,8 +424,9 @@
 //     else."; another maker's, added, a backup/<id> in the Profiles folder, and on to Your first
 //     profiles. Then Report, from someone else's profile: its ··· with Share profile and Report; the
 //     sheet, Warn others with its caret, Illegal content with its arrow, a mailto to the contact
-//     address, its subject Illegal content, its body their page on the index; Warn others opening a
-//     report, from the person's profile on the other side.
+//     address, its subject Illegal content, its body their page on the index; Warn others waiting,
+//     greyed, while who they are is read (the host's answer held, the hold seen to catch it), then
+//     opening a report, from the person's profile on the other side.
 // 30. A test seed, its address in the build's config: Give credits, from its link alone, on the
 //     person checked with the ID ("Give 20 credits?", its short key under it, one tap with the
 //     seed held), 20 in its wallet; then in a browser with no passkey, /type-words, its 24 words,
@@ -5787,9 +5788,26 @@ test("Report, from someone else's profile: its ··· with Share profile and Rep
   const { page } = first
   await page.goto(APP)
   await homeTitle(page).waitFor()
+  // Who they are, held at the host (the read of their folder) until Warn others has been seen
+  // waiting for it: a report is written from the person's profile on their other side, which only
+  // who they are names, so a tap before then can't do anything. The hold must catch that read, or
+  // the walk would pass on timing alone.
+  const reads = `${services.host}/v1/entries/read`
+  let held = 0
+  let letGo!: () => void
+  const freed = new Promise<void>((resolve) => (letGo = resolve))
+  const hold = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
+    if ((route.request().postDataJSON() as { profile?: unknown } | null)?.profile !== buyerAt) return route.continue()
+    held++
+    await freed
+    await route.continue()
+  }
+  await page.route(reads, hold)
   await page.evaluate((address) => history.replaceState({ address }, '', '/them'), buyerAt)
   await page.reload()
   await page.getByText('Not yours', { exact: true }).waitFor({ timeout: 60_000 })
+  for (let i = 0; held === 0 && i < 100; i++) await new Promise((r) => setTimeout(r, 100))
+  assert.ok(held > 0, 'the hold caught the read of who they are')
   await button(page, 'More').click()
   assert.deepEqual(await page.getByRole('menu').getByRole('menuitem').allTextContents(), ['Share profile', 'Report'])
   await page.getByRole('menuitem', { name: 'Report' }).click()
@@ -5802,8 +5820,12 @@ test("Report, from someone else's profile: its ··· with Share profile and Rep
   const mail = new URL((await report.getByRole('link', { name: /Illegal content/ }).getAttribute('href'))!)
   assert.deepEqual([mail.protocol + mail.pathname, mail.searchParams.get('subject'), mail.searchParams.get('body')], ['mailto:support@forest.foundation', 'Illegal content', `${services.index}/profiles/${buyerAt}`])
   await shot(page, 'report')
-  await report.getByRole('button', { name: /Warn others/ }).click()
+  const warn = report.getByRole('button', { name: /Warn others/ })
+  assert.ok(await warn.isDisabled(), 'Warn others waits until who they are is read')
+  letGo()
+  await warn.click()
   await page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'Report', pressed: true }).waitFor({ timeout: 30_000 })
+  await page.unroute(reads, hold)
   await button(page, 'Close').click()
   await page.getByText('Not yours', { exact: true }).waitFor()
   await page.goto(APP)
