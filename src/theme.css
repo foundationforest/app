@@ -1,11 +1,12 @@
 /* The app's look. Tokens by role: the page's ground (bg), cards on it (card), what sits sunk in it
    (sunk); three inks, strongest first; two hairlines; the edge that alone marks a field or a tick
-   box; two greens in each look, and nothing else green. The strong one (forest) does something: a
-   screen's main button, Send, Create; if it is strong green, tapping it acts. It is also the ink
-   on the soft one. The soft one (mint) is picked, yours or done: where you are (the tab, the
-   sidebar's place, the conversation open), a picked choice, chip or tick, your own messages (in
-   ink), Verified, Yours. The ink is for words, counts, the new dot and the check badges (the black
-   squares); every other action is outlined in it, and a text link underlined in it. Start's
+   box; two greens in each look, and nothing else green. The strong one (forest) is what you can
+   change: a screen's main button, Send, Create, a tick on, a listing form's picked chip or choice;
+   if it is strong green, a tap changes something. It is also the ink on the soft one. The soft one
+   (mint) only reports: where you are (the tab, the sidebar's place, the conversation open,
+   Messages' chip), your own messages (in ink), Verified, Yours, a check done. The ink is for
+   words, counts, the new dot and the check badges (the black squares); every other action is
+   outlined in it, and a text link underlined in it. Start's
    ground is the strong green in the light look and the soft green in the dark one; sun for stars
    and warnings, red for errors, reports and removing.
    Dark is its own set; the device's setting picks one unless data-theme on <html> says otherwise.
@@ -4217,6 +4218,25 @@ button.quiet.add {
   background: var(--mint);
   color: var(--forest);
   box-shadow: none;
+}
+
+/* In a listing's form, what is picked can be changed: a picked chip, a picked choice side by side and a
+   picked weekday are the strong green, their words and icons in its ink. Elsewhere a picked chip or
+   choice that only says where you are (Messages' chips, Appearance) stays on the soft green. */
+.field-open button.chip.here {
+  background: var(--forest);
+  color: var(--on-forest);
+  box-shadow: none;
+}
+
+.field-open .seg .here {
+  background: var(--forest);
+  color: var(--on-forest);
+}
+
+.field-open .weekdays > button.day.here {
+  background: var(--forest);
+  color: var(--on-forest);
 }
 
 .date-pairs {

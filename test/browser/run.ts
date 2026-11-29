@@ -2170,6 +2170,8 @@ test('two people: one posts an offer, its price per hour, the place only for ses
   assert.deepEqual(await subjects.getByRole('checkbox').allTextContents(), listed.map((v) => wordOf(L.choice, v)).filter((w) => w.toLowerCase().includes(typed)), 'the search, by their words')
   await subjects.getByRole('checkbox', { name: subject, exact: true }).click()
   assert.deepEqual(await subjects.locator('.chips .chip').allTextContents(), [subject], 'picked, a chip')
+  const strongGreen = [await tokenColor(page, 'forest'), await tokenColor(page, 'on-forest')]
+  assert.deepEqual(await subjects.locator('.chips .chip').evaluate((c) => [getComputedStyle(c).backgroundColor, getComputedStyle(c).color]), strongGreen, 'picked, and can be changed: the strong green, in its ink')
   await shot(page, 'picker')
   await closeRow(page, CHOICE.label)
   assert.deepEqual(await rowSays(page, CHOICE.label), [subject], 'the row says it')
@@ -2183,6 +2185,7 @@ test('two people: one posts an offer, its price per hour, the place only for ses
   const mode = await openRow(page, MODE.label)
   await mode.getByRole('button', { name: IN_PERSON }).click()
   assert.equal(await mode.getByRole('button', { name: IN_PERSON }).locator('[data-icon="check"]').count(), 1, 'two that can both be picked: chips with their tick')
+  assert.deepEqual(await mode.getByRole('button', { name: IN_PERSON }).evaluate((c) => [getComputedStyle(c).backgroundColor, getComputedStyle(c).color, getComputedStyle(c.querySelector('[data-icon="check"]')!).color]), [...strongGreen, strongGreen[1]], 'the strong green, its tick in its ink')
   await closeRow(page, MODE.label)
   await rowOf(page, PLACE.label).waitFor()
   const labels = await page.locator('.field-head .name').allTextContents()
@@ -4299,7 +4302,9 @@ test("a new phone at a connect page, nothing set up: Start, which makes its pass
   assert.deepEqual(actsFor(await tool(login, 'list_my_profiles')), { profiles: [{ label: STUDENT_LABEL, can: SWITCHES }] })
 
   // A profile made later, with an AI app connected: the sheet turns into what was made, the AI app ticked; Done gives it the profile.
-  await p.page.goto(APP)
+  // Back once the AI app's redirect has landed on its error page, as the other walks come back: a plain goto can be cut
+  // short by that redirect still under way.
+  await backToTheApp(p.page)
   await homeTitle(p.page).waitFor({ timeout: 60_000 })
   await p.page.locator('main .titled').getByRole('button', { name: 'New profile' }).click()
   await p.page.getByLabel('Search').fill(TUTORING.toLowerCase())
