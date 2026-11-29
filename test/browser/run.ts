@@ -2066,6 +2066,10 @@ test("You: its badges beside it, the face check's black square and the ID's outl
   await waiting.getByRole('button', { name: 'Undo' }).click()
   await deleteYours.waitFor({ timeout: 30_000 })
   assert.equal((await kept(page))['forest.deletion'], undefined, 'nothing waits')
+  // Opened again, as Appearance's reload left it: no seed held, so the walks after this one find it dropped.
+  await page.reload()
+  await page.getByRole('heading', { name: 'Your data' }).waitFor()
+  await deleteYours.waitFor()
   await button(page, 'Back').click()
   await page.getByRole('heading', { name: 'About Forest' }).waitFor()
   await button(page, 'Back').click()
