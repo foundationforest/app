@@ -7,7 +7,7 @@
 // as You adds one (flows/backups.ts), the seed held for it as after any unlock, and the person is
 // in, as from Start. Unlike Passkeys', it excludes none of the passkeys this device knows: after Forget
 // they may be another seed's, and a manager keeping one would refuse this one. A test seed's
-// words make no passkey: its seed is held and kept in this tab, and it is in at once, with no
+// words make no passkey: its seed is held and kept in this browser, and it is in at once, with no
 // verification (test-seed.ts). The words live in this screen's state alone and are never kept;
 // its path, /type-words, is a link straight here, and a reload there finds the box empty, so they
 // never reach the page's history. Back goes to No passkey found.
@@ -17,16 +17,14 @@ import { useEffect, useState } from 'react'
 
 import { config } from '../config.ts'
 import { addBackup } from '../flows/backups.ts'
-import { keepTestSeed } from '../device.ts'
 import { DifferentForest, seedOfWords, wordCount } from '../flows/imported.ts'
-import { walletKey } from '../flows/profiles.ts'
 import { type Entered, enter, enterTest } from '../flows/start.ts'
 import { FORGET_LINE, forgetDevice } from '../forget.ts'
 import { drop as dropHeld, hold } from '../held.ts'
 import { Loader } from '../mark.tsx'
 import { NoAnswer, drop, make, withSeed } from '../passkey.ts'
 import { proveInWorker } from '../proof/prove.ts'
-import { isTestSeed, testIdOf } from '../test-seed.ts'
+import { keepIfTest } from '../test-seed.ts'
 import { AskAgain, Line, Top, UnlockIcon, useAction } from '../ui.tsx'
 
 type Props = { onEntered: (entered: Entered, passkey: string) => void; onBack: () => void }
@@ -42,14 +40,12 @@ export function ImportWords({ onEntered, onBack }: Props) {
       if (err instanceof DifferentForest) setDifferent(true)
       throw err
     })
-    const wallet = (await walletKey(seed)).address
-    if (isTestSeed(config, wallet)) {
-      const id = testIdOf(wallet)
-      hold(id, seed)
-      keepTestSeed(id, seed)
-      const to = await withSeed(id, (s) => enterTest(config, id, s))
+    const test = await keepIfTest(config, seed)
+    if (test) {
+      hold(test, seed)
+      const to = await withSeed(test, (s) => enterTest(config, test, s))
       setText('')
-      return onEntered(to, id)
+      return onEntered(to, test)
     }
     let made
     try {

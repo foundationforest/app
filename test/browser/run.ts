@@ -432,9 +432,12 @@
 //     nothing asked and no passkey made, straight to Your first profiles; a link to a profile it lacks,
 //     its market's sheet open, Create making it with no verification; held after a reload, nothing
 //     asked; a link to a listing that isn't there, to a profile it lacks, to a conversation it doesn't
-//     have and to no market, each its one line; an AI app connected with no passkey; a link to another
-//     role, Create giving it to the AI app at once, "Your AI can use it. Go back to your chat.", and the
-//     AI acting for both; a link to its own profile and to the listing the AI wrote, each opening it.
+//     have and to no market, each its one line; an AI app connected with no passkey, from its connect
+//     page opened in a new tab, straight to its ticks; a link to another role, Create giving it to the
+//     AI app at once, "Your AI can use it. Go back to your chat.", and the AI acting for both; a link to
+//     its own profile and to the listing the AI wrote, each opening it; then You, Leave this test seed,
+//     plain, in Forget this device's place, asking nothing, and Start, the browser keeping nothing of
+//     it, after a reload too.
 // 31. Nothing the app did, through all of it, was refused by the CSP.
 // SHOTS=<dir> keeps a screenshot of each screen there, light and dark.
 
@@ -4655,7 +4658,7 @@ test("the ID check, in its box, from the ID's dashed badge beside You: Get verif
   say("the ID check: paid on the verifier's page in its box, one unlock, both verifications on every profile, and its badge everywhere")
 })
 
-test("a test seed: Give credits from its link, on a checked person's phone; its 24 words at /type-words, no passkey; links to its profiles, its listing and what it lacks; an AI app given a profile made from a link at once", async () => {
+test("a test seed: Give credits from its link, on a checked person's phone; its 24 words at /type-words, no passkey; links to its profiles, its listing and what it lacks; an AI app connected from a new tab, straight to its ticks, and given a profile made from a link at once; Leave this test seed", async () => {
   // Give credits, from the link alone, on the first phone: its wallet holds the ID check's gift.
   const giver = first.page
   await giver.goto(`${APP}#/give-credits/${TESTER_ADDRESS}`)
@@ -4708,15 +4711,20 @@ test("a test seed: Give credits from its link, on a checked person's phone; its 
   await page.getByText('Forest has no such market.', { exact: true }).waitFor()
   assert.deepEqual([counts.created, counts.asserted], [0, 0], 'nothing asked, all along')
 
-  // An AI app, connected with no passkey.
+  // An AI app, connected with no passkey, from the connect page it opens in a new tab, as an AI app
+  // does: a tab of its own (the same localStorage, a sessionStorage of its own), straight to its ticks.
   const bot = await aiLogin()
-  await page.goto(bot.app.authorization!.href)
-  await page.getByRole('heading', { name: 'An AI app' }).waitFor()
-  assert.deepEqual(await ticks(page), { [TUTOR_WORDS]: 'true' }, 'its one profile, ticked')
-  const code = backToTheAiApp(page)
-  await button(page, 'Connect').click()
+  const tab = await t.context.newPage()
+  await tab.goto(bot.app.authorization!.href)
+  await tab.getByRole('heading', { name: 'An AI app' }).waitFor({ timeout: 30_000 })
+  assert.deepEqual(await ticks(tab), { [TUTOR_WORDS]: 'true' }, 'its one profile, ticked')
+  await shot(tab, 'connect-test-seed')
+  const code = backToTheAiApp(tab)
+  await button(tab, 'Connect').click()
   await bot.transport.finishAuth(await code)
-  await backToTheApp(page)
+  await backToTheApp(tab)
+  await homeTitle(tab).waitFor({ timeout: 30_000 })
+  await tab.close()
 
   // A link to another role: Create gives it to the AI app at once, and says to go back to the chat.
   await page.goto(`${APP}#/${STUDENT_LABEL}`)
@@ -4735,9 +4743,31 @@ test("a test seed: Give credits from its link, on a checked person's phone; its 
   await page.locator('main .offer-page, main').getByText(BY_THE_AI, { exact: false }).first().waitFor({ timeout: 30_000 })
   await page.goto(`${APP}#/${TUTOR_LABEL}`)
   await inbox(page).waitFor({ timeout: 30_000 })
+
+  // You: Leave this test seed, plain (ink, no outline) with its icon, where Forget this device is;
+  // it asks nothing, and the browser is out, keeping nothing of it, after a reload too.
+  await page.goto(`${APP}you`)
+  await page.getByRole('heading', { name: 'You', exact: true }).waitFor({ timeout: 30_000 })
+  assert.equal(await button(page, 'Forget this device').count(), 0, 'no Forget this device: there is no passkey to keep')
+  const leave = button(page, 'Leave this test seed')
+  const ink = await page.evaluate(() => {
+    const span = document.body.appendChild(document.createElement('span'))
+    span.style.color = 'var(--ink)'
+    const color = getComputedStyle(span).color
+    span.remove()
+    return color
+  })
+  assert.deepEqual(await leave.evaluate((b) => [getComputedStyle(b).color, getComputedStyle(b).boxShadow, (b.querySelector('.icon') as SVGElement).dataset.icon]), [ink, 'none', 'sign-out'], 'plain, in ink, with its icon')
+  await shot(page, 'you-test-seed')
+  await leave.click()
+  await button(page, 'Start').waitFor()
+  const left = await kept(page)
+  assert.deepEqual([left['forest.test'], left['forest.passkey'], left['forest.profiles']], [undefined, undefined, undefined], 'the test seed gone, and the device forgotten')
+  await page.reload()
+  await button(page, 'Start').waitFor()
   assert.deepEqual([counts.created, counts.asserted], [0, 0], 'never a passkey')
   await t.context.close()
-  say('a test seed: credits given from a link, in from its words with no passkey, its links, and an AI app given a profile made from a link at once')
+  say('a test seed: credits given from a link, in from its words with no passkey, its links, an AI app connected from a new tab and given a profile made from a link at once, and Leave this test seed')
 })
 
 test('the seed held for 15 minutes after the last action: a button that will not ask shows no unlock icon, until the 15 minutes run out', async () => {
