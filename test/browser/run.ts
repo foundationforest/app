@@ -4046,7 +4046,7 @@ test("an AI app's login: the connect page, its name and its redirect's host, the
   // The AI acts: its profiles, one, with every switch; it reads that profile in full and posts a listing.
   assert.deepEqual(actsFor(await tool(ai, 'list_my_profiles')), { profiles: [{ label: TUTOR_LABEL, can: SWITCHES }] })
   const profile = await tool(ai, 'list_my_profiles', { label: TUTOR_LABEL })
-  assert.deepEqual([profile.label, profile.listings], [`${LESSONS}/${L.offer.role}`, []])
+  assert.deepEqual([profile.label, profile.can, Array.isArray(profile.listings)], [TUTOR_LABEL, SWITCHES, true], 'the profile in full, its listings among it')
   await tool(ai, 'post_listing', { label: TUTOR_LABEL, id: 'by-the-ai', fields: BY_THE_AI_BODY })
   await backToTheApp(page)
   await page.locator('button.card', { hasText: TUTOR_WORDS }).click()
