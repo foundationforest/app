@@ -158,6 +158,10 @@ export type World = Services & {
   sent: Sent[]
   /** A folder's balance at the host, in credits. */
   balance(folder: string): Promise<number>
+  /** The verifier's clock moved on by `ms`, and its sweep, run now; `now`, its clock. */
+  later(ms: number): void
+  sweep(): Promise<void>
+  now(): number
   close(): Promise<void>
 }
 
@@ -176,6 +180,9 @@ export async function world({ entryPerKb, filePerKb, forSale = true, faceCredits
   const faceCheck = new FaceDidit(application)
   const idCheck = new FakeFaceCheck(application)
   const payments = forSale ? new FakePayments() : undefined
+  // The verifier's clock, the real one moved on as a test says.
+  let skew = 0
+  const now = () => Date.now() + skew
   const verifier = await startVerifier(
     verifierConfig({
       VERIFIER_NAME,
@@ -191,7 +198,7 @@ export async function world({ entryPerKb, filePerKb, forSale = true, faceCredits
       DATABASE_PATH: join(dir, 'verifier', 'verifier.sqlite'),
       PORT: '0',
     }),
-    { faceCheck, idCheck, embedder: namedFaces(), ...(payments && { payments }), log: () => undefined },
+    { faceCheck, idCheck, embedder: namedFaces(), ...(payments && { payments }), log: () => undefined, now },
   )
   const resend = await standInResend()
   const running = await startHost(readConfig({ DATA_DIR: join(dir, 'host'), PUBLIC_ORIGIN: host, PORT: String(hostPort), SPONSORS: verifier.sponsor!, RESEND_API_KEY: 're_stand_in', ...(entryPerKb && { ENTRY_PER_KB: entryPerKb }), ...(filePerKb && { FILE_PER_KB: filePerKb }) }), { resendUrl: resend.url })
@@ -236,6 +243,9 @@ export async function world({ entryPerKb, filePerKb, forSale = true, faceCredits
     connectorIdentity: opening.identity,
     sent: resend.sent,
     balance: async (folder) => ((await (await fetch(`${host}/credits/balance/${folder}`)).json()) as { credits: number }).credits,
+    later: (ms) => void (skew += ms),
+    sweep: () => verifier.sweep(),
+    now,
     close: async () => {
       await verifier.close()
       await new Promise<void>((resolve) => index.close(() => resolve()))

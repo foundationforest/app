@@ -48,6 +48,8 @@
      much black over its color, none in this look. */
   --tile-tint: 13%;
   --tile-dark: 0;
+  /* A requesting profile's block on Home: its market's color on this much of it over the card. */
+  --head-tint: 14%;
   /* A light avatar: its market's color on this much of it over the card, its icon this much of it toward the ink. */
   --look-tint: 16%;
   --look-icon: 85%;
@@ -86,6 +88,7 @@
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px -14px rgb(0 0 0 / 0.6);
     --tile-tint: 18%;
     --tile-dark: 0.18;
+    --head-tint: 24%;
     --look-tint: 24%;
     --look-icon: 45%;
     --look-to: #ffffff;
@@ -121,6 +124,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px -14px rgb(0 0 0 / 0.6);
   --tile-tint: 18%;
   --tile-dark: 0.18;
+  --head-tint: 24%;
   --look-tint: 24%;
   --look-icon: 45%;
   --look-to: #ffffff;
@@ -1324,7 +1328,8 @@ button.nav.profile .role {
   font-weight: 700;
 }
 
-/* A checkbox's box: its edge when empty, the forest green with its tick when ticked. */
+/* A checkbox's box, a tick that can be unticked: its edge when empty; ticked, the strong green, which
+   is what can be changed, with its tick in the strong green's ink. */
 .tick {
   display: grid;
   place-items: center;
@@ -1337,9 +1342,9 @@ button.nav.profile .role {
 }
 
 .tick.on {
-  background: var(--mint);
+  background: var(--forest);
   box-shadow: none;
-  color: var(--forest);
+  color: var(--on-forest);
 }
 
 .row .tick .icon {
@@ -2284,8 +2289,9 @@ button.text-link > .icon {
 /* A market's tile: its color filling it, under a soft dark fade behind the words, black from
    nothing at its middle to a quarter at its bottom (in the dark look, a layer of black over all of
    it as well); its icon big, white at 28%, at the top right, cut by the tile's edge; its name in
-   white at the bottom left, large, so it reads at the large text's 3:1 on every color. Nothing
-   else. */
+   white at the bottom left, large, two lines at most, so it reads at the large text's 3:1 on every
+   color. The whole tile is one button: on Your first profiles alone, a plain white + at its top left
+   while a role of it isn't the person's, no circle around it. Nothing else. */
 button.market-tile {
   position: relative;
   overflow: hidden;
@@ -2293,10 +2299,9 @@ button.market-tile {
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-end;
-  /* About 104px; taller only when the names of the person's roles add a line, its round mark's
-     place at the top always kept clear. */
+  /* 104px, a name of two lines included, the + 's place at the top kept clear. */
   min-height: 104px;
-  padding: 46px 16px 14px;
+  padding: 40px 16px 14px;
   border-radius: 22px;
   background:
     linear-gradient(to bottom, rgb(0 0 0 / 0) 50%, rgb(0 0 0 / 0.25)),
@@ -2325,12 +2330,31 @@ button.market-tile > .letter {
 }
 
 button.market-tile .tile-name {
-  font-size: 19px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 21px;
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.01em;
   color: #ffffff;
   overflow-wrap: anywhere;
+}
+
+button.market-tile .tile-plus {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  display: grid;
+  color: #ffffff;
+}
+
+button.market-tile .tile-plus .icon {
+  width: 22px;
+  height: 22px;
+  color: inherit;
 }
 
 /* New profile on a laptop: wider, its tiles as many columns of about 170px as fit. */
@@ -3438,15 +3462,16 @@ button.thread-row.here .mb {
   box-shadow: 0 0 0 2.5px var(--mint);
 }
 
-/* The laptop sidebar's New, at the right of Profiles: a small mint pill. */
+/* The laptop sidebar's New, at the right of Profiles: a small strong green pill, filled, its words and
+   + in the strong green's ink; on the soft green while New profile is where the person is. */
 button.minipill {
   min-height: 28px;
   height: 28px;
   padding: 0 10px;
   border-radius: 999px;
-  background: transparent;
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1.5px var(--ink);
+  background: var(--forest);
+  color: var(--on-forest);
+  box-shadow: none;
   font-size: 13px;
   gap: 4px;
   margin-left: auto;
@@ -4496,7 +4521,12 @@ button.offer.tile {
   padding: 10px 14px 14px;
 }
 
-/* On a laptop's Home, one block a profile: its header on its market's tint, its offers as lines. */
+/* On a laptop's Home, one block a profile. Its header takes its market's color whole, as its avatar
+   would: solid when it offers, the color darkened only as far as small white text needs 4.5:1
+   (--hd, avatar.tsx's forWhite), white words and icon; light when it requests, the color on
+   --head-tint of the card, the ink's words and the avatar's light icon color. On it the market's
+   icon alone, no square; the market, bold, and its role, soft, on one line; the rating at the
+   right. Under it its offers, one line each. */
 .blocks {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -4513,19 +4543,92 @@ button.offer.tile {
 }
 
 button.block-head {
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 76px;
-  padding: 14px;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 56px;
+  padding: 12px 16px;
   border-radius: 0;
-  background: color-mix(in srgb, var(--h) var(--tile-tint), var(--card));
   box-shadow: none;
   text-align: left;
   font-size: 16px;
   font-weight: 400;
-  line-height: 1.45;
+  line-height: 1.3;
+}
+
+button.block-head.solid {
+  background: var(--hd);
+  color: #ffffff;
+}
+
+button.block-head.light {
+  background: color-mix(in srgb, var(--h) var(--head-tint), var(--card));
+  color: var(--ink);
+}
+
+.block-head .bh-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.block-head .bh-icon .icon {
+  width: 24px;
+  height: 24px;
+  color: inherit;
+}
+
+.block-head .bh-icon .letter {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.block-head.light .bh-icon {
+  color: color-mix(in srgb, var(--h) var(--look-icon), var(--look-to));
+}
+
+.block-head .bh-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.block-head .bh-name strong {
+  font-weight: 800;
+}
+
+.block-head.light .soft {
+  color: var(--ink2);
+}
+
+.block-head .bh-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.block-head .bh-rate .soft {
+  font-weight: 400;
+}
+
+.block-head .bh-rate .icon {
+  width: 15px;
+  height: 15px;
+  color: var(--sun);
+}
+
+.block-head.solid .bh-rate .icon {
+  color: inherit;
 }
 
 .block-lines {
@@ -4534,12 +4637,51 @@ button.block-head {
   padding: 6px 6px 8px;
 }
 
+button.offer.line {
+  gap: 10px;
+  padding: 7px 10px;
+}
+
+.offer.line .thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.offer.line .thumb.nophoto {
+  display: grid;
+  place-items: center;
+  background: var(--sunk);
+  color: var(--ink3);
+}
+
+.offer.line .thumb.nophoto .icon {
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+
+.offer.line .offer-pic > .corner {
+  top: -6px;
+  right: -7px;
+}
+
+.offer.line .offer-words {
+  align-items: center;
+}
+
 .block-lines .offer-title {
   font-size: 15.5px;
+  font-weight: 600;
 }
 
 .block-lines .offer-price .d {
   font-size: 15.5px;
+}
+
+.offer.line .needs {
+  padding: 2px 8px;
+  font-size: 12.5px;
 }
 
 .block-lines button.more {
@@ -5028,42 +5170,9 @@ a.text-link {
   line-height: 1.4;
 }
 
-/* A market's tile: its round mark at its top left, a + to make one, a ✓ once one is the person's,
-   with the names of the roles they have small under the market's name. */
-.market-tile .tile-mark {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 0.9);
-  color: #111a15;
-}
-
-.market-tile .tile-mark.yours {
-  background: var(--mint);
-  color: var(--forest);
-}
-
-.market-tile .tile-mark .icon {
-  width: 15px;
-  height: 15px;
-  color: inherit;
-}
-
-.market-tile .tile-roles {
-  display: block;
-  margin-top: 2px;
-  font-size: 13px;
-  font-weight: 700;
-  color: rgb(255 255 255 / 0.92);
-}
-
 /* A market's sheet: its icon on its color beside its name, Beta and its summary; then its roles,
-   each its avatar, its name and Create, or the round soft green ✓. */
+   each one button, a row: its avatar, its name, and at its right a plain strong green check, or
+   Create in strong green words with its + or the unlock icon. */
 .sheet-head {
   display: flex;
   align-items: flex-start;
@@ -5090,13 +5199,26 @@ a.text-link {
   font-size: 16.5px;
 }
 
-button.round.yours-round {
-  background: var(--mint);
+.role-row .role-had,
+.role-row .role-make {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
   color: var(--forest);
-  box-shadow: none;
+  font-size: 15.5px;
+  font-weight: 800;
 }
 
-button.round.yours-round .icon {
+.role-row .role-had .icon {
+  width: 22px;
+  height: 22px;
+  color: inherit;
+}
+
+.role-row .role-make .icon {
+  width: 16px;
+  height: 16px;
   color: inherit;
 }
 
@@ -5131,7 +5253,7 @@ h3.sec {
   color: var(--ink2);
 }
 
-/* A round tick: its ring, or the soft green with its tick. */
+/* A round tick: its ring, or the strong green with its tick. */
 .tick.round {
   border-radius: 50%;
 }
@@ -5255,18 +5377,36 @@ ol.steps .copy-field {
   color: var(--ink2);
 }
 
-/* Privacy and Terms: the site's page framed, filling the rest of the screen. */
-main.framed-page iframe {
-  flex: 1;
-  width: 100%;
-  min-height: 60dvh;
-  border: 0;
-  border-radius: 18px;
-  background: var(--card);
+/* Credits: the number big, credits left beside it, what it buys under it; Buy more credits and its
+   two rows where this copy sells them, and a small Terms link. */
+main.credits .held {
+  display: grid;
+  gap: 6px;
 }
 
-main.framed-page .top-title .xs {
-  margin-top: 2px;
+main.credits .held-count {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+}
+
+main.credits .held-count strong {
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+main.credits .held-count span {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink2);
+}
+
+main.credits a.terms-link {
+  color: var(--ink);
+  text-underline-offset: 3px;
 }
 
 /* Your data: four blocks, each an icon in a soft square, a bold title and its words. */
@@ -5284,6 +5424,29 @@ main.framed-page .top-title .xs {
 .data-block .two > span {
   color: var(--ink2);
   white-space: normal;
+}
+
+/* Your checks' last line: "You can delete yours at any time.", its link inline, in the words' own
+   size; or, while a face deletion waits, its days and Undo beside them. */
+.data-block button.text-link.inline {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 700;
+  line-height: inherit;
+}
+
+.data-block .deleting {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.data-block .deleting button.text-link {
+  min-height: 30px;
+  font-size: 14.5px;
 }
 
 /* An ID's page: its badge and Verified, then its facts, each its name small over its value. */

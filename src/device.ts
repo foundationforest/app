@@ -14,7 +14,9 @@
 // here (flows/backups.ts, Passkeys.tsx), which no entry holds; the names the person gave other
 // profiles, a copy of their Profiles folder's own (flows/names.ts), so they show with nothing
 // unlocked; the morning email, if it is on, the same way (flows/email.ts): the host's id for it, the
-// email address and the profiles it counts. Nothing of where a listing's place is: its centre is
+// email address and the profiles it counts; and a face deletion asked for, the day it runs, a copy of
+// the Profiles folder's own the same way (flows/deletion.ts), so Your data counts its days with
+// nothing unlocked. Nothing of where a listing's place is: its centre is
 // moved from the seed alone (near.ts). Never the seed, its 24 words, a key, a stamp or a message;
 // but a test seed, one the config lists, whose words are no secret, so every tab of this browser is
 // in until the person leaves it (test-seed.ts).
@@ -80,6 +82,7 @@ const KEYS = {
   ids: 'forest.ids',
   names: 'forest.names',
   email: 'forest.email',
+  deletion: 'forest.deletion',
   backupAsked: 'forest.backupAsked',
   // A test seed in use: its id and its seed, in hex (test-seed.ts).
   test: 'forest.test',
@@ -257,7 +260,7 @@ export function markNew(address: string): void {
   if (!(address in seen())) saveSeen({ [address]: 0 })
 }
 
-/** The first passkey, among the passkeys this device made or added: the one Yes, I'm new made, which no `backup/<id>` entry names. */
+/** The first passkey, among the passkeys this device made or added: the one Start made, which no `backup/<id>` entry names. */
 export const FIRST = 'first'
 
 /** What this device knows of a passkey it made or added: its maker, from the id a new passkey sends (Apple, Google), and the name the person gave it. */
@@ -323,6 +326,13 @@ export const email = (): Email | null => {
 /** The morning email as the Profiles folder holds it now, in place of what this device kept; none, Off. */
 export const keepEmail = (e: Email | null) => write(KEYS.email, e ?? undefined)
 
+/** The day a face deletion asked for runs, a UTC day (2026-12-27), as the Profiles folder last said it, or none. */
+export const deletion = (): string | null => {
+  const kept = read<unknown>(KEYS.deletion, null)
+  return typeof kept === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(kept) ? kept : null
+}
+/** The face deletion's day as the Profiles folder holds it now, in place of what this device kept; none, nothing waits. */
+export const keepDeletion = (day: string | null) => write(KEYS.deletion, day ?? undefined)
 
 export const theme = (): Theme => {
   const t = read<string>(KEYS.theme, 'device')
@@ -338,9 +348,9 @@ export const under = (): Under | null => {
 export const keepUnder = (u: Under) => write(KEYS.under, u)
 export const endUnder = () => write(KEYS.under, undefined)
 
-/** Forget this device, or leave a test seed: the test seed, the profiles, and the Profiles folder, the names given others, the morning email, how they are verified and their ID stamps, the AI apps and the keys it knows of, what was new on each, what it knew of the passkeys it made, the theme, the passkey in use and any verification under way. The ids of the passkeys it knows stay, so Start asks for them and never makes a second one. */
+/** Forget this device, or leave a test seed: the test seed, the profiles, and the Profiles folder, the names given others, the morning email, a face deletion's day, how they are verified and their ID stamps, the AI apps and the keys it knows of, what was new on each, what it knew of the passkeys it made, the theme, the passkey in use and any verification under way. The ids of the passkeys it knows stay, so Start asks for them and never makes a second one. */
 export function forget(): void {
-  for (const key of [KEYS.test, KEYS.passkey, KEYS.profiles, KEYS.ids, KEYS.folder, KEYS.names, KEYS.email, KEYS.checks, KEYS.connections, KEYS.known, KEYS.read, KEYS.seen, KEYS.backups, KEYS.theme, KEYS.under]) store().removeItem(key)
+  for (const key of [KEYS.test, KEYS.passkey, KEYS.profiles, KEYS.ids, KEYS.folder, KEYS.names, KEYS.email, KEYS.deletion, KEYS.checks, KEYS.connections, KEYS.known, KEYS.read, KEYS.seen, KEYS.backups, KEYS.theme, KEYS.under]) store().removeItem(key)
   globalThis.dispatchEvent?.(new Event(CHANGED))
 }
 

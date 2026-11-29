@@ -3,11 +3,13 @@
 // (as services' loop does, e2e/e2e.ts), and a folder funded from the wallet (the reference app's
 // `fund`): a buy paid from the Profiles folder's balance, signed by its main key, its credits spent
 // into the folder. The host signed the credits blind, so it cannot tell which folder a buy went to.
+// And what anyone can read, with nothing signed: a folder's balance, and the host's prices, from its
+// directory's `forest-credit` entry, which the credits client reads only for its unit and its price.
 
 import { b64u } from '@foundationforest/folders'
 import type { MainKey } from '@foundationforest/keys'
 
-import { BUY_TYPE, PAYMENT_HEADER, type Pending, balancePayment, bought, buy, finish, serviceAt, spendInto } from '../../services/host/client/client.ts'
+import { BUY_TYPE, DIRECTORY_PATH, PAYMENT_HEADER, type Pending, balancePayment, bought, buy, finish, serviceAt, spendInto } from '../../services/host/client/client.ts'
 import { Said } from '../words.ts'
 import { Refused, Unreachable } from './http.ts'
 
@@ -71,4 +73,38 @@ export class NoCredits extends Said {
     super('No credits left in your wallet.')
     this.name = 'NoCredits'
   }
+}
+
+/** A folder's balance at the host, in credits, up to six decimals: public, read by its address alone. */
+export async function balanceOf(host: string, folder: string): Promise<number> {
+  let res: Response
+  try {
+    res = await fetch(`${host}/credits/balance/${folder}`, { redirect: 'error' })
+  } catch {
+    throw new Unreachable('host')
+  }
+  const body = (await res.json().catch(() => ({}))) as { credits?: unknown; error?: string }
+  if (!res.ok || typeof body.credits !== 'number' || !Number.isFinite(body.credits)) throw new Refused('host', res.status, body.error ?? 'internal')
+  return body.credits
+}
+
+/** What the host charges, in credits, for 1,000 bytes: of an entry (on its disk) and of a file (in its bucket). */
+export type Prices = { entry: number; file: number }
+
+const DECIMAL = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/
+
+/** The host's prices, as its directory's `forest-credit` entry says them, in decimal text. */
+export async function pricesOf(host: string): Promise<Prices> {
+  let res: Response
+  try {
+    res = await fetch(`${host}${DIRECTORY_PATH}`, { redirect: 'error' })
+  } catch {
+    throw new Unreachable('host')
+  }
+  const forest = ((await res.json().catch(() => ({}))) as { 'forest-credit'?: { entry?: unknown; file?: unknown } })['forest-credit']
+  const price = (v: unknown) => (typeof v === 'string' && DECIMAL.test(v) && Number(v) > 0 ? Number(v) : null)
+  const entry = price(forest?.entry)
+  const file = price(forest?.file)
+  if (!res.ok || entry === null || file === null) throw new Refused('host', res.status, 'no_credits')
+  return { entry, file }
 }

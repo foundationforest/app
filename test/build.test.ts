@@ -38,7 +38,7 @@ test('Vercel installs, then runs ./standard.sh, then the build', () => {
   expect(vercel.outputDirectory).toBe('dist')
 })
 
-test("the CSP: the page reaches its own origin, its verifier, host, connector and index, places, and the map's tiles, and nothing else; it frames the verifier's payment page, Didit's check and the site's privacy and terms, and nothing else; it shows photos from the host and its bucket, and those picked here", () => {
+test("the CSP: the page reaches its own origin, its verifier, host, connector and index, places, and the map's tiles, and nothing else; it frames the verifier's payment page and Didit's check, and nothing else; it shows photos from the host and its bucket, and those picked here", () => {
   expect(config).toEqual({
     app: 'https://app.forest.foundation',
     verifier: 'https://verifier.forest.foundation',
@@ -54,14 +54,17 @@ test("the CSP: the page reaches its own origin, its verifier, host, connector an
     terms: 'https://forest.foundation/terms',
     source: 'https://github.com/foundationforest/app',
     contact: 'support@forest.foundation',
-    // The foundation isn't registered yet: no company lines.
-    company: {},
+    // Who runs this copy, under About Forest's card.
+    company: { name: 'Open Forest Foundation Community Interest Company', registered: 'Registered in England and Wales', number: 'no. 17604209', office: '128 City Road, London EC1V 2NX' },
+    // Paying by card for credits isn't there yet: Credits shows the number and its line alone.
+    buyCredits: false,
     // One test seed, for AI testing and app reviewers, by its Profiles folder's address alone.
     testSeeds: ['2KsR6wpfN78YfGgvdmt2C1Hxzquj3DQXwsjVn4o31TDY'],
   })
   const sources = csp.split('; ').flatMap((d) => d.split(' ').slice(1))
   expect(sources, 'the source code is a link, never reached').not.toContain(new URL(config.source).origin)
-  expect(directive('frame-src')).toEqual([config.verifier, config.didit, new URL(config.privacy).origin])
+  expect(sources, 'privacy and terms are links, in a new tab, never framed').not.toContain(new URL(config.privacy).origin)
+  expect(directive('frame-src')).toEqual([config.verifier, config.didit])
   expect(new URL(config.terms).origin).toBe(new URL(config.privacy).origin)
   expect(directive('connect-src')).toEqual(["'self'", config.verifier, config.host, config.connector, config.index, config.places, config.tiles])
   // The host answers a photo with a redirect to its bucket, at either address its FILES_STYLE gives.
@@ -231,8 +234,8 @@ test("what floats, and nothing else: a sheet for a short choice or a confirmatio
   const all = files(new URL('../src/', import.meta.url))
   const where = (re: RegExp) => all.filter(([, text]) => re.test(text)).map(([name]) => name).sort()
   expect(where(/role="dialog"/), 'a dialog: the sheet and the box alone').toEqual(['CheckBox.tsx', 'sheet.tsx'])
-  // A market's roles and the made sheet, Add manually, Which profiles?, Delete this profile?, Report.
-  expect(where(/<Sheet\b/), 'the sheets').toEqual(['ConnectAi.tsx', 'Email.tsx', 'MarketSheet.tsx', 'Profile.tsx', 'Them.tsx'])
+  // A market's roles and the made sheet, Add manually, Which profiles?, Delete this profile?, Report, Delete your face?.
+  expect(where(/<Sheet\b/), 'the sheets').toEqual(['ConnectAi.tsx', 'Email.tsx', 'MarketSheet.tsx', 'Profile.tsx', 'Them.tsx', 'YourData.tsx'])
   expect(where(/role="menu"/), 'a menu: the ··· alone').toEqual(['MoreMenu.tsx'])
   expect(where(/\.scrim\b|--scrim/)).toEqual([])
 })

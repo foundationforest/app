@@ -71,6 +71,8 @@ type Props = {
   onVerified: (check: Check) => void
   /** Use my other passkey: the one the person uses asked for, and this one added to it. */
   onOtherPasskey: () => Promise<void>
+  /** I already use Forest: in with the passkey the person uses, this one dropped. */
+  onAlreadyUse: () => Promise<void>
   /** Delete this passkey: the browser told, this device forgotten, back to Start. */
   onDeletePasskey: () => Promise<void>
   /** The face check refused for good: its card greyed. */
@@ -79,7 +81,7 @@ type Props = {
 
 type Step = { at: 'loading' } | { at: 'before'; consent: Consent } | { at: 'paying'; clientSecret: string } | { at: 'didit'; url: string } | { at: 'checking' } | { at: 'answer'; answer: Answer; retry?: () => Promise<void> }
 
-export function CheckBox({ check: first, passkey, setup, idForSale, holdsStamp, onClose, onVerified, onOtherPasskey, onDeletePasskey, onFaceUsed }: Props) {
+export function CheckBox({ check: first, passkey, setup, idForSale, holdsStamp, onClose, onVerified, onOtherPasskey, onAlreadyUse, onDeletePasskey, onFaceUsed }: Props) {
   const [check, setCheck] = useState<Check>(first)
   const [step, setStep] = useState<Step>({ at: 'loading' })
   const [ticked, setTicked] = useState(false)
@@ -234,6 +236,8 @@ export function CheckBox({ check: first, passkey, setup, idForSale, holdsStamp, 
     switch (a) {
       case 'other-passkey':
         return onOtherPasskey()
+      case 'already-use':
+        return onAlreadyUse()
       case 'verify-id':
         return begin('id')
       case 'keep-trying':

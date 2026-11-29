@@ -58,6 +58,8 @@ const VERIFIER: Record<string, Line> = {
   session_used: OURS,
   payment_used: ['Pay again to continue. Nothing was charged.', false],
   face_tries_used: ['Your free face check is used. Verify with your ID.', false],
+  nothing_to_delete: ['Nothing to delete: the verifier keeps no check of yours.', false],
+  nothing_to_undo: ['Nothing to undo: your face is no longer waiting to be deleted.', false],
   // 404, 405, 413, 502, 503, 500, and what the app makes of an answer no verifier gives.
   not_found: VERIFIER_DOWN,
   post_only: VERIFIER_DOWN,

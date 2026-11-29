@@ -22,6 +22,7 @@ export const PATHS = {
   message: '/message',
   you: '/you',
   checks: '/checks',
+  credits: '/credits',
   document: '/document',
   connect: '/connect',
   'connect-ai': '/connect-ai',
@@ -32,7 +33,5 @@ export const PATHS = {
   email: '/email',
   about: '/about',
   data: '/data',
-  privacy: '/privacy',
-  terms: '/terms',
   give: '/give-credits',
 } as const

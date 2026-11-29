@@ -16,13 +16,14 @@
 // and chips; and so on. Below, in the words of the markets they find today.
 //
 //  1. Start, on a device that knows no passkey: the strong green, the name Forest drawn (six letters,
-//     no font), one cream Start, nothing asked first; nothing coming back (the browser's window closed),
-//     Start found nothing, in Start's own place, where its button was, nothing floating, a back arrow
-//     at its top left, I'm new on cream and I already use Forest outlined, neither with the unlock
-//     icon, no First time here?; its back arrow, Start's button again, nothing asked; I already use
-//     Forest finding nothing: No passkey found, in the same place, its line, Try again with its QR
-//     code, Type my 24 words, and quietly Back, to Start's button again; I'm new made the passkey for
-//     app.forest.foundation and opened Get verified, its title in Figtree at 800, a little tight, and
+//     no font), one cream Start, nothing asked first; this Chrome looks quietly (immediateGet); a tap,
+//     one quiet ask naming no passkey, none, then the create window in the same tap, closed: Start as it
+//     was, cream, and I already use Forest outlined under it, nothing floating, no back arrow, no
+//     I'm new, no unlock icon, nothing made; the sign-in window seen and closed (the quiet ask
+//     answering after more than a second): no create window; I already use Forest, any passkey in the
+//     browser's own window, finding nothing: No passkey found, in the same place, its line, Try again
+//     with its QR code, Type my 24 words, and quietly Back, to Start's button again; one tap made the
+//     passkey for app.forest.foundation and opened Get verified, its title in Figtree at 800, a little tight, and
 //     no font but Figtree fetched. Here and on every screen below with a filled button, its icon takes
 //     its text color.
 //  2. Get verified: its title, its line, two cards, Face first, each its badge's black square, its
@@ -117,7 +118,7 @@
 //     nothing of where kept on the device; the place gone again
 //     with In person; a contact, which no market
 //     lists; asking nothing, the seed still held, so Post shows no unlock icon; the second
-//     opens its link with nothing set up, goes through Start, I'm new and the face check (the link
+//     opens its link with nothing set up, goes through Start, which makes its passkey, and the face check (the link
 //     waiting in the page, which never left); the writing screen, no box for an address:
 //     the link's profile as its card, by its short key once, its market alone, the message box, and
 //     one quiet line under it, with its market's icon, You have no Tutoring student profile yet. and
@@ -158,8 +159,8 @@
 //     middle of the screen; then a link to their tutor, the page opened anew, From their student,
 //     Send asking once; it arrives and opens by itself, new, with nothing more asked.
 //  8. One passkey per person: after Forget, Start finds the passkey, straight to Home, and asks
-//     nothing more; with the passkey prompt closed, Start found nothing, in Start's place, I already
-//     use Forest, Home.
+//     nothing more; with the passkey prompt closed, Start stays, with I already use Forest under it,
+//     nothing made; I already use Forest, Home.
 //     Then passkeys, every one a row, with two virtual authenticators, which send no maker id:
 //     Passkeys, from You, says Passkey, Main outlined in ink (what the device knew of it went with Forget),
 //     its key square and chevron, no Remove in the list, and the quiet line, no dot; tapped, it
@@ -185,7 +186,7 @@
 //     the standard's words for the seed, on the same page, in three columns, each its number,
 //     nothing keeping them, gone with I wrote them down and with a reload, which asks again; another
 //     browser, which lists a Forest of its own (a passkey just made, Get verified, back), its passkey
-//     prompt closed at Start, Start found nothing, closed again at I already use Forest, No passkey
+//     prompt closed at Start, Start with I already use Forest, closed again there, No passkey
 //     found, types them on Type my 24 words: "23 of 24" and Continue off; a
 //     word wrong, a red line; then "These words open a different Forest." with Forget this device
 //     in place of Continue, and no passkey made; forgotten, Continue, with the unlock icon, makes
@@ -285,7 +286,7 @@
 //     login; Disconnect, asking again in its own place, Disconnect An AI app?, Cancel and
 //     Disconnect with its unlock icon while no seed is held, Save making room, then Disconnect,
 //     nothing asked: the row gone from Your AI, the AI's next call refused, and its listing stays;
-//  c. a new phone, nothing set up, at a connect page: Start finding nothing, I'm new; the face
+//  c. a new phone, nothing set up, at a connect page: Start, which makes its passkey; the face
 //     check, Add a backup put off, a first profile in its sheet, then Continue back to the connect
 //     page (the login waiting in the page, which never left), its one profile ticked, no Connect your
 //     AI; Connect, nothing asked after the unlock at Start; then a profile made from New profile with
@@ -513,11 +514,12 @@ const fieldAsked = (market: string, role: string, name: string, kind: 'listing' 
 /** What a price is for, one of it, as people say it: an hour, a month. */
 const forOne = (p: string) => `${/^(hour|[aeio])/.test(p) ? 'an' : 'a'} ${p}`
 
-/** What the test's build sets in the app's config beside the services: the stand-in Didit's page, ChatGPT's page for adding Forest, and a company to show. */
+/** What the test's build sets in the app's config beside the services: the stand-in Didit's page, ChatGPT's page for adding Forest, a company to show, and Buy more credits, which the real config keeps off until paying by card is there. */
 const TEST_CONFIG = {
   didit: 'https://fake-didit.invalid',
   addPages: { ChatGPT: 'https://chatgpt.example/add-forest' },
   company: { name: 'Open Forest Test', registered: 'Registered in Testland', number: 'No. 0001', office: '1 Test Street, Testville' },
+  buyCredits: true,
 }
 
 let services: Running
@@ -653,7 +655,7 @@ async function phone({ prf = true, located = false }: { prf?: boolean; located?:
   })
   // ChatGPT's page for adding Forest, as the test's config names it.
   await context.route('https://chatgpt.example/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>ChatGPT</title>' }))
-  // The site's privacy and terms pages, which About Forest frames.
+  // The site's privacy and terms pages, which About Forest and a check's Before open in a new tab.
   await context.route('https://forest.foundation/**', (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><title>Forest</title><h1>${new URL(route.request().url()).pathname}</h1>` }))
   // A browser that wants a tap before the passkey is asked (as Safari may): the next page the app
   // opens, once the test says so, has its first ask refused, as such a browser refuses it.
@@ -764,6 +766,11 @@ const animal = (address: string) => animalOf(address)[0]
 const colorOf = (market: string) => colorFor(MARKETS.market(market)?.number)
 /** `#3d76c9` as the page computes it: rgb(61, 118, 201). */
 const rgbOf = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`
+/** White's contrast against a computed rgb() color, as WCAG works it out. */
+const againstWhite = (color: string) => {
+  const [r, g, b] = color.match(/\d+/g)!.slice(0, 3).map((v) => Number(v) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as [number, number, number]
+  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
+}
 
 /**
  * The page hidden a moment and shown again, as when the person goes to another app or tab, or locks
@@ -973,24 +980,23 @@ async function onward(p: Phone) {
   if (await backup.isVisible()) await button(p.page, 'Later').click()
 }
 
-/** Start on a device that knows no passkey: nothing comes back, so Start found nothing, and I'm new makes the passkey. */
+/** Start on a device that knows no passkey: none answers quietly, so the same tap makes one. */
 async function imNew(p: Phone) {
-  await closeTheSheetOnce(p.page)
   await button(p.page, 'Start').click()
-  await p.page.getByRole('region', { name: 'Start found nothing' }).waitFor()
-  await button(p.page, "I'm new").click()
 }
 
-/** A new person in `p`'s browser through Start, I'm new, and the face check. */
+/** A new person in `p`'s browser through Start, which makes their passkey, and the face check. */
 async function newPerson(p: Phone) {
   await p.page.goto(APP)
   await imNew(p)
   await faceCheck(p)
 }
 
-/** Start on a device that knows no passkey: it asks for any, which the browser's own window answers, a phone's QR code among its ways. */
+/** Start on a device that knows no passkey, for someone whose passkey is elsewhere: none answers quietly, the create window opens, they close it, and I already use Forest asks for any, which the browser's own window answers, a phone's QR code among its ways. */
 async function elsewhere(p: Phone) {
+  await closeTheCreateOnce(p.page)
   await button(p.page, 'Start').click()
+  await button(p.page, 'I already use Forest').click()
 }
 
 /** A role's Create on its market's page: Create seller. */
@@ -1068,6 +1074,8 @@ async function answerFrom(p: Phone, from: Phone, only?: () => string) {
     navigator.credentials.get = async (options?: CredentialRequestOptions) => {
       const pk = options?.publicKey
       if (!pk) return own(options)
+      // A quiet ask looks on this device alone, never a phone.
+      if ((options as { uiMode?: string }).uiMode === 'immediate') return own(options)
       // A passkey named that this browser's own authenticator holds (one saved here) answers here;
       // one it doesn't hold, it says so at once, and the phone answers.
       if (pk.allowCredentials?.length) {
@@ -1086,12 +1094,55 @@ async function answerFrom(p: Phone, from: Phone, only?: () => string) {
   })
 }
 
+/** The page's own navigator.credentials.create, answering once as a closed create window does: none made. */
+const closeTheCreateOnce = (page: Page) =>
+  page.evaluate(() => {
+    const own = navigator.credentials.create
+    navigator.credentials.create = () => {
+      navigator.credentials.create = own
+      ;(globalThis as unknown as { asked?: unknown[] }).asked?.push({ create: true })
+      return Promise.reject(new DOMException('The window was closed.', 'NotAllowedError'))
+    }
+  })
+
+/** The page's own quiet ask, answering once as Chrome does when its sign-in window was shown and closed: no passkey, after more than a second. */
+const closeTheQuietOnce = (page: Page) =>
+  page.evaluate(() => {
+    const own = navigator.credentials.get
+    navigator.credentials.get = (options?: CredentialRequestOptions) => {
+      if ((options as { uiMode?: string } | undefined)?.uiMode !== 'immediate') return own.call(navigator.credentials, options)
+      navigator.credentials.get = own
+      ;(globalThis as unknown as { asked?: unknown[] }).asked?.push({ get: 'immediate', allow: 0 })
+      return new Promise((_, reject) => setTimeout(() => reject(new DOMException('The window was closed.', 'NotAllowedError')), 1_200))
+    }
+  })
+
+/** What the page asks of the browser's passkeys from now: each ask, a quiet one or in a window, with how many passkeys it names, and each create; `asks()` gives those since it was last called. */
+async function askedOptions(page: Page): Promise<() => Promise<unknown[]>> {
+  await page.evaluate(() => {
+    const w = globalThis as unknown as { asked: unknown[] }
+    w.asked = []
+    const get = navigator.credentials.get.bind(navigator.credentials)
+    const create = navigator.credentials.create.bind(navigator.credentials)
+    navigator.credentials.get = (options?: CredentialRequestOptions) => {
+      w.asked.push({ get: (options as { uiMode?: string } | undefined)?.uiMode === 'immediate' ? 'immediate' : 'window', allow: options?.publicKey?.allowCredentials?.length ?? 0 })
+      return get(options)
+    }
+    navigator.credentials.create = (options?: CredentialCreationOptions) => {
+      w.asked.push({ create: true })
+      return create(options)
+    }
+  })
+  return () => page.evaluate(() => (globalThis as unknown as { asked: unknown[] }).asked.splice(0))
+}
+
 /** The page's own navigator.credentials.get, answering once as a closed sheet does: no passkey. */
 const closeTheSheetOnce = (page: Page) =>
   page.evaluate(() => {
     const own = navigator.credentials.get
-    navigator.credentials.get = () => {
+    navigator.credentials.get = (options?: CredentialRequestOptions) => {
       navigator.credentials.get = own
+      ;(globalThis as unknown as { asked?: unknown[] }).asked?.push({ get: (options as { uiMode?: string } | undefined)?.uiMode === 'immediate' ? 'immediate' : 'window', allow: options?.publicKey?.allowCredentials?.length ?? 0 })
       return Promise.reject(new DOMException('The sheet was closed.', 'NotAllowedError'))
     }
   })
@@ -1218,7 +1269,7 @@ after(async () => {
   await services?.stop()
 })
 
-test("Start, on a device that knows no passkey: one cream Start, nothing asked first; nothing coming back, Start found nothing, in its place, with a back arrow; I already use Forest finding nothing, No passkey found; I'm new made the passkey for app.forest.foundation and opened Get verified", async () => {
+test("Start, on a device that knows no passkey: one cream Start, nothing asked first; one tap looks quietly, finds none and makes one; the create window closed, Start stays, with I already use Forest under it; the sign-in window closed after a second, no create window; I already use Forest finding nothing, No passkey found; then Start made the passkey for app.forest.foundation in one tap and opened Get verified", async () => {
   const { page, counts, cdp, authenticator } = first
   const res = await page.goto(APP)
   assert.equal(res?.headers()['content-security-policy'], csp, 'the page comes with the CSP')
@@ -1230,35 +1281,36 @@ test("Start, on a device that knows no passkey: one cream Start, nothing asked f
   await page.getByRole('heading', { name: 'Forest' }).waitFor()
   assert.deepEqual(await page.locator('main.start h1').evaluate((h) => [h.textContent, h.querySelector('svg.wordmark')?.getAttribute('aria-label'), h.querySelectorAll('svg.wordmark path').length]), ['', 'Forest', 6], 'the name drawn, six letters, no font')
   assert.equal(counts.asserted + counts.created, 0, 'nothing asked')
+  assert.equal(await page.evaluate(async () => (await (PublicKeyCredential as any).getClientCapabilities()).immediateGet), true, 'this Chrome can look quietly')
   await shot(page, 'start')
-  // Start asks for any passkey; nothing comes back (the browser's window closed, or none there, which it can't tell apart).
-  await closeTheSheetOnce(page)
+  // Start: none here, said at once and quietly; the create window opens in the same tap, and the person closes it.
+  const asks = await askedOptions(page)
+  await closeTheCreateOnce(page)
   await start.click()
-  const nothing = page.getByRole('region', { name: 'Start found nothing' })
-  await nothing.waitFor()
-  assert.equal(await start.count(), 0, "in place of Start's button")
-  await nothingFloats(page, 'Start found nothing')
-  assert.deepEqual((await nothing.getByRole('button').allTextContents()).map((t) => t.trim()), ["I'm new", 'I already use Forest'])
-  assert.match((await button(page, "I'm new").getAttribute('class')) ?? '', /cream/, 'white')
-  assert.match((await button(page, 'I already use Forest').getAttribute('class')) ?? '', /ghost/, 'outlined')
-  assert.equal(await page.getByRole('region', { name: 'First time here?' }).count(), 0, 'no First time here?')
-  assert.equal(await page.locator('.unlock').count(), 0, 'no unlock icon on Start or what it says, where every button asks')
-  const arrow = page.locator('main.start > .top').getByRole('button', { name: 'Back' })
-  const at = (await arrow.boundingBox())!
-  assert.ok(at.x < 40 && at.y < 60, `a back arrow, top left: ${JSON.stringify(at)}`)
-  await shot(page, 'start-found-nothing')
-  // Its back arrow: Start's button again, nothing asked.
-  const before = counts.asserted + counts.created
-  await arrow.click()
-  await button(page, 'Start').waitFor()
-  assert.equal(counts.asserted + counts.created, before, 'back asks nothing')
+  const already = button(page, 'I already use Forest')
+  await already.waitFor()
+  assert.deepEqual(await asks(), [{ get: 'immediate', allow: 0 }, { create: true }], 'one quiet ask with no list, then the create window, in one tap')
+  assert.deepEqual((await page.locator('main button').allTextContents()).map((t) => t.trim()), ['Start', 'I already use Forest'], 'Start as it was, and I already use Forest under it: no other words')
+  assert.match((await start.getAttribute('class')) ?? '', /cream/, 'Start white')
+  assert.match((await already.getAttribute('class')) ?? '', /ghost/, 'I already use Forest outlined')
+  assert.equal(await page.locator('main.start > .top').count(), 0, 'no back arrow')
+  assert.equal(await page.getByText("I'm new").count(), 0, "no I'm new")
+  assert.equal(await page.locator('.unlock').count(), 0, 'no unlock icon on Start, where every button asks')
+  await nothingFloats(page, 'Start')
+  assert.equal(counts.created, 0, 'nothing made')
+  await shot(page, 'start-again')
+  // The browser's own sign-in window seen and closed, a second or more: no create window, Start as before.
+  await closeTheQuietOnce(page)
+  await start.click()
+  await page.waitForFunction(() => !document.querySelector('main.start button.cream')?.hasAttribute('disabled'))
+  assert.deepEqual(await asks(), [{ get: 'immediate', allow: 0 }], 'the quiet ask alone')
+  await already.waitFor()
   // I already use Forest, finding nothing: No passkey found, the one door to the 24 words.
   await closeTheSheetOnce(page)
-  await button(page, 'Start').click()
-  await closeTheSheetOnce(page)
-  await button(page, 'I already use Forest').click()
+  await already.click()
   const none = page.getByRole('region', { name: 'No passkey found' })
   await none.getByText('Try again with the device that has it, or type your 24 words.').waitFor()
+  assert.deepEqual(await asks(), [{ get: 'window', allow: 0 }], 'any Forest passkey, in the browser\'s own window')
   assert.deepEqual((await none.getByRole('button').allTextContents()).map((t) => t.trim()), ['Try again', 'Type my 24 words', 'Back'])
   assert.equal(await button(page, 'Try again').locator('[data-icon="qr-code"]').count(), 1, 'Try again, with its QR code')
   assert.match((await button(page, 'Type my 24 words').getAttribute('class')) ?? '', /ghost/)
@@ -1267,7 +1319,7 @@ test("Start, on a device that knows no passkey: one cream Start, nothing asked f
   assert.equal(await iconsInTheirButtonsColor(page), 1, "Try again's QR code, in its text color")
   assert.equal(counts.created, 0, 'nothing made')
   await shot(page, 'start-no-passkey')
-  // Back, quietly under them: Start's button again, then I'm new makes the passkey, and Get verified.
+  // Back, quietly under them: Start's button again, then one tap makes the passkey, and Get verified.
   assert.match((await none.getByRole('button', { name: 'Back' }).getAttribute('class')) ?? '', /quiet/, 'quiet')
   const beforeBack = counts.asserted + counts.created
   await none.getByRole('button', { name: 'Back' }).click()
@@ -1289,7 +1341,7 @@ test("Start, on a device that knows no passkey: one cream Start, nothing asked f
   assert.ok(await page.evaluate(() => document.fonts.check('800 30px "Figtree Variable"')), 'Figtree loaded')
   const fonts = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\.(woff2?|ttf|otf)$/.test(n)))
   assert.ok(fonts.length > 0 && fonts.every((f) => /figtree/.test(f)), `only Figtree fetched: ${fonts}`)
-  say("Start: one button, nothing asked first; Start found nothing; No passkey found; I'm new made it for app.forest.foundation, then Get verified")
+  say('Start: one button; a quiet look, then the create window in the same tap; closed, Start and I already use Forest; No passkey found; then one tap made it for app.forest.foundation, and Get verified')
 })
 
 test("Get verified: its two cards, Face then Face + ID, the price from the verifier; back to Start, which asks for the passkey made alone and goes straight back; a check in one box, never leaving the page: Before, the verifier's words and one tick, Didit's page framed, the × closing it at any step, a session kept opening at Checking once; on a laptop, the Start panel beside it, the box on the right", async () => {
@@ -1522,7 +1574,7 @@ test("the face check, in its box: Didit's page framed, didit:completed taking it
   say(`verified: the stamp in the Profiles folder, the wallet at ${left} credits`)
 })
 
-test("Your first profiles: every market a tile, its color filling it, its round + at its top left, a search; a tile's roles in a sheet, each its avatar and Create; Create makes it there, nothing asked, its verification proven in the worker, the sheet staying, its row a ✓, the tile's ✓ and the role named; Continue, always; Connect your AI, its rolling lines, Add to ChatGPT and Add to Claude, Add manually's sheet and its steps; its back on to Home; the badge; its name; the ··· menu's Share profile hands out its page on the index; a role made, its ✓ opening it", async () => {
+test("Your first profiles: every market a tile, its color filling it, a plain white + at its top left, no circle, a search; a tile's roles in a sheet, each row one button, its avatar and Create in green words; the row makes it there, nothing asked, its verification proven in the worker, the sheet staying, its row a plain green check, the tile's + while a role is still to make, and no role named on it; Continue, always; Connect your AI, its rolling lines, Add to ChatGPT and Add to Claude, Add manually's sheet and its steps; its back on to Home; the badge; its name; the ··· menu's Share profile hands out its page on the index; a role made, its ✓ opening it", async () => {
   const { page, counts } = first
   // Being verified can't be undone: no back; Continue at the foot, always, since profiles are optional.
   assert.equal(await button(page, 'Back').count(), 0, 'no back')
@@ -1535,10 +1587,11 @@ test("Your first profiles: every market a tile, its color filling it, its round 
   assert.deepEqual(await tileNames(page), directory.map((m) => marketWords(m.name)), 'one tile a market, in its words, in its order')
   assert.deepEqual(await tiles.evaluateAll((t) => t.map((x) => x.textContent)), directory.map((m) => marketWords(m.name)), 'its whole name, and nothing else')
   assert.equal(await tiles.locator('.chip, .beta, .count, .got, [data-icon="check"]').count(), 0, 'no Beta, no counts, no ✓ while none of its roles is the person\'s')
-  assert.deepEqual(await tiles.locator('.tile-mark').evaluateAll((m) => [...new Set(m.map((x) => (x.querySelector('svg') as SVGElement).dataset.icon))]), ['plus'], 'a round + at each top left')
-  const mark = (await tiles.first().locator('.tile-mark').boundingBox())!
+  assert.deepEqual(await tiles.locator('.tile-plus').evaluateAll((m) => [...new Set(m.map((x) => [(x.querySelector('svg') as SVGElement).dataset.icon, getComputedStyle(x).color, getComputedStyle(x).backgroundColor, getComputedStyle(x).borderRadius].join(' ')))]), ['plus rgb(255, 255, 255) rgba(0, 0, 0, 0) 0px'], 'a plain white + at each top left, no circle')
+  assert.equal(await tiles.locator('.tile-mark, .tile-roles').count(), 0, 'no round mark, no role names')
+  const mark = (await tiles.first().locator('.tile-plus').boundingBox())!
   const first0 = (await tiles.first().boundingBox())!
-  assert.ok(mark.x - first0.x < 16 && mark.y - first0.y < 16 && Math.abs(mark.width - mark.height) < 1, `round, at the top left: ${JSON.stringify(mark)}`)
+  assert.ok(mark.x - first0.x < 20 && mark.y - first0.y < 20, `at the top left: ${JSON.stringify(mark)}`)
   const drawn = await tiles.first().evaluate((t) => {
     const box = t.getBoundingClientRect()
     const icon = t.querySelector('svg, .letter')!
@@ -1551,11 +1604,11 @@ test("Your first profiles: every market a tile, its color filling it, its round 
       radius: style.borderTopLeftRadius,
       cut: i.right > box.right && i.top < box.top,
       icon: [Math.round(i.width), getComputedStyle(icon).color],
-      name: [box.bottom - n.bottom < 20, n.left - box.left < 20, getComputedStyle(name).color, getComputedStyle(name).fontSize, getComputedStyle(name).fontWeight],
+      name: [box.bottom - n.bottom < 20, n.left - box.left < 20, getComputedStyle(name).color, getComputedStyle(name).fontSize, getComputedStyle(name).fontWeight, getComputedStyle(name).webkitLineClamp],
       fade: style.backgroundImage.includes('linear-gradient'),
     }
   })
-  assert.deepEqual(drawn, { height: 104, radius: '22px', cut: true, icon: [96, 'rgba(255, 255, 255, 0.28)'], name: [true, true, 'rgb(255, 255, 255)', '19px', '800'], fade: true }, 'about 104px, corners 22px; the icon 96px, white at 28%, cut by the edge at the top right; the name white at the bottom left, 19px at 800, over the fade')
+  assert.deepEqual(drawn, { height: 104, radius: '22px', cut: true, icon: [96, 'rgba(255, 255, 255, 0.28)'], name: [true, true, 'rgb(255, 255, 255)', '21px', '800', '2'], fade: true }, 'about 104px, corners 22px; the icon 96px, white at 28%, cut by the edge at the top right; the name white at the bottom left, 21px at 800, two lines at most, over the fade')
   const lessonsTile = tile(page, TUTORING)
   const tutoring = await lessonsTile.evaluate((el) => ({ h: getComputedStyle(el).getPropertyValue('--h').trim(), ground: getComputedStyle(el).backgroundColor, icon: el.querySelector('svg')?.dataset.icon }))
   assert.deepEqual(tutoring, { h: colorOf(LESSONS), ground: rgbOf(colorOf(LESSONS)), icon: LESSONS_ICON ?? undefined }, "the market's color filling it, its icon")
@@ -1599,7 +1652,12 @@ test("Your first profiles: every market a tile, its color filling it, its round 
   )
   assert.deepEqual(await roles.locator('.role-row .av').evaluateAll((a) => a.map((x) => [x.classList.contains('look'), x.querySelector('svg')?.dataset.icon])), shopping.roles.map((r) => [r.listings !== 'offers', shopping.icon ?? undefined]), "each role's avatar, its market's icon, solid where it offers, light where it requests")
   const forest = await tokenColor(page, 'forest')
-  assert.deepEqual(await roles.getByRole('button', create(S.seller)).evaluate((b) => [getComputedStyle(b).backgroundColor, (b.querySelector('.icon') as SVGElement).dataset.icon]), [forest, 'plus'], 'Create in the strong green, its plus: the seed is held, so no unlock icon')
+  assert.deepEqual(
+    await roles.getByRole('button', create(S.seller)).evaluate((b) => [b.classList.contains('role-row'), getComputedStyle(b).backgroundColor, getComputedStyle(b.querySelector('.role-make')!).color, getComputedStyle(b.querySelector('.role-make')!).backgroundColor, (b.querySelector('.role-make .icon') as SVGElement).dataset.icon]),
+    [true, 'rgba(0, 0, 0, 0)', forest, 'rgba(0, 0, 0, 0)', 'plus'],
+    'the whole row one button; Create in strong green words, no pill, its plus: the seed is held, so no unlock icon',
+  )
+  assert.equal(await roles.locator('.role-row button, .role-row .round').count(), 0, 'nothing inside the row looks like a second button')
   await shot(page, 'first-profile-roles')
   // On a laptop: the sheet centred on the setup's side, beside Start's panel (40% of the window), its round × at its top right.
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -1632,10 +1690,10 @@ test("Your first profiles: every market a tile, its color filling it, its round 
   say(`a profile made in ${((Date.now() - started) / 1000).toFixed(1)} s, its proof in the worker`)
   await page.keyboard.press('Escape')
   await tutoringSheet.waitFor({ state: 'detached' })
-  // Its tile: a ✓ now, and the role named small under the market's.
+  // Its tile: its words for screen readers name the role made; its + stays while another role is still to make; no ✓, no role named.
   const madeTile = tile(page, TUTORING)
   assert.equal(await madeTile.getAttribute('aria-label'), `${TUTORING}${L.market.status === 'beta' ? ', beta' : ''}, yours: ${roleWords(L.offer.role)}`)
-  assert.deepEqual(await madeTile.evaluate((t) => [(t.querySelector('.tile-mark svg') as SVGElement).dataset.icon, t.querySelector('.tile-roles')?.textContent]), ['check', roleWords(L.offer.role)])
+  assert.deepEqual(await madeTile.evaluate((t) => [(t.querySelector('.tile-plus svg') as SVGElement | null)?.dataset.icon ?? null, t.querySelectorAll('[data-icon="check"]').length, t.textContent]), [L.market.roles.length > 1 ? 'plus' : null, 0, TUTORING])
   await shot(page, 'first-profiles-made')
   await page.getByLabel('Search').fill('')
   await button(page, 'Continue').click()
@@ -1801,8 +1859,8 @@ test("Your first profiles: every market a tile, its color filling it, its round 
   await shot(page, 'profile-badge-tapped')
   await page.getByText('Verified with Face', { exact: true }).waitFor({ state: 'detached' })
   await button(page, 'Back').click()
-  // On New profile, with a back arrow: a role made shows its round ✓ on the soft green, which opens it; one not made holds
-  // Create, in the strong green, which acts.
+  // On New profile, with a back arrow, no + on any tile: a role made, its row shows a plain strong green check, the row opening
+  // it; one not made, Create in strong green words, the row making it.
   await button(page, 'New profile').click()
   await page.getByRole('heading', { name: 'New profile' }).waitFor()
   assert.equal(await button(page, 'Back').count(), 1, 'a back arrow')
@@ -1819,8 +1877,10 @@ test("Your first profiles: every market a tile, its color filling it, its round 
     probe.remove()
     return out
   })
-  assert.deepEqual(await yours.evaluate((g) => [getComputedStyle(g).backgroundColor, getComputedStyle(g).color, (g.querySelector('svg') as SVGElement).dataset.icon, getComputedStyle(g).borderRadius]), [soft, strong, 'check', '50%'], 'a round ✓, on the soft green')
-  assert.equal(await tutoringRoles.getByRole('button', create(L.request.role)).evaluate((b) => getComputedStyle(b).backgroundColor), strong, 'Create in the strong green, which acts')
+  assert.equal(await page.locator('.market-tile .tile-plus').count(), 0, 'no + past setup')
+  assert.deepEqual(await yours.evaluate((g) => { const had = g.querySelector('.role-had')!; return [g.classList.contains('role-row'), getComputedStyle(had).backgroundColor, getComputedStyle(had).color, (had.querySelector('svg') as SVGElement).dataset.icon] }), [true, 'rgba(0, 0, 0, 0)', strong, 'check'], 'the row opens it: a plain strong green check, no circle')
+  assert.notEqual(soft, strong)
+  assert.equal(await tutoringRoles.getByRole('button', create(L.request.role)).evaluate((b) => getComputedStyle(b.querySelector('.role-make')!).color), strong, 'Create in strong green words')
   await shot(page, 'new-profile-made')
   const asked2 = counts.asserted
   await yours.click()
@@ -1836,7 +1896,7 @@ test("Your first profiles: every market a tile, its color filling it, its round 
   await card.waitFor()
 })
 
-test("You: its badges beside it, the face check's black square and the ID's outline, dashed; Your checks, Your AI, Passkeys, Email and About Forest, each its icon, detail and caret, Your checks a page of its own, Face alone there, no price; then Appearance switching in place; About Forest's rows, its company lines, Privacy framed, Your data's four blocks; Forget this device in red, asking again in place; on a laptop, the sidebar in place of the tabs, its first line the mark and the search, its place on the soft green, its outlined + New beside Profiles", async () => {
+test("You: its badges beside it, the face check's black square and the ID's outline, dashed; Your checks, Your AI, Passkeys, Email and About Forest, each its icon, detail and caret, Your checks a page of its own, Face alone there, no price; then Appearance switching in place; Credits, the number, what it buys, Buy more credits; About Forest's rows, Privacy and Terms in a new tab, its company lines, Your data's four blocks, Delete your face? and Undo; Forget this device in red, asking again in place; on a laptop, the sidebar in place of the tabs, its first line the mark and the search, its place on the soft green, its strong green + New beside Profiles", async () => {
   const { page } = first
   await button(page, 'You').click()
   await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
@@ -1855,14 +1915,18 @@ test("You: its badges beside it, the face check's black square and the ID's outl
       return color
     }, token)
   // Then one card of settings rows, each its icon, its name, its detail under it, and a caret, since it opens a page: Your
-  // checks, what the person holds; Your AI, Not yet; Passkeys, their names, the main one first; Email, Off; About Forest; last,
-  // Appearance. No verification card.
+  // checks, what the person holds; Credits, what the wallet and every profile's folder hold together; Your AI, Not yet;
+  // Passkeys, their names, the main one first; Email, Off; About Forest; last, Appearance. No verification card.
   await page.locator('button.row', { hasText: 'Passkeys' }).locator('.two > span').waitFor()
-  assert.deepEqual(await page.locator('main .rows > .row strong').allTextContents(), ['Your checks', 'Your AI', 'Passkeys', 'Email', 'About Forest', 'Appearance'])
+  await page.locator('button.row', { hasText: 'Credits' }).locator('.two > span').waitFor()
+  assert.deepEqual(await page.locator('main .rows > .row strong').allTextContents(), ['Your checks', 'Credits', 'Your AI', 'Passkeys', 'Email', 'About Forest', 'Appearance'])
+  const heldLine = (await page.locator('button.row', { hasText: 'Credits' }).locator('.two > span').textContent())!
+  assert.match(heldLine, /^(\d+(\.\d)?|[\d,]{2,}) credits?$/, 'how many credits, a whole number, or one decimal under 10')
   assert.deepEqual(
     await page.locator('main .rows > button.row').evaluateAll((r) => r.map((x) => [x.querySelector('strong')!.textContent, x.querySelector('.two > span')?.textContent ?? null, !!x.querySelector('.sq [data-icon]'), !!x.querySelector('[data-icon="caret-right"]')])),
     [
       ['Your checks', 'Face', true, true],
+      ['Credits', heldLine, true, true],
       ['Your AI', 'Not yet', true, true],
       ['Passkeys', 'Passkey', true, true],
       ['Email', 'Off', true, true],
@@ -1882,6 +1946,28 @@ test("You: its badges beside it, the face check's black square and the ID's outl
   assert.equal(await page.getByText('$5').count(), 0, 'no prices')
   await nothingFloats(page, 'Your checks')
   await shot(page, 'your-checks')
+  await button(page, 'Back').click()
+  await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
+  // Credits, a page of its own: the number big with credits left beside it, what it buys at the host's prices under it, never
+  // a month; Buy more credits, strong green, opening its two buys in place, and a small Terms link, in a new tab.
+  await page.locator('button.row', { hasText: 'Credits' }).click()
+  await page.getByRole('heading', { name: 'Credits' }).waitFor()
+  const heldCount = page.locator('.held-count')
+  await heldCount.waitFor()
+  assert.equal(await heldCount.textContent(), `${heldLine.replace(/ credits?$/, '')} credits left`)
+  assert.match((await page.locator('.held p.lead').textContent())!, /^About [\d,]+ posts? or [\d,]+ photos?$/)
+  assert.equal(await page.getByText(/month/).count(), 0, 'credits never run out: nothing says a month')
+  const buy = button(page, 'Buy more credits')
+  assert.equal(await buy.evaluate((b) => getComputedStyle(b).backgroundColor), await tone('forest'), 'strong green')
+  await buy.click()
+  assert.deepEqual(await page.locator('main.credits .rows > .row').evaluateAll((r) => r.map((x) => [x.querySelector('strong')!.textContent, x.querySelector('.aside')!.textContent])), [
+    ['500 credits', '$5 USD'],
+    ['2,500 credits', '$20 USD'],
+  ])
+  const terms = page.getByRole('link', { name: 'Terms' })
+  assert.deepEqual([await terms.getAttribute('href'), await terms.getAttribute('target')], ['https://forest.foundation/terms#credits', '_blank'])
+  await nothingFloats(page, 'Credits')
+  await shot(page, 'credits')
   await button(page, 'Back').click()
   await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
   const forget = button(page, 'Forget this device')
@@ -1925,14 +2011,15 @@ test("You: its badges beside it, the face check's black square and the ID's outl
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light')
   await look('Auto').click()
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), undefined)
-  // About Forest: one card, Your data, Privacy and Terms, each a page with its caret, and Source code in a new tab; under it,
-  // the mark, then each company line config sets, small and grey, and the contact, a mailto link; no version line.
+  // About Forest: one card, Your data, a page with its caret; Privacy, Terms and Source code, each the site's page in a new
+  // tab, with its arrow; under it, the mark, then each company line config sets, small and grey, and the contact, a mailto
+  // link; no version line.
   await page.locator('button.row', { hasText: 'About Forest' }).click()
   await page.getByRole('heading', { name: 'About Forest' }).waitFor()
   assert.deepEqual(await page.locator('main .rows > .row').evaluateAll((r) => r.map((x) => [x.textContent, x.querySelector('svg')?.dataset.icon, x.getAttribute('href'), x.getAttribute('target')])), [
     ['Your data', 'caret-right', null, null],
-    ['Privacy', 'caret-right', null, null],
-    ['Terms', 'caret-right', null, null],
+    ['Privacy', 'arrow-up-right', 'https://forest.foundation/privacy', '_blank'],
+    ['Terms', 'arrow-up-right', 'https://forest.foundation/terms', '_blank'],
     ['Source code', 'arrow-up-right', 'https://github.com/foundationforest/app', '_blank'],
   ])
   const company = page.locator('.company')
@@ -1943,30 +2030,42 @@ test("You: its badges beside it, the face check's black square and the ID's outl
   assert.equal(await page.getByText(/^Version /).count(), 0, 'no version line')
   assert.equal(await page.locator('main .rows').getByText('Contact').count(), 0, 'no Contact row')
   await shot(page, 'about')
-  // Privacy: a page of its own, its address small and grey under its title, the site's page framed below, filling the rest.
-  await page.locator('button.row', { hasText: 'Privacy' }).click()
-  await page.getByRole('heading', { name: 'Privacy' }).waitFor()
-  await page.getByText('forest.foundation/privacy', { exact: true }).waitFor()
-  const framed = page.locator('main.framed-page iframe')
-  assert.equal(await framed.getAttribute('src'), 'https://forest.foundation/privacy')
-  await (await frameAt(page, 'https://forest.foundation/privacy')).locator('h1').waitFor()
-  const [frameBox, view] = [(await framed.boundingBox())!, page.viewportSize()!]
-  assert.ok(view.height - (frameBox.y + frameBox.height) < 120, `filling the rest: ${JSON.stringify(frameBox)}`)
-  await shot(page, 'privacy')
-  await button(page, 'Back').click()
-  await page.locator('button.row', { hasText: 'Terms' }).click()
-  assert.equal(await page.locator('main.framed-page iframe').getAttribute('src'), 'https://forest.foundation/terms')
-  await button(page, 'Back').click()
-  // Your data: four blocks, each an icon in a soft square, a bold title and its words.
+  assert.equal(await page.locator('iframe').count(), 0, 'nothing framed')
+  // Your data: four blocks, each an icon in a soft square, a bold title and its words; the checks' ends, with a face stamp,
+  // "You can delete yours at any time.", "delete yours" a link.
   await page.locator('button.row', { hasText: 'Your data' }).click()
   await page.getByRole('heading', { name: 'Your data' }).waitFor()
-  assert.deepEqual(await page.locator('.data-block').evaluateAll((b) => b.map((x) => [x.querySelector('svg')?.dataset.icon, x.querySelector('strong')!.textContent, x.querySelector('.two > span')!.textContent])), [
-    ['user', 'Public', 'Your profiles, listings and reviews. Anyone can see them.'],
-    ['lock-simple', 'Private', 'Encrypted with your passkey. Only you, and whoever you let in, can read it.'],
-    ['shield-check', 'Kept apart', 'No one can tell your profiles belong to the same person.'],
-    ['identification-card', 'Your checks', "We only keep what's necessary to stop someone verifying twice."],
+  assert.deepEqual(await page.locator('.data-block').evaluateAll((b) => b.map((x) => [x.querySelector('svg')?.dataset.icon, x.querySelector('strong')!.textContent, [...x.querySelectorAll('.two > span')].map((l) => l.textContent)])), [
+    ['user', 'Public', ['Your profiles, listings and reviews. Anyone can see them.']],
+    ['lock-simple', 'Private', ['Encrypted with your passkey. Only you, and whoever you let in, can read it.']],
+    ['shield-check', 'Kept apart', ['No one can tell your profiles belong to the same person.']],
+    ['identification-card', 'Your checks', ["We only keep what's necessary to stop someone verifying twice.", 'You can delete yours at any time.']],
   ])
   await shot(page, 'your-data')
+  // delete yours: a sheet, in the app's own words; with the face alone, the profiles leave search. Cancel, nothing asked.
+  const deleteYours = button(page, 'delete yours')
+  assert.match((await deleteYours.getAttribute('class')) ?? '', /text-link/, 'a link')
+  await deleteYours.click()
+  const deleting = page.locator('.sheet', { has: page.getByRole('heading', { name: 'Delete your face?' }) })
+  await deleting.waitFor()
+  assert.deepEqual(await deleting.locator('p.lead').allTextContents(), ["It's erased in 28 days. You can undo until then.", 'Then your profiles lose their badge, so they leave search.'])
+  assert.deepEqual((await deleting.getByRole('button').allTextContents()).map((t) => t.trim()).filter((t) => t !== ''), ['Delete my face', 'Cancel'])
+  assert.match((await deleting.getByRole('button', { name: 'Delete my face' }).getAttribute('class')) ?? '', /danger solid/, 'red')
+  await shot(page, 'delete-face')
+  await deleting.getByRole('button', { name: 'Cancel' }).click()
+  await deleting.waitFor({ state: 'detached' })
+  // Delete my face: asked of the verifier; the line counts its days, Undo beside it; Undo, and it's as it was.
+  await deleteYours.click()
+  await deleting.getByRole('button', { name: 'Delete my face' }).click()
+  const waiting = page.locator('.data-block .deleting')
+  await waiting.waitFor({ timeout: 30_000 })
+  assert.equal(await waiting.evaluate((w) => w.firstChild!.textContent), 'Deleting your face in 28 days')
+  assert.equal(JSON.parse((await kept(page))['forest.deletion']!), (await page.evaluate(() => new Date(Date.now() + 28 * 86_400_000).toISOString().slice(0, 10))), "the day kept on the device, from the Profiles folder's entry")
+  assert.equal(await button(page, 'delete yours').count(), 0, 'no link while it waits')
+  await shot(page, 'deleting-face')
+  await waiting.getByRole('button', { name: 'Undo' }).click()
+  await deleteYours.waitFor({ timeout: 30_000 })
+  assert.equal((await kept(page))['forest.deletion'], undefined, 'nothing waits')
   await button(page, 'Back').click()
   await page.getByRole('heading', { name: 'About Forest' }).waitFor()
   await button(page, 'Back').click()
@@ -1982,7 +2081,7 @@ test("You: its badges beside it, the face check's black square and the ID's outl
   await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
   // On a laptop: no tabs; the sidebar, its places and the profiles, beside every screen. Its first line: the mark alone, a
   // link to Home, and Search Forest beside it, filling the rest; no name. The place where the person is on the soft green.
-  // Profiles with a small outlined + New at its right, which opens New profile; no New profile row, no AI card.
+  // Profiles with a small filled strong green + New at its right, which opens New profile; no New profile row, no AI card.
   await page.setViewportSize({ width: 1280, height: 800 })
   const side = page.locator('aside.side')
   await side.waitFor()
@@ -2000,7 +2099,7 @@ test("You: its badges beside it, the face check's black square and the ID's outl
   assert.deepEqual([(await avatarOf(row.locator('.av.sm'))).h, (await avatarOf(row.locator('.av.sm'))).icon], [colorOf(LESSONS), iconOf(LESSONS)], "its market's icon, as on its card")
   const plus = side.locator('.side-head').getByRole('button', { name: 'New profile' })
   assert.deepEqual(await plus.evaluate((b) => [b.textContent, (b.querySelector('.icon') as SVGElement).dataset.icon, b.getBoundingClientRect().height]), ['New', 'plus', 28], 'a small New pill, its plus, beside Profiles')
-  assert.deepEqual(await plus.evaluate((b) => [getComputedStyle(b).backgroundColor, getComputedStyle(b).boxShadow]), ['rgba(0, 0, 0, 0)', `${await tokenColor(page, 'ink')} 0px 0px 0px 1.5px inset`], 'outlined in ink, on what is behind it: white is for cards')
+  assert.deepEqual(await plus.evaluate((b) => [getComputedStyle(b).backgroundColor, getComputedStyle(b).color, getComputedStyle(b).boxShadow]), [await tokenColor(page, 'forest'), await tokenColor(page, 'on-forest'), 'none'], 'filled strong green, its words and + in its ink, no outline')
   assert.equal(await side.getByRole('button', { name: 'New profile' }).count(), 1, 'and no New profile row')
   assert.equal(await side.locator('.ai-app, [data-icon="sparkle"]').count(), 0, 'no AI card')
   await shot(page, 'laptop-you')
@@ -2517,7 +2616,7 @@ test("a message to one of the person's own profiles: with the seed held since th
   say("a message from the person's student to their own tutor: sent, counted, opened")
 })
 
-test('one passkey per person: after Forget, Start finds it, straight to Home; with the passkey prompt closed, Start found nothing, and I already use Forest finds it', async () => {
+test('one passkey per person: after Forget, Start finds it, straight to Home; with the passkey prompt closed, Start stays, with I already use Forest, which finds it', async () => {
   const { page, counts, cdp, authenticator } = first
   await button(page, 'You').click()
   await button(page, 'Forget this device').click()
@@ -2530,17 +2629,18 @@ test('one passkey per person: after Forget, Start finds it, straight to Home; wi
   await button(page, 'You').click()
   await button(page, 'Forget this device').click()
   await button(page, 'Forget').click()
-  // The person closes the passkey prompt: a browser can't tell that from no passkey, so Start found nothing.
+  // The person closes the passkey prompt: a known passkey that doesn't answer, so Start stays, with I already use Forest, and nothing made.
   await closeTheSheetOnce(page)
   await button(page, 'Start').click()
-  await page.getByRole('region', { name: 'Start found nothing' }).waitFor()
+  await button(page, 'I already use Forest').waitFor()
+  assert.equal(counts.created, 1, 'a known passkey asked, none made')
   await shot(page, 'start-closed-known')
   await button(page, 'I already use Forest').click()
   await page.locator('button.card', { hasText: TUTOR_WORDS }).waitFor({ timeout: 60_000 })
   assert.equal(counts.created, 1, 'and no second passkey')
   const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId: authenticator })
   assert.equal(credentials.length, 1)
-  say('one passkey: found after Forget, straight to Home; a closed prompt, Start found nothing, I already use Forest, and never a second')
+  say('one passkey: found after Forget, straight to Home; a closed prompt, Start and I already use Forest, and never a second')
 })
 
 /** The live, locked backup/<id> entries of the Profiles folder at `wallet`, as anyone reads them. */
@@ -2859,7 +2959,7 @@ test("24 words: Passkeys' Your 24 recovery words, a page of its own with its one
   await page.locator('button.card').first().waitFor()
   const cards = (await page.locator('button.card .nm2').allTextContents()).sort()
 
-  // Another browser, which lists a Forest of its own: a passkey just made, Get verified, and back; its passkey sheet closed at Start, Start found nothing; I already use Forest, closed again, No passkey found, and Type my 24 words.
+  // Another browser, which lists a Forest of its own: a passkey just made, Get verified, and back; its passkey sheet closed at Start, Start stays with I already use Forest; closed again, No passkey found, and Type my 24 words.
   const other = await phone()
   await other.page.goto(APP)
   await imNew(other)
@@ -3870,6 +3970,9 @@ test("no review of one's own profiles: from their student, about their tutor, re
 
 type AiApp = Awaited<ReturnType<typeof aiApp>>
 type Answer = { isError?: boolean; content: Array<{ text: string }> }
+/** The profiles list_my_profiles names, each by its label and what its key can do, the rest of what it says of them left out. */
+const actsFor = (answer: { profiles: Array<{ label: string; can: string[] }> }) => ({ profiles: answer.profiles.map(({ label, can }) => ({ label, can })) })
+
 /** A tool's answer to the AI app, as JSON; an error answer throws, with its text. */
 async function tool(ai: AiApp, name: string, args: Record<string, unknown> = {}): Promise<any> {
   const r = (await ai.client.callTool({ name, arguments: args })) as Answer
@@ -3886,7 +3989,7 @@ const BY_THE_AI_BODY = { description: BY_THE_AI, [L.choice]: valuesIn(L.choice).
 /** An AI app, as services' tests make one (mcp/test/setup.ts): the MCP SDK's own client, whose first call that acts gets the challenge, and the address it sends the browser to, to log in. */
 async function aiLogin(): Promise<AiApp> {
   const ai = await aiApp(mcp.origin)
-  await assert.rejects(ai.client.callTool({ name: 'my_profiles', arguments: {} }), (err: Error) => err.constructor.name === 'UnauthorizedError')
+  await assert.rejects(ai.client.callTool({ name: 'list_my_profiles', arguments: {} }), (err: Error) => err.constructor.name === 'UnauthorizedError')
   return ai
 }
 
@@ -3936,11 +4039,11 @@ test("an AI app's login: the connect page, its name and its redirect's host, the
   await ai.transport.finishAuth(await code)
   assert.equal(counts.asserted - asked, 1, 'one unlock')
 
-  // The AI acts: its profiles, one, with every switch; it reads its profile entry and writes a listing.
-  assert.deepEqual(await tool(ai, 'my_profiles'), { profiles: [{ label: TUTOR_LABEL, can: SWITCHES }] })
-  const profile = await tool(ai, 'read', { label: TUTOR_LABEL, path: 'profile' })
-  assert.deepEqual([profile.body.market, profile.body.role], [LESSONS, L.offer.role])
-  await tool(ai, 'write', { label: TUTOR_LABEL, path: 'listing/by-the-ai', body: BY_THE_AI_BODY })
+  // The AI acts: its profiles, one, with every switch; it reads that profile in full and posts a listing.
+  assert.deepEqual(actsFor(await tool(ai, 'list_my_profiles')), { profiles: [{ label: TUTOR_LABEL, can: SWITCHES }] })
+  const profile = await tool(ai, 'list_my_profiles', { label: TUTOR_LABEL })
+  assert.deepEqual([profile.label, profile.listings], [`${LESSONS}/${L.offer.role}`, []])
+  await tool(ai, 'post_listing', { label: TUTOR_LABEL, id: 'by-the-ai', fields: BY_THE_AI_BODY })
   await backToTheApp(page)
   await page.locator('button.card', { hasText: TUTOR_WORDS }).click()
   await offerCard(page, BY_THE_AI).waitFor()
@@ -4132,17 +4235,17 @@ test("Your AI: the AI app and how many of this device's profiles it acts for, an
   /** One tick and Save, and the AI's profiles after it, with no new login; `unlocks`, how many it asked: one, or none with the seed held. Ticking alone asks nothing and changes nothing. */
   const tickOne = async (words: string, ticked: boolean, profiles: string[], count: string, unlocks: number) => {
     const asked = counts.asserted
-    const before = await tool(ai, 'my_profiles')
+    const before = actsFor(await tool(ai, 'list_my_profiles'))
     await page.getByRole('checkbox', { name: words }).click()
     await page.getByRole('checkbox', { name: words, checked: ticked }).waitFor()
     assert.equal(counts.asserted - asked, 0, 'ticking asks nothing')
-    assert.deepEqual(await tool(ai, 'my_profiles'), before, 'and changes nothing until Save')
+    assert.deepEqual(actsFor(await tool(ai, 'list_my_profiles')), before, 'and changes nothing until Save')
     await button(page, 'Save').click()
     await open.waitFor({ state: 'detached', timeout: 60_000 })
     assert.equal(await row.locator('.two > span').textContent(), count)
     assert.equal(await page.locator('p.line').count(), 0, (await page.locator('p.line').allTextContents()).join(' '))
     assert.equal(counts.asserted - asked, unlocks, unlocks ? 'one unlock' : 'nothing asked: the seed held')
-    assert.deepEqual(await tool(ai, 'my_profiles'), { profiles: [...profiles].sort().map((label) => ({ label, can: SWITCHES })) }, 'in label order')
+    assert.deepEqual(actsFor(await tool(ai, 'list_my_profiles')), { profiles: [...profiles].sort().map((label) => ({ label, can: SWITCHES })) }, 'in label order')
     await row.click()
     await open.waitFor()
   }
@@ -4159,7 +4262,7 @@ test("Your AI: the AI app and how many of this device's profiles it acts for, an
   await disconnecting.getByRole('button', { name: 'Disconnect' }).click()
   await row.waitFor({ state: 'detached', timeout: 60_000 })
   assert.equal(counts.asserted - asked, 0, 'nothing asked: the seed held')
-  await assert.rejects(ai.client.callTool({ name: 'my_profiles', arguments: {} }), (err: Error) => err.constructor.name === 'UnauthorizedError', 'its next call refused')
+  await assert.rejects(ai.client.callTool({ name: 'list_my_profiles', arguments: {} }), (err: Error) => err.constructor.name === 'UnauthorizedError', 'its next call refused')
   assert.deepEqual(JSON.parse((await kept(page))['forest.connections']!), [])
   await button(page, 'Back').click()
   await button(page, 'Home').click()
@@ -4170,7 +4273,7 @@ test("Your AI: the AI app and how many of this device's profiles it acts for, an
   say('an AI app given a profile, one taken away and given back, each with Save, and disconnected; its listing kept')
 })
 
-test("a new phone at a connect page, nothing set up: Start, finding nothing; I'm new, the face check and a first profile, then Continue back to the connect page, its one profile ticked; Connect", async () => {
+test("a new phone at a connect page, nothing set up: Start, which makes its passkey; the face check and a first profile, then Continue back to the connect page, its one profile ticked; Connect", async () => {
   const p = await phone()
   const login = await aiLogin()
   await p.page.goto(login.app.authorization!.href)
@@ -4189,7 +4292,7 @@ test("a new phone at a connect page, nothing set up: Start, finding nothing; I'm
   await button(p.page, 'Connect').click()
   await login.transport.finishAuth(await code)
   assert.equal(p.counts.asserted - asked, 0, 'nothing asked: the seed held since the unlock back from the check')
-  assert.deepEqual(await tool(login, 'my_profiles'), { profiles: [{ label: STUDENT_LABEL, can: SWITCHES }] })
+  assert.deepEqual(actsFor(await tool(login, 'list_my_profiles')), { profiles: [{ label: STUDENT_LABEL, can: SWITCHES }] })
 
   // A profile made later, with an AI app connected: the sheet turns into what was made, the AI app ticked; Done gives it the profile.
   await p.page.goto(APP)
@@ -4206,7 +4309,7 @@ test("a new phone at a connect page, nothing set up: Start, finding nothing; I'm
   await shot(p.page, 'made-with-ai')
   await madeSheet.getByRole('button', { name: 'Done', exact: true }).click()
   await madeSheet.waitFor({ state: 'detached', timeout: 60_000 })
-  assert.deepEqual((await tool(login, 'my_profiles')).profiles.map((x: { label: string }) => x.label).sort(), [STUDENT_LABEL, TUTOR_LABEL].sort(), 'given to the AI app')
+  assert.deepEqual((await tool(login, 'list_my_profiles')).profiles.map((x: { label: string }) => x.label).sort(), [STUDENT_LABEL, TUTOR_LABEL].sort(), 'given to the AI app')
 
   // Delete profile, from its ···: Delete this profile?, its three lines; Delete profile, red, then Home without it; its folder empty at the host; the AI app acts for it no more.
   await p.page.keyboard.press('Escape')
@@ -4229,7 +4332,7 @@ test("a new phone at a connect page, nothing set up: Start, finding nothing; I'm
   await homeTitle(p.page).waitFor({ timeout: 60_000 })
   assert.equal(await p.page.locator('button.card', { hasText: TUTOR_WORDS }).count(), 0, 'Home without it')
   assert.deepEqual([...liveContent(await readFolder([services.host], address, Date.now()))].map(([path]) => path), [], 'nothing live in its folder at the host')
-  assert.deepEqual((await tool(login, 'my_profiles')).profiles.map((x: { label: string }) => x.label), [STUDENT_LABEL], 'the AI app acts for it no more')
+  assert.deepEqual((await tool(login, 'list_my_profiles')).profiles.map((x: { label: string }) => x.label), [STUDENT_LABEL], 'the AI app acts for it no more')
   // Made again: the same profile, at the same address.
   await p.page.locator('main .titled').getByRole('button', { name: 'New profile' }).click()
   await made(p.page, TUTOR_WORDS)
@@ -4259,7 +4362,7 @@ test("a connector that isn't ours: one line, nothing else; a request that ran ou
 })
 
 test("a face seen before, in the box: its answer, Use my other passkey first and Verify with your ID; Use my other passkey asks for the passkey the person uses, adds the one made here by mistake to it, and they're in; from then this browser's own passkey opens their Forest", async () => {
-  // Someone verified in one browser; in a second, I'm new by mistake, and the face check.
+  // Someone verified in one browser; in a second, a passkey made by mistake, and the face check.
   const a = await phone()
   await newPerson(a)
   await onward(a)
@@ -4281,7 +4384,7 @@ test("a face seen before, in the box: its answer, Use my other passkey first and
   await box.getByText("If it's you, sign in with your other passkey. If not, verify with your ID.").waitFor()
   assert.equal(await box.locator('.sun-round [data-icon="exclamation-mark"]').count(), 1, 'the yellow round !')
   assert.equal(await box.locator('.sun-round').evaluate((r) => getComputedStyle(r).backgroundColor), await tokenColor(b.page, 'sun'), 'yellow')
-  assert.deepEqual(await box.locator('.answer .stack > button').evaluateAll((x) => x.map((y) => [y.textContent, y.className])), [['Use my other passkey', 'primary'], ['Verify with your ID', '']], 'Use my other passkey, strong green, then Verify with your ID, outlined')
+  assert.deepEqual(await box.locator('.answer .stack > button').evaluateAll((x) => x.map((y) => [y.textContent, y.className])), [['Use my other passkey', 'primary'], ['Verify with your ID', ''], ['I already use Forest', 'text-link']], 'Use my other passkey, strong green, then Verify with your ID, outlined, and I already use Forest, quiet')
   await shot(b.page, 'face-seen')
   const already = box.getByRole('button', { name: 'Use my other passkey' })
 
@@ -4308,6 +4411,42 @@ test("a face seen before, in the box: its answer, Use my other passkey first and
   await a.context.close()
   await b.context.close()
   say("a face seen before: its answer in the box; Use my other passkey added this browser's passkey to the person's, and it opens their Forest from then")
+})
+
+test("a face seen before, in the box, I already use Forest: quiet under its buttons; any Forest passkey asked, the person's answers, they're in with it, and the passkey made here by mistake is dropped", async () => {
+  const a = await phone()
+  await newPerson(a)
+  await onward(a)
+  await a.page.getByRole('heading', { name: 'Your first profiles' }).waitFor({ timeout: 90_000 })
+  const b = await phone()
+  await answerFrom(b, a)
+  await answer(b.context, `${services.verifier}/face/stamp`, 403, { error: 'known_face' })
+  await b.page.goto(APP)
+  await imNew(b)
+  await b.page.getByRole('heading', { name: 'Get verified' }).waitFor({ timeout: 60_000 })
+  await checkCard(b.page, 'Face').click()
+  await agreed(b.page)
+  await diditSays(b.page, 'didit:completed')
+  const box = boxOf(b.page)
+  await box.getByRole('heading', { name: 'Someone with a similar face is already verified' }).waitFor({ timeout: 60_000 })
+  const link = box.getByRole('button', { name: 'I already use Forest' })
+  assert.match((await link.getAttribute('class')) ?? '', /text-link/, 'quiet: a text link')
+  const under = await box.locator('.answer .stack > button').evaluateAll((x) => x.map((y) => y.textContent))
+  assert.deepEqual(under, ['Use my other passkey', 'Verify with your ID', 'I already use Forest'], 'under its buttons')
+  await shot(b.page, 'face-seen-already')
+  const [made] = JSON.parse((await kept(b.page))['forest.passkeys']!) as string[]
+  const asked = a.counts.asserted
+  await link.click()
+  await b.page.getByRole('heading', { name: 'Your first profiles' }).waitFor({ timeout: 90_000 })
+  assert.equal(a.counts.asserted - asked, 1, 'the passkey the person uses, asked once')
+  const local = await kept(b.page)
+  assert.notEqual(JSON.parse(local['forest.passkey']!), made, 'in with the passkey they use')
+  assert.equal((JSON.parse(local['forest.passkeys']!) as string[]).includes(made!), false, 'the one made here dropped')
+  assert.equal((await backupsOn(JSON.parse(local['forest.folder']!).address)).length, 0, 'and never added to their Forest')
+  assert.equal(JSON.parse(local['forest.folder']!).address, JSON.parse((await kept(a.page))['forest.folder']!).address, "the first browser's Forest")
+  await a.context.close()
+  await b.context.close()
+  say('a face seen before: I already use Forest, quiet; in with the passkey they use, the one made here dropped')
 })
 
 test("the ID check's answers, in the box: an ID it couldn't accept, Keep trying while the payment has a session left, the payment page skipped; on its last, Too many failed tries, nothing charged; Skip cancels the payment at the verifier; a person seen before, under another passkey; too young; an error of the app's or a service's, Try again; then both checks Verified, Continue strong green", async () => {
@@ -4734,12 +4873,12 @@ test("a test seed: Give credits from its link, on a checked person's phone; its 
   await page.getByText('Your AI can use it. Go back to your chat.', { exact: true }).waitFor({ timeout: 60_000 })
   await page.getByRole('heading', { name: `${roleWords(L.request.role)} profile created` }).waitFor()
   await shot(page, 'made-from-a-link')
-  const theirs = await tool(bot, 'my_profiles')
+  const theirs = await tool(bot, 'list_my_profiles')
   assert.deepEqual(theirs.profiles.map((x: { label: string }) => x.label).sort(), [STUDENT_LABEL, TUTOR_LABEL].sort(), 'the AI acts for both')
   await button(page, 'Done').click()
 
   // The AI posts a listing; a link to it opens its offer page, and one to the profile, the profile.
-  await tool(bot, 'write', { label: TUTOR_LABEL, path: 'listing/from-the-test', body: BY_THE_AI_BODY })
+  await tool(bot, 'post_listing', { label: TUTOR_LABEL, id: 'from-the-test', fields: BY_THE_AI_BODY })
   await page.goto(`${APP}#/${TUTOR_LABEL}/listing/from-the-test`)
   await page.locator('main .offer-page, main').getByText(BY_THE_AI, { exact: false }).first().waitFor({ timeout: 30_000 })
   await page.goto(`${APP}#/${TUTOR_LABEL}`)
@@ -5051,8 +5190,9 @@ test("the app on a laptop: Home's profiles in columns, each a block, its header 
   await pickProfile(page, longest.words)
   await side.getByRole('button', { name: 'Home', exact: true }).click()
   await homeTitle(page).waitFor()
-  // The profiles in columns of about 300px, each a block: its header on a light tint of its market's color, its avatar with
-  // no mark (the sidebar holds the profile's), its market and role, its rating; New profile at the top right.
+  // The profiles in columns of about 300px, each a block: its header in its market's color whole, solid when it offers, darkened
+  // only as far as small white words need, light when it requests; no avatar, no mark (the sidebar holds the profile's): the
+  // market's icon alone, its market bold and its role soft on one line, its rating "★ 9.9 (41)"; New profile at the top right.
   const blocks = page.locator('main .blocks > section.block')
   await blocks.nth(4).waitFor()
   const boxes = await blocks.evaluateAll((c) => c.map((x) => x.getBoundingClientRect()).map((r) => ({ x: Math.round(r.left), w: r.width })))
@@ -5061,9 +5201,22 @@ test("the app on a laptop: Home's profiles in columns, each a block, its header 
   assert.equal(await page.locator('main button.card.profile-card').count(), 0, 'blocks, not cards')
   const sellerBlock = blocks.filter({ hasText: SELLER_WORDS })
   const sellerHead = sellerBlock.locator('button.block-head')
-  await sellerHead.locator('.rt2 .rate').waitFor({ timeout: 30_000 })
-  assert.deepEqual(await sellerHead.evaluate((h) => [(h as HTMLElement).style.getPropertyValue('--h'), h.querySelectorAll('.corner').length, h.querySelector('.nm2')!.textContent]), [colorOf(SHOP), 0, SELLER_WORDS], "on its market's tint, no mark, its market and role")
-  assert.notEqual(await sellerHead.evaluate((h) => getComputedStyle(h).backgroundColor), await sellerBlock.evaluate((b) => getComputedStyle(b).backgroundColor), 'a tint, over the white block')
+  await sellerHead.locator('.bh-rate').waitFor({ timeout: 30_000 })
+  const seller = SELLER_LABEL.split('/')
+  const offersSide = MARKETS.market(seller[0]!)!.roles.find((r) => r.role === seller[1])!.listings === 'offers'
+  assert.deepEqual(
+    await sellerHead.evaluate((h) => [(h as HTMLElement).style.getPropertyValue('--h'), h.className, h.querySelectorAll('.corner, .av').length, h.querySelector('.bh-name')!.textContent, h.querySelector('.bh-name strong')!.textContent, getComputedStyle(h.querySelector('.bh-name')!).whiteSpace, (h.querySelector('.bh-icon svg') as SVGElement | null)?.dataset.icon]),
+    [colorOf(SHOP), offersSide ? 'block-head solid' : 'block-head light', 0, SELLER_WORDS, marketWords(SHOP), 'nowrap', MARKETS.market(SHOP)!.icon ?? undefined],
+    'its market\'s color, solid or light as its role posts; no avatar, no mark; the market bold and the role on one line; the icon alone',
+  )
+  assert.match((await sellerHead.locator('.bh-rate').textContent())!, /^\d+\.\d \(\d+\)$|^\d+ (vouch|vouches|report|reports|review|reviews)/, 'its rating, "9.9 (41)" beside its star, or what came with no score yet')
+  const headColors = await sellerHead.evaluate((h) => [getComputedStyle(h).backgroundColor, getComputedStyle(h).color])
+  if (offersSide) {
+    assert.equal(headColors[1], 'rgb(255, 255, 255)', 'solid: white words')
+    assert.ok(againstWhite(headColors[0]!) >= 4.5, `on its color darkened as far as small white words need: ${headColors[0]}`)
+  }
+  else assert.notEqual(headColors[0], await sellerBlock.evaluate((b) => getComputedStyle(b).backgroundColor), 'a light tint, over the white block')
+  assert.equal(await blocks.getByText('No reviews', { exact: true }).count(), 0, 'never "No reviews" on a block')
   assert.match((await page.locator('main .titled').getByRole('button', { name: 'New profile' }).getAttribute('class')) ?? '', /primary/, "strong green: Home's one action")
   await page.locator('main').getByRole('group', { name: "How you're verified" }).waitFor()
   // Under each header, its offers as lines (photo, title, price), up to two, then how many more, which opens the profile; or
@@ -5074,6 +5227,7 @@ test("the app on a laptop: Home's profiles in columns, each a block, its header 
   await lines(sellerBlock).nth(Math.min(sold, 2) - 1).waitFor({ timeout: 30_000 })
   assert.equal(await lines(sellerBlock).count(), Math.min(sold, 2), 'up to two, none new')
   assert.equal(await lines(sellerBlock).locator('.thumb').count(), Math.min(sold, 2), 'each its picture')
+  assert.deepEqual(await lines(sellerBlock).first().evaluate((l) => [Math.round(l.querySelector('.thumb')!.getBoundingClientRect().width), getComputedStyle(l.querySelector('.offer-title')!).textOverflow, getComputedStyle(l.querySelector('.offer-title')!).whiteSpace]), [32, 'ellipsis', 'nowrap'], 'one line: its photo at 32px, its title cut with …')
   const tutorBlock = blocks.filter({ hasText: TUTOR_WORDS })
   const offered = (await entriesOf(tutor, 'listing')).length
   assert.ok(offered > 2, `the tutor offers more than two: ${offered}`)
@@ -5156,7 +5310,7 @@ test("the app on a laptop: Home's profiles in columns, each a block, its header 
   // sidebar; then a listing an older market shaped, one to update, in the profile made across the deploy: the yellow ! on its
   // row in the sidebar and on its line on Home, and nothing moves.
   const sideRows = side.locator('button.nav.profile .named')
-  const blockNames = page.locator('main .blocks > section.block .block-head .nm2')
+  const blockNames = page.locator('main .blocks > section.block .block-head .bh-name')
   await side.getByRole('button', { name: 'Home', exact: true }).click()
   await homeTitle(page).waitFor()
   const order = await sideRows.allTextContents()
@@ -5308,6 +5462,7 @@ test("Email: Off to start; Turn on, then Which profiles? in a sheet, every profi
   assert.ok(Object.keys(everyone).length >= 4 && Object.values(everyone).every((t) => t === 'true'), `every profile on to start: ${Object.keys(everyone).length}`)
   assert.ok(Object.keys(everyone).includes(dotted(TUTOR_WORDS)), 'each as Market · role')
   assert.equal(await which.locator('.tick.round').count(), Object.keys(everyone).length, 'round ticks')
+  assert.deepEqual(await which.locator('.tick.round.on').first().evaluate((t) => [getComputedStyle(t).backgroundColor, getComputedStyle(t).color]), [await tokenColor(page, 'forest'), await tokenColor(page, 'on-forest')], "on: the strong green, its tick in the strong green's ink, since it can be unticked")
   assert.equal(await which.locator('.row .av').count(), Object.keys(everyone).length, 'each its avatar')
   await which.getByText("Forest's host will know these share your email.", { exact: true }).waitFor()
   assert.ok(await asks(which.getByRole('button', { name: 'Continue' })), 'Continue asks the passkey: the seed is dropped')
@@ -5643,7 +5798,7 @@ async function idCheckSays(context: BrowserContext, id: { forSale: boolean; test
   })
 }
 
-test("the ID check while the verifier doesn't sell it: nowhere, not on Get verified, You or Home; a face seen before offers Use my other passkey alone; sold with a live key, its card with no test line", async () => {
+test("the ID check while the verifier doesn't sell it: nowhere, not on Get verified, You or Home; a face seen before offers Use my other passkey, and I already use Forest; sold with a live key, its card with no test line", async () => {
   const a = await phone()
   await idCheckSays(a.context, { forSale: false, testPayments: false })
   await a.page.goto(APP)
@@ -5674,7 +5829,7 @@ test("the ID check while the verifier doesn't sell it: nowhere, not on Get verif
   assert.equal(await badges.locator('[data-icon="identification-card"]').count(), 0, "Home: no ID outline")
   assert.equal(await badges.locator('[data-icon="scan-smiley"]').count(), 1, 'the face badge')
 
-  // A second browser, I'm new by mistake, the same face: the ID check isn't there to point to, so Use my other passkey alone.
+  // A second browser, a passkey made by mistake, the same face: the ID check isn't there to point to, so Use my other passkey, and I already use Forest under it.
   const b = await phone()
   await idCheckSays(b.context, { forSale: false, testPayments: false })
   await answer(b.context, `${services.verifier}/face/stamp`, 403, { error: 'known_face' })
@@ -5686,7 +5841,7 @@ test("the ID check while the verifier doesn't sell it: nowhere, not on Get verif
   await diditSays(b.page, 'didit:completed')
   const box = boxOf(b.page)
   await box.getByRole('heading', { name: 'Someone with a similar face is already verified' }).waitFor({ timeout: 60_000 })
-  assert.deepEqual(await box.locator('.answer .stack > button').allTextContents(), ['Use my other passkey'], 'no Verify with your ID while it is not sold')
+  assert.deepEqual(await box.locator('.answer .stack > button').allTextContents(), ['Use my other passkey', 'I already use Forest'], 'no Verify with your ID while it is not sold')
   await shot(b.page, 'face-seen-not-for-sale')
 
   // Sold with a live key: the ID card, as it is, with no test line.
