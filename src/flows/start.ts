@@ -7,6 +7,9 @@
 // met there that was never verified. Someone whose stamps all come from keys the verifier no longer
 // signs with has their profiles and AI apps listed as if verified, then goes to Get verified, which
 // says their earlier check no longer counts; once they check again, Continue takes them to Home.
+// Someone with profiles and no stamp at all, whose face was deleted when it was all they held
+// (flows/deletion.ts), goes in with their profiles listed, to Home, like a verified person: their
+// profiles carry no badge, and Get verified is a tap away.
 // A test seed, from its words, is in at once, with no verification (`enterTest`).
 
 import { mainKey } from '@foundationforest/keys'
@@ -26,12 +29,12 @@ export type Entered = { to: 'profiles' } | { to: 'verify'; step: Step; again?: t
 export async function enter(s: Services & Where, passkey: Passkey, prove: Prove): Promise<Entered> {
   knowPasskey(passkey.id)
   const r = await resume(s, passkey.id, passkey.seed, prove)
-  if (!r.verified && !r.again) return { to: 'verify', step: r.step, ...(r.never && { never: true }) }
-  const labels = (r.verified ? r.labels : r.again!.labels).filter(listed)
+  if (!r.verified && !r.again && !r.unchecked) return { to: 'verify', step: r.step, ...(r.never && { never: true }) }
+  const labels = (r.verified ? r.labels : (r.again ?? r.unchecked)!.labels).filter(listed)
   const profiles = await Promise.all(labels.map(async (label) => ({ label, address: (await mainKey(passkey.seed, label)).address })))
   await findConnections(s, passkey.seed, labels)
   saveProfiles(profiles)
-  if (!r.verified) return { to: 'verify', step: r.step, again: true }
+  if (!r.verified && r.again) return { to: 'verify', step: r.step, again: true }
   usePasskey(passkey.id)
   return { to: 'profiles' }
 }

@@ -1,11 +1,12 @@
 // A market's roles, a sheet from its tile on Your first profiles or New profile (NewProfile.tsx): the
 // market's icon on its color; its name; "Beta" under it for a beta market; its summary (the one line
-// its file gives for where someone picks a market). Then each role a row: its avatar (the profile it
-// would be, its market's icon on its color, solid when it offers, light when it requests) and its
-// name, and at its right Create, strong green, with its plus (or the unlock icon while a tap will ask
-// the passkey), or, for a role the person has, a round soft green ✓ that opens it. Create makes the
-// profile right there, as New profile always has (flows/profile.ts), and the sheet stays open, the
-// row its ✓ now.
+// its file gives for where someone picks a market). Then each role a row, the whole row one button:
+// its avatar (the profile it would be, its market's icon on its color, solid when it offers, light
+// when it requests) and its name, and at its right, for a role the person has, a plain strong green
+// check, the row opening that profile; for one they don't, Create, in strong green words, with its
+// plus (or the unlock icon while a tap will ask the passkey), the row making it there, the loader in
+// place of the words meanwhile, as New profile always has (flows/profile.ts), and the sheet stays
+// open, the row its check now.
 //
 // When an AI app acts for some of the person's profiles, Create turns the sheet into what was made: a
 // round soft green ✓ and "<Role> profile created", the market under it; "Your AI can use it" ("Your
@@ -150,19 +151,24 @@ export function MarketSheet({ market, mine, link, onOpen, onClose }: Props) {
         {market.roles.map((p) => {
           const had = mine.find((q) => q.label === p.label)
           return (
-            <div key={p.label} className="row role-row">
+            <button
+              key={p.label}
+              type="button"
+              className="row role-row"
+              disabled={!had && make.busy}
+              aria-label={had ? `Open ${p.role}` : `Create ${p.role}`}
+              onClick={() => (had ? onOpen(had.address) : make.run(p.label))}
+            >
               <Avatar label={p.label} size="sm" />
               <strong className="grow">{roleWords(p.role)}</strong>
               {had ? (
-                <button type="button" className="round yours-round" aria-label={`Open ${p.role}`} onClick={() => onOpen(had.address)}>
+                <span className="role-had" aria-hidden>
                   <Icon name="check" bold />
-                </button>
+                </span>
               ) : (
-                <button type="button" className="primary small create" disabled={make.busy} aria-label={`Create ${p.role}`} onClick={() => make.run(p.label)}>
-                  {making === p.label ? <Loader /> : <>{held ? <Icon name="plus" bold /> : <UnlockIcon />}Create</>}
-                </button>
+                <span className="role-make">{making === p.label ? <Loader /> : <>{held ? <Icon name="plus" bold /> : <UnlockIcon />}Create</>}</span>
               )}
-            </div>
+            </button>
           )
         })}
       </div>

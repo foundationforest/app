@@ -16,7 +16,7 @@ import { config } from './config.ts'
 import { sawKeys } from './elsewhere-ai.ts'
 import { aboutOf } from './about.ts'
 import { type Mark, allMessagesMark, messagesMark, offerMark, profileMark } from './counts.ts'
-import { CHANGED, type Check, type Connection, type Email, type IdShown, type Profile, checks, connections, email, folder, ids, madeOf, names, profiles, seen } from './device.ts'
+import { CHANGED, type Check, type Connection, type Email, type IdShown, type Profile, checks, connections, deletion, email, folder, ids, madeOf, names, profiles, seen } from './device.ts'
 import { type Card, readCard } from './flows/cards.ts'
 import { type Backup, backupsAt } from './flows/backups.ts'
 import { type IdCheck, idCheckOf } from './flows/verify.ts'
@@ -65,6 +65,17 @@ export function useNames(): Record<string, string> {
     return () => removeEventListener(CHANGED, changed)
   }, [])
   return all
+}
+
+/** The day a face deletion runs, as this device keeps it from the Profiles folder (none: nothing waits), read again whenever that changes. */
+export function useDeletion(): string | null {
+  const [kept, setKept] = useState(deletion)
+  useEffect(() => {
+    const changed = () => setKept(deletion())
+    addEventListener(CHANGED, changed)
+    return () => removeEventListener(CHANGED, changed)
+  }, [])
+  return kept
 }
 
 /** The morning email, as this device keeps it from the Profiles folder (none: Off), read again whenever that changes. */

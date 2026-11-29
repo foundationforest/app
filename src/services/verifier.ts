@@ -1,6 +1,6 @@
 // The verifier's routes the app calls (services' verifier/README.md, Its API): who it is and its
-// gifts; for each check, a session and the stamp asked for it; the ID check's payment; and a stamp
-// asked back by its stamp number. Each is a POST with a JSON body, so nothing the person sends is in
+// gifts; for each check, a session and the stamp asked for it; the ID check's payment; a stamp
+// asked back by its stamp number, with its face's deletion; and that deletion asked for, or undone. Each is a POST with a JSON body, so nothing the person sends is in
 // a URL. A refusal is the verifier's code, said in words.ts's words for the check the person is on.
 
 import { lazy } from '../version.ts'
@@ -144,8 +144,17 @@ export async function askStamp(origin: string, check: Check, ask: { sessionId: s
   throw new Refused(SERVICE, status, body?.error ?? 'internal', check)
 }
 
-/** What the verifier keeps for a stamp number: its face stamp and each ID stamp, from its current keys, each as the Profiles folder keeps it but without its list of facts, which only the answer that signed it carries; and how many free face tries it has left. */
-export type Back = { face: string | null; id: string[]; faceTriesLeft: number }
+/** A face's deletion, as the verifier says it: asked for, and the UTC day it runs; or done, and the day it ran (said for 90 days after). */
+export type Deletion = { state: 'requested'; runsOn: string } | { state: 'done'; doneOn: string }
+
+/** What the verifier keeps for a stamp number: its face stamp and each ID stamp, from its current keys, each as the Profiles folder keeps it but without its list of facts, which only the answer that signed it carries; how many free face tries it has left; and its face's deletion, or null. */
+export type Back = { face: string | null; id: string[]; faceTriesLeft: number; deletion: Deletion | null }
+
+/** A UTC day as the verifier writes one. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+const deletionIn = (d: any): Deletion | null =>
+  d?.state === 'requested' && typeof d.runsOn === 'string' && DAY.test(d.runsOn) ? { state: 'requested', runsOn: d.runsOn } : d?.state === 'done' && typeof d.doneOn === 'string' && DAY.test(d.doneOn) ? { state: 'done', doneOn: d.doneOn } : null
 
 /** The stamps the verifier signed for this stamp number, asked back, and its free face tries left. A stamp not from the current key of its check is left out. */
 export async function stampsBack(origin: string, stampNumber: bigint): Promise<Back> {
@@ -158,5 +167,20 @@ export async function stampsBack(origin: string, stampNumber: bigint): Promise<B
   }
   const ids = Array.isArray(body?.id) ? await Promise.all(body.id.map((s: unknown) => back('id', s))) : []
   const left = Number.isSafeInteger(body?.faceTriesLeft) ? (body.faceTriesLeft as number) : 0
-  return { face: await back('face', body?.face), id: ids.filter((s): s is string => s !== null), faceTriesLeft: Math.max(0, left) }
+  return { face: await back('face', body?.face), id: ids.filter((s): s is string => s !== null), faceTriesLeft: Math.max(0, left), deletion: deletionIn(body?.deletion) }
+}
+
+/** The person's face deleted for this stamp number, 28 days on: the UTC day it runs, the same asked again while it waits. */
+export async function deleteFace(origin: string, stampNumber: bigint): Promise<string> {
+  const { status, body } = await call(SERVICE, `${origin}/delete`, { stampNumber: stampNumber.toString() })
+  const deletion = deletionIn(body?.deletion)
+  if (status !== 200 || deletion?.state !== 'requested') throw new Refused(SERVICE, status, body?.error ?? 'internal')
+  return deletion.runsOn
+}
+
+/** The face's deletion undone, while it waits. None waiting (undone elsewhere, or run) is no error: nothing waits either way. */
+export async function undoDeleteFace(origin: string, stampNumber: bigint): Promise<void> {
+  const { status, body } = await call(SERVICE, `${origin}/delete/undo`, { stampNumber: stampNumber.toString() })
+  if (status === 200 || body?.error === 'nothing_to_undo') return
+  throw new Refused(SERVICE, status, body?.error ?? 'internal')
 }

@@ -54,6 +54,7 @@ import { type About, type Price, about, askStamp, checkOfStamp, counted, faceSes
 import { Said, verifierSays } from '../words.ts'
 import type { Prove } from './profile.ts'
 import { addTo, openProfiles } from './profiles.ts'
+import { landDeletion } from './deletion.ts'
 import { showStamps } from './stamps.ts'
 
 /**
@@ -421,7 +422,7 @@ export async function advance(s: Services, passkey: string, seed: Uint8Array, pr
  * their verification stopped at, with `again` when the folder holds stamps that all count for
  * nothing, and its labels, and `never` when the folder holds no stamp and no profile at all.
  */
-export type Standing = { verified: true; labels: string[] } | { verified: false; step: Step; again?: { labels: string[] }; never?: true }
+export type Standing = { verified: true; labels: string[] } | { verified: false; step: Step; again?: { labels: string[] }; never?: true; unchecked?: { labels: string[] } }
 
 /**
  * Where the person whose seed this is stands: verified, with a stamp from one of the verifier's
@@ -430,12 +431,19 @@ export type Standing = { verified: true; labels: string[] } | { verified: false;
  * now. A verified person's ID check under way stays under way, to go on from You or Home. One whose
  * stamps all come from keys the verifier no longer signs with is not verified: they check again. A
  * check under way that will never pass is dropped here, as the box would drop it. `never`: no stamp,
- * no profile, and no check under way on this device.
+ * no profile, and no check under way on this device. `unchecked`: profiles but no stamp at all, as
+ * after a face deletion when the face was all the person held (flows/deletion.ts): they go in with
+ * their profiles, which carry no badge, and check again from Get verified when they choose. A face
+ * deletion whose day has come is landed first. A face stamp the verifier still serves after its
+ * deletion is kept again only when the folder lists no profile: a stamp never kept can't have made
+ * one, so a folder with profiles and no face stamp had it taken out.
  */
 export async function resume(s: Services, passkey: string, seed: Uint8Array, prove: Prove): Promise<Standing> {
-  const folder = await openProfiles(seed, s.host)
+  let folder = await openProfiles(seed, s.host)
+  if (await landDeletion(s, seed, folder)) folder = await openProfiles(seed, s.host)
   const u = mine(passkey)
-  if (folder.held.length) await noteChecks(s, folder.held)
+  // With profiles and no stamp left (a face deleted), no check either.
+  if (folder.held.length || folder.labels.length) await noteChecks(s, folder.held)
   if ((await counted(s.verifier, folder.stamps)).length) {
     if (u?.kept) await finishShowing(s, passkey, seed, prove)
     else if (u?.check === 'face') {
@@ -454,15 +462,16 @@ export async function resume(s: Services, passkey: string, seed: Uint8Array, pro
     step = stepOf(passkey)
   }
   if (step.at === 'start' || step.at === 'choose') {
-    // Stamps signed and never kept: a device lost after the signing.
+    // Stamps signed and never kept: a device lost after the signing. A face stamp, only with no profile yet.
     const back = await stampsBack(s.verifier, stampNumber)
-    const signed = [...back.id, ...(back.face ? [back.face] : [])]
+    const signed = [...back.id, ...(back.face && !folder.labels.length ? [back.face] : [])]
     if (signed.length) step = { at: 'signed', stamps: signed }
   }
   if (step.at !== 'signed') {
     // Never verified: no stamp, no profile, and no check under way on this device for it.
     const never = folder.stamps.length === 0 && folder.labels.length === 0 && !mine(passkey)
-    return { verified: false, step, ...(folder.stamps.length > 0 && { again: { labels: folder.labels } }), ...(never && { never: true }) }
+    const unchecked = folder.stamps.length === 0 && folder.labels.length > 0
+    return { verified: false, step, ...(folder.stamps.length > 0 && { again: { labels: folder.labels } }), ...(never && { never: true }), ...(unchecked && { unchecked: { labels: folder.labels } }) }
   }
   await finish(s, passkey, seed, step.stamps, prove)
   return { verified: true, labels: folder.labels }

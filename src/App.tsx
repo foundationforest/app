@@ -56,7 +56,6 @@ import { opened } from './opened.ts'
 import { intoMessages } from './opening.ts'
 import { About } from './screens/About.tsx'
 import { Backup } from './screens/Backup.tsx'
-import { Framed } from './screens/Framed.tsx'
 import { IdPage } from './screens/IdPage.tsx'
 import { YourData } from './screens/YourData.tsx'
 import { AiApps } from './screens/AiApps.tsx'
@@ -64,6 +63,7 @@ import { AddPasskey } from './screens/AddPasskey.tsx'
 import { Connect, blocked } from './screens/Connect.tsx'
 import { Email } from './screens/Email.tsx'
 import { ConnectAi } from './screens/ConnectAi.tsx'
+import { Credits } from './screens/Credits.tsx'
 import { Home } from './screens/Home.tsx'
 import { Message } from './screens/Message.tsx'
 import { Messages } from './screens/Messages.tsx'
@@ -112,6 +112,7 @@ type Screen =
   | { at: 'message'; to: string; listing?: string }
   | { at: 'you' }
   | { at: 'checks' }
+  | { at: 'credits' }
   | { at: 'document'; path: string }
   | { at: 'connect'; connector: string; request: string }
   | { at: 'connect-ai'; setup?: boolean }
@@ -122,8 +123,6 @@ type Screen =
   | { at: 'words'; setup?: boolean }
   | { at: 'about' }
   | { at: 'data' }
-  | { at: 'privacy' }
-  | { at: 'terms' }
   | { at: 'give'; folder: string }
   | { at: 'nothing'; said: string }
 
@@ -206,6 +205,8 @@ function here(): Screen {
       return { at: 'you' }
     case '/checks':
       return { at: 'checks' }
+    case '/credits':
+      return { at: 'credits' }
     // A profile's messages, with Back to it, or with none named every profile's.
     case '/messages':
       return { at: 'messages', ...(isText(now.only) && { only: now.only }), ...(now.back && { back: true }) }
@@ -226,10 +227,6 @@ function here(): Screen {
       return { at: 'about' }
     case '/data':
       return { at: 'data' }
-    case '/privacy':
-      return { at: 'privacy' }
-    case '/terms':
-      return { at: 'terms' }
   }
   if (path === '/document' && isText(now.path)) return { at: 'document', path: now.path }
   if (path === '/profile' && isText(now.address)) return { at: 'profile', address: now.address }
@@ -413,7 +410,7 @@ function Screens() {
             id={at.id}
             {...(at.again && { again: true })}
             onVerified={() => verified(at.again === true)}
-            onIn={(e) => entered(e, at.id)}
+            onIn={entered}
             onBack={at.setup ? () => go({ at: 'start' }) : back}
             onDeleted={() => go({ at: 'start' })}
           />
@@ -518,9 +515,11 @@ function Screens() {
       case 'message':
         return <Message to={screen.to} {...(screen.listing && { listing: screen.listing })} onSent={(mine, them) => go({ at: 'thread', mine, them })} onBack={back} />
       case 'you':
-        return <You onForgot={() => go({ at: 'start' })} onCheck={addCheck} onChecks={() => go({ at: 'checks' }, true)} onPasskeys={() => go({ at: 'passkeys' }, true)} onAiApps={() => go({ at: 'ai-apps' }, true)} onEmail={() => go({ at: 'email' }, true)} onAbout={() => go({ at: 'about' }, true)} />
+        return <You onForgot={() => go({ at: 'start' })} onCheck={addCheck} onChecks={() => go({ at: 'checks' }, true)} onCredits={() => go({ at: 'credits' }, true)} onPasskeys={() => go({ at: 'passkeys' }, true)} onAiApps={() => go({ at: 'ai-apps' }, true)} onEmail={() => go({ at: 'email' }, true)} onAbout={() => go({ at: 'about' }, true)} />
       case 'checks':
         return <YourChecks onBack={back} onId={(path) => go({ at: 'document', path }, true)} />
+      case 'credits':
+        return <Credits onBack={back} />
       case 'document':
         return <IdPage path={screen.path} onBack={back} />
       case 'passkeys':
@@ -530,13 +529,9 @@ function Screens() {
       case 'email':
         return <Email onBack={back} />
       case 'about':
-        return <About onBack={back} onData={() => go({ at: 'data' }, true)} onPrivacy={() => go({ at: 'privacy' }, true)} onTerms={() => go({ at: 'terms' }, true)} />
+        return <About onBack={back} onData={() => go({ at: 'data' }, true)} />
       case 'data':
         return <YourData onBack={back} />
-      case 'privacy':
-        return <Framed title="Privacy" url={config.privacy} onBack={back} />
-      case 'terms':
-        return <Framed title="Terms" url={config.terms} onBack={back} />
       case 'connect':
         return <Connect connector={screen.connector} request={screen.request} />
       case 'give':
@@ -590,14 +585,13 @@ function onOf(s: Screen): On | null {
     case 'backup':
       return null
     case 'checks':
+    case 'credits':
     case 'passkeys':
     case 'add-passkey':
     case 'ai-apps':
     case 'email':
     case 'about':
     case 'data':
-    case 'privacy':
-    case 'terms':
     case 'document':
       return 'you'
     default:

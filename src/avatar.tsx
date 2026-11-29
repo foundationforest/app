@@ -24,6 +24,31 @@ import { markets, pairOf } from './markets.ts'
 /** A market's color: its number's, in the index's palette; the quiet ink for one the directory doesn't list. */
 export const colorOf = (market: string): string => colorFor(markets.market(market)?.number)
 
+/** A color's red, green and blue, 0 to 1, from #rrggbb. */
+const channels = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number]
+
+/** A color's relative luminance, as WCAG works it out. */
+const luminance = (c: [number, number, number]) => {
+  const [r, g, b] = c.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as [number, number, number]
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/**
+ * A color with black laid over it only as far as small white text on it needs, 4.5:1, in hundredths:
+ * most of the palette needs none, its orange and green about a fifth. Where a solid header carries
+ * white words (Home's blocks on a laptop). A color that isn't #rrggbb (the quiet ink of a market the
+ * directory no longer lists) is given back as it is.
+ */
+export function forWhite(color: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return color
+  const base = channels(color)
+  for (let black = 0; black <= 100; black++) {
+    const c = base.map((x) => x * (1 - black / 100)) as [number, number, number]
+    if (1.05 / (luminance(c) + 0.05) >= 4.5) return `#${c.map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}`
+  }
+  return '#000000'
+}
+
 /** The icon a market's file names, when the app draws it, else null: its avatar then shows its first letter. */
 export const iconOf = (market: string): string | null => {
   const name = markets.market(market)?.icon

@@ -4,7 +4,9 @@
 // outgrew it); its title on one line, cut with "…" (show.ts, `titleOf`); and at its right its first
 // price, with how many more it gives (+1 more), or, for one its market outgrew, "Needs updating" in yellow in its place. Three looks: a card
 // on a profile's page on a phone, a tile in a profile's grid on a laptop, and a line under a
-// profile's block on a laptop's Home. The whole of it opens it. Newest first, what is new or needs
+// profile's block on a laptop's Home: its photo at 32px, else a grey square with a picture icon, its
+// title cut with "…", its price at the right, its unit small ("$35 an hour"), or Needs updating as a
+// small yellow pill. The whole of it opens it. Newest first, what is new or needs
 // the person on top (order.ts).
 
 import type { CSSProperties } from 'react'
@@ -19,6 +21,7 @@ import { photoUrl, photosIn } from '../flows/photos.ts'
 import type { Market } from '../markets.ts'
 import { newFirst } from '../order.ts'
 import { cardLines, morePrices } from '../show.ts'
+import { Icon } from '../icons.tsx'
 import { Corner } from '../ui.tsx'
 
 /** A listing's first photo: the first its market's file fields hold, in the order the market lists them. */
@@ -66,7 +69,13 @@ export function OfferCard({ market, listing, request, mark, look = 'card', onCli
   return (
     <button type="button" className={`offer ${look}`} onClick={onClick}>
       <span className="offer-pic">
-        <Thumb market={market.name} photo={photo} big={look === 'tile'} />
+        {look === 'line' && !photo ? (
+          <span className="thumb nophoto" aria-hidden>
+            <Icon name="image" />
+          </span>
+        ) : (
+          <Thumb market={market.name} photo={photo} big={look === 'tile'} />
+        )}
         <Corner mark={mark} />
       </span>
       <span className="offer-words">

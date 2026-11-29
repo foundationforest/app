@@ -217,9 +217,17 @@ describe('the checks, as the box runs them', () => {
   })
 
   test('a person seen before, under another passkey: You\'re already verified with another passkey, nothing charged; Delete this passkey only while it holds no stamp', async () => {
+    // Her ID checked under her first passkey's seed: its stamp number keeps the scrambled copy of her name and birth date.
+    const first = person('rosalind')
+    await paid(first)
+    await checked(first)
+    await advance(w, first.id, first.seed, proveHere)
+    const hers = w.idCheck.vendorData.get([...w.idCheck.vendorData.keys()].at(-1)!)!
+    freshDevice()
+    // The same ID under a new passkey's seed, Didit matching her face to the first: the verifier's own known_person.
     const p = person('rosalind')
     const payment = await paid(p)
-    await checked(p, idRefused(['POSSIBLE_DUPLICATED_USER']))
+    await checked(p, passedId('rosalind', doc('rosalind'), { knownFaces: [hers] }))
     const err = await refusal(p)
     expect([err.code, err.last]).toEqual(['known_person', true])
     expect(w.payments!.state(payment), 'the hold cancelled at once').toBe('cancelled')

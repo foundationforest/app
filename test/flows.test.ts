@@ -127,7 +127,7 @@ describe('a verification', () => {
     expect((await refused(b))[0]).toBe('known_face')
     expect(stepOf(b.id), 'the session done').toEqual({ at: 'start' })
     expect((await openProfiles(b.seed, w.host)).stamps, 'no stamp kept').toEqual([])
-    expect(await stampsBack(w.verifier, await stampNumberAt(w, b.seed)), 'none signed, its free try used').toEqual({ face: null, id: [], faceTriesLeft: 0 })
+    expect(await stampsBack(w.verifier, await stampNumberAt(w, b.seed)), 'none signed, its free try used').toEqual({ face: null, id: [], faceTriesLeft: 0, deletion: null })
     expect(device.checks()).toEqual([])
   })
 
@@ -147,7 +147,7 @@ describe('a verification', () => {
     const body = (await readFolder([w.host], made.address, Date.now())).current.get('profile')!.entry.body!
     expect(proofsOf(body).map((x) => x.verifier), 'a verification of the face stamp alone').toEqual([w.keys.face])
     expect(await showStamps(w, p.seed, await openProfiles(p.seed, w.host), proveHere), 'nothing more to show').toBe(0)
-    expect(await stampsBack(w.verifier, n), 'the verifier hands back only its own').toEqual({ face: expect.any(String), id: [], faceTriesLeft: 1 })
+    expect(await stampsBack(w.verifier, n), 'the verifier hands back only its own').toEqual({ face: expect.any(String), id: [], faceTriesLeft: 1, deletion: null })
   })
 
   test("every stamp from keys the verifier no longer signs with: Start lists the profiles, then Get verified, saying so; no new profile till a check; then each profile shows the new stamp", async () => {

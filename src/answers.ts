@@ -4,7 +4,8 @@
 //
 // - The face check: a face Didit has seen under another person (known_face), most likely theirs on
 //   a new passkey: from setup, Use my other passkey first, which adds this passkey to the one they
-//   use; a face estimated under the minimum (too_young); and any other refusal, or the free face
+//   use, and quietly under the buttons, while this passkey holds no stamp, I already use Forest,
+//   which goes in with the one they use and drops this one; a face estimated under the minimum (too_young); and any other refusal, or the free face
 //   check used (face_tries_used): Too many failed tries. Each points to the ID check.
 // - The ID check: an ID that couldn't be accepted, while its payment has a session left: Keep
 //   trying, a new session, or Skip, which cancels the payment; on its last session, Too many failed
@@ -20,7 +21,7 @@ import type { Check } from './device.ts'
 import { NotPassed } from './flows/verify.ts'
 
 /** What a button or a link in an answer does. */
-export type Act = 'other-passkey' | 'verify-id' | 'keep-trying' | 'skip' | 'close' | 'delete-passkey' | 'try-again' | 'contact'
+export type Act = 'other-passkey' | 'already-use' | 'verify-id' | 'keep-trying' | 'skip' | 'close' | 'delete-passkey' | 'try-again' | 'contact'
 
 /** A button at an answer's foot: strong green (`primary`), outlined, or red. */
 export type AnswerButton = { act: Act; words: string; look: 'primary' | 'outline' | 'danger' }
@@ -62,7 +63,7 @@ export function answerOf(err: unknown, check: Check, f: For): Answer | Back {
   if (check === 'face') {
     if (code === 'known_face') {
       const buttons: AnswerButton[] = [...(f.setup ? [{ act: 'other-passkey' as const, words: 'Use my other passkey', look: 'primary' as const }] : []), ...(f.idForSale ? [verifyId(!f.setup)] : f.setup ? [] : [close])]
-      return { ...KNOWN_FACE, buttons }
+      return { ...KNOWN_FACE, buttons, ...(f.setup && !f.holdsStamp && { link: { act: 'already-use' as const, words: 'I already use Forest' } }) }
     }
     if (code === 'too_young') return { ...FACE_TOO_YOUNG, buttons: toId(f) }
     if (REFUSALS.has(code) || code === 'face_tries_used') return { ...FACE_TRIES, buttons: toId(f) }

@@ -1,14 +1,15 @@
 // Your first profiles, in setup, or New profile, from Home (with a back arrow): one screen. Over the
 // markets, a search over their whole names and their roles' words; then every market as a tile, live
 // and beta alike, two to a row on a phone, on a laptop as many columns of about 170px as fit: its
-// color filling it, its icon big and faint at the top right, cut by the tile's edge, its whole name in
-// white at the bottom left, and a round mark at its top left: a + while none of its roles is the
-// person's, a ✓ once one is, with the names of the roles they have small under the market's name. A
-// tap opens the market's roles in a sheet (MarketSheet.tsx), where Create makes a profile and the sheet
-// stays; the open sheet's market is kept in the page's history, so a reload (a new version's) or Back
-// from a profile its ✓ opened finds it open again. In setup, Continue, strong green, at the foot,
-// always, since profiles are optional: on to Connect your AI, or back to an AI app's login when one
-// waits (App.tsx).
+// color filling it, its icon big and faint at the top right, cut by the tile's edge, and its whole
+// name in white at the bottom left, two lines at most. The whole tile is its one button, so nothing on
+// it looks like a second: on Your first profiles alone, a plain white + at its top left while one of
+// its roles has no profile of the person's, none once every one is theirs. Its words for screen
+// readers say which roles are theirs. A tap opens the market's roles in a sheet (MarketSheet.tsx),
+// where a role's row makes its profile and the sheet stays; the open sheet's market is kept in the
+// page's history, so a reload (a new version's) or Back from a profile its row opened finds it open
+// again. In setup, Continue, strong green, at the foot, always, since profiles are optional: on to
+// Connect your AI, or back to an AI app's login when one waits (App.tsx).
 
 import { type CSSProperties, useState } from 'react'
 
@@ -69,13 +70,12 @@ export function NewProfile({ setup, onOpen, onBack, onContinue, link }: Props) {
           return (
             <button key={m.market} className="market-tile" style={{ '--h': colorOf(m.market) } as CSSProperties} aria-label={label} onClick={() => setOpen(m.market)}>
               {icon ? <MarketIcon name={icon} /> : <span className="letter" aria-hidden>{m.words.charAt(0)}</span>}
-              <span className={mine.length ? 'tile-mark yours' : 'tile-mark'} aria-hidden>
-                <Icon name={mine.length ? 'check' : 'plus'} bold />
-              </span>
-              <span className="tile-name">
-                {m.words}
-                {mine.length > 0 && <span className="tile-roles">{mine.map((p) => roleWords(p.role)).join(', ')}</span>}
-              </span>
+              {setup && mine.length < m.roles.length && (
+                <span className="tile-plus" aria-hidden>
+                  <Icon name="plus" bold />
+                </span>
+              )}
+              <span className="tile-name">{m.words}</span>
             </button>
           )
         })}

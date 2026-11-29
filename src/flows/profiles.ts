@@ -4,20 +4,23 @@
 // random id and locked to the folder's own open key alone; and, as the standard's example keeps them,
 // a `backup/<id>` entry for each backup passkey (flows/backups.ts); and the app's own `names` entry,
 // the names the person gave others (flows/names.ts), and `email` entry, the morning email if it is
-// on (flows/email.ts). Its balance at the host is the wallet, where
+// on (flows/email.ts), and `deletion` entry, the day a face deletion asked for runs
+// (flows/deletion.ts). Its balance at the host is the wallet, where
 // the gift lands and which funds every new folder; its own writes are paid from it.
 // Each time it is opened, and each label written, the device keeps the folder's address and the
 // label entries read, each with the time it says its profile was made, so Home can tell, with
 // nothing unlocked, one made on another device, and lists the profiles in the order they were made;
-// and, each time it is opened, the names it holds and whether the morning email is on.
+// and, each time it is opened, the names it holds, whether the morning email is on, and the day a
+// face deletion waits for.
 
 import { type Body, type View, entry, hex, liveContent } from '@foundationforest/folders'
 import { isLocked, lock, openLocked } from '@foundationforest/folders/locked'
 import { type MainKey, mainKey, openingHalf } from '@foundationforest/keys'
 
-import { keepEmail, keepNames, readLabels } from '../device.ts'
+import { keepDeletion, keepEmail, keepNames, readLabels } from '../device.ts'
 import { NoCredits } from '../services/credits.ts'
 import { NotWritten, readView, writeAll } from '../services/host.ts'
+import { deletionIn } from './deletion.ts'
 import { emailIn } from './email.ts'
 import { namesIn } from './names.ts'
 
@@ -64,6 +67,7 @@ export async function openProfiles(seed: Uint8Array, host: string): Promise<Open
   readLabels(key.address, read, made)
   keepNames(await namesIn(view, identity))
   keepEmail(await emailIn(view, identity))
+  keepDeletion(await deletionIn(view, identity))
   return { key, view, labels: [...new Set(Object.values(read).filter(Boolean))].sort(), stamps: held.map((h) => h.stamp), held }
 }
 

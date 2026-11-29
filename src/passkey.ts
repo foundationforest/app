@@ -7,11 +7,13 @@
 // challenge is random and nobody reads the signature; only the PRF secret is used.
 //
 // One seed per person, so Start makes one passkey at most. On a device that knows one, Start asks
-// for the ones it knows, and never offers to make another. On a device that knows none, the person
-// says which: make one (`make`), or ask for any Forest passkey their managers hold, or, through the
-// passkey sheet's QR code, one on another device (`ask`). A browser can't tell a closed sheet from
-// no passkey, so a closed sheet says neither. A passkey whose manager gives no PRF secret is
-// dropped, and the person is told which one does.
+// for the ones it knows, and never makes another. On a device that knows none, Start first looks
+// quietly where the browser can (`askQuietly`, Chrome's immediate mediation): one this device's
+// managers hold answers, and none answers at once, with nothing shown; then, in the same tap, it
+// makes one (`make`). I already use Forest asks for any Forest passkey their managers hold, or,
+// through the passkey sheet's QR code, one on another device (`ask`). A browser can't tell a closed
+// sheet from no passkey, so a closed sheet says neither. A passkey whose manager gives no PRF secret
+// is dropped, and the person is told which one does.
 //
 // Every passkey added after the first is a backup, as the standard names it (flows/backups.ts),
 // though the screens call them all passkeys: one made from Passkeys, or on Save a passkey on this
@@ -133,22 +135,59 @@ const prfOf = (credential: Credential | null) => (credential as PublicKeyCredent
  */
 export async function ask({ allow }: { allow?: string[] } = {}): Promise<Passkey> {
   if (await oldBrowser()) throw new OldBrowser()
-  const request: CredentialRequestOptions = {
-    publicKey: {
-      rpId: rpId(),
-      challenge: random(32),
-      ...(allow?.length && { allowCredentials: descriptors(allow) }),
-      userVerification: 'required',
-      extensions: { prf: { eval: { first: SALT } } },
-    },
-  }
-  const credential = await navigator.credentials.get(request).catch((err: unknown) => {
+  const credential = await navigator.credentials.get({ publicKey: asking(allow) }).catch((err: unknown) => {
     throw err instanceof DOMException && err.name === 'NotAllowedError' ? new NoAnswer() : err
   })
+  return answerOf(credential)
+}
+
+/** What a Forest passkey is asked: its PRF secret for the salt, after the device's unlock; `allow`, the passkeys that may answer, else any. */
+const asking = (allow?: string[]): PublicKeyCredentialRequestOptions => ({
+  rpId: rpId(),
+  challenge: random(32),
+  ...(allow?.length && { allowCredentials: descriptors(allow) }),
+  userVerification: 'required',
+  extensions: { prf: { eval: { first: SALT } } },
+})
+
+/** A passkey's answer: its seed, its id, and whether it answered from another device. None, or no PRF secret, says so. */
+function answerOf(credential: Credential | null): Passkey {
   if (!credential) throw new NoAnswer()
   const first = prfOf(credential)
   if (!first) throw new NoPrf(false)
   return { seed: seedOf(first), id: idText(new Uint8Array((credential as PublicKeyCredential).rawId)), ...(elsewhere(credential) && { elsewhere: true }) }
+}
+
+/** Whether this browser can look for a passkey quietly, showing nothing when it holds none: Chrome's immediate mediation, from 149. */
+export async function quietWorks(): Promise<boolean> {
+  return (await capabilities()).immediateGet === true
+}
+
+/**
+ * How long the browser may take to say it holds none and still mean none was there: past about a
+ * second, it showed its own sign-in window, and the person closed it.
+ */
+export const CLOSED_AFTER_MS = 1000
+
+/**
+ * A Forest passkey this device's managers hold, asked quietly (`uiMode: 'immediate'`, beside
+ * `publicKey`, where the browser reads it): with one, the browser's own sign-in window offers it;
+ * with none, NotAllowedError at once and nothing shown, as incognito always answers. No list of
+ * passkeys, which makes it fail. It uses up none of the tap, so a passkey can be made in the same
+ * one. Gives back the passkey, or, for none, how long the browser took to say so (`CLOSED_AFTER_MS`).
+ */
+export async function askQuietly(): Promise<Passkey | { none: number }> {
+  const began = performance.now()
+  const options = { publicKey: asking(), uiMode: 'immediate' } as CredentialRequestOptions
+  let credential: Credential | null
+  try {
+    credential = await navigator.credentials.get(options)
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'NotAllowedError') return { none: performance.now() - began }
+    throw err
+  }
+  if (!credential) return { none: performance.now() - began }
+  return answerOf(credential)
 }
 
 /** Whether a passkey answered from another device: its authenticatorAttachment is cross-platform, so it isn't on this one. */
@@ -158,8 +197,8 @@ export const elsewhere = (credential: Credential): boolean => (credential as Pub
  * A new passkey, named Forest, and its seed. Some managers give the PRF secret as the passkey is
  * made; the others (Safari's) only when it is asked for, so one ask follows, naming it. Where
  * neither gives it, the manager is asked to drop it, and the person is told to save it elsewhere.
- * Start calls it on a device that knows no passkey; a passkey more, with `exclude` the passkeys
- * this device knows, which a manager keeping one of them refuses.
+ * Start calls it on a device that knows no passkey, when none answered quietly; a passkey more,
+ * with `exclude` the passkeys this device knows, which a manager keeping one of them refuses.
  */
 export async function make({ exclude = [] }: { exclude?: string[] } = {}): Promise<Made> {
   if (await oldBrowser()) throw new OldBrowser()

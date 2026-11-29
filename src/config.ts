@@ -1,7 +1,7 @@
 // Where this copy of the app is, the services it talks to (Didit's own page among them, which the
-// checks frame), each AI app's own page for adding Forest, the pages About Forest opens (its privacy
-// and terms, framed, and its source code), and who runs it, with an address to write to: the one
-// place they are set. A copy hosted elsewhere sets its own here, and in vercel.json's content security
+// checks frame), each AI app's own page for adding Forest, the pages About Forest opens in a new tab
+// (its privacy, its terms and its source code), and who runs it, with an address to write to: the
+// one place they are set. And whether credits can be bought here (`buyCredits`). A copy hosted elsewhere sets its own here, and in vercel.json's content security
 // policy. The browser test builds the app with its own loopback copies, named in VITE_FOREST_CONFIG
 // at build time.
 
@@ -31,7 +31,7 @@ export type Config = {
   places: string
   /** The map's tiles, OpenFreeMap: its styles, light and dark, at /styles/positron and /styles/dark, on the place screen alone. */
   tiles: string
-  /** The pages About Forest opens: how this copy treats what people give it, and its terms, each framed on a page of the app's own; and its source code, in a new tab. */
+  /** The pages About Forest opens, each in a new tab: how this copy treats what people give it, its terms (`#credits` on them, what buying credits agrees to), and its source code. */
   privacy: string
   terms: string
   source: string
@@ -39,6 +39,8 @@ export type Config = {
   contact: string
   /** Who runs this copy, under About Forest's card. */
   company: Company
+  /** Whether Credits offers Buy more credits: off while paying by card isn't there yet, so Credits shows only the number and its line. */
+  buyCredits: boolean
   /** Test seeds, by their Profiles folder's address: for AI testing and app reviewers. Their 24 words open them with no passkey, they skip Get verified and make profiles with no check, and nothing else changes: they post, message and spend credits like anyone (test-seed.ts). */
   testSeeds: string[]
 }
@@ -58,8 +60,14 @@ const OURS: Config = {
   terms: 'https://forest.foundation/terms',
   source: 'https://github.com/foundationforest/app',
   contact: 'support@forest.foundation',
-  // The foundation isn't registered yet: its lines show once they are set here.
-  company: {},
+  company: {
+    name: 'Open Forest Foundation Community Interest Company',
+    registered: 'Registered in England and Wales',
+    number: 'no. 17604209',
+    office: '128 City Road, London EC1V 2NX',
+  },
+  // Paying by card for credits doesn't exist yet.
+  buyCredits: false,
   // One, for AI testing of the app and for Claude's and OpenAI's reviewers. Its words are given to
   // them, never kept in this repo.
   testSeeds: ['2KsR6wpfN78YfGgvdmt2C1Hxzquj3DQXwsjVn4o31TDY'],

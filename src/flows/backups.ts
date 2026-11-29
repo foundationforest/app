@@ -132,7 +132,7 @@ export async function addBackup(s: Services, seed: Uint8Array, made: Made): Prom
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i])
 
 /**
- * The passkey made here by mistake (Yes, I'm new, for someone who already uses Forest), whose seed
+ * The passkey made here by mistake (made at Start, for someone who already uses Forest), whose seed
  * `own` holds no stamp, added as a backup of `seed`, the one the person uses, which must hold one:
  * from now it opens their profiles. What the device noted of it as the first passkey it made (its
  * maker, its name) moves to its `backup/<id>` entry, since it is a backup now.

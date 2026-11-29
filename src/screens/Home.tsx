@@ -11,11 +11,16 @@
 // updating); its market in bold and its role small under it; and at its right the index's rating
 // with its star over how many reviews it counted, or what came with no score yet (1 vouch), or No
 // reviews. Every card is one height, rated or not, so a list never jumps as ratings come.
-// On a laptop, a block each, in columns of about 300px: its header on a light tint of its market's
-// color, its avatar with no mark (the sidebar holds it), its market and role, its rating; under it
-// its offers (or requests) as lines, each with its own mark: every one with something new, then
-// others up to two in all, newest first; then how many more, which opens the profile; or No offers
-// yet. Its offers are read from its folder as Home opens.
+// On a laptop, a block each, in columns of about 300px. Its header takes its market's color whole,
+// as its avatar would: solid when it offers, darkened with black only as far as small white text
+// needs (avatar.tsx, `forWhite`), with white words; light when it requests, the color's light tint,
+// with the ink's words. On it, no avatar and no mark (the sidebar holds the profile's): the market's
+// icon alone, white on solid, the darkened color on light; the market, bold, and its role, soft, on
+// one line; and at the right its rating, "★ 9.9 (41)", or what came with no score yet (1 vouch), or
+// nothing with no reviews. Under it its offers (or requests), one line each (Offers.tsx), each with
+// its own mark: every one with something new, then others up to two in all, newest first; then how
+// many more, which opens the profile; or No offers yet. Its offers are read from its folder as Home
+// opens.
 // Nothing on Home asks the passkey: the device keeps which profiles are the person's, and all it
 // shows is public. Under the title, when the Profiles folder holds a profile made on another device,
 // one yellow line, Sync profiles, with round arrows at its right: a tap asks the passkey once, the
@@ -24,7 +29,7 @@
 
 import type { CSSProperties } from 'react'
 
-import { Avatar, colorOf } from '../avatar.tsx'
+import { Avatar, MarketIcon, colorOf, forWhite, iconOf } from '../avatar.tsx'
 import { type Check, passkey } from '../device.ts'
 import type { Posted } from '../flows/entries.ts'
 import { useWide } from '../frame.tsx'
@@ -138,7 +143,21 @@ function RatingOf({ held }: { held: Held | undefined }) {
   return <span className="xs">{index.received.length > 0 ? saidCount(index.received) : 'No reviews'}</span>
 }
 
-/** A profile's block, on a laptop's Home: its header on its market's tint, then its offers as lines. */
+/** What the index says of a profile on its block's header: "★ 9.9 (41)", what came with no score yet, or nothing with no reviews or while it is read. */
+function HeadRating({ held }: { held: Held | undefined }) {
+  const index = held && 'rated' in held ? held.rated : null
+  if (!index) return null
+  if (index.rating != null)
+    return (
+      <span className="bh-rate">
+        <Icon name="star" fill />
+        {ratingText(index.rating)} <span className="soft">({index.reviews})</span>
+      </span>
+    )
+  return index.received.length > 0 ? <span className="bh-rate">{saidCount(index.received)}</span> : null
+}
+
+/** A profile's block, on a laptop's Home: its header in its market's color, solid or light, then its offers as lines. */
 function Block({ p, held, news, onOpen, onOffer }: { p: { label: string; address: string; pair: Pair }; held: Held | undefined; news: News | undefined; onOpen: () => void; onOffer: (path: string) => void }) {
   const market = markets.market(p.pair.market)
   const read = useEntries([p])[p.address]
@@ -149,16 +168,18 @@ function Block({ p, held, news, onOpen, onOffer }: { p: { label: string; address
   const lines = [...fresh, ...ordered.filter((l) => !fresh.includes(l))].slice(0, Math.max(LINES, fresh.length))
   const more = listings.length - lines.length
   const word = kindWords('listing', p.label).toLowerCase()
+  const color = colorOf(p.pair.market)
+  const icon = iconOf(p.pair.market)
   return (
     <section className="block" aria-label={p.pair.words}>
-      <button className="block-head" style={{ '--h': colorOf(p.pair.market) } as CSSProperties} onClick={onOpen}>
-        <Avatar label={p.label} />
-        <span className="nm2">
-          <strong>{marketWords(p.pair.market)}</strong> <span>{p.pair.role}</span>
+      <button className={p.pair.offers ? 'block-head solid' : 'block-head light'} style={{ '--h': color, '--hd': forWhite(color) } as CSSProperties} onClick={onOpen}>
+        <span className="bh-icon" aria-hidden>
+          {icon ? <MarketIcon name={icon} /> : <span className="letter">{marketWords(p.pair.market).charAt(0)}</span>}
         </span>
-        <span className="rt2">
-          <RatingOf held={held} />
+        <span className="bh-name">
+          <strong>{marketWords(p.pair.market)}</strong> <span className="soft">{p.pair.role}</span>
         </span>
+        <HeadRating held={held} />
       </button>
       {read && 'entries' in read && market && (
         <div className="block-lines">
