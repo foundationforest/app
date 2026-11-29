@@ -11,8 +11,9 @@
 // See everything on the index, their page there, in a new tab. Read from the host (who they are) and
 // the index (what it counts), as the person's own ratings are; nothing kept, nothing unlocked. Its
 // ··· (MoreMenu.tsx): Share profile, and Report, a sheet of two ways: Warn others, a report people
-// will see on this profile, written from the person's profile on the other side; and Illegal
-// content, an email to Forest's host, naming the profile's page on the index.
+// will see on this profile, written from the person's profile on the other side, and so, as Review,
+// only once who they are is read; and Illegal content, an email to Forest's host, naming the
+// profile's page on the index.
 
 import { type CSSProperties, useState } from 'react'
 
@@ -140,7 +141,8 @@ export function Them({ address, onBack, onMessage, onReview, onReport, onWho }: 
         <Sheet label="Report" onClose={() => setReporting(false)}>
           <h2>Report</h2>
           <div className="rows">
-            <button type="button" className="row" onClick={warn}>
+            {/* As Review: a report is written from the person's profile on their other side, which only who they are names. */}
+            <button type="button" className="row" disabled={!who} onClick={warn}>
               <span className="two">
                 <strong>Warn others</strong>
                 <span>People will see it on this profile</span>
