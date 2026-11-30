@@ -76,9 +76,6 @@ export const listOf = (directory: Markets['directory']): MarketRoles[] =>
 /** Every market in the directory, in its order, each with every role. */
 export const marketList: MarketRoles[] = listOf(markets.directory)
 
-/** What the app says, once, where someone makes a profile or a listing in a beta market: word for word as services' pages say it. */
-export const BETA = 'Beta: it works, at your own risk, and may change.'
-
 /** Whether the directory lists the market of a profile of `label`. One it no longer lists (a test profile from the old markets) is forgotten by the device and shown nowhere: the device keeps no profile but in a listed market. */
 export const listed = (label: string) => !!markets.market(pairOf(label).market)
 

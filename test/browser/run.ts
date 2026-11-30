@@ -11,9 +11,9 @@
 //   ./standard.sh services && npm run test:browser
 //
 // No walk names a market: each finds what it deals in in the directory by its shape
-// (test/directory.ts), live markets first. Lessons, as a tutor posts them, a price per one of
-// several values, a long list and a place on an answer; things sold, with photos, a chain of lists
-// and chips; and so on. Below, in the words of the markets they find today.
+// (test/directory.ts), live markets first. Lessons, as a tutor posts them, a price that may be per
+// hour, a long list and a place on an answer; things sold, with photos, a chain of lists, and a
+// choice several for the buyer alone; and so on. Below, in the words of the markets they find today.
 //
 //  1. Start, on a device that knows no passkey: the strong green, the name Forest drawn (six letters,
 //     no font), one cream Start, nothing asked first; this Chrome looks quietly (immediateGet); a tap,
@@ -105,19 +105,23 @@
 //     Profiles with its small outlined New, which opens New profile, no New profile row and no AI
 //     card; Appearance switching in place there too; a profile opened from it; Home's New profile at
 //     its top right, strong green.
-//  6. Two people: the first, whose phone allows its location, posts an offer from their profile:
-//     each field a row in the market's own order and words, its question in grey while empty,
-//     opening in place; its price, $30 for 1 of the market's own per (an hour), the whole job last;
-//     its subjects from a long list, a search and ticks; its card its market's icon, its first line,
-//     then $30 an hour at the right; tapped, its page, Back and Share, its card with a pencil, which
-//     edits it, and No messages yet; no place until sessions are In person (a chip with its tick), then
-//     the place right after, and nothing of the map asked for yet; opened, the map from
-//     OpenFreeMap's stand-in with its attribution, the location asked for as it opens, the circle in
-//     its middle at the market's size, round the phone, its caption from places under it; Chamberí
-//     searched for by name, picked, and the slider to 10 km; the row says Within 10 km of Chamberí;
-//     nothing of where kept on the device; the place gone again
-//     with In person; a contact, which no market
-//     lists; asking nothing, the seed still held, so Post shows no unlock icon; the second
+//  6. Two people: the first, whose phone allows its location, posts an offer from their profile: a
+//     back arrow, New offer; the title, bold, and the description in one white card; each field its
+//     label, 14px, bold, in the secondary ink, over one white box, 52px tall, radius 16, a 1px edge,
+//     in the market's own order and words, no question, no hint, no beta line; its price, $30 per
+//     hour as the market opens it, Per hour and Total its two rows, US dollars the device's region's;
+//     its sports from a long list opened in place, a search row and tick boxes, the one ticked strong
+//     green, the box saying it; its card its market's icon, its first line, then the price as the
+//     markets read it, each where it is for one spot; tapped, its page, Back and Share, its card with
+//     a pencil, which edits it, Edit offer, Delete and Save, and No messages yet; no place until
+//     sessions are In person (a tick), then the place right after, and nothing of the map asked for
+//     yet; its box tapped, its own screen: the map from OpenFreeMap's stand-in with its attribution,
+//     a back arrow and the search at its top, the location asked for as it opens, the circle in its
+//     middle at the market's size, round the phone, its caption and size in the sheet at its foot;
+//     Chamberí searched for by name, picked, and the slider to 10 km; Done, and the box says
+//     Chamberí · 10 km; nothing of where kept on the device; the place gone again with In person; a
+//     contact, Public beside its label, which no market lists; the device keeping USD for the next
+//     price; asking nothing, the seed still held, so Save shows no unlock icon; the second
 //     opens its link with nothing set up, goes through Start, which makes its passkey, and the face check (the link
 //     waiting in the page, which never left); the writing screen, no box for an address:
 //     the link's profile as its card, by its short key once, its market alone, the message box, and
@@ -194,19 +198,22 @@
 //     there Passkey 2; the first lists one passkey more.
 //  9. Things sold, with the index: the first, the page closed and opened again so Post shows its unlock
 //     icon, a moment hidden keeping it so, posts a coat with two photos in one unlock, redrawn on the device as JPEGs no longer
-//     than 1600 pixels, their notes gone, the whole deal its only price; clothing, what is sold, one
-//     choice among chips, each a radio, no tick box; then the kind it opens, clothes, side by side;
-//     and only then the questions the kind opens, after it: for women, one of several, its chip with
-//     its tick; the size by its label (XXS), searched; two
-//     conditions, each its tick; in person and shipped; its circle round the phone as the place
-//     opens, a size out, an exact spot waiting to be moved since the location alone is never one,
-//     then the circle again; posted with its centre moved
+//     than 1600 pixels, their notes gone, 72px tiles right after the words, each its x on a dark
+//     square, a dashed tile with a camera; the whole deal its only price, nothing after the amount;
+//     clothing, what is sold, one choice, its list opening in place, a row each, no tick box, no
+//     search row for so few, closing after the pick; then the kind it opens, clothes; and only then
+//     the questions the kind opens, after it: for women, one of several, its tick box, the list open
+//     till its box is tapped again; the size by its label (XXS), searched; the condition, several for
+//     a buyer alone, one for the seller; in person and shipped; its circle round the phone as its
+//     screen opens, a size out, an exact spot waiting to be moved since the location alone is never
+//     one, then the circle again, Done; posted with its centre moved
 //     by up to a tenth of its radius, no name, nothing kept on the device; its card's price reading
 //     $40; the index lists it. A buyer, whose phone hasn't allowed its location: told no before,
 //     nothing is asked and the map opens on the whole world, with no circle and no button for the
-//     location, and says to move it or search; Madrid searched for by name, then an exact spot near
-//     it, posted exactly where the map went, never moved; never asked, the place asks as it opens,
-//     and the prompt refused, one quiet line, the button gone; the
+//     location, and says to move it or search; their conditions several, tick boxes; Madrid searched
+//     for by name, then an exact spot near it, posted exactly where the map went, never moved; never
+//     asked, the place's screen asks as it opens, and the prompt refused, one quiet line, the button
+//     gone; its back arrow keeping nothing; the
 //     map's code never in the service worker's install; their page closed and opened again, their
 //     profile's messages button, its passkey prompt closed, none new: the lock and Open alone, never
 //     "No new messages"; no New message: a link to their own profile, From the other side, Create;
@@ -248,12 +255,12 @@
 //     profile, opened by a review's From, takes it back, the key again, the entry deleted, nothing
 //     kept; on a laptop, the same in place, a second tap on the chip closing it.
 //     Then a listing its market no longer fits, written to the host as the app wrote it before the
-//     market changed, days ago (one price, not a list; answers in shapes gone): the yellow ! on its
+//     market changed, days ago (a price as a list; answers in shapes gone): the yellow ! on its
 //     profile's card on Home and on its own card, first, Needs updating in yellow in its price's
-//     place; its page's card opens its form, one yellow note at its top, "This market changed.
-//     Answers to redo are in yellow.", every answer that still fits filled in, each row whose answer
-//     didn't in yellow, "Changed: answer again." until it is answered; posted, it goes in place of
-//     the old one, at its own path, fits, and the marks go. Then a review an older market shaped,
+//     place; its page's card opens its form, Edit offer, one yellow line at its top, "This market
+//     changed. Redo what is in yellow.", every answer that still fits filled in, each field whose
+//     answer didn't, its label and box in yellow until it is answered; saved, it goes in place of the
+//     old one, at its own path, fits, and the marks go. Then a review an older market shaped,
 //     with an answer to a question it asks no more: the ! on its profile's card, its rating pill and
 //     beside You wrote 1 ›, its card there Needs updating; opened, its kind kept, what still fits;
 //     posted, the marks gone. Then a review that names its listing, written to the host as another
@@ -329,7 +336,7 @@
 //     light, a tint of its market's color, its market's icon. Every tick and card, here and above, is
 //     tapped on the row itself, as a person taps it.
 // 16. The seed held 15 minutes after the last action, on the page's clock: then Post shows its unlock
-//     icon again.
+//     icon again; the form left by its back arrow.
 // 17. A face check that doesn't pass (other): in its box, "Too many failed tries", "Verify with your
 //     ID instead.", Verify with your ID alone, strong green; it opens the ID's Before in the same box,
 //     paid and checked there; the ID check gives a face stamp too: both Verified, Continue, Add a
@@ -343,15 +350,14 @@
 //     passkey in red, Lost your passkey? Contact us, a mailto; too young: "Forest is for people 18 and
 //     older"; a service's error: "Something went wrong", "It wasn't you. Try again.", Try again, then
 //     both checks Verified, Continue strong green.
-// 18. A number with its unit: many before anything is typed, one for 1, + adding one, many for 27,
-//     beside the number in the form; 27 and its unit on its row; and the beta market's one line at
-//     the form's top.
-// 19. Several places in one field: the first round the phone, Chamberí and Monterrey searched for by
-//     name with Add another area, each in the list by its caption with a remove button; Monterrey
-//     removed; posted, both in the field, each moved by up to a tenth of its radius.
-// 20. A language picked by its name: the long list every value by its name, a code searched
-//     showing no code, the name searched finding it; its row shows the name, the listing holds the
-//     code.
+// 18. A number with its unit: many before anything is typed, one for 1, many for 27, in grey after
+//     the number in its box, no minus or plus; and no beta line in the form, whatever the market.
+// 19. A place's own screen on a laptop: a window, centred, over the form dimmed, the map filling it,
+//     its sheet the caption and size, the slider and Done; its back arrow keeping nothing; Done, its
+//     box its caption and size; posted, one place, never a list, moved by up to a tenth of its radius.
+// 20. A language picked by its name: the long list every value by its name, a search row first, a
+//     code searched showing no code, the name searched finding it; its box shows the name, the
+//     listing holds the code.
 // 21. A profile whose market is gone (a made-up market, its folder written as an old one's is, on the
 //     device's list): forgotten as the page opens, and shown nowhere, not on Home, in the sidebar or
 //     Messages' chips, nor offered to sync.
@@ -374,17 +380,19 @@
 //     addresses, never written, so no more proofs), every one in the sidebar, in Home's order, those
 //     made as they were and the rest after, no All profiles, the sidebar scrolling inside itself and
 //     the page not; Home lists them all, and its one search is Search Forest.
-// 23. A range (a number the market asks as one, such as the ages a coach takes): From 18 and To
-//     empty, "18 years or more" under them; posted, the field holds { from: "18" }; reopened a range
-//     again, From emptied and To 11, "Up to 11 years"; posted again at its own path, no second. Then
-//     spots, a coach's: the description the form's first field; the listing's spots, a whole number
-//     with − and +, no unit; Saturdays from 10 to 12, with that time's own spots under Advanced, its
-//     hint, read with the time ("3 spots"); posted, both held; reopened, Advanced open by itself.
-// 24. A price list, a tutor's: MX$1,300 for 5 months; Add another price, in the last one's currency,
-//     $25 for 45 minutes with its note, 50 minutes refused in a line; both numbered, each its remove
-//     button; posted, every price in order, counts as decimal text, 45 minutes as 0.75 of an hour; its
-//     card the first price, "for 5 months", and "+1 more"; reopened from its page, both, one removed,
-//     the last with no remove button.
+// 23. A range (a number the market asks as one, such as the hours a week a guest gives): two
+//     boxes, From 18 and To empty; posted, the field holds { from: "18" }; reopened a range again,
+//     From emptied and To 11; saved at its own path, no second. Then days, a coach's: the title and
+//     the description first; the listing's spots a plain number, no unit, no buttons; the days card,
+//     Add a date, its sheet a month Monday first, the days before today not to be tapped, a day in
+//     the strong green, Starts and Ends with their clocks, Ends waiting for Starts, Repeat on, the
+//     tapped day's weekday, For 12 weeks, the coming days in the soft green; two days more, a line
+//     each; posted, a repeat from its first day to its last within 12 weeks and a day each, in the
+//     device's zone, as the markets read them; a line opened again, Date, Remove and Done, removed;
+//     a day passed, as another app left it, in yellow. Then spans: Add dates, the calendar alone,
+//     the last day tapped first, the days between in the soft green, one line as the markets read it.
+// 24. A price, a tutor's: 1,300, Total, MXN searched among every currency; posted as one, its card
+//     as the markets read it, the amount big; the next price opens on MXN, first in its list.
 // 25. Every market's own icon, from its market file, else its first letter, and its color by its
 //     number, the index's ten in their order, on New profile's tiles; markets numbered next to each
 //     other apart; the tutor's avatar on Home the same.
@@ -511,8 +519,6 @@ const wordOf = (name: string, value: string, market = L.market) => choiceWords(m
 const valuesIn = (name: string, market = L.market) => valuesOf(market.listing[name]!, MARKETS.lists)
 /** A field as its market asks it of a role: its label, its question, its hint. */
 const fieldAsked = (market: string, role: string, name: string, kind: 'listing' | 'review' = 'listing', about?: string) => MARKETS.ask(market, role, kind, about).find((f) => f.name === name)!
-/** What a price is for, one of it, as people say it: an hour, a month. */
-const forOne = (p: string) => `${/^(hour|[aeio])/.test(p) ? 'an' : 'a'} ${p}`
 
 /** What the test's build sets in the app's config beside the services: the stand-in Didit's page, ChatGPT's page for adding Forest, a company to show, and Buy more credits, which the real config keeps off until paying by card is there. */
 const TEST_CONFIG = {
@@ -584,11 +590,19 @@ function kmApart(a: Point, b: Point): number {
 /** The distance between a place's point and SPOT, in kilometres. */
 const kmFromSpot = (p: Point) => kmApart(p, { lat: String(SPOT.latitude), lon: String(SPOT.longitude) })
 
-/** A place's input, opened in its row in the form, named by its label, once its map is drawn. */
+/** A place's own screen, opened from its box in the form, named by its label, once its map is drawn. */
 async function placeScreen(page: Page, label: string) {
-  const open = await openRow(page, label)
-  await open.locator('.maplibregl-canvas').waitFor()
-  return open
+  await fieldOf(page, label).locator('button.place-box').click()
+  const screen = page.getByRole('dialog', { name: label, exact: true })
+  await screen.locator('.maplibregl-canvas').waitFor()
+  return screen
+}
+
+/** A place's screen closed by its Done, keeping the place. */
+async function placeDone(page: Page, label: string) {
+  const screen = page.getByRole('dialog', { name: label, exact: true })
+  await screen.getByRole('button', { name: 'Done', exact: true }).click()
+  await screen.waitFor({ state: 'detached' })
 }
 
 /** The middle of a place input's map, on the page. */
@@ -884,32 +898,89 @@ async function cardNamed(card: Locator, market: string, role: string) {
   assert.deepEqual(seen, [market, '700', role, '400'], `${market} ${role}: the market in bold over the role`)
 }
 
-/** A field's row in the posting form, by the label its market gives it. */
-const rowOf = (page: Page, label: string) => page.locator('.field-row').filter({ has: page.locator('.field-head .name').getByText(label, { exact: true }) })
+/** A label as a pattern that matches it whole, its characters taken as they are. */
+const whole = (label: string, after = '') => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${after}$`)
 
-/** A field's row, opened in place: what it opens, its input inside. */
-async function openRow(page: Page, label: string): Promise<Locator> {
-  const head = rowOf(page, label).locator('.field-head')
-  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
-  return rowOf(page, label).locator('.field-open')
+/** A field in the posting form, by the label its market gives it: its label over its box (contact's with Public beside it). */
+const fieldOf = (page: Page, label: string) => page.locator('.field-box').filter({ has: page.locator('.box-label', { hasText: whole(label, '( Public)?') }) })
+
+/** A choice's list, opened in place under its box: what it opens, its rows inside. */
+async function openList(page: Page, label: string): Promise<Locator> {
+  const box = fieldOf(page, label).locator('button.pick-box').first()
+  if ((await box.getAttribute('aria-expanded')) !== 'true') await box.click()
+  return fieldOf(page, label).locator('.pick-list')
 }
 
-/** A field's row, closed by its Done. */
-async function closeRow(page: Page, label: string) {
-  await rowOf(page, label).locator('.field-open').getByRole('button', { name: 'Done', exact: true }).click()
-  await rowOf(page, label).locator('.field-open').waitFor({ state: 'detached' })
+/** A choice's list closed, by a second tap on its box, where it is still open. */
+async function closeList(page: Page, label: string) {
+  const box = fieldOf(page, label).locator('button.pick-box').first()
+  if ((await box.getAttribute('aria-expanded')) === 'true') await box.click()
+  await fieldOf(page, label).locator('.pick-list').waitFor({ state: 'detached' })
 }
 
-/** What a field's row says while closed: its answer's lines, or its question. */
-const rowSays = (page: Page, label: string) => rowOf(page, label).locator('.field-head .answer').allTextContents()
+/** What a field's box says: a choice's picks, a place's caption and size, a date's lines; a typed box, what is in it. */
+async function boxSays(page: Page, label: string): Promise<string[]> {
+  const box = fieldOf(page, label)
+  if (await box.locator('.dates-card').count()) return box.locator('.date-line:not(.add)').allTextContents()
+  if (await box.locator('.box-words').count()) return (await box.locator('.box-words').allTextContents()).filter(Boolean)
+  return [await box.locator('input, textarea').first().inputValue()]
+}
 
-/** On a field with a long list, opened, `words` searched for and picked: of one choice, its radio row; of several, its tick box. */
+/** On a choice, `words` picked: searched for first where its list starts with a search row; of one answer a radio, of several a tick box; its list closed after. */
 async function pick(page: Page, label: string, words: string) {
-  const open = await openRow(page, label)
-  await open.getByRole('searchbox').fill(words)
-  const one = (await open.getByRole('radiogroup').count()) === 1
-  await open.getByRole(one ? 'radio' : 'checkbox', { name: words, exact: true }).click()
-  await closeRow(page, label)
+  const list = await openList(page, label)
+  if (await list.getByRole('searchbox').count()) await list.getByRole('searchbox').fill(words)
+  const one = (await list.getAttribute('role')) === 'radiogroup'
+  await list.getByRole(one ? 'radio' : 'checkbox', { name: words, exact: true }).click()
+  if (!one) await closeList(page, label)
+  else await fieldOf(page, label).locator('.pick-list').waitFor({ state: 'detached' })
+}
+
+/** A yes or no in the form: one row, its label and its tick box. */
+const yesNoOf = (page: Page, label: string) => page.locator('form#listing button.yes-no', { hasText: whole(label) })
+
+/** A price typed: its amount, and where asked, its currency picked from its list and per hour or the total. */
+async function setPrice(page: Page, label: string, amount: string, o: { currency?: string; per?: 'Per hour' | 'Total' } = {}) {
+  const box = fieldOf(page, label)
+  await box.getByLabel('Amount', { exact: true }).fill(amount)
+  if (o.per) {
+    await box.locator('button.per').click()
+    await box.getByRole('radio', { name: o.per, exact: true }).click()
+  }
+  if (o.currency) {
+    await box.getByRole('button', { name: /^Currency, / }).click()
+    await box.getByRole('searchbox').fill(o.currency)
+    await box.getByRole('radio', { name: new RegExp(`^${o.currency} `) }).click()
+  }
+}
+
+/** A date added on its field's card: the days sheet, its calendar's days tapped (moving on a month as needed), its hours, a weekly repeat; or the spans sheet, its first and last day. Done. */
+async function addDate(page: Page, label: string, o: { days?: string[]; first?: string; last?: string; starts?: string; ends?: string; repeat?: { weeks?: string } }) {
+  await fieldOf(page, label).locator('button.date-line.add').click()
+  const sheet = page.getByRole('dialog')
+  await sheet.waitFor()
+  for (const day of [...(o.days ?? []), ...[o.first, o.last].filter((d): d is string => !!d)]) await tapDay(sheet, day)
+  if (o.starts) await sheet.getByLabel('Starts', { exact: true }).fill(o.starts)
+  if (o.ends) await sheet.getByLabel('Ends', { exact: true }).fill(o.ends)
+  if (o.repeat) {
+    await sheet.getByRole('switch', { name: 'Repeat' }).check()
+    if (o.repeat.weeks !== undefined) await sheet.getByLabel('Weeks', { exact: true }).fill(o.repeat.weeks)
+  }
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+  await sheet.waitFor({ state: 'detached' })
+}
+
+/** A day tapped on a date sheet's calendar, by its day as YYYY-MM-DD: the month after, until it shows. */
+async function tapDay(sheet: Locator, day: string) {
+  const name = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  for (let i = 0; i < 24 && !(await sheet.getByRole('button', { name, exact: true }).count()); i++) await sheet.getByRole('button', { name: 'The month after' }).click()
+  await sheet.getByRole('button', { name, exact: true }).click()
+}
+
+/** A day a number of days from today, on this machine's calendar, as YYYY-MM-DD. */
+const daysFromNow = (n: number) => {
+  const now = new Date()
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + n)).toISOString().slice(0, 10)
 }
 
 /** The quiet tone, ink3, as the page draws it now. */
@@ -2144,106 +2215,116 @@ const entriesOf = async (address: string, kind: string) => [...liveContent(await
 
 test('two people: one posts an offer, its price per hour, the place only for sessions in person, a contact, asking nothing while the seed is held; the other opens its link, messages it, gets the reply, and reviews it from the thread; the card, the Messages tab and the messages button count the conversation, the dot once the page opens anew; the Messages tab asks the passkey itself', async () => {
   const { page, counts } = first
-  // The offer, from the tutor's profile: each of the market's fields a row, its label, then its
-  // question in grey while it holds nothing; the listing's own words, an open box at the foot.
+  // The offer, from the tutor's profile: a back arrow, New offer and the avatar; the listing's words in
+  // one white card, its title, then under a hairline its description; then each of the market's fields
+  // its label over one white box, in the market's own order and words, contact last. No question, no
+  // hint, no beta line anywhere on it.
   await page.locator('button.card', { hasText: TUTOR_WORDS }).click()
   await button(page, 'New offer').click()
   await page.getByRole('heading', { name: 'New offer' }).waitFor()
+  assert.deepEqual(await page.locator('main .top button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), ['Back'], 'a back arrow')
   const ask = (name: string) => fieldAsked(LESSONS, L.offer.role, name)
-  const [PRICE, CHOICE, MODE, PLACE, ABOUT] = [ask('price'), ask(L.choice), ask(L.mode), ask(L.place), ask('description')]
-  assert.deepEqual(await rowSays(page, PRICE.label), [PRICE.question], 'empty: its question')
+  const [PRICE, CHOICE, MODE, PLACE, ABOUT, TITLE] = [ask(L.price), ask(L.choice), ask(L.mode), ask(L.place), ask('description'), ask('title')]
+  const words = page.locator('.words-card')
+  assert.deepEqual(await words.locator('input, textarea').evaluateAll((els) => els.map((e) => [e.tagName, (e as HTMLInputElement).placeholder, getComputedStyle(e).fontWeight])), [['INPUT', TITLE.label, '700'], ['TEXTAREA', ABOUT.label, '400']], 'the title, bold, then the description, each its box saying what it is')
+  assert.equal(await page.locator('form#listing').locator('.question, .hint, p.hint').count(), 0, 'no question and no hint')
+  assert.equal(await page.getByText(/^Beta/).count(), 0, 'no beta line')
+  const look = await fieldOf(page, PRICE.label).locator('.fbox').first().evaluate((el) => [getComputedStyle(el).height, getComputedStyle(el).borderRadius, getComputedStyle(el).boxShadow])
+  assert.deepEqual(look.slice(0, 2), ['52px', '16px'], 'a box 52 px tall, radius 16')
+  assert.equal(look[2], `${await tokenColor(page, 'line2')} 0px 0px 0px 1px inset`, 'a 1 px edge, the field edge')
+  assert.deepEqual(await fieldOf(page, PRICE.label).locator('.box-label').evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).fontWeight, getComputedStyle(el).color]), ['14px', '700', await tokenColor(page, 'ink2')], 'its label above it, 14 px, bold, the secondary ink')
   await page.getByLabel(ABOUT.label, { exact: true }).fill(OFFER)
-  // The price: an amount for 1 of what the market's price may be for, hours, minutes or the whole job.
-  const price = await openRow(page, PRICE.label)
-  if (PRICE.hint) await price.getByText(PRICE.hint).waitFor()
-  await price.getByLabel('Amount', { exact: true }).fill('30')
-  const units = await price.getByLabel('For', { exact: true }).locator('option').allTextContents()
-  assert.deepEqual(units, [...L.per.flatMap((p) => (p === 'hour' ? ['hour', 'minute'] : [p])), 'the whole job'], "the field's own per, for 1 of each, minutes after hours, then the whole job")
-  await closeRow(page, PRICE.label)
-  assert.deepEqual(await rowSays(page, PRICE.label), [`$30 ${forOne(L.per[0]!)}`], 'closed: the price as people say it')
-  // A long list (a tutor's subjects): opened, a search over the values' words, each with its tick box; one ticked, a chip.
+  // The price: the amount, per hour as the market opens it for the role, then the currency, the
+  // device's region's, US dollars here, with none used before. Per hour or total, two rows.
+  assert.deepEqual(await boxSays(page, PRICE.label), ['USD'], 'empty: the currency alone')
+  assert.equal(await fieldOf(page, PRICE.label).locator('button.per').innerText(), 'per hour', 'per hour, as the market starts it')
+  await fieldOf(page, PRICE.label).locator('button.per').click()
+  assert.deepEqual(await fieldOf(page, PRICE.label).getByRole('radio').allTextContents(), ['Per hour', 'Total'])
+  await fieldOf(page, PRICE.label).getByRole('radio', { name: 'Per hour' }).click()
+  await setPrice(page, PRICE.label, '30')
+  // A long list (a coach's sports): opened in place under its box, a search row first, each row its
+  // tick box; one ticked, the strong green; the box says it.
   const listed = valuesIn(L.choice)
   const subject = wordOf(L.choice, listed[0]!)
-  const subjects = await openRow(page, CHOICE.label)
+  const subjects = await openList(page, CHOICE.label)
   const typed = subject.slice(0, 3).toLowerCase()
   await subjects.getByRole('searchbox').fill(typed)
   assert.deepEqual(await subjects.getByRole('checkbox').allTextContents(), listed.map((v) => wordOf(L.choice, v)).filter((w) => w.toLowerCase().includes(typed)), 'the search, by their words')
   await subjects.getByRole('checkbox', { name: subject, exact: true }).click()
-  assert.deepEqual(await subjects.locator('.chips .chip').allTextContents(), [subject], 'picked, a chip')
   const strongGreen = [await tokenColor(page, 'forest'), await tokenColor(page, 'on-forest')]
-  assert.deepEqual(await subjects.locator('.chips .chip').evaluate((c) => [getComputedStyle(c).backgroundColor, getComputedStyle(c).color]), strongGreen, 'picked, and can be changed: the strong green, in its ink')
+  assert.deepEqual(await subjects.getByRole('checkbox', { name: subject, exact: true }).locator('.tick').evaluate((c) => [getComputedStyle(c).backgroundColor, getComputedStyle(c).color]), strongGreen, 'ticked, and can be changed: the strong green, in its ink')
   await shot(page, 'picker')
-  await closeRow(page, CHOICE.label)
-  assert.deepEqual(await rowSays(page, CHOICE.label), [subject], 'the row says it')
-  // How sessions are held: no place until they are in person; then the place, right after, one row,
-  // and nothing of the map asked for yet: its code and its tiles come with the place opened alone.
+  await closeList(page, CHOICE.label)
+  assert.deepEqual(await boxSays(page, CHOICE.label), [subject], 'the box says it')
+  // How sessions are held: no place until they are in person; then the place, right after, its box,
+  // and nothing of the map asked for yet: its code and its tiles come with its screen alone.
   const [IN_PERSON, ONLINE] = [wordOf(L.mode, L.inPerson), wordOf(L.mode, L.online)]
   const mapCode: string[] = []
   const watch = (r: { url: () => string }) => void (/\/assets\/(PlaceMap|maplibre-gl-worker)-/.test(r.url()) && mapCode.push(r.url()))
   page.on('request', watch)
-  assert.equal(await rowOf(page, PLACE.label).count(), 0, 'no place before In person')
-  const mode = await openRow(page, MODE.label)
-  await mode.getByRole('button', { name: IN_PERSON }).click()
-  assert.equal(await mode.getByRole('button', { name: IN_PERSON }).locator('[data-icon="check"]').count(), 1, 'two that can both be picked: chips with their tick')
-  assert.deepEqual(await mode.getByRole('button', { name: IN_PERSON }).evaluate((c) => [getComputedStyle(c).backgroundColor, getComputedStyle(c).color, getComputedStyle(c.querySelector('[data-icon="check"]')!).color]), [...strongGreen, strongGreen[1]], 'the strong green, its tick in its ink')
-  await closeRow(page, MODE.label)
-  await rowOf(page, PLACE.label).waitFor()
-  const labels = await page.locator('.field-head .name').allTextContents()
+  assert.equal(await fieldOf(page, PLACE.label).count(), 0, 'no place before In person')
+  const mode = await openList(page, MODE.label)
+  await mode.getByRole('checkbox', { name: IN_PERSON }).click()
+  assert.equal(await mode.getByRole('checkbox', { name: IN_PERSON }).getAttribute('aria-checked'), 'true', 'two that can both be picked: tick boxes')
+  await closeList(page, MODE.label)
+  await fieldOf(page, PLACE.label).waitFor()
+  const labels = await page.locator('form#listing .box-label').evaluateAll((els) => els.map((e) => e.firstChild!.textContent))
   assert.equal(labels.indexOf(PLACE.label), labels.indexOf(MODE.label) + 1, 'the place right after how sessions are held')
   assert.equal(labels.at(-1), 'Contact', 'contact last')
   const expected = MARKETS.ask(LESSONS, L.offer.role)
-    .filter((f) => f.name !== 'description' && Object.entries(f.when ?? {}).every(([n, v]) => n === L.mode && v.includes(L.inPerson)))
+    .filter((f) => !['title', 'description'].includes(f.name) && f.piece !== 'photo' && Object.entries(f.when ?? {}).every(([n, v]) => n === L.mode && v.includes(L.inPerson)))
     .map((f) => f.label)
   assert.deepEqual(labels, expected, "the market's own order and words")
   assert.deepEqual([mapCode, tiles.asked], [[], { styles: [], tilejson: 0, tiles: 0 }], 'nothing of the map yet')
-  // Opened: the map, on OpenFreeMap's tiles (the stand-in's), its attribution shown, the circle in its
-  // middle at the market's own radius; the location allowed already, so the map goes to the phone and
-  // the caption places gives that circle shows under it, never stored.
+  // Its box tapped: its own screen, the map filling it, on OpenFreeMap's tiles (the stand-in's), its
+  // attribution shown, a back arrow and a search at its top, the circle in its middle at the market's
+  // own radius; the location allowed already, so the map goes to the phone, and the caption places
+  // gives that circle and its size show in the sheet at its foot, never stored.
   const placing = await placeScreen(page, PLACE.label)
   await placing.locator('.maplibregl-ctrl-attrib', { hasText: 'OpenFreeMap stand-in' }).waitFor()
   assert.ok(mapCode.some((u) => u.includes('/PlaceMap-')) && tiles.asked.styles[0] === 'positron' && tiles.asked.tiles > 0, "the map's code, its style and its tiles, now")
   page.off('request', watch)
   await placing.getByRole('button', { name: 'Your location' }).waitFor()
+  assert.equal(await placing.locator('.place-top button[aria-label="Back"]').count(), 1, 'a back arrow at its top')
   const radius = PLACE.start!.radiusKm!
   assert.equal(await sizeOf(placing), `${radius} km`, "the market's own size for the role")
   const here = await captionAt({ lat: String(SPOT.latitude), lon: String(SPOT.longitude), radiusKm: radius })
-  await placing.locator('.place-caption', { hasText: `Within ${radius} km of ${here}` }).waitFor({ timeout: 20_000 })
+  await placing.locator('.place-caption', { hasText: `${here} · ${radius} km` }).waitFor({ timeout: 20_000 })
   // A place searched for by its name: places' answers, each with where it is; one picked, the map goes there.
   await placing.getByRole('searchbox', { name: 'Search a place' }).fill('chamberi')
   const found = placing.getByRole('option', { name: /^Chamberí/ })
   await found.waitFor()
   await found.click()
-  await placing.locator('.place-caption', { hasText: 'of Chamberí' }).waitFor({ timeout: 20_000 })
+  await placing.locator('.place-caption', { hasText: /^Chamberí/ }).waitFor({ timeout: 20_000 })
   await setSize(placing, '10 km')
-  await placing.locator('.place-caption', { hasText: 'Within 10 km of Chamberí' }).waitFor({ timeout: 20_000 })
+  await placing.locator('.place-caption', { hasText: /^Chamberí.* · 10 km$/ }).waitFor({ timeout: 20_000 })
   await shot(page, 'place-area')
-  await closeRow(page, PLACE.label)
-  assert.match((await rowSays(page, PLACE.label))[0]!, /^Within 10 km of Chamberí/, 'closed: its size and its caption')
+  await placeDone(page, PLACE.label)
+  assert.match((await boxSays(page, PLACE.label))[0]!, /^Chamberí.* · 10 km$/, 'its box: its caption and its size')
   assert.equal((await kept(page))['forest.points'], undefined, 'nothing of where it is kept on the device')
   assert.equal(await page.getByLabel(ABOUT.label, { exact: true }).inputValue(), OFFER, 'the form keeps all it holds')
-  const contact = await openRow(page, 'Contact')
-  await contact.getByLabel('Contact', { exact: true }).fill('ada@example.com')
-  await rowOf(page, 'Contact').getByText('Public.').waitFor()
-  await closeRow(page, 'Contact')
+  await fieldOf(page, 'Contact').getByText('Public', { exact: true }).waitFor()
+  await fieldOf(page, 'Contact').getByLabel('Contact', { exact: true }).fill('ada@example.com')
   await shot(page, 'listing-offer-in-person')
   // Online only: the place goes, and nothing of it is posted.
-  const again = await openRow(page, MODE.label)
-  await again.getByRole('button', { name: IN_PERSON }).click()
-  await rowOf(page, PLACE.label).waitFor({ state: 'detached' })
-  await again.getByRole('button', { name: ONLINE }).click()
-  await closeRow(page, MODE.label)
+  const again = await openList(page, MODE.label)
+  await again.getByRole('checkbox', { name: IN_PERSON }).click()
+  await fieldOf(page, PLACE.label).waitFor({ state: 'detached' })
+  await again.getByRole('checkbox', { name: ONLINE }).click()
+  await closeList(page, MODE.label)
   // You's reload dropped the seed: Post will ask, and says so.
   assert.equal(await iconsInTheirButtonsColor(page), 1, "Post's unlock icon, in its text color")
   await shot(page, 'listing-offer')
   let asked = counts.asserted
   await button(page, 'Post').click()
   // Its card on the profile, its own, with gaps around it: its picture, with no photo its market's icon; its title, its
-  // description's first line, on one line, cut with "…" when too long; its price at the right, the amount, then an hour.
+  // description's first line, on one line, cut with "…" when too long; its price at the right as the markets read it.
+  const priced = MARKETS.read(PRICE, { amount: '30', currency: 'USD', per: 'hour' })
   const offerRow = page.locator('button.offer.card', { hasText: OFFER })
   await offerRow.waitFor({ timeout: 60_000 })
   assert.deepEqual(
     await offerRow.evaluate((el) => [el.querySelector('.offer-title')!.textContent, getComputedStyle(el.querySelector('.offer-title')!).textOverflow, el.querySelector('.offer-price')!.textContent, !!el.querySelector('.offer-pic .mthumb'), el.querySelectorAll('.corner').length]),
-    [OFFER, 'ellipsis', `$30 ${forOne(L.per[0]!)}`, true, 0],
+    [OFFER, 'ellipsis', priced, true, 0],
     'its picture, its title on one line, its price; no mark, nothing new',
   )
   assert.equal(counts.asserted - asked, 1, 'one unlock')
@@ -2253,17 +2334,18 @@ test('two people: one posts an offer, its price per hour, the place only for ses
   const bigCard = page.locator('button.card.offer-big')
   await bigCard.waitFor()
   assert.deepEqual(await page.locator('main .top button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), ['Back', 'Share'])
-  assert.deepEqual(await bigCard.evaluate((el) => [el.querySelector('.offer-title')!.textContent, el.querySelector('.offer-price')!.textContent, (el.querySelector('.pen') as SVGElement).dataset.icon]), [OFFER, `$30 ${forOne(L.per[0]!)}`, 'pencil-simple'])
+  assert.deepEqual(await bigCard.evaluate((el) => [el.querySelector('.offer-title')!.textContent, el.querySelector('.offer-price')!.textContent, (el.querySelector('.pen') as SVGElement).dataset.icon]), [OFFER, priced, 'pencil-simple'])
   assert.equal(await page.getByText('ada@example.com').count(), 0, 'no details on a phone')
   await page.locator('main p.none', { hasText: 'No messages yet' }).waitFor()
   await shot(page, 'offer')
-  // The card, edited and posted again: the seed held since that unlock, Post shows no unlock icon, and asks nothing.
+  // The card, edited and saved: Edit offer, Delete and Save at its foot; the seed held since that unlock, Save shows no unlock icon, and asks nothing.
   await bigCard.click()
-  await page.getByRole('heading', { name: 'Offer', exact: true }).waitFor()
-  assert.equal(await asks(button(page, 'Post')), false, 'no unlock icon: a tap will not ask')
+  await page.getByRole('heading', { name: 'Edit offer', exact: true }).waitFor()
+  assert.deepEqual(await page.locator('.foot button').allInnerTexts(), ['Delete', 'Save'])
+  assert.equal(await asks(button(page, 'Save')), false, 'no unlock icon: a tap will not ask')
   await shot(page, 'listing-offer-held')
   asked = counts.asserted
-  await button(page, 'Post').click()
+  await button(page, 'Save').click()
   await bigCard.waitFor({ timeout: 60_000 })
   assert.equal(counts.asserted - asked, 0, 'nothing asked')
   await button(page, 'Back').click()
@@ -2271,7 +2353,8 @@ test('two people: one posts an offer, its price per hour, the place only for ses
   assert.equal(listings.length, 1)
   const [offerPath, offer] = listings[0]!
   assert.match(offerPath, /^listing\/[0-9a-f]{32}$/, 'at a random id')
-  assert.deepEqual(offer.entry.body, { description: OFFER, price: [{ amount: '30', currency: 'USD', per: L.per[0] }], [L.choice]: [listed[0]], [L.mode]: [L.online], contact: 'ada@example.com' })
+  assert.deepEqual(offer.entry.body, { description: OFFER, [L.price]: { amount: '30', currency: 'USD', per: 'hour' }, [L.choice]: [listed[0]], [L.mode]: [L.online], contact: 'ada@example.com' })
+  assert.equal((await kept(page))['forest.currency'], '"USD"', 'the device keeps the currency it posted in')
   await offerRow.waitFor()
   await shot(page, 'profile-listings')
 
@@ -2478,7 +2561,7 @@ test('two people: one posts an offer, its price per hour, the place only for ses
   for (let i = 0; i < 6; i++) await score.press('ArrowLeft')
   await second.page.locator('.score .big', { hasText: '9.4' }).waitFor()
   await second.page.getByLabel('Comment').fill('Clear and patient.')
-  assert.equal(await second.page.getByText(`$30 ${forOne(L.per[0]!)}`).count(), 0, 'none of their listings to name')
+  assert.equal(await second.page.getByText(MARKETS.read(fieldAsked(LESSONS, L.offer.role, L.price), { amount: '30', currency: 'USD', per: 'hour' })).count(), 0, 'none of their listings to name')
   await shot(second.page, 'review-someone')
   await button(second.page, 'Post').click()
   await second.page.getByLabel('Message').waitFor({ timeout: 60_000 })
@@ -3050,16 +3133,17 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   await closed(page)
   await button(page, 'New offer').click()
   const ask = (name: string) => fieldAsked(SHOP, S.seller, name)
-  const [PHOTOS, TOP, KIND, WEARER, SIZE, SEVERAL, HANDOVER, WHERE] = [S.photos, S.top, S.opener, S.follow, S.sized, S.several, S.handover, S.place].map((n) => ask(n).label) as [string, string, string, string, string, string, string, string]
+  const [TOP, KIND, WEARER, SIZE, SEVERAL, HANDOVER, WHERE, PRICED] = [S.top, S.opener, S.follow, S.sized, S.several, S.handover, S.place, S.price].map((n) => ask(n).label) as [string, string, string, string, string, string, string, string]
   await page.getByLabel(ask('description').label, { exact: true }).fill(COAT)
-  const priceRow = await openRow(page, ask('price').label)
-  await priceRow.getByLabel('Amount', { exact: true }).fill('40')
-  assert.deepEqual(await priceRow.getByLabel('For', { exact: true }).locator('option').allTextContents(), ['the whole job'], 'a coat has no per: the whole deal alone')
-  await closeRow(page, ask('price').label)
-  assert.deepEqual(await rowSays(page, ask('price').label), ['$40'])
+  await setPrice(page, PRICED, '40')
+  assert.equal(await fieldOf(page, PRICED).locator('button.per').count(), 0, 'a coat: nothing after the amount, a price for the whole deal')
+  // Its photos, right after the words: 72 px tiles in a row, each with a small dark square holding an
+  // x at its top right; last, a dashed tile with a camera.
+  const photosRow = page.locator('form#listing .photos-row')
+  assert.ok((await page.locator('form#listing > *').evaluateAll((els) => els.map((e) => e.className))).slice(0, 2).join() === 'words-card,photos-row', 'the photos right after the words')
+  assert.deepEqual(await photosRow.locator('.tile.add').evaluate((t) => [getComputedStyle(t).width, getComputedStyle(t).borderStyle, t.querySelector('[data-icon]')!.getAttribute('data-icon')]), ['72px', 'dashed', 'camera'], 'a dashed tile with a camera')
   const big = photoPng(2400, 1200, '#1e5e43', 'GPS 40.4089 -3.7007')
   const small = photoPng(800, 1000, '#313c34', 'GPS 40.4089 -3.7007')
-  const photosRow = await openRow(page, PHOTOS)
   await photosRow.locator('input[type=file]').setInputFiles([
     { name: 'coat.png', mimeType: 'image/png', buffer: big },
     { name: 'back.png', mimeType: 'image/png', buffer: small },
@@ -3067,71 +3151,70 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   await page.locator('.tile img').nth(1).waitFor()
   assert.equal(await page.locator('.tile img').count(), 2)
   assert.match((await page.locator('.tile img').first().getAttribute('src')) ?? '', /^blob:/, 'shown from the device until sent')
-  await closeRow(page, PHOTOS)
-  assert.deepEqual(await rowSays(page, PHOTOS), ['2 photos'])
-  // What is sold, a choice of one among more than a few: chips, each a radio, no tick box. Only
-  // then the kind it opens, a few of one, as chips; then who it's for and the size, the questions the
-  // kind opens, right after it. Who it's for takes several: each chip picked shows its tick.
+  assert.deepEqual(await photosRow.locator('.tile').first().evaluate((t) => [getComputedStyle(t).width, getComputedStyle(t).height, getComputedStyle(t.querySelector('.x-square')!).backgroundColor]), ['72px', '72px', 'rgba(17, 26, 21, 0.82)'], '72 px, its x on a dark square')
+  // What is sold, a choice of one: its list opens in place under its box, a check on the one picked,
+  // no tick box, no search row for so few, and it closes after the pick. Only then the kind it opens;
+  // then who it's for and the size, the questions the kind opens, right after it.
   const M = S.market.listing
   const kindsOpened = Object.keys(M).filter((n) => M[n]!.when?.[S.opener]?.includes(S.kind) && Object.keys(M[n]!.when!).length === 1 && isFor(M[n]!, S.seller)).map((n) => ask(n).label)
-  for (const opened of [KIND, WEARER, ...kindsOpened]) assert.equal(await rowOf(page, opened).count(), 0, `no ${opened} before what is sold`)
-  const topRow = await openRow(page, TOP)
-  assert.deepEqual([await topRow.getByRole('radiogroup').count(), await topRow.getByRole('checkbox').count()], [1, 0], 'one choice: radios, no tick box')
-  assert.equal(await topRow.locator('.chips button[role=radio]').count(), valuesIn(S.top, S.market).length, 'each value a chip')
+  for (const opened of [KIND, WEARER, ...kindsOpened]) assert.equal(await fieldOf(page, opened).count(), 0, `no ${opened} before what is sold`)
+  const topList = await openList(page, TOP)
+  assert.deepEqual([await topList.getByRole('radio').count(), await topList.getByRole('checkbox').count(), await topList.getByRole('searchbox').count()], [valuesIn(S.top, S.market).length, 0, 0], 'one choice: a row each, no tick box, no search for so few')
   await shot(page, 'picker-one')
-  await topRow.getByRole('radio', { name: wordOf(S.top, S.topValue, S.market), exact: true }).click()
-  await closeRow(page, TOP)
-  assert.deepEqual(await rowSays(page, TOP), [wordOf(S.top, S.topValue, S.market)], 'one picked, in words, on its row')
-  const kindRow = await openRow(page, KIND)
-  await kindRow.getByRole('button', { name: wordOf(S.opener, S.kind, S.market), exact: true }).click()
-  await closeRow(page, KIND)
-  assert.deepEqual(await rowSays(page, KIND), [wordOf(S.opener, S.kind, S.market)], 'one picked, in words, on its row')
-  const coatLabels = await page.locator('.field-head .name').allTextContents()
+  await topList.getByRole('radio', { name: wordOf(S.top, S.topValue, S.market), exact: true }).click()
+  await fieldOf(page, TOP).locator('.pick-list').waitFor({ state: 'detached' })
+  assert.deepEqual(await boxSays(page, TOP), [wordOf(S.top, S.topValue, S.market)], 'one picked: the list closed, its box says it')
+  const kindList = await openList(page, KIND)
+  await kindList.getByRole('radio', { name: wordOf(S.opener, S.kind, S.market), exact: true }).click()
+  assert.equal(await kindList.getByRole('radio', { name: wordOf(S.opener, S.kind, S.market), exact: true }).count(), 0, 'closed after the pick')
+  assert.deepEqual(await boxSays(page, KIND), [wordOf(S.opener, S.kind, S.market)])
+  const coatLabels = await page.locator('form#listing .box-label').evaluateAll((els) => els.map((e) => e.firstChild!.textContent))
   assert.ok(coatLabels.indexOf(KIND) > coatLabels.indexOf(TOP), `the kind after what is sold: ${coatLabels.join(', ')}`)
   assert.ok(kindsOpened.every((n) => coatLabels.indexOf(n) > coatLabels.indexOf(KIND)), `the questions the kind opens, after it: ${coatLabels.join(', ')}`)
   assert.equal(coatLabels.at(-1), 'Contact')
-  const wearer = await openRow(page, WEARER)
+  const wearer = await openList(page, WEARER)
   const women = wordOf(S.follow, S.other, S.market)
-  await wearer.getByRole('button', { name: women }).click()
-  assert.deepEqual([await wearer.getByRole('button', { name: women }).getAttribute('aria-pressed'), await wearer.getByRole('button', { name: women }).locator('[data-icon="check"]').count()], ['true', 1], 'one of several, its tick')
-  await closeRow(page, WEARER)
-  // The size, by the market's labels for it: XL, never xl.
+  await wearer.getByRole('checkbox', { name: women }).click()
+  assert.equal(await wearer.getByRole('checkbox', { name: women }).getAttribute('aria-checked'), 'true', 'one of several, its tick')
+  assert.equal(await fieldOf(page, WEARER).locator('.pick-list').count(), 1, 'several: open until its box is tapped again')
+  await closeList(page, WEARER)
+  // The size, by the market's labels for it: XL, never xl; a list of more than eight, so a search row first.
   const size = Object.keys(M[S.sized]!.ask!.labels!).find((v) => v !== v.toUpperCase()) ?? Object.keys(M[S.sized]!.ask!.labels!)[0]!
   const sizeWords = wordOf(S.sized, size, S.market)
   assert.notEqual(sizeWords, valueWords(size), 'its label, not its value in words')
+  assert.equal(await (await openList(page, SIZE)).getByRole('searchbox').count(), valuesIn(S.sized, S.market).length > 8 ? 1 : 0, 'a search row first in a list longer than eight')
   await pick(page, SIZE, sizeWords)
-  assert.deepEqual(await rowSays(page, SIZE), [sizeWords])
-  // A choice of several among chips: two picked, each with its tick.
-  const [good, likeNew] = [valuesIn(S.several, S.market)[2]!, valuesIn(S.several, S.market)[1]!]
-  const condition = await openRow(page, SEVERAL)
-  await condition.getByRole('button', { name: wordOf(S.several, likeNew, S.market) }).click()
-  await condition.getByRole('button', { name: wordOf(S.several, good, S.market) }).click()
-  assert.equal(await condition.locator('[data-icon="check"]').count(), 2, 'both, each its tick')
-  await closeRow(page, SEVERAL)
-  // In person and shipped: the place, and where it ships, follow.
-  const handover = await openRow(page, HANDOVER)
-  await handover.getByRole('button', { name: wordOf(S.handover, S.inPerson, S.market) }).click()
-  await handover.getByRole('button', { name: wordOf(S.handover, S.away, S.market) }).click()
-  await closeRow(page, HANDOVER)
-  // Where the coat is: the phone allowed its location, so the map goes there as it opens, the circle
-  // in its middle at the field's own size, its caption under it; a size out; an exact spot, never from
-  // the location alone, waits to be moved to the spot; back to the circle round the phone.
+  assert.deepEqual(await boxSays(page, SIZE), [sizeWords])
+  // A choice several for the buyer alone: the seller, one answer, a check on the row picked.
+  const likeNew = valuesIn(S.several, S.market)[1]!
+  const condition = await openList(page, SEVERAL)
+  assert.equal(await condition.getAttribute('role'), 'radiogroup', 'one answer from the seller')
+  await condition.getByRole('radio', { name: wordOf(S.several, likeNew, S.market) }).click()
+  assert.deepEqual(await boxSays(page, SEVERAL), [wordOf(S.several, likeNew, S.market)])
+  // In person and shipped: the place, and where it ships, follow; the box says both, joined by a comma.
+  const handover = await openList(page, HANDOVER)
+  await handover.getByRole('checkbox', { name: wordOf(S.handover, S.inPerson, S.market) }).click()
+  await handover.getByRole('checkbox', { name: wordOf(S.handover, S.away, S.market) }).click()
+  await closeList(page, HANDOVER)
+  assert.deepEqual(await boxSays(page, HANDOVER), [[S.inPerson, S.away].map((v) => wordOf(S.handover, v, S.market)).join(', ')])
+  // Where the coat is: the phone allowed its location, so the map goes there as its screen opens, the
+  // circle in its middle at the field's own size, its caption and size in the sheet; a size out; an
+  // exact spot, never from the location alone, waits to be moved to the spot; back to the circle.
   const start = fieldAsked(SHOP, S.seller, S.place).start!.radiusKm!
   const out = [1, 2, 3, 5, 7, 10, 15, 20, 30, 50].find((r) => r > start)!
   const where = await placeScreen(page, WHERE)
   assert.equal(await sizeOf(where), `${start} km`)
-  await where.locator('.place-caption', { hasText: new RegExp(`^Within ${start} km of `) }).waitFor({ timeout: 20_000 })
+  await where.locator('.place-caption', { hasText: new RegExp(` · ${start} km$`) }).waitFor({ timeout: 20_000 })
   await setSize(where, `${out} km`)
   await setSize(where, 'Exact spot')
-  await where.getByText('Move the map to the spot.', { exact: true }).waitFor()
+  await where.locator('.place-caption', { hasText: 'Move the map to the spot.' }).waitFor()
   await where.locator('.map-pin.middle').waitFor()
-  assert.equal(await where.locator('.place-caption').count(), 0, 'no spot yet: the location alone is never one')
   await setSize(where, `${out} km`)
-  await where.locator('.place-caption', { hasText: new RegExp(`^Within ${out} km of `) }).waitFor({ timeout: 20_000 })
-  await closeRow(page, WHERE)
-  const contactRow = await openRow(page, 'Contact')
-  await contactRow.getByLabel('Contact', { exact: true }).fill('@coats')
-  await closeRow(page, 'Contact')
+  await where.locator('.place-caption', { hasText: new RegExp(` · ${out} km$`) }).waitFor({ timeout: 20_000 })
+  await shot(page, 'place-screen')
+  await placeDone(page, WHERE)
+  assert.match((await boxSays(page, WHERE))[0]!, new RegExp(` · ${out} km$`), 'its box, its caption and size')
+  await fieldOf(page, 'Contact').getByLabel('Contact', { exact: true }).fill('@coats')
   // The page hidden a moment keeps the seed, which closing it dropped: Post asks, and shows it.
   await away(page)
   assert.equal(await asks(button(page, 'Post')), true, 'the unlock icon on Post')
@@ -3145,14 +3228,14 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   const [[coatPath, coat]] = (await entriesOf(seller, 'listing')) as unknown as [[string, { entry: { body: any } }]]
   const body = coat.entry.body
   assert.deepEqual(
-    [body.description, body.price, body[S.top], body[S.opener], body[S.follow], body[S.sized], body[S.several], body[S.handover], body.contact],
-    [COAT, [{ amount: '40', currency: 'USD' }], S.topValue, S.kind, [S.other], [size], [likeNew, good], [S.inPerson, S.away], '@coats'],
-    'no per; what is sold, the kind, who, the size by its value, two conditions, two ways to hand it over',
+    [body.description, body[S.price], body[S.top], body[S.opener], body[S.follow], body[S.sized], body[S.several], body[S.handover], body.contact],
+    [COAT, { amount: '40', currency: 'USD' }, S.topValue, S.kind, [S.other], size, likeNew, [S.inPerson, S.away], '@coats'],
+    'one price, for the whole deal; what is sold, the kind, who, the size by its value, one condition, two ways to hand it over',
   )
   // Posted round the phone, its centre moved by up to a tenth of its radius, and nothing kept on the device.
-  const [placed] = body[S.place] as Array<Point & { radiusKm: number }>
-  assert.deepEqual([body[S.place].length, placed!.radiusKm, Object.keys(placed!).sort()], [1, out, ['lat', 'lon', 'radiusKm']], 'one circle, no name')
-  const km = kmFromSpot(placed!)
+  const placed = body[S.place] as Point & { radiusKm: number }
+  assert.deepEqual([placed.radiusKm, Object.keys(placed).sort()], [out, ['lat', 'lon', 'radiusKm']], 'one circle, no name')
+  const km = kmFromSpot(placed)
   assert.ok(km <= out * 0.1 + 0.05, `its centre moved at most a tenth of ${out} km from the phone, ${km.toFixed(3)} km`)
   assert.equal((await kept(page))['forest.points'], undefined, 'nothing of where it is kept on the device')
   assert.equal(loadMarkets().checkEntry(SHOP, S.seller, 'listing', body), null, 'it fits the market')
@@ -3199,9 +3282,14 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   await buyer.page.locator('button.card', { hasText: BUYER_WORDS }).click()
   await button(buyer.page, 'New request').click()
   const buyerAsk = (name: string) => fieldAsked(SHOP, S.buyer, name)
-  const handing = await openRow(buyer.page, buyerAsk(S.handover).label)
-  await handing.getByRole('button', { name: wordOf(S.handover, S.inPerson, S.market) }).click()
-  await closeRow(buyer.page, buyerAsk(S.handover).label)
+  assert.equal(await buyer.page.locator('form#listing .photos-row').count(), 0, 'no photos: the buyer has none to give')
+  const handing = await openList(buyer.page, buyerAsk(S.handover).label)
+  await handing.getByRole('checkbox', { name: wordOf(S.handover, S.inPerson, S.market) }).click()
+  await closeList(buyer.page, buyerAsk(S.handover).label)
+  // The buyer takes several of what the seller answers with one.
+  const conditions = await openList(buyer.page, buyerAsk(S.several).label)
+  assert.equal(await conditions.getAttribute('role'), 'group', 'several from the buyer: tick boxes')
+  await closeList(buyer.page, buyerAsk(S.several).label)
   const map = await placeScreen(buyer.page, buyerAsk(S.place).label)
   assert.equal(await map.getByRole('button', { name: 'Your location' }).count(), 0, 'told no before: no button')
   assert.equal(await map.locator('.line').count(), 0, 'and no line')
@@ -3210,38 +3298,42 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   const madrid = map.getByRole('option').filter({ hasText: /Spain/ }).first()
   await madrid.waitFor()
   await madrid.click()
-  await map.locator('.place-caption', { hasText: /^Within \d+ km of / }).waitFor({ timeout: 20_000 })
+  await map.locator('.place-caption', { hasText: / · \d+ km$/ }).waitFor({ timeout: 20_000 })
   await shot(buyer.page, 'place-searched')
   await setSize(map, 'Exact spot')
   await map.getByText('Anyone can see this exact spot.', { exact: true }).waitFor()
-  await map.locator('.place-caption', { hasText: /^Exact spot near / }).waitFor()
+  await map.locator('.place-caption', { hasText: / · Exact spot$/ }).waitFor()
   await shot(buyer.page, 'place-spot')
-  await closeRow(buyer.page, buyerAsk(S.place).label)
-  assert.match((await rowSays(buyer.page, buyerAsk(S.place).label))[0]!, /^Exact spot near /)
+  await placeDone(buyer.page, buyerAsk(S.place).label)
+  assert.match((await boxSays(buyer.page, buyerAsk(S.place).label))[0]!, / · Exact spot$/)
   await buyer.page.getByLabel(buyerAsk('description').label, { exact: true }).fill(WANTED)
   await button(buyer.page, 'Post').click()
   await offerCard(buyer.page, WANTED).waitFor({ timeout: 60_000 })
   const [[, wanted]] = (await entriesOf(buyerAddress, 'listing')) as unknown as [[string, { entry: { body: any } }]]
-  const [spot] = wanted.entry.body[S.place]
+  const spot = wanted.entry.body[S.place]
   assert.equal(spot.radiusKm, 0, 'an exact spot')
   assert.match(spot.lat, /^-?\d+(\.\d{1,4})?$/, 'to about 10 m')
   const { places: madrids } = (await (await fetch(`${services.places}/v1/find?q=madrid`)).json()) as { places: Array<{ country: string; place: Point }> }
   const searched = madrids.find((f) => f.country === 'ES')!.place
   assert.ok(kmApart(spot, searched) < 0.05, `exactly where the map went, ${(kmApart(spot, searched) * 1000).toFixed(0)} m from the place found, never moved`)
   assert.equal(loadMarkets().checkEntry(SHOP, S.buyer, 'listing', wanted.entry.body), null, 'it fits the market')
-  // Never asked: the location is asked for as the place opens, the browser's own prompt with it; here
-  // the prompt is refused: one quiet line, and the button goes.
+  // Never asked: the location is asked for as the place's screen opens, the browser's own prompt with
+  // it; here the prompt is refused: one quiet line, and the button goes.
   const { targetInfo } = await buyer.cdp.send('Target.getTargetInfo')
   await buyer.cdp.send('Browser.setPermission', { permission: { name: 'geolocation' }, setting: 'prompt', origin: APP.slice(0, -1), browserContextId: targetInfo.browserContextId! })
   await button(buyer.page, 'New request').click()
-  const again = await openRow(buyer.page, buyerAsk(S.handover).label)
-  await again.getByRole('button', { name: wordOf(S.handover, S.inPerson, S.market) }).click()
-  await closeRow(buyer.page, buyerAsk(S.handover).label)
+  const again = await openList(buyer.page, buyerAsk(S.handover).label)
+  await again.getByRole('checkbox', { name: wordOf(S.handover, S.inPerson, S.market) }).click()
+  await closeList(buyer.page, buyerAsk(S.handover).label)
   const asking = await placeScreen(buyer.page, buyerAsk(S.place).label)
   await asking.getByText("Your location isn't allowed.", { exact: true }).waitFor()
   assert.equal(await asking.getByRole('button', { name: 'Your location' }).count(), 0, 'refused: the line alone')
   await shot(buyer.page, 'place-refused')
-  await button(buyer.page, 'Close').click()
+  // Its back arrow: the form, as it was, nothing set.
+  await asking.getByRole('button', { name: 'Back' }).click()
+  await asking.waitFor({ state: 'detached' })
+  assert.deepEqual(await boxSays(buyer.page, buyerAsk(S.place).label), [], 'the back arrow keeps nothing')
+  await button(buyer.page, 'Back').click()
   await button(buyer.page, 'Back').click()
   // The page closed and opened again, so no seed is held; the messages button's tap asks the passkey, the prompt closed:
   // with none new, the lock and Open alone.
@@ -3674,14 +3766,14 @@ async function warned(mark: Locator) {
 
 test('a listing its market no longer fits: the yellow ! on its profile\'s card and on its own, Needs updating in its price\'s place; its edit, from its page, one yellow note at its top, what still fits filled in, the rest in yellow; posted, it replaces the old one in place, and the marks go', async () => {
   const { page } = first
-  // Written to the host as the app wrote it before the markets moved: one wearer, not a list, a size
-  // as text, either for delivery, an area alone for its location.
+  // Written to the host as the app wrote it before the markets moved: a price as a list, one wearer,
+  // not a list, a size as text, either for its condition, an area alone for its location.
   const main = await mainKey(seed, SELLER_LABEL)
   const path = 'listing/0123456789abcdef0123456789abcdef'
   const M = S.market.listing
   const ask = (name: string) => fieldAsked(SHOP, S.seller, name)
-  const [KIND, WEARER, SEVERAL, CHAIN, SIZE, PRICE] = [S.opener, S.follow, S.several, S.chain, S.sized, 'price'].map((n) => ask(n).label) as [string, string, string, string, string, string]
-  const old: Body = { description: TROUSERS, price: { amount: '25', currency: 'USD' }, [S.top]: S.topValue, [S.opener]: S.kind, [S.follow]: S.other, [S.sized]: 'EU 38', [S.several]: 'either', [S.place]: { area: 'Lavapiés, Madrid' }, contact: '@coats' }
+  const [KIND, WEARER, SEVERAL, CHAIN, SIZE, PRICE] = [S.opener, S.follow, S.several, S.chain, S.sized, S.price].map((n) => ask(n).label) as [string, string, string, string, string, string]
+  const old: Body = { description: TROUSERS, [S.price]: [{ amount: '25', currency: 'USD' }], [S.top]: S.topValue, [S.opener]: S.kind, [S.follow]: S.other, [S.sized]: 'EU 38', [S.several]: 'either', [S.place]: { area: 'Lavapiés, Madrid' }, contact: '@coats' }
   assert.notEqual(loadMarkets().checkEntry(SHOP, S.seller, 'listing', old), null, "it doesn't fit the market today")
   // Three days ago, so it was posted before what came today.
   const view = await readFolder([services.host], main.address, Date.now())
@@ -3704,40 +3796,41 @@ test('a listing its market no longer fits: the yellow ! on its profile\'s card a
   assert.equal(await offerCard(page, COAT).locator('.needs, .corner').count(), 0, 'the coat fits')
   assert.match((await page.locator('main button.offer').first().textContent()) ?? '', new RegExp(TROUSERS), 'first: it needs the person')
   await shot(page, 'profile-update')
-  // Its page, its card saying so too, which opens its edit: one yellow note at its top.
+  // Its page, its card saying so too, which opens its edit: one yellow line at its top.
   await row.click()
   await page.locator('button.card.offer-big .needs', { hasText: 'Needs updating' }).waitFor()
   await page.locator('button.card.offer-big').click()
-  await page.getByRole('heading', { name: 'Offer', exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'Edit offer', exact: true }).waitFor()
   const redo = page.locator('main p.redo')
-  assert.deepEqual(await redo.evaluate((n) => [n.textContent, getComputedStyle(n).backgroundColor]), ['This market changed. Answers to redo are in yellow.', await tokenColor(page, 'sun-bg')], 'one yellow note at its top')
-  // What still fits, filled in: the description, what is sold, the kind and the contact. Each answer that didn't
-  // fit marked on its row: the price, one where the market now takes a list; who it's for, the size
-  // and the condition, asked again. Where it is waits on how it is handed over, which the old one
-  // never said, so it is not asked at all.
+  assert.deepEqual(await redo.evaluate((n) => [n.textContent, getComputedStyle(n).backgroundColor]), ['This market changed. Redo what is in yellow.', await tokenColor(page, 'sun-bg')], 'one yellow line at its top')
+  // What still fits, filled in: the description, what is sold, the kind and the contact. Each answer
+  // that didn't fit, its label and box in yellow: the price, a list where the market now takes one;
+  // who it's for, the size and the condition, asked again. Where it is waits on how it is handed
+  // over, which the old one never said, so it is not asked at all.
   assert.equal(await page.getByLabel(ask('description').label, { exact: true }).inputValue(), TROUSERS)
-  assert.deepEqual(await rowSays(page, PRICE), [ask('price').question])
-  const marked = async () => (await page.locator('.field-row.changed .field-head .name').allTextContents()).sort()
+  assert.equal(await fieldOf(page, PRICE).getByLabel('Amount', { exact: true }).inputValue(), '', 'the price, empty')
+  const marked = async () => (await page.locator('.field-box.changed .box-label').evaluateAll((els) => els.map((e) => e.firstChild!.textContent))).sort()
   assert.deepEqual(await marked(), [PRICE, WEARER, SIZE, SEVERAL].sort(), 'what no longer fit, marked')
-  assert.deepEqual([...new Set(await page.locator('.field-row.changed .changed-line').allTextContents())], ['Changed: answer again.'])
-  assert.deepEqual([...new Set(await page.locator('.field-row.changed').evaluateAll((r) => r.map((x) => getComputedStyle(x).backgroundColor)))], [await tokenColor(page, 'sun-bg')], 'each such row in yellow')
-  const price = await openRow(page, PRICE)
-  await price.getByLabel('Amount', { exact: true }).fill('25')
-  await closeRow(page, PRICE)
-  assert.deepEqual(await marked(), [WEARER, SIZE, SEVERAL].sort(), 'answered, its mark gone')
-  assert.deepEqual(await rowSays(page, KIND), [wordOf(S.opener, S.kind, S.market)])
-  assert.deepEqual(await rowSays(page, 'Contact'), ['@coats'])
-  assert.equal(await rowOf(page, ask(S.place).label).count(), 0, 'no place: nothing says how it is handed over')
+  assert.deepEqual(
+    await fieldOf(page, WEARER).evaluate((f) => [getComputedStyle(f.querySelector('.box-label')!).color, getComputedStyle(f.querySelector('.fbox')!).backgroundColor]),
+    [await tokenColor(page, 'on-sun'), await tokenColor(page, 'sun-bg')],
+    'its label and its box in yellow',
+  )
+  await setPrice(page, PRICE, '25')
+  assert.deepEqual(await marked(), [WEARER, SIZE, SEVERAL].sort(), 'answered, its yellow gone')
+  assert.deepEqual(await boxSays(page, KIND), [wordOf(S.opener, S.kind, S.market)])
+  assert.deepEqual(await boxSays(page, 'Contact'), ['@coats'])
+  assert.equal(await fieldOf(page, ask(S.place).label).count(), 0, 'no place: nothing says how it is handed over')
   await shot(page, 'listing-update')
   // Who it's for, then the question that answer opens, down the chain: for children, their age.
   const chained = valuesIn(S.chain, S.market)[0]!
-  assert.equal(await rowOf(page, CHAIN).count(), 0, `no ${CHAIN.toLowerCase()} before who it's for`)
-  const wearer = await openRow(page, WEARER)
-  assert.equal(await wearer.locator('[aria-pressed=true]').count(), 0, 'nothing picked')
-  await wearer.getByRole('button', { name: wordOf(S.follow, S.opens, S.market) }).click()
-  await closeRow(page, WEARER)
+  assert.equal(await fieldOf(page, CHAIN).count(), 0, `no ${CHAIN.toLowerCase()} before who it's for`)
+  const wearer = await openList(page, WEARER)
+  assert.equal(await wearer.locator('[aria-checked=true]').count(), 0, 'nothing picked')
+  await wearer.getByRole('checkbox', { name: wordOf(S.follow, S.opens, S.market) }).click()
+  await closeList(page, WEARER)
   await pick(page, CHAIN, wordOf(S.chain, chained, S.market))
-  await button(page, 'Post').click()
+  await button(page, 'Save').click()
   // Back on its page: posted, it fits, so its card says Needs updating no more.
   await page.locator('button.card.offer-big', { hasText: TROUSERS }).locator('.offer-price').waitFor({ timeout: 60_000 })
   assert.equal(await page.locator('button.card.offer-big .needs').count(), 0, 'its card fits')
@@ -3750,8 +3843,8 @@ test('a listing its market no longer fits: the yellow ! on its profile\'s card a
   const body = listed.find(([p]) => p === path)![1].entry.body as any
   assert.equal(loadMarkets().checkEntry(SHOP, S.seller, 'listing', body), null, 'it fits the market')
   assert.deepEqual(
-    [body.description, body.price, body[S.top], body[S.opener], body[S.follow], body[S.chain], body.contact],
-    [TROUSERS, [{ amount: '25', currency: 'USD' }], S.topValue, S.kind, [S.opens], [chained], '@coats'],
+    [body.description, body[S.price], body[S.top], body[S.opener], body[S.follow], body[S.chain], body.contact],
+    [TROUSERS, { amount: '25', currency: 'USD' }, S.topValue, S.kind, [S.opens], chained, '@coats'],
   )
   assert.deepEqual([body[S.sized], body[S.several], body[S.place]], [undefined, undefined, undefined], "what didn't fit, gone")
   await button(page, 'Back').click()
@@ -4109,16 +4202,12 @@ test('a whole visit asks exactly once: post, edit, message, open messages, revie
   await button(page, 'New offer').click()
   const ask = (name: string) => fieldAsked(LESSONS, L.offer.role, name)
   await page.getByLabel(ask('description').label, { exact: true }).fill(VISIT)
-  const price = await openRow(page, ask('price').label)
-  await price.getByLabel('Amount', { exact: true }).fill('20')
-  await closeRow(page, ask('price').label)
+  await setPrice(page, ask(L.price).label, '20')
   await pick(page, ask(L.choice).label, wordOf(L.choice, valuesIn(L.choice)[1]!))
-  const mode = await openRow(page, ask(L.mode).label)
-  await mode.getByRole('button', { name: wordOf(L.mode, L.online) }).click()
-  await closeRow(page, ask(L.mode).label)
-  const contact = await openRow(page, 'Contact')
-  await contact.getByLabel('Contact', { exact: true }).fill('ada@example.com')
-  await closeRow(page, 'Contact')
+  const mode = await openList(page, ask(L.mode).label)
+  await mode.getByRole('checkbox', { name: wordOf(L.mode, L.online) }).click()
+  await closeList(page, ask(L.mode).label)
+  await fieldOf(page, 'Contact').getByLabel('Contact', { exact: true }).fill('ada@example.com')
   assert.equal(await asks(button(page, 'Post')), true, 'Post will ask: the one unlock of the visit')
   await button(page, 'Post').click()
   const posted = offerCard(page, VISIT).filter({ hasText: '$20' })
@@ -4127,12 +4216,10 @@ test('a whole visit asks exactly once: post, edit, message, open messages, revie
   await away(page)
   // Edit, from its page.
   await editOffer(page, VISIT)
-  await page.getByRole('heading', { name: 'Offer', exact: true }).waitFor()
-  const repriced = await openRow(page, ask('price').label)
-  await repriced.getByLabel('Amount', { exact: true }).fill('25')
-  await closeRow(page, ask('price').label)
-  assert.equal(await asks(button(page, 'Post')), false, 'hidden, and the seed still held')
-  await button(page, 'Post').click()
+  await page.getByRole('heading', { name: 'Edit offer', exact: true }).waitFor()
+  await setPrice(page, ask(L.price).label, '25')
+  assert.equal(await asks(button(page, 'Save')), false, 'hidden, and the seed still held')
+  await button(page, 'Save').click()
   await page.locator('button.card.offer-big', { hasText: '$25' }).waitFor({ timeout: 60_000 })
   await button(page, 'Back').click()
   const edited = offerCard(page, VISIT).filter({ hasText: '$25' })
@@ -4939,7 +5026,7 @@ test('the seed held for 15 minutes after the last action: a button that will not
   await shot(page, 'post-asks-again')
   // The page's clock back to the real one: what it writes from now is dated now, as a host takes it.
   await page.clock.setSystemTime(new Date())
-  await button(page, 'Close').click()
+  await button(page, 'Back').click()
   await button(page, 'Back').click()
   say('the seed held 15 minutes after the last action, then dropped: the unlock icon back')
 })
@@ -4997,10 +5084,6 @@ test("the free face check used, with no face stamp: its card greyed, its name al
   await p.context.close()
 })
 
-/** What a beta market says, once, where someone makes a profile or a listing in it: word for word as services' pages say it. */
-const BETA_LINE = 'Beta: it works, at your own risk, and may change.'
-
-
 /** The first person's profile of `label`, opened from Home: its card, or, with none, made from New profile. */
 async function profileOf(page: Page, label: string) {
   const [market, role] = label.split('/') as [string, string]
@@ -5016,38 +5099,39 @@ async function profileOf(page: Page, label: string) {
   await page.getByRole('heading', { name: words }).waitFor({ timeout: 120_000 })
 }
 
-/** A choice answered on a form, by its value, as suits its field: a long list searched, else its chip or its button. */
+/** A choice answered on a form, by its value, as suits its field: a yes or no ticked; else picked from its list, searched where it is long. */
 async function choose(page: Page, market: string, role: string, name: string, value: string) {
   const field = fieldAsked(market, role, name)
   const words = field.choices!.find((c) => c.value === value)!.label
-  if (field.choices!.length > 8) return pick(page, field.label, words)
-  const open = await openRow(page, field.label)
-  await open.getByRole(!field.several && field.choices!.length > 3 ? 'radio' : 'button', { name: words, exact: true }).click()
-  await closeRow(page, field.label)
+  const values = field.choices!.map((c) => c.value).sort().join()
+  if (values === 'no,yes' && !field.several) {
+    const row = yesNoOf(page, field.label)
+    if ((await row.getAttribute('aria-checked')) !== String(value === 'yes')) await row.click()
+    return
+  }
+  return pick(page, field.label, words)
 }
 
-test('a number with its unit, in the form and on its listing: one in the singular, more in the plural; a beta market says so, once, in the form', async () => {
+test('a number with its unit, in the form and on its listing: its box, the unit after it in grey, one in the singular, more in the plural, no minus or plus; no beta line in the form, whatever the market', async () => {
   const { page } = first
   const n = fieldWith(MARKETS, 'a number with a unit, asked as one number, which its preview names', (f, name, side) => f.piece === 'number' && f.unit !== undefined && previewOf(side.market).includes(name) && !fieldAsked(side.market.name, side.role, name).start?.range)
   await profileOf(page, n.label)
   await button(page, `New ${n.offers ? 'offer' : 'request'}`).click()
-  assert.equal(await page.getByText(BETA_LINE, { exact: true }).count(), n.market.status === 'beta' ? 1 : 0, 'a beta market says so, once; a live one says nothing')
+  assert.equal(await page.getByText(/^Beta/).count(), 0, 'no beta line')
   // The answers that open it, then the number, its unit after it, in words as the number typed says.
   for (const [name, value] of Object.entries(opening(n.market, n.field))) await choose(page, n.market.name, n.role, name, Array.isArray(value) ? value[0]! : value)
   const NUMBER = fieldAsked(n.market.name, n.role, n.name).label
-  const open = await openRow(page, NUMBER)
-  const unit = open.locator('.number .unit').first()
+  const box = fieldOf(page, NUMBER)
+  const unit = box.locator('.unit')
   assert.equal(await unit.textContent(), unitWords(n.field.unit!), 'many, before anything is typed')
-  await open.getByLabel(NUMBER, { exact: true }).fill('1')
+  assert.equal(await unit.evaluate((u) => getComputedStyle(u).color), await muted(page), 'in grey')
+  assert.equal(await box.getByRole('button').count(), 0, 'no minus, no plus')
+  await box.getByLabel(NUMBER, { exact: true }).fill('1')
   assert.equal(await unit.textContent(), unitWords(n.field.unit!, '1'), 'one')
-  await open.getByRole('button', { name: `More ${NUMBER.toLowerCase()}` }).click()
-  assert.equal(await open.getByLabel(NUMBER, { exact: true }).inputValue(), '2', '+ adds one')
-  await open.getByLabel(NUMBER, { exact: true }).fill('27')
+  await box.getByLabel(NUMBER, { exact: true }).fill('27')
   assert.equal(await unit.textContent(), unitWords(n.field.unit!, '27'), 'more')
   await shot(page, 'listing-unit')
-  await closeRow(page, NUMBER)
   const said = `27 ${unitWords(n.field.unit!, '27')}`
-  assert.deepEqual(await rowSays(page, NUMBER), [said], 'the row: the number with its unit')
   await button(page, 'Post').click()
   // Posted: back on the profile.
   await page.locator('.profile-head').waitFor({ timeout: 60_000 })
@@ -5057,50 +5141,44 @@ test('a number with its unit, in the form and on its listing: one in the singula
   say(`a number with its unit: ${said}`)
 })
 
-test('several places in one field: the first round the phone, more searched for by name, each in the list with its caption and its remove button; posted, the listing holds them all, each moved by up to a tenth of its radius', async () => {
+test("a place's own screen on a laptop: a centred window over the form, dimmed, the map filling it; its back arrow keeps what was there, Done the new; one place a listing, moved by up to a tenth of its radius", async () => {
   const { page } = first
-  const at = fieldWith(MARKETS, 'places waiting on nothing', (f) => f.piece === 'place' && f.several === true && !f.when)
+  const at = fieldWith(MARKETS, 'a place waiting on nothing, opening as a circle', (f, name, side) => f.piece === 'place' && !f.when && (fieldAsked(side.market.name, side.role, name).start?.radiusKm ?? 5) > 0)
   await profileOf(page, at.label)
+  await page.setViewportSize({ width: 1280, height: 800 })
   await button(page, `New ${at.offers ? 'offer' : 'request'}`).click()
   const field = fieldAsked(at.market.name, at.role, at.name)
   const radius = field.start!.radiusKm!
-  const where = await placeScreen(page, field.label)
-  // The phone allowed its location: the first circle round it.
   const here = await captionAt({ lat: String(SPOT.latitude), lon: String(SPOT.longitude), radiusKm: radius })
-  await where.locator('.place-caption', { hasText: `Within ${radius} km of ${here}` }).waitFor({ timeout: 20_000 })
-  /** Another area: Add another area, then a place searched for by name and picked. */
-  const add = async (words: string, found: RegExp) => {
-    await where.getByRole('button', { name: 'Add another area' }).click()
-    await where.getByRole('searchbox', { name: 'Search a place' }).fill(words)
-    await where.getByRole('option', { name: found }).first().click()
-    await where.locator('.place-caption', { hasText: found }).waitFor({ timeout: 20_000 })
-  }
-  await add('chamberi', /Chamberí/)
-  await add('monterrey', /Monterrey/)
-  const listed = () => where.locator('.place-row .row-button > span:not(.aside)').allTextContents()
-  for (const until = Date.now() + 20_000; (await listed()).some((t) => t.startsWith('Within')); await page.waitForTimeout(200)) if (Date.now() > until) break
-  const of = (name: string) => `Within ${radius} km of ${name}`
-  assert.deepEqual((await listed()).map((t) => t.replace(/,.*$/, '')), [of(here.replace(/,.*$/, '')), of('Chamberí'), of('Monterrey')], 'each its own row, by its size and caption, in order')
-  assert.equal(await where.locator('.place-row [data-icon="x"]').count(), 3, 'each its remove button')
-  // Removed: its row goes, the others stay.
-  await where.getByRole('button', { name: new RegExp(`^Remove ${of('Monterrey')}`) }).click()
-  assert.equal(await where.locator('.place-row').count(), 2)
-  await shot(page, 'listing-places')
-  await closeRow(page, field.label)
-  assert.equal((await rowSays(page, field.label)).length, 2, 'the row: both, each a line')
-  const DESTINATIONS = 'Either side of the city.'
-  if (at.market.listing.description) await page.getByLabel(fieldAsked(at.market.name, at.role, 'description').label, { exact: true }).fill(DESTINATIONS)
+  const where = await placeScreen(page, field.label)
+  await where.locator('.place-caption', { hasText: `${here} · ${radius} km` }).waitFor({ timeout: 20_000 })
+  const window_ = (await where.boundingBox())!
+  assert.ok(window_.width < 1280 && Math.abs(window_.x + window_.width / 2 - 640) < 2 && Math.abs(window_.y + window_.height / 2 - 400) < 2, 'a window, centred')
+  assert.equal(await page.locator('.place-shade').evaluate((s) => getComputedStyle(s).backgroundColor), 'rgba(0, 0, 0, 0.36)', 'the form dimmed behind it')
+  assert.equal(Math.round((await where.locator('.map-box').boundingBox())!.width), Math.round(window_.width), 'the map filling it')
+  assert.deepEqual(await where.locator('.place-sheet').evaluate((s) => [...s.children].map((c) => c.className || c.tagName)), ['place-caption', 'size', 'primary'], 'its sheet: the caption and size, the slider, Done')
+  await shot(page, 'laptop-place')
+  // Its back arrow: what was there stays, nothing.
+  await where.getByRole('button', { name: 'Back' }).click()
+  await where.waitFor({ state: 'detached' })
+  assert.deepEqual(await boxSays(page, field.label), [], 'the back arrow keeps nothing')
+  // Done: the place, its box its caption and size.
+  const again = await placeScreen(page, field.label)
+  await again.locator('.place-caption', { hasText: `${here} · ${radius} km` }).waitFor({ timeout: 20_000 })
+  await placeDone(page, field.label)
+  assert.deepEqual(await boxSays(page, field.label), [`${here} · ${radius} km`])
+  const HERE = 'Round the corner from here.'
+  if (at.market.listing.description) await page.getByLabel(fieldAsked(at.market.name, at.role, 'description').label, { exact: true }).fill(HERE)
   await button(page, 'Post').click()
-  // Posted: back on the profile.
   await page.locator('.profile-head').waitFor({ timeout: 60_000 })
-  const [[, posted]] = (await entriesOf((await mainKey(seed, at.label)).address, 'listing')).filter(([, c]) => Array.isArray((c.entry.body as Record<string, unknown>)[at.name]) && ((c.entry.body as Record<string, unknown[]>)[at.name]!.length === 2)) as unknown as [[string, { entry: { body: Record<string, Array<Point & { radiusKm: number }>> } }]]
-  const [first_, second_] = posted.entry.body[at.name]!
-  assert.deepEqual([first_!.radiusKm, second_!.radiusKm], [radius, radius], 'both places, in one field, at the field\'s own radius')
-  assert.ok(kmFromSpot(first_!) <= radius * 0.1 + 0.05, `the first round the phone, moved ${kmFromSpot(first_!).toFixed(3)} km`)
-  const { places: chamberi } = (await (await fetch(`${services.places}/v1/find?q=chamberi`)).json()) as { places: Array<{ place: Point }> }
-  assert.ok(kmApart(second_!, chamberi[0]!.place) <= radius * 0.1 + 0.05, 'the second round Chamberí')
-  assert.equal(loadMarkets().checkEntry(at.market.name, at.role, 'listing', posted.entry.body), null, 'it fits the market')
-  say('several places in one field: two posted, each moved by up to a tenth of its radius')
+  const posted = (await entriesOf((await mainKey(seed, at.label)).address, 'listing')).map(([, c]) => c.entry.body as Record<string, unknown>).find((b) => b.description === HERE)!
+  const placed = posted[at.name] as Point & { radiusKm: number }
+  assert.equal(Array.isArray(placed), false, 'one place, never a list')
+  assert.equal(placed.radiusKm, radius)
+  assert.ok(kmFromSpot(placed) <= radius * 0.1 + 0.05, `round the phone, moved ${kmFromSpot(placed).toFixed(3)} km`)
+  assert.equal(loadMarkets().checkEntry(at.market.name, at.role, 'listing', posted), null, 'it fits the market')
+  await page.setViewportSize({ width: 390, height: 844 })
+  say(`a place on a laptop: its window, Back keeping nothing, Done keeping ${here} at ${radius} km`)
 })
 
 test("a language picked by its name: the long list shows names, never codes, and searches them; the listing holds the code", async () => {
@@ -5111,10 +5189,10 @@ test("a language picked by its name: the long list shows names, never codes, and
   const field = fieldAsked(lang.market.name, lang.role, lang.name)
   const code = labelled(lang.field, MARKETS.lists)!
   const name = labelOf(lang.field, code, MARKETS.lists, true)
-  const open = await openRow(page, field.label)
-  const rows = open.getByRole(lang.field.several ? 'checkbox' : 'radio')
+  const open = await openList(page, field.label)
+  const rows = open.getByRole(field.several ? 'checkbox' : 'radio')
   const words = field.choices!.map((c) => c.label)
-  assert.deepEqual(await rows.allTextContents(), words.slice(0, 8), 'the first, each by its name, until something is typed')
+  assert.deepEqual(await rows.allTextContents(), words, 'each by its name, a search row first')
   // Its code, searched: no row reads it.
   await open.getByRole('searchbox').fill(code)
   assert.ok(!(await rows.allTextContents()).includes(valueWords(code)) && !(await rows.allTextContents()).includes(code), 'never a code')
@@ -5122,17 +5200,16 @@ test("a language picked by its name: the long list shows names, never codes, and
   await open.getByRole('searchbox').fill(name.toLowerCase())
   assert.deepEqual(await rows.allTextContents(), words.filter((w) => w.toLowerCase().includes(name.toLowerCase())), 'found by its name')
   await rows.getByText(name, { exact: true }).click()
-  assert.deepEqual(await open.locator('.chips .chip').allTextContents(), [name], 'picked, by its name')
   await shot(page, 'listing-language')
-  await closeRow(page, field.label)
-  assert.deepEqual(await rowSays(page, field.label), [name], 'the row shows its name')
+  if (field.several) await closeList(page, field.label)
+  assert.deepEqual(await boxSays(page, field.label), [name], 'its box shows its name')
   const SPOKEN = `Speaking ${name}.`
   if (lang.market.listing.description) await page.getByLabel(fieldAsked(lang.market.name, lang.role, 'description').label, { exact: true }).fill(SPOKEN)
   await button(page, 'Post').click()
   // Posted: back on the profile.
   await page.locator('.profile-head').waitFor({ timeout: 60_000 })
   const posted = (await entriesOf((await mainKey(seed, lang.label)).address, 'listing')).map(([, c]) => c.entry.body as Record<string, unknown>).find((b) => (lang.market.listing.description ? b.description === SPOKEN : b[lang.name] !== undefined))!
-  assert.deepEqual(posted[lang.name], lang.field.several ? [code] : code, 'the code, as the market holds it')
+  assert.deepEqual(posted[lang.name], field.several ? [code] : code, 'the code, as the market holds it')
   say(`a language by its name: ${name}, posted as ${code}`)
 })
 
@@ -5623,18 +5700,15 @@ test("a range: a number the market asks as From and To, either end left empty; i
   const RANGED = 'Open at the top, then at the bottom.'
   await page.getByLabel(fieldAsked(r.market.name, r.role, 'description').label, { exact: true }).fill(RANGED)
   const NAME = fieldAsked(r.market.name, r.role, r.name).label
-  // From and To, each empty for no limit that way, its unit after them.
-  let open = await openRow(page, NAME)
+  // Two boxes side by side, From and To, each empty for no limit that way, its unit after it in grey.
+  let open = fieldOf(page, NAME)
   assert.deepEqual([await open.getByLabel('From', { exact: true }).getAttribute('placeholder'), await open.getByLabel('To', { exact: true }).getAttribute('placeholder')], ['From', 'To'])
+  assert.equal(await open.locator('.fbox').count(), 2, 'two boxes')
   await open.getByLabel('From', { exact: true }).fill('18')
-  assert.equal(await open.locator('.range .unit').textContent(), unitWords(unit, '18'))
-  assert.equal(await open.locator('.range-words').textContent(), said({ from: '18' }), 'open at the top')
+  assert.equal(await open.locator('.unit').first().textContent(), unitWords(unit, '18'))
   await open.getByLabel('To', { exact: true }).fill('25')
-  assert.equal(await open.locator('.range-words').textContent(), said({ from: '18', to: '25' }), 'from one to another')
   await open.getByLabel('To', { exact: true }).fill('')
   await shot(page, 'listing-range')
-  await closeRow(page, NAME)
-  assert.deepEqual(await rowSays(page, NAME), [said({ from: '18' })])
   await button(page, 'Post').click()
   const card = offerCard(page, RANGED)
   await card.waitFor({ timeout: 60_000 })
@@ -5644,15 +5718,14 @@ test("a range: a number the market asks as From and To, either end left empty; i
   assert.deepEqual(posted.entry.body[r.name], held({ from: '18' }), 'its top left out')
   assert.equal(loadMarkets().checkEntry(r.market.name, r.role, 'listing', posted.entry.body), null, 'it fits the market')
 
-  // Reopened, from its page: a range again, with its words; open at the bottom now.
+  // Reopened, from its page: a range again; open at the bottom now.
   await editOffer(page, RANGED)
-  await page.getByRole('heading', { name: r.offers ? 'Offer' : 'Request', exact: true }).waitFor()
-  open = await openRow(page, NAME)
+  await page.getByRole('heading', { name: r.offers ? 'Edit offer' : 'Edit request', exact: true }).waitFor()
+  open = fieldOf(page, NAME)
   assert.deepEqual([await open.getByLabel('From', { exact: true }).inputValue(), await open.getByLabel('To', { exact: true }).inputValue()], ['18', ''])
   await open.getByLabel('From', { exact: true }).fill('')
   await open.getByLabel('To', { exact: true }).fill('11')
-  assert.equal(await open.locator('.range-words').textContent(), said({ to: '11' }), 'open at the bottom')
-  await button(page, 'Post').click()
+  await button(page, 'Save').click()
   await page.locator('button.card.offer-big', { hasText: RANGED }).waitFor({ timeout: 60_000 })
   await button(page, 'Back').click()
   await card.waitFor({ timeout: 60_000 })
@@ -5667,112 +5740,166 @@ test("a range: a number the market asks as From and To, either end left empty; i
   say(`a range: ${said({ from: '18' })}, then ${said({ to: '11' })}`)
 })
 
-test("spots: the description the form's first field; the listing's spots by the market's word for them, a whole number; a time's own under Advanced, its hint, posted with the time and read with it; reopened, Advanced open by itself, holding them", async () => {
+test("days: a card of lines and Add a date; its sheet a calendar, Monday first, Starts and Ends, Repeat with its weekdays for 12 weeks; several days a line each; posted as the markets write them, in the device's zone; a line opened again, Date and Remove; a time passed, in yellow; spots a plain number", async () => {
   const { page } = first
-  const weekly = (f: { piece: string; several?: boolean; when?: unknown; start?: { way?: string; hours?: boolean } }) => f.piece === 'date' && f.several === true && !f.when && f.start?.way === 'weekly' && f.start?.hours === true
-  const sp = fieldWith(MARKETS, 'spots, beside times asked weekly with their hours', (_, name, side) => name === 'spots' && MARKETS.ask(side.market.name, side.role).some(weekly))
-  const day = MARKETS.ask(sp.market.name, sp.role).find(weekly)!
-  const [DESCRIPTION, SPOTS, DAYS] = [fieldAsked(sp.market.name, sp.role, 'description').label, fieldAsked(sp.market.name, sp.role, 'spots').label, day.label]
-  const OWN = `${SPOTS} at this time`
+  const days = (f: { piece: string; several?: unknown; when?: unknown; start?: { way?: string; hours?: boolean } }) => f.piece === 'date' && f.several === true && !f.when && f.start?.way === 'day' && f.start?.hours === true
+  const sp = fieldWith(MARKETS, 'spots, beside days asked with their hours', (_, name, side) => name === 'spots' && MARKETS.ask(side.market.name, side.role).some(days))
+  const day = MARKETS.ask(sp.market.name, sp.role).find(days)!
+  const [TITLE, DESCRIPTION, SPOTS, DAYS] = [fieldAsked(sp.market.name, sp.role, 'title').label, fieldAsked(sp.market.name, sp.role, 'description').label, fieldAsked(sp.market.name, sp.role, 'spots').label, day.label]
   const TEXT = 'Saturday mornings, in the park.'
   await profileOf(page, sp.label)
   await button(page, `New ${sp.offers ? 'offer' : 'request'}`).click()
-  assert.equal(await page.locator('#listing > :first-child textarea').getAttribute('aria-label'), DESCRIPTION, 'the description, first, as the market asks it')
+  assert.deepEqual(await page.locator('#listing > .words-card').locator('input, textarea').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))), [TITLE, DESCRIPTION], 'the title, then the description, first, as the market asks them')
   await page.getByLabel(DESCRIPTION, { exact: true }).fill(TEXT)
-  // The listing's spots: a whole number, − and + beside it, no unit.
-  let open = await openRow(page, SPOTS)
-  await open.getByLabel(SPOTS, { exact: true }).fill('5')
-  await open.getByRole('button', { name: `More ${SPOTS.toLowerCase()}` }).click()
-  assert.equal(await open.locator('.unit').count(), 0, 'no unit')
-  await closeRow(page, SPOTS)
-  assert.deepEqual(await rowSays(page, SPOTS), ['6'])
-  // A time, every Saturday from 10 to 12, and its own spots under Advanced, closed till tapped.
-  open = await openRow(page, DAYS)
-  await open.getByRole('button', { name: 'Saturday', exact: true }).click()
-  await open.getByLabel('From', { exact: true }).fill('10:00')
-  await open.getByLabel('To', { exact: true }).fill('12:00')
-  assert.equal(await open.getByLabel(OWN, { exact: true }).count(), 0, 'Advanced closed')
-  const advanced = open.getByRole('button', { name: 'Advanced' })
-  assert.equal(await advanced.getAttribute('aria-expanded'), 'false')
-  await advanced.click()
-  await open.getByText("Only for this time. 0 when it's full.", { exact: true }).waitFor()
-  await open.getByLabel(OWN, { exact: true }).fill('3')
-  await shot(page, 'listing-spots')
-  await closeRow(page, DAYS)
-  assert.match((await rowSays(page, DAYS)).join(' '), /, 3 spots/, 'read with its time')
+  // The listing's spots: a whole number in its box, no unit, no minus or plus.
+  const spots = fieldOf(page, SPOTS)
+  await spots.getByLabel(SPOTS, { exact: true }).fill('6')
+  assert.deepEqual([await spots.locator('.unit').count(), await spots.getByRole('button').count()], [0, 0], 'no unit, no buttons')
+  // Days: one white card, Add a date its last row, with a plus, in the secondary ink.
+  const card = fieldOf(page, DAYS).locator('.dates-card')
+  const add = card.locator('button.date-line.add')
+  assert.deepEqual(await add.evaluate((b) => [b.textContent, b.querySelector('[data-icon]')!.getAttribute('data-icon'), getComputedStyle(b).color]), ['Add a date', 'plus', await tokenColor(page, 'ink2')])
+  // Its sheet, Add a date: a month, Monday first; the day tapped in the strong green; Starts and Ends,
+  // each with its clock; Repeat, off.
+  await add.click()
+  const sheet = page.getByRole('dialog', { name: 'Add a date' })
+  await sheet.getByRole('heading', { name: 'Add a date' }).waitFor()
+  assert.deepEqual(await sheet.locator('.calendar-weekday').allTextContents(), ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'], 'Monday first')
+  assert.equal(await sheet.locator('.calendar-day:disabled').count(), Number(daysFromNow(0).slice(8, 10)) - 1, 'the days before today, not to be tapped')
+  const first_ = daysFromNow(8)
+  await tapDay(sheet, first_)
+  const picked = sheet.locator('.calendar-day.on')
+  assert.deepEqual(await picked.evaluate((d) => [getComputedStyle(d).backgroundColor, getComputedStyle(d).color]), [await tokenColor(page, 'forest'), await tokenColor(page, 'on-forest')], 'picked, in the strong green')
+  assert.deepEqual(await sheet.locator('.time [data-icon]').evaluateAll((i) => i.map((x) => x.getAttribute('data-icon'))), ['clock', 'clock'])
+  assert.ok(await sheet.getByLabel('Ends', { exact: true }).isDisabled(), 'Ends waits for Starts')
+  await sheet.getByLabel('Starts', { exact: true }).fill('10:00')
+  await sheet.getByLabel('Ends', { exact: true }).fill('12:00')
+  // Repeat on: Every, its weekday filled in from the day tapped; For 12 weeks; the days it comes back on in the soft green.
+  await sheet.getByRole('switch', { name: 'Repeat' }).check()
+  const weekday = new Intl.DateTimeFormat('en', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${first_}T00:00:00Z`))
+  assert.deepEqual(await sheet.getByRole('group', { name: 'Every' }).locator('[aria-pressed=true]').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), [weekday], "the tapped day's weekday")
+  assert.equal(await sheet.getByLabel('Weeks', { exact: true }).inputValue(), '12', '12 weeks')
+  assert.ok((await sheet.locator('.calendar-day.soft').count()) > 0, 'the coming days, in the soft green')
+  assert.equal(await sheet.locator('.calendar-day.soft').first().evaluate((d) => getComputedStyle(d).backgroundColor), await tokenColor(page, 'mint'))
+  await shot(page, 'listing-date-sheet')
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+  await sheet.waitFor({ state: 'detached' })
+  // Two days more, Repeat off: a line each, the same hours.
+  const [second_, third] = [daysFromNow(10), daysFromNow(17)]
+  await addDate(page, DAYS, { days: [second_, third], starts: '18:00' })
+  const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const lastDay = (() => {
+    const all: string[] = []
+    for (let n = 0; n < 84; n++) {
+      const d = new Date(Date.parse(`${first_}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+      if (new Date(`${d}T00:00:00Z`).getUTCDay() === new Date(`${first_}T00:00:00Z`).getUTCDay()) all.push(d)
+    }
+    return all.at(-1)!
+  })()
+  const repeat = { every: [weekday.toLowerCase()], from: first_, to: lastDay, start: '10:00', end: '12:00', zone }
+  const ones = [second_, third].map((on) => ({ on, start: '18:00', zone }))
+  assert.deepEqual(await boxSays(page, DAYS), [repeat, ...ones].map((v) => MARKETS.read(day, v)), "each a line, as the markets read it, no zone beside its hours")
+  await shot(page, 'listing-dates')
   await button(page, 'Post').click()
-  const card = offerCard(page, TEXT)
-  await card.waitFor({ timeout: 60_000 })
+  const offer = offerCard(page, TEXT)
+  await offer.waitFor({ timeout: 60_000 })
   const address = (await mainKey(seed, sp.label)).address
-  const [[, posted]] = (await entriesOf(address, 'listing')).filter(([, c]) => (c.entry.body as Record<string, unknown>).description === TEXT) as unknown as [[string, { entry: { body: any } }]]
-  const body = posted.entry.body
-  assert.deepEqual([body.spots, body[day.name].map((t: any) => [t.every, t.start, t.end, t.spots])], ['6', [[['saturday'], '10:00', '12:00', '3']]], "the listing's spots, and the time's own")
+  const bodyOf = async () => ((await entriesOf(address, 'listing')).find(([, c]) => (c.entry.body as Record<string, unknown>).description === TEXT)![1].entry.body as any)
+  const body = await bodyOf()
+  assert.deepEqual([body.spots, body[day.name]], ['6', [repeat, ...ones]], "the listing's spots; a repeat from its first day to its last within 12 weeks, and a day each, in the device's zone; no spots in a date")
   assert.equal(loadMarkets().checkEntry(sp.market.name, sp.role, 'listing', body), null, 'it fits the market')
-  // Reopened, from its page: Advanced open by itself, the time's own spots in it.
+  // Reopened, from its page: a line tapped, its sheet, Date, as it was, with Remove beside Done, a red line button.
   await editOffer(page, TEXT)
-  await page.getByRole('heading', { name: sp.offers ? 'Offer' : 'Request', exact: true }).waitFor()
-  open = await openRow(page, DAYS)
-  assert.equal(await open.getByRole('button', { name: 'Advanced' }).getAttribute('aria-expanded'), 'true', 'open by itself')
-  assert.equal(await open.getByLabel(OWN, { exact: true }).inputValue(), '3')
-  await button(page, 'Close').click()
+  await fieldOf(page, DAYS).locator('button.date-line', { hasText: MARKETS.read(day, ones[0]!) }).click()
+  const edit = page.getByRole('dialog', { name: 'Date' })
+  await edit.getByRole('heading', { name: 'Date' }).waitFor()
+  assert.equal(await edit.getByLabel('Starts', { exact: true }).inputValue(), '18:00')
+  assert.deepEqual(await edit.locator('.sheet-foot button').evaluateAll((b) => b.map((x) => [x.textContent, x.className])), [['Remove', 'danger line'], ['Done', 'primary']])
+  await edit.getByRole('button', { name: 'Remove', exact: true }).click()
+  await edit.waitFor({ state: 'detached' })
+  assert.equal((await boxSays(page, DAYS)).length, 2, 'the line removed')
+  await button(page, 'Save').click()
+  await page.locator('button.card.offer-big', { hasText: TEXT }).waitFor({ timeout: 60_000 })
+  for (const until = Date.now() + 30_000; (await bodyOf())[day.name].length !== 2; await page.waitForTimeout(300)) if (Date.now() > until) throw new Error('the line never went')
+  assert.deepEqual((await bodyOf())[day.name], [repeat, ones[1]])
+  // A time that has passed, as another app may have left it: its line in yellow.
+  const main = await mainKey(seed, sp.label)
+  const [path] = (await entriesOf(address, 'listing')).find(([, c]) => (c.entry.body as Record<string, unknown>).description === TEXT)!
+  const view = await readFolder([services.host], main.address, Date.now())
+  await write([services.host], [entry(main, path, { ...body, [day.name]: [{ on: daysFromNow(-3), start: '09:00', zone }, ...ones] }, nextTime(Date.now(), view, path))])
   await button(page, 'Back').click()
-  await card.waitFor()
-  say(`spots: ${body.spots}, and ${body[day.name][0].spots} on Saturdays from 10 to 12, under Advanced`)
+  await editOffer(page, TEXT)
+  const past = fieldOf(page, DAYS).locator('button.date-line.passed')
+  await past.waitFor()
+  assert.deepEqual(await past.evaluate((l) => [getComputedStyle(l).backgroundColor, getComputedStyle(l).color]), [await tokenColor(page, 'sun-bg'), await tokenColor(page, 'on-sun')], 'in yellow')
+  assert.equal(await fieldOf(page, DAYS).locator('button.date-line.passed').count(), 1, 'the past one alone')
+  await button(page, 'Back').click()
+  await button(page, 'Back').click()
+  say(`days: ${MARKETS.read(day, repeat)}, and a day each, in ${zone}`)
 })
 
-test('a price list: two prices, the first for several of what the market prices by, posted; its card the first price as people say it, and +1 more; reopened, both, each with its remove button until one is left; a length in minutes, held as hours', async () => {
+test("spans: Add dates, the calendar alone; the first day, then the last, the days between in the soft green; one line, as the markets read it", async () => {
   const { page } = first
-  const [pack, hour] = [L.per.find((p) => p !== 'hour')!, 'hour']
-  assert.ok(L.per.includes(hour), 'lessons are priced by the hour')
+  const span = fieldWith(MARKETS, 'a date the market asks as spans, waiting on nothing, in a market with a description', (f, name, side) => f.piece === 'date' && !f.when && fieldAsked(side.market.name, side.role, name).start?.way === 'from-to' && side.market.listing.description !== undefined)
+  const DATES = fieldAsked(span.market.name, span.role, span.name).label
+  const TEXT = 'A week by the river.'
+  await profileOf(page, span.label)
+  await button(page, `New ${span.offers ? 'offer' : 'request'}`).click()
+  await page.getByLabel(fieldAsked(span.market.name, span.role, 'description').label, { exact: true }).fill(TEXT)
+  const add = fieldOf(page, DATES).locator('button.date-line.add')
+  assert.equal(await add.textContent(), 'Add dates')
+  await add.click()
+  const sheet = page.getByRole('dialog', { name: 'Add dates' })
+  await sheet.locator('.calendar').waitFor()
+  assert.deepEqual([await sheet.getByLabel('Starts').count(), await sheet.getByRole('switch').count()], [0, 0], 'the calendar alone')
+  const [from, to] = [daysFromNow(20), daysFromNow(26)]
+  await tapDay(sheet, to)
+  await tapDay(sheet, from)
+  assert.equal(await sheet.locator('.calendar-day.on').count(), 2, 'its first day and its last, tapped in either order')
+  assert.equal(await sheet.locator('.calendar-day.soft').count(), 5, 'the days between, in the soft green')
+  await shot(page, 'listing-span-sheet')
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click()
+  await sheet.waitFor({ state: 'detached' })
+  const field = fieldAsked(span.market.name, span.role, span.name)
+  assert.deepEqual(await boxSays(page, DATES), [MARKETS.read(field, { from, to })])
+  await button(page, 'Post').click()
+  await offerCard(page, TEXT).waitFor({ timeout: 60_000 })
+  const posted = (await entriesOf((await mainKey(seed, span.label)).address, 'listing')).map(([, c]) => c.entry.body as Record<string, unknown>).find((b) => b.description === TEXT)!
+  assert.deepEqual(posted[span.name], field.several ? [{ from, to }] : { from, to })
+  assert.equal(loadMarkets().checkEntry(span.market.name, span.role, 'listing', posted), null, 'it fits the market')
+  say(`spans: ${MARKETS.read(field, { from, to })}`)
+})
+
+test("a price: its amount, per hour or the total where the market prices by the hour, its currency searched among every one Intl knows; posted as one; the card as the markets read it; the next price opens on the currency last used, first in its list", async () => {
+  const { page } = first
   await profileOf(page, TUTOR_LABEL)
   await button(page, 'New offer').click()
   const ask = (name: string) => fieldAsked(LESSONS, L.offer.role, name)
-  const PRICED = 'Five lessons for less, or by the hour.'
+  const PRICE = ask(L.price)
+  const PRICED = 'Five lessons for one price.'
   await page.getByLabel(ask('description').label, { exact: true }).fill(PRICED)
-  // One price to start, with no remove button, so the last is never removed.
-  const open = await openRow(page, ask('price').label)
-  assert.equal(await open.getByRole('button', { name: /^Remove price/ }).count(), 0, 'no remove button on the last price')
-  await open.getByLabel('Currency', { exact: true }).selectOption('MXN')
-  await open.getByLabel('Amount', { exact: true }).fill('1300')
-  await open.getByLabel('For', { exact: true }).selectOption(pack)
-  await open.getByLabel('How many', { exact: true }).fill('5')
-  assert.equal(await open.getByLabel('For', { exact: true }).locator('option:checked').textContent(), `${pack}s`, 'its per, many')
-  // Add another price: a second, both numbered, each with its remove button, in the last one's currency.
-  await open.getByRole('button', { name: 'Add another price' }).click()
-  await open.getByLabel('Amount 2', { exact: true }).fill('25')
-  assert.equal(await open.getByLabel('Currency 2', { exact: true }).inputValue(), 'MXN', "in the last one's currency")
-  await open.getByLabel('Currency 2', { exact: true }).selectOption('USD')
-  // 45 minutes: held as 0.75 of an hour. 50 is no exact part of an hour: said, and not posted so.
-  await open.getByLabel('For 2', { exact: true }).selectOption('minutes')
-  await open.getByLabel('How many 2', { exact: true }).fill('50')
-  await open.getByText('Minutes go in steps of 3, such as 45.', { exact: true }).waitFor()
-  await open.getByLabel('How many 2', { exact: true }).fill('45')
-  await open.getByText('Minutes go in steps of 3, such as 45.', { exact: true }).waitFor({ state: 'detached' })
-  await open.getByLabel('Note 2', { exact: true }).fill('at least 2 lessons')
-  assert.equal(await open.getByRole('button', { name: /^Remove price/ }).count(), 2, 'each its remove button')
-  await shot(page, 'listing-prices')
-  await closeRow(page, ask('price').label)
-  assert.deepEqual(await rowSays(page, ask('price').label), [`MX$1,300 for 5 ${pack}s`, '$25 for 45 minutes'])
+  await setPrice(page, PRICE.label, '1300', { per: 'Total', currency: 'MXN' })
+  assert.equal(await fieldOf(page, PRICE.label).locator('button.per').innerText(), 'total')
+  assert.deepEqual(await boxSays(page, PRICE.label), ['MXN'])
+  await shot(page, 'listing-price')
   await button(page, 'Post').click()
   const card = offerCard(page, PRICED)
   await card.waitFor({ timeout: 60_000 })
-  // Small: the first price, what it is for, and how many more.
-  assert.equal(await card.locator('.offer-price').textContent(), `MX$1,300 for 5 ${pack}s +1 more`)
+  const read = MARKETS.read(PRICE, { amount: '1300', currency: 'MXN' })
+  assert.equal(await card.locator('.offer-price').textContent(), read, 'as the markets read it')
+  assert.deepEqual(await card.locator('.offer-price > span').evaluateAll((s) => s.map((x) => x.className)), read.includes(' ') ? ['d', 'xs'] : ['d'], 'the amount big, what follows small')
   const [[, posted]] = (await entriesOf((await mainKey(seed, TUTOR_LABEL)).address, 'listing')).filter(([, c]) => (c.entry.body as Record<string, unknown>).description === PRICED) as unknown as [[string, { entry: { body: Record<string, unknown> } }]]
-  assert.deepEqual(posted.entry.body.price, [{ amount: '1300', currency: 'MXN', per: pack, count: '5' }, { amount: '25', currency: 'USD', per: hour, count: '0.75', note: 'at least 2 lessons' }], 'every price, in order, a count as decimal text, a length in hours')
+  assert.deepEqual(posted.entry.body[L.price], { amount: '1300', currency: 'MXN' }, 'one price, the total')
   assert.equal(loadMarkets().checkEntry(LESSONS, L.offer.role, 'listing', posted.entry.body), null, 'it fits the market')
-  // Reopened, from its page: every price, as posted, the length in minutes again; one removed, the last has no remove button.
-  await editOffer(page, PRICED)
-  await page.getByRole('heading', { name: 'Offer', exact: true }).waitFor()
-  const again = await openRow(page, ask('price').label)
-  assert.deepEqual([await again.getByLabel('Amount 1', { exact: true }).inputValue(), await again.getByLabel('How many 1', { exact: true }).inputValue(), await again.getByLabel('Amount 2', { exact: true }).inputValue(), await again.getByLabel('How many 2', { exact: true }).inputValue()], ['1300', '5', '25', '45'])
-  await again.getByRole('button', { name: 'Remove price 2' }).click()
-  assert.equal(await again.getByRole('button', { name: /^Remove price/ }).count(), 0, 'the last one stays')
-  assert.equal(await again.getByLabel('Amount', { exact: true }).inputValue(), '1300')
-  await button(page, 'Close').click()
+  // The next: on MXN, first in its list.
+  await button(page, 'New offer').click()
+  assert.deepEqual(await boxSays(page, PRICE.label), ['MXN'], 'the currency last used')
+  await fieldOf(page, PRICE.label).getByRole('button', { name: /^Currency, / }).click()
+  assert.equal(await fieldOf(page, PRICE.label).getByRole('radio').first().textContent(), 'MXN Mexican Peso', 'first in its list')
+  assert.ok((await fieldOf(page, PRICE.label).getByRole('radio').count()) > 100, 'every currency Intl knows')
   await button(page, 'Back').click()
   await card.waitFor()
-  say(`a price list: MX$1,300 for 5 ${pack}s, +1 more, and $25 for 45 minutes`)
+  say(`a price: ${read}, and the next one on MXN`)
 })
 
 test("every market's own icon, from its market file, and its color by its number, the index's ten in their order, so markets numbered next to each other differ; one of the person's own profiles the same", async () => {

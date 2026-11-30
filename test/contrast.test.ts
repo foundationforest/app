@@ -152,8 +152,8 @@ test("the device's dark is the chosen dark", () => {
 
 /** The score a review is given, set on its slider: the fill and the thumb, on the page's ground, where the soft green would not be seen (3:1) and the strong one is. */
 const SLIDER = ["input[type='range']::-webkit-slider-runnable-track", "input[type='range']::-webkit-slider-thumb", "input[type='range']::-moz-range-thumb", "input[type='range']::-moz-range-track"].map((s) => `.score ${s}`)
-/** What can be changed, the one place the strong green is a ground: a screen's main button (Home's New among them), Send, Create, the sidebar's New; a tick that can be unticked, on; a listing form's picked chip, choice and weekday; and the radio picked, its dot the strong green on the soft. */
-const ACTS = ['button.primary', 'a.button.primary', 'button.create', 'button.minipill', '.tick.on', '.field-open button.chip.here', '.field-open .seg .here', '.field-open .weekdays > button.day.here', '.radio.on']
+/** What can be changed, the one place the strong green is a ground: a screen's main button (Home's New among them), Send, Create, the sidebar's New; a tick that can be unticked, on; and in a listing's date sheet, the days picked on its calendar, Repeat switched on and its weekdays picked. */
+const ACTS = ['button.primary', 'a.button.primary', 'button.create', 'button.minipill', '.tick.on', 'button.calendar-day.on', '.switch > input:checked', '.weekdays > button.day.here']
 
 /** Counts, the new dot, the check badges and the score's slider: in ink, never green. */
 const INK = ['.corner', '.dot', '.vb', '.vico', '.sq.ink', ...SLIDER]

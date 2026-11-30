@@ -1,4 +1,6 @@
-// A listing's photos: tiles, added from the device, up to eight (one for a field that holds one).
+// A listing's photos: 72 px tiles in a row, each with a small dark square at its top right holding an
+// x, which removes it; last, a dashed tile with a camera, which adds from the device, up to eight
+// (one for a field that holds one).
 // Each photo picked is redrawn on the device first (redraw.ts) and shown from its new bytes until
 // it is sent; one the listing holds already shows from the host. The field holds each photo's
 // SHA-256; the form keeps the bytes of those not sent yet in `picked`, for the listing to name and
@@ -58,13 +60,15 @@ export function Photos({ label, many, value, onChange, picked }: Props) {
           <span key={sha} className="tile">
             <img src={picked.get(sha)?.url ?? photoUrl(config.host, sha)} alt="" />
             <button type="button" className="plain remove" aria-label="Remove photo" onClick={() => set(shas.filter((s) => s !== sha))}>
-              <Icon name="x" bold />
+              <span className="x-square" aria-hidden>
+                <Icon name="x" bold />
+              </span>
             </button>
           </span>
         ))}
         {shas.length < most && (
           <label className="tile add" aria-label="Add photos">
-            {busy ? <Loader /> : <Icon name="plus" />}
+            {busy ? <Loader /> : <Icon name="camera" />}
             <input ref={input} type="file" accept="image/*" multiple={many} hidden disabled={busy} onChange={(e) => void add(e.target.files)} />
           </label>
         )}

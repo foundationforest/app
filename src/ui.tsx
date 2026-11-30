@@ -5,7 +5,7 @@
 // tap only where a badge stands alone), and a check not done as its badge's outline, which starts it; the unlock icon, the
 // fingerprint before the word on a labeled button that asks the passkey, only while a tap will ask,
 // never on a list row; a place's mark on its corner (counts.ts), and a profile's round way into its
-// messages, with its conversations' mark; a checkbox's box, one choice's radio mark, the dot that marks what is new, a rating with its
+// messages, with its conversations' mark; a checkbox's box, the dot that marks what is new, a rating with its
 // star, the chips of a review, vouch or report, You're verified, a profile's name (its market in
 // bold, then its role, muted: Clothing seller), Search Forest (the index, in a new tab), a notice in
 // the sun, the bars, a choice of a few side by side, a row that opens a screen of its own, a button
@@ -188,9 +188,6 @@ export function Opens({ icon, words, line, value, adds = false, caret = !adds, o
     </button>
   )
 }
-
-/** One choice's mark: an empty ring, or the ring with its dot when picked. */
-export const RadioMark = ({ on }: { on: boolean }) => <span className={on ? 'radio on' : 'radio'} aria-hidden />
 
 /** A rating or a score, with its star: the number says it, so the star is hidden from screen readers. */
 export const Rating = ({ value }: { value: string }) => (
