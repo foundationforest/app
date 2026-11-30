@@ -1,22 +1,24 @@
 // A listing, new or edited, from a profile: an offer or a request, as the profile's role names it,
 // the same form in every market, read from its market file alone (form.ts), never a field by name
-// but the ones the pieces page itself names: a listing's title, description and contact. At the top,
-// a back arrow, New offer, New request or Edit offer, and the profile's avatar at the right. Then the
-// listing's words, one white card: its title, one line, bold, then under a hairline its description,
-// four lines tall, each box saying what it is. Then its photos, in a market that has them (Photos.tsx);
-// then the market's own fields, in the order it asks them, contact last, each shown while the answers
-// it depends on hold and dropped when they no longer do: each its label and one white box
-// (Field.tsx). No question, no hint, no beta line. On a laptop, beside the form, How it reads: the
-// listing as others see it, as it is filled in (ListingRead.tsx). An edit opens with what still fits
-// its market today, so a listing an older market shaped is posted again in today's, in place of the
-// old one: one yellow line at its top, "This market changed. Redo what is in yellow.", and each field
-// whose answer no longer fit in yellow until it is answered again. Everything is checked before the
-// unlock (flows/entries.ts), refused only where the markets' checkEntry refuses; then one unlock moves
-// each circle set on the map by up to a tenth of its radius (near.ts), signs it, writes it and sends
-// its new photos, and the device keeps the currency its price was in, for the next one. Its path is
-// set as the form opens, so posting again after a photo did not go writes the same listing, never a
-// second. The foot stays as the form scrolls: Post, the whole width; an edit's Delete, a red line
-// button asking again in its own place (Delete this offer?, Cancel and Delete), and Save.
+// but the ones the pieces page itself names: a listing's title, description and contact. At the
+// top, a back arrow, New offer, New request or Edit offer, and the profile's avatar at the right.
+// Then the listing's words, one white card: its title, one line, bold, then under a hairline its
+// description, four lines tall, each box saying what it is. Then its photos, in a market that has
+// them (Photos.tsx); then the market's own fields, in the order it asks them, contact last, each
+// shown while the answers it depends on hold and dropped when they no longer do: each its label and
+// one white box (Field.tsx). No question, no hint, no beta line. On a laptop, beside the form, How
+// it reads: the listing as others see it, as it is filled in (ListingRead.tsx). An edit opens with
+// what still fits its market today, so a listing an older market shaped is posted again in today's,
+// in place of the old one: one yellow line at its top, "This market changed. Redo what is in
+// yellow.", and each field whose answer no longer fit in yellow until it is answered again.
+// Everything is checked before the unlock (flows/entries.ts), refused only where the markets'
+// checkEntry refuses, its hours first put in the zone of the place nearest its own place's centre,
+// else the device's (places/ask.ts, zoneOf); then one unlock moves each circle set on the map by up
+// to a tenth of its radius (near.ts), signs it, writes it and sends its new photos, and the device
+// keeps the currency its price was in, for the next one. Its path is set as the form opens, so
+// posting again after a photo did not go writes the same listing, never a second. The foot stays as
+// the form scrolls: Post, the whole width; an edit's Delete, a red line button asking again in its
+// own place (Delete this offer?, Cancel and Delete), and Save.
 
 import { useRef, useState } from 'react'
 
@@ -24,6 +26,7 @@ import type { Body } from '@foundationforest/folders'
 
 import { Avatar } from '../avatar.tsx'
 import { config } from '../config.ts'
+import { deviceZone, hasHours, withZones } from '../dates.ts'
 import { type Profile, keepCurrency, passkey } from '../device.ts'
 import { FieldBox, given } from '../fields/Field.tsx'
 import { type Picked, Photos } from '../fields/Photos.tsx'
@@ -35,7 +38,8 @@ import { Loader } from '../mark.tsx'
 import { type Asked, kindWords, markets, pairOf } from '../markets.ts'
 import { withPlacesMoved } from '../near.ts'
 import { withSeed } from '../passkey.ts'
-import { isPrice } from '../show.ts'
+import { zoneOf } from '../places/ask.ts'
+import { isPlace, isPrice } from '../show.ts'
 import { AskAgain, Line, Top, UnlockIcon, useAction } from '../ui.tsx'
 import { ListingRead } from './ListingRead.tsx'
 
@@ -66,7 +70,10 @@ export function Listing({ me, edit, onDone, onBack }: Props) {
 
   const send = useAction(async () => {
     const bytes = new Map([...picked].map(([sha, p]) => [sha, p.bytes]))
-    const body = withFiles(clean(values), photoFields.map((f) => f.name), bytes)
+    const files = withFiles(clean(values), photoFields.map((f) => f.name), bytes)
+    // Its hours in its place's zone, else the device's: the place, one a listing, as the form holds it.
+    const place = fields.filter((f) => f.piece === 'place').flatMap((f) => [files[f.name]].flat()).find(isPlace)
+    const body = hasHours(fields, files) ? withZones(fields, files, place ? await zoneOf(place) : deviceZone()) : files
     await check(config, me, 'listing', body, mine)
     await withSeed(passkey()!, async (seed) => post(config, seed, me, 'listing', await withPlacesMoved(seed, me.label, fields, body), path, newPhotos(body, bytes)))
     for (const f of fields) if (f.piece === 'price' && isPrice(body[f.name])) keepCurrency((body[f.name] as { currency: string }).currency)

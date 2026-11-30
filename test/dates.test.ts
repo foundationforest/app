@@ -1,11 +1,12 @@
 // What the form's date sheets write (dates.ts), checked against the markets' own checker: days tapped,
 // one answer each at the same hours; a weekly repeat from its first day to its last within its weeks,
 // 12 unless changed, or with no end; a span, its first day and its last, in either order; hours only
-// with a start, in the zone given; an answer opened again as it was; and which have passed.
+// with a start, in the zone given; an answer opened again as it was; which have passed; and, as a
+// listing is posted, its hours put in one zone, its place's, the rest as they were.
 
 import { expect, test } from 'vitest'
 
-import { betweenDays, comingDays, daysAnswers, daysPickOf, passed, repeatDays, spanAnswer, spanPickOf, switchRepeat, tapDay, tapSpan, tapWeekday, todayOf, weekdayOf, weeksOf } from '../src/dates.ts'
+import { betweenDays, comingDays, daysAnswers, daysPickOf, hasHours, passed, repeatDays, spanAnswer, spanPickOf, switchRepeat, tapDay, tapSpan, tapWeekday, todayOf, weekdayOf, weeksOf, withZones } from '../src/dates.ts'
 import { type DateValue, markets } from '../src/markets.ts'
 import { fieldWith } from './directory.ts'
 
@@ -87,4 +88,25 @@ test('passed: its last day before today; a repeat with no end, never', () => {
   expect(passed({ from: '2026-11-01', to: '2026-11-29' }, TODAY)).toBe(true)
   expect(passed({ every: ['monday'], from: '2026-01-05', to: '2026-03-30' }, TODAY)).toBe(true)
   expect(passed({ every: ['monday'], from: '2026-01-05' }, TODAY)).toBe(false)
+})
+
+test("as a listing is posted, every answer with hours takes one zone, its place's or else the device's; a day with no hours, a span with none and every other field stay as they were", () => {
+  const fields = [{ name: 'days', piece: 'date' }, { name: 'stay', piece: 'date' }, { name: 'note', piece: 'text' }]
+  const body = {
+    days: [{ on: '2026-12-05', start: '18:00', zone: 'America/Mexico_City' }, { on: '2026-12-06' }, { every: ['saturday' as const], start: '10:00', end: '12:00', zone: ZONE }],
+    stay: { from: '2027-06-12', to: '2027-06-18' },
+    note: 'start: 10:00',
+  }
+  expect(hasHours(fields, body)).toBe(true)
+  expect(hasHours(fields, { ...body, days: [{ on: '2026-12-06' }] }), 'no start, no hours').toBe(false)
+  expect(hasHours([{ name: 'note', piece: 'text' }], { note: { start: '10:00' } }), 'only a date holds hours').toBe(false)
+  const zoned = withZones(fields, body, 'Europe/Madrid')
+  expect(zoned).toEqual({
+    days: [{ on: '2026-12-05', start: '18:00', zone: 'Europe/Madrid' }, { on: '2026-12-06' }, { every: ['saturday'], start: '10:00', end: '12:00', zone: 'Europe/Madrid' }],
+    stay: { from: '2027-06-12', to: '2027-06-18' },
+    note: 'start: 10:00',
+  })
+  expect(withZones(fields, { stay: { from: '2027-06-12', to: '2027-06-12', start: '15:00', zone: ZONE } }, 'Asia/Kathmandu').stay, 'one answer, not a list').toEqual({ from: '2027-06-12', to: '2027-06-12', start: '15:00', zone: 'Asia/Kathmandu' })
+  expect(body.days[0]!.zone, 'the body given stays as it was').toBe('America/Mexico_City')
+  expect(fit(zoned.days as DateValue[]), 'the markets take it').toBeNull()
 })

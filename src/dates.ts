@@ -8,7 +8,9 @@
 //   something in the sheet changes.
 // - Spans (`way: from-to`): a first day and a last, `{ from, to }`, tapped in either order.
 // - Hours, when a start is given: the start, the end if given, and the zone they are in, by its IANA
-//   name: the device's own (the listing's place's comes when places is on the device).
+//   name: the device's own as the sheet writes them; as the listing is posted, every answer with
+//   hours takes the zone of the place nearest the listing's place, else the device's (withZones,
+//   Listing.tsx).
 //
 // And which answers have passed: one whose last day is before today. Days are YYYY-MM-DD, counted as
 // whole days since 1970-01-01 in UTC, so no zone moves them.
@@ -127,6 +129,18 @@ export function spanAnswer(p: SpanPick, was?: DateValue): DateValue | undefined 
   if (!p.first) return undefined
   const hours = was?.start === undefined ? {} : { start: was.start, ...(was.end !== undefined && { end: was.end }), ...(was.zone !== undefined && { zone: was.zone }) }
   return { from: p.first, to: p.last ?? p.first, ...hours }
+}
+
+/** Whether any date answer in `body`, of the `fields` that are dates, holds hours. */
+export const hasHours = (fields: ReadonlyArray<{ name: string; piece: string }>, body: Record<string, unknown>): boolean =>
+  fields.some((f) => f.piece === 'date' && [body[f.name]].flat().some((v) => typeof v === 'object' && v !== null && 'start' in v))
+
+/** `body` with every date answer that holds hours in `zone`, the rest as they were: a listing's hours are in its place's zone, else the device's. */
+export function withZones<B extends Record<string, unknown>>(fields: ReadonlyArray<{ name: string; piece: string }>, body: B, zone: string): B {
+  const zoned = (v: unknown) => (typeof v === 'object' && v !== null && 'start' in v ? { ...v, zone } : v)
+  const out: Record<string, unknown> = { ...body }
+  for (const f of fields) if (f.piece === 'date' && out[f.name] !== undefined) out[f.name] = Array.isArray(out[f.name]) ? (out[f.name] as unknown[]).map(zoned) : zoned(out[f.name])
+  return out as B
 }
 
 /** An answer's last day, or none for a repeat with no end. */

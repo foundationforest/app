@@ -8,7 +8,8 @@
 // whether a profile was made on another device; the messages opened in this page; the passkeys added
 // to the Profiles folder (backups, as the standard names them); whether a seed is held in it;
 // the names the person gave others and the morning email; what the index says of anyone's profile;
-// the captions places gives the places a screen shows; and whether a newer version of the app is live.
+// the captions the app's place names give the places a screen shows; and whether a newer version of
+// the app is live.
 
 import { useEffect, useRef, useState } from 'react'
 
@@ -30,7 +31,7 @@ import { isFresh, onOpened, opened, unopenedOf } from './opened.ts'
 import { inMadeOrder, steady } from './order.ts'
 import { type Held, onRated, ratedOf } from './rated.ts'
 import { readRated } from './services/index.ts'
-import { captionOf } from './services/places.ts'
+import { captionOf } from './places/ask.ts'
 import type { Caption } from './show.ts'
 import type { PlaceValue } from './markets.ts'
 import { entryIn, newerLive } from './version.ts'
@@ -393,7 +394,7 @@ export function useNewVersion(): boolean {
   return newer
 }
 
-/** The captions places gives `list`, the places a screen shows, each asked once a page: a render again as each comes; none for a place places can't name. */
+/** The captions the place names give `list`, the places a screen shows, each asked once a page: a render again as each comes; none until they say. */
 export function useCaptions(list: PlaceValue[]): Caption {
   const [known, setKnown] = useState<Record<string, string>>({})
   const key = (p: PlaceValue) => `${p.lat},${p.lon},${p.radiusKm}`
@@ -401,7 +402,7 @@ export function useCaptions(list: PlaceValue[]): Caption {
   useEffect(() => {
     let live = true
     for (const p of list) {
-      void captionOf(config.places, p).then((caption) => {
+      void captionOf(p).then((caption) => {
         if (live && caption) setKnown((was) => (was[key(p)] === caption ? was : { ...was, [key(p)]: caption }))
       })
     }

@@ -5,17 +5,17 @@
 // December 5 · 10:00 to 13:00); never a zone beside the hours. A request's price stands under its
 // market's label for the role (Budget €60), never "Up to". A choice by the market's own words for
 // it (`xl` is XL, `es` Spanish); a number with its unit, a range as the markets read it (9 to 11
-// years, 18 years or more); a place by its size and the caption the places service gives its centre
-// (Within 10 km of Chamberí, Madrid), never stored, else its size; a link as it is. And a listing's
-// card. Each answer is read by its shape: one a market no longer gives that field (a listing it
-// outgrew) shows as nothing, never breaking the screen it is on. A contact opens with a tap when it
-// is a phone number, an email or a link.
+// years, 18 years or more); a place by its size and the caption the app's place names give its
+// centre (Within 10 km of Chamberí, Madrid), never stored, else its size; a link as it is. And a
+// listing's card. Each answer is read by its shape: one a market no longer gives that field (a
+// listing it outgrew) shows as nothing, never breaking the screen it is on. A contact opens with a
+// tap when it is a phone number, an email or a link.
 
 import type { Body } from '@foundationforest/folders'
 
 import { type Asked, type DateValue, type Field, type Market, type PlaceValue, type PriceValue, WEEKDAYS, type Weekday, askOf, choiceWords, markets, previewOf } from './markets.ts'
 
-/** A place's caption, the name places gives its centre, when it is known; undefined until then, or when places can't say. */
+/** A place's caption, the name the place names give its centre, when it is known; undefined until then. */
 export type Caption = (place: PlaceValue) => string | undefined
 
 /** How a reader shows answers: `full` as a listing's own page does, else as a line on a card or a row; a place's caption. */
@@ -93,13 +93,13 @@ export function priceShown(field: Asked, p: PriceValue, request = false): { labe
   return { ...(request && { label: field.label }), amount: amount || said, rest }
 }
 
-/** A place in words: its size, then the caption places gave its middle where it gave one: Within 10 km of Chamberí, Madrid; Exact spot near Sol, Madrid; Within 10 km; An exact spot. */
+/** A place in words: its size, then the caption the place names gave its middle where they gave one: Within 10 km of Chamberí, Madrid; Exact spot near Sol, Madrid; Within 10 km; An exact spot. */
 export function placeText(p: PlaceValue, caption?: string): string {
   if (caption) return p.radiusKm === 0 ? `Exact spot near ${caption}` : `Within ${p.radiusKm} km of ${caption}`
   return p.radiusKm === 0 ? 'An exact spot' : `Within ${p.radiusKm} km`
 }
 
-/** A place as its box in the form says it: the caption places gave its middle, then its size: Lavapiés, Madrid · 2 km; Sol, Madrid · Exact spot; with no caption, its size alone. */
+/** A place as its box in the form says it: the caption the place names gave its middle, then its size: Lavapiés, Madrid · 2 km; Sol, Madrid · Exact spot; with no caption, its size alone. */
 export const placeBox = (p: PlaceValue, caption?: string): string => {
   const size = p.radiusKm === 0 ? 'Exact spot' : `${p.radiusKm} km`
   return caption ? `${caption} · ${size}` : size
