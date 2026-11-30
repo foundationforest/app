@@ -1,16 +1,18 @@
-// A place (the pieces page's place): a circle, its centre and its radius, and no name. Opened in the
-// form, a search for a place by its name (places, services/places.ts), the map with the circle fixed
-// in its middle, which the person moves under it (PlaceMap.tsx, loaded with it alone), the device's
-// own spot a tap away, and a slider for the circle's size: all the way left an exact spot, then 1 km
-// up to 100 km, starting where the market starts the field for the role. Under them, the place in
-// words, by the name places gives its middle, Within 10 km of Chamberí, Madrid, shown and never
-// stored; an exact spot says anyone can see it. The device's location is asked for as the input
-// opens, where the browser hasn't been told no: a circle drops round it, so nothing needs typing; an
-// exact spot is never set from the location alone, since it would be the door the person posts from,
-// so the map goes there and waits to be moved to the spot. The circle set here is posted with its
-// centre moved by up to a tenth of its radius (near.ts); one an edit keeps stays where it was posted.
-// A field that takes several: its places in a list, each picked to move it or removed, then Add
-// another area.
+// A place (the pieces page's place): a circle, its centre and its radius, and no name; one per
+// listing. In the form, its box: a map pin, then the caption places gives its centre and its size
+// (Lavapiés, Madrid · 2 km), or its size alone while places can't say. Tapped, it opens the place's
+// own screen: full screen on a phone, a centred window on a laptop. The map fills it, with the
+// circle fixed in its middle, which the person moves under it (PlaceMap.tsx, loaded with it alone);
+// at its top a back arrow and a search for a place by its name (places, services/places.ts); at its
+// right, the device's own spot. At its foot, a sheet: the caption and size, the slider for the
+// circle's size (all the way left an exact spot, then 1 km up to 100 km, starting where the market
+// starts the field for the role), and Done, which keeps it; the back arrow keeps what was there.
+// The device's location is asked for as the screen opens, where the browser hasn't been told no and
+// there is no place yet: a circle drops round it, so nothing needs typing; an exact spot is never set
+// from the location alone, since it would be the door the person posts from, so the map goes there
+// and waits to be moved to the spot, which anyone can then see. The circle set here is posted with
+// its centre moved by up to a tenth of its radius (near.ts); one an edit keeps stays where it was
+// posted.
 
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 
@@ -21,18 +23,17 @@ import { Loader } from '../mark.tsx'
 import type { Asked, PlaceValue } from '../markets.ts'
 import { type Spot, placeAt, spotOf } from '../near.ts'
 import { type Found, captionFor, find, nearest } from '../services/places.ts'
-import { isPlace, placeText } from '../show.ts'
+import { isPlace, placeBox } from '../show.ts'
 
 const PlaceMap = lazy(() => import('./PlaceMap.tsx'))
 
-/** What the place input says. */
+/** What the place screen says. */
 export const PLACE_SAYS = {
   search: 'Search a place',
   size: 'Size',
   exact: 'Exact spot',
   seen: 'Anyone can see this exact spot.',
   toSpot: 'Move the map to the spot.',
-  another: 'Add another area',
   move: 'Move the map, or search a place.',
   noMap: "The map isn't available right now.",
 }
@@ -52,35 +53,50 @@ export const sizesFor = (...more: number[]) => [...new Set([...SIZES, ...more])]
 /** A size as the slider says it: Exact spot, 10 km. */
 export const sizeWords = (km: number) => (km === 0 ? PLACE_SAYS.exact : `${km} km`)
 
-export function PlaceField({ field, value, onChange }: { field: Asked; value: unknown; onChange: (v: unknown) => void }) {
-  const several = field.several === true
-  const [list, setList] = useState<PlaceValue[]>(() => (several ? (Array.isArray(value) ? value : []) : [value]).filter(isPlace))
-  // Which of them the map moves: one of the list, or a new one, not there until the map is moved.
-  const [at, setAt] = useState(0)
+type Props = { field: Asked; value: unknown; onChange: (v: unknown) => void; labelId: string }
+
+/** The place's box in the form: a map pin, its caption and size; a tap opens its screen. */
+export function PlaceField({ field, value, onChange, labelId }: Props) {
+  const place = (Array.isArray(value) ? value[0] : value) as unknown
+  const held = isPlace(place) ? place : undefined
+  const caption = useCaptions(held ? [held] : [])
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" className="fbox place-box" aria-labelledby={`${labelId} ${labelId}-place`} onClick={() => setOpen(true)}>
+        <Icon name="map-pin" />
+        <span className="box-words" id={`${labelId}-place`}>
+          {held ? placeBox(held, caption(held)) : ''}
+        </span>
+      </button>
+      {open && (
+        <PlaceScreen
+          field={field}
+          held={held}
+          onBack={() => setOpen(false)}
+          onDone={(p) => {
+            setOpen(false)
+            onChange(p === undefined ? undefined : field.several ? [p] : p)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/** The place's own screen: the map, its search, the device's spot, and the sheet at its foot with the caption, the size and Done. */
+function PlaceScreen({ field, held, onBack, onDone }: { field: Asked; held: PlaceValue | undefined; onBack: () => void; onDone: (p: PlaceValue | undefined) => void }) {
+  const [place, setPlace] = useState<PlaceValue | undefined>(held)
   const start = field.start?.radiusKm ?? 5
-  const [radius, setRadius] = useState(list[at]?.radiusKm ?? start)
+  const [radius, setRadius] = useState(held?.radiusKm ?? start)
   const [goTo, setGoTo] = useState<{ spot: Spot; radiusKm: number; sets?: false } | null>(null)
   // Where the device said it is, when it is not yet the place: an exact spot waits to be moved.
   const [located, setLocated] = useState<Spot | null>(null)
   const [noMap, setNoMap] = useState(false)
-  const captions = useCaptions(list)
-  const current = list[at]
 
-  const set = (next: PlaceValue[]) => {
-    setList(next)
-    onChange(several ? (next.length ? next : undefined) : next[0])
-  }
-  /** The place the map moves, put at `spot` with `radiusKm`: in its place in the list, or added. */
-  const put = (spot: Spot, radiusKm: number) => {
-    const place = placeAt(spot, radiusKm)
-    set(at < list.length ? list.map((p, i) => (i === at ? place : p)) : [...list, place])
-  }
-
-  // The location, asked for as the input opens where there is no place yet: a circle round it; for an
-  // exact spot, the map there, waiting to be moved to the spot.
   const radiusNow = useRef(radius)
   radiusNow.current = radius
-  // Whether the place the map moves came from the device's location alone, never moved or searched for.
+  // Whether the place came from the device's location alone, never moved or searched for.
   const fromDevice = useRef(false)
   const sentBy = useRef<'location' | 'search' | null>(null)
   const locator = useLocate((spot) => {
@@ -90,7 +106,10 @@ export function PlaceField({ field, value, onChange }: { field: Asked; value: un
     setGoTo({ spot, radiusKm: radiusNow.current, ...(exact && { sets: false as const }) })
   })
   useEffect(() => {
-    if (!list.length) locator.unlessRefused()
+    if (!held) locator.unlessRefused()
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onBack()
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
   }, [])
 
   /**
@@ -99,94 +118,77 @@ export function PlaceField({ field, value, onChange }: { field: Asked; value: un
    */
   const size = (r: number) => {
     setRadius(r)
-    if (current && r === 0 && fromDevice.current) {
-      set(list.filter((_, i) => i !== at))
-      setLocated(spotOf(current))
-    } else if (current) put(spotOf(current), r)
-    else if (located && r > 0) (put(located, r), setLocated(null))
+    if (place && r === 0 && fromDevice.current) {
+      setPlace(undefined)
+      setLocated(spotOf(place))
+    } else if (place) setPlace(placeAt(spotOf(place), r))
+    else if (located && r > 0) (setPlace(placeAt(located, r)), setLocated(null))
   }
-  const sizes = sizesFor(start, ...list.map((p) => p.radiusKm))
-  const [opensAt] = useState<Spot | null>(() => (current ? spotOf(current) : null))
+  const sizes = sizesFor(start, ...(held ? [held.radiusKm] : []))
+  const [opensAt] = useState<Spot | null>(() => (held ? spotOf(held) : null))
   return (
-    <div className="place-input" role="group" aria-label={field.label}>
-      {several && (list.length > 1 || (list.length > 0 && at >= list.length)) && (
-        <div className="rows place-list">
-          {list.map((p, i) => (
-            <div key={i} className={i === at ? 'place-row here' : 'place-row'}>
-              <button type="button" className="row-button" aria-pressed={i === at} onClick={() => ((sentBy.current = null), setAt(i), setRadius(p.radiusKm), setGoTo({ spot: spotOf(p), radiusKm: p.radiusKm }))}>
-                <Icon name="map-pin" />
-                <span>{placeText(p, captions(p))}</span>
-              </button>
-              <button
-                type="button"
-                className="round"
-                aria-label={`Remove ${placeText(p, captions(p))}`}
-                onClick={() => {
-                  const next = list.filter((_, j) => j !== i)
-                  set(next)
-                  setAt(Math.min(at > i ? at - 1 : at, next.length))
+    <div className="place-shade">
+      <div className="place-screen" role="dialog" aria-modal="true" aria-label={field.label}>
+        <div className="map-box">
+          {noMap ? (
+            <p className="line">{PLACE_SAYS.noMap}</p>
+          ) : (
+            <Suspense fallback={null}>
+              <PlaceMap
+                opensAt={opensAt}
+                radiusKm={radius}
+                goTo={goTo}
+                onMiddle={(spot, byPerson) => {
+                  // Waiting for an exact spot: only the person's move, or a place searched for, sets it.
+                  if (located && !byPerson && sentBy.current !== 'search') return
+                  fromDevice.current = !byPerson && sentBy.current === 'location'
+                  setLocated(null)
+                  setPlace(placeAt(spot, radius))
                 }}
-              >
-                <Icon name="x" />
-              </button>
-            </div>
-          ))}
+                onFail={() => setNoMap(true)}
+              />
+            </Suspense>
+          )}
+          <div className="place-top">
+            <button type="button" className="round" aria-label="Back" onClick={onBack}>
+              <Icon name="arrow-left" />
+            </button>
+            <Search near={place ? spotOf(place) : null} onPick={(f) => ((sentBy.current = 'search'), setGoTo({ spot: { lat: f.lat, lon: f.lon }, radiusKm: radius }))} />
+          </div>
+          {!noMap && locator.can && (
+            <button type="button" className="round locate" aria-label="Your location" disabled={locator.asking} onClick={locator.locate}>
+              {locator.asking ? <Loader /> : <Icon name="crosshair" />}
+            </button>
+          )}
         </div>
-      )}
-      <div className="map-box">
-        {noMap ? (
-          <p className="line">{PLACE_SAYS.noMap}</p>
-        ) : (
-          <Suspense fallback={null}>
-            <PlaceMap
-              opensAt={opensAt}
-              radiusKm={radius}
-              goTo={goTo}
-              onMiddle={(spot, byPerson) => {
-                // Waiting for an exact spot: only the person's move, or a place searched for, sets it.
-                if (located && !byPerson && sentBy.current !== 'search') return
-                fromDevice.current = !byPerson && sentBy.current === 'location'
-                setLocated(null)
-                put(spot, radius)
-              }}
-              onFail={() => setNoMap(true)}
+        <div className="place-sheet">
+          {locator.failed && <p className="line">{NO_LOCATION[locator.failed]}</p>}
+          <Caption place={place} waiting={located !== null || (!place && radius === 0)} />
+          <div className="size">
+            <span aria-hidden>{PLACE_SAYS.exact}</span>
+            <input
+              type="range"
+              aria-label={PLACE_SAYS.size}
+              aria-valuetext={sizeWords(radius)}
+              min={0}
+              max={sizes.length - 1}
+              step={1}
+              value={Math.max(0, sizes.indexOf(radius))}
+              onChange={(e) => size(sizes[Number(e.target.value)]!)}
             />
-          </Suspense>
-        )}
-        <Search near={current ? spotOf(current) : null} onPick={(f) => ((sentBy.current = 'search'), setGoTo({ spot: { lat: f.lat, lon: f.lon }, radiusKm: radius }))} />
-        {!noMap && locator.can && (
-          <button type="button" className="locate" aria-label="Your location" disabled={locator.asking} onClick={locator.locate}>
-            {locator.asking ? <Loader /> : <Icon name="crosshair" />}
+            <span aria-hidden>{sizeWords(sizes.at(-1)!)}</span>
+          </div>
+          <button type="button" className="primary" onClick={() => onDone(place)}>
+            Done
           </button>
-        )}
+        </div>
       </div>
-      {locator.failed && <p className="line">{NO_LOCATION[locator.failed]}</p>}
-      <div className="size">
-        <span aria-hidden>{PLACE_SAYS.exact}</span>
-        <input
-          type="range"
-          aria-label={PLACE_SAYS.size}
-          aria-valuetext={sizeWords(radius)}
-          min={0}
-          max={sizes.length - 1}
-          step={1}
-          value={Math.max(0, sizes.indexOf(radius))}
-          onChange={(e) => size(sizes[Number(e.target.value)]!)}
-        />
-        <span aria-hidden>{sizeWords(sizes.at(-1)!)}</span>
-      </div>
-      <Caption place={current} radiusKm={radius} waiting={located !== null} />
-      {several && current && (
-        <button type="button" className="quiet add" onClick={() => ((fromDevice.current = false), setAt(list.length))}>
-          <Icon name="plus" /> {PLACE_SAYS.another}
-        </button>
-      )}
     </div>
   )
 }
 
-/** Under the map: the place in words, by places' caption for its middle, or what to do while there is none. */
-function Caption({ place, radiusKm, waiting }: { place: PlaceValue | undefined; radiusKm: number; waiting: boolean }) {
+/** The sheet's first line: the place's caption and size, by places' caption for its middle; what to do while there is none; for an exact spot, that anyone can see it. */
+function Caption({ place, waiting }: { place: PlaceValue | undefined; waiting: boolean }) {
   const [caption, setCaption] = useState<string | undefined>()
   useEffect(() => {
     setCaption(undefined)
@@ -195,11 +197,11 @@ function Caption({ place, radiusKm, waiting }: { place: PlaceValue | undefined; 
     void nearest(config.places, Number(place.lat), Number(place.lon)).then((found) => live && setCaption(captionFor(found, place.radiusKm)))
     return () => void (live = false)
   }, [place?.lat, place?.lon, place?.radiusKm])
-  if (!place) return <p className="hint">{waiting || radiusKm === 0 ? PLACE_SAYS.toSpot : PLACE_SAYS.move}</p>
+  if (!place) return <p className="place-caption muted">{waiting ? PLACE_SAYS.toSpot : PLACE_SAYS.move}</p>
   return (
     <>
-      <p className="place-caption">{placeText(place, caption)}</p>
-      {radiusKm === 0 && <p className="hint">{PLACE_SAYS.seen}</p>}
+      <p className="place-caption">{placeBox(place, caption)}</p>
+      {place.radiusKm === 0 && <p className="xs muted">{PLACE_SAYS.seen}</p>}
     </>
   )
 }
@@ -247,7 +249,7 @@ function Search({ near, onPick }: { near: Spot | null; onPick: (f: Found) => voi
   )
 }
 
-/** The device's spot: whether it can be had, whether it is being, what went wrong; asked for as the input opens, or by the map's button. */
+/** The device's spot: whether it can be had, whether it is being, what went wrong; asked for as the screen opens, or by the map's button. */
 function useLocate(onSpot: (spot: Spot) => void) {
   const [allowed, setAllowed] = useState<PermissionState | null>(null)
   const [asking, setAsking] = useState(false)

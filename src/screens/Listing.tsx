@@ -1,21 +1,22 @@
-// A listing, new or edited, from a profile: an offer or a request, as the profile's role names it.
-// At the top, Close, its title in the middle (New offer), the profile's avatar at the right; in a
-// beta market, one line under it (BETA, said once where a listing is made). Its form: first the
-// listing's own words, its description, an open box, since the market asks it first and its first
-// line is the listing's title; then the market's own fields and contact, each a row that opens in
-// place (Field.tsx), one at a time, in the order the market asks them (form.ts), each shown once
-// the answers it depends on hold and dropped when they no longer do, the photos among them; where
-// the listing holds spots, each of its times may hold its own (Date.tsx). On a laptop, beside the
-// form, How it reads: the listing as others see it, as it is filled in (ListingRead.tsx). An edit
-// opens with what still fits its market today, so a listing an older market shaped is posted again
-// in today's, in place of the old one: one yellow note at its top, "This market changed. Answers to
-// redo are in yellow.", and each field whose answer no longer fit in yellow, saying so under its name
-// until it is answered again. Everything is checked before the unlock (flows/entries.ts); then one
-// unlock moves each circle set on the map by up to a tenth of its radius (near.ts), signs it,
-// writes it and sends its new photos. Its path is set as the form opens, so posting again after a
-// photo did not go writes the same listing, never a second. Post stays at the foot as the form
-// scrolls; an edit's Delete is under it, in red, asking again in its own place: Delete this offer?,
-// Cancel and Delete.
+// A listing, new or edited, from a profile: an offer or a request, as the profile's role names it,
+// the same form in every market, read from its market file alone (form.ts), never a field by name
+// but the ones the pieces page itself names: a listing's title, description and contact. At the top,
+// a back arrow, New offer, New request or Edit offer, and the profile's avatar at the right. Then the
+// listing's words, one white card: its title, one line, bold, then under a hairline its description,
+// four lines tall, each box saying what it is. Then its photos, in a market that has them (Photos.tsx);
+// then the market's own fields, in the order it asks them, contact last, each shown while the answers
+// it depends on hold and dropped when they no longer do: each its label and one white box
+// (Field.tsx). No question, no hint, no beta line. On a laptop, beside the form, How it reads: the
+// listing as others see it, as it is filled in (ListingRead.tsx). An edit opens with what still fits
+// its market today, so a listing an older market shaped is posted again in today's, in place of the
+// old one: one yellow line at its top, "This market changed. Redo what is in yellow.", and each field
+// whose answer no longer fit in yellow until it is answered again. Everything is checked before the
+// unlock (flows/entries.ts), refused only where the markets' checkEntry refuses; then one unlock moves
+// each circle set on the map by up to a tenth of its radius (near.ts), signs it, writes it and sends
+// its new photos, and the device keeps the currency its price was in, for the next one. Its path is
+// set as the form opens, so posting again after a photo did not go writes the same listing, never a
+// second. The foot stays as the form scrolls: Post, the whole width; an edit's Delete, a red line
+// button asking again in its own place (Delete this offer?, Cancel and Delete), and Save.
 
 import { useRef, useState } from 'react'
 
@@ -23,94 +24,105 @@ import type { Body } from '@foundationforest/folders'
 
 import { Avatar } from '../avatar.tsx'
 import { config } from '../config.ts'
-import { type Profile, passkey } from '../device.ts'
-import { FieldRow, LongText } from '../fields/Field.tsx'
-import type { Picked } from '../fields/Photos.tsx'
+import { type Profile, keepCurrency, passkey } from '../device.ts'
+import { FieldBox, given } from '../fields/Field.tsx'
+import { type Picked, Photos } from '../fields/Photos.tsx'
 import { newPhotos, withFiles } from '../flows/photos.ts'
 import { type Posted, check, newPath, post, unpost } from '../flows/entries.ts'
 import { applies, fitted, formFields, settled } from '../form.ts'
 import { useProfiles } from '../hooks.ts'
 import { Loader } from '../mark.tsx'
-import { BETA, kindWords, markets, pairOf } from '../markets.ts'
+import { type Asked, kindWords, markets, pairOf } from '../markets.ts'
 import { withPlacesMoved } from '../near.ts'
 import { withSeed } from '../passkey.ts'
+import { isPrice } from '../show.ts'
 import { AskAgain, Line, Top, UnlockIcon, useAction } from '../ui.tsx'
 import { ListingRead } from './ListingRead.tsx'
 
 type Props = { me: Profile; edit?: Posted; onDone: () => void; onBack: () => void }
 
 /** What an edit of a listing its market outgrew says at its top. */
-export const REDO = 'This market changed. Answers to redo are in yellow.'
+export const REDO = 'This market changed. Redo what is in yellow.'
 
 /** A body with what was left out left out. */
 export const clean = (body: Body): Body => Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) as Body
+
+/** The listing's own words, the names the pieces page gives them: its title and its description. */
+const WORDS = ['title', 'description']
 
 export function Listing({ me, edit, onDone, onBack }: Props) {
   const mine = useProfiles()
   const { market: name, role, offers } = pairOf(me.label)
   const market = markets.market(name)
   const fields = market ? formFields(market, role) : []
-  // The listing's own words, first; every other field a row. Its spots, when it holds them, which each of its times may hold its own of.
-  const about = fields.find((f) => f.name === 'description' && f.piece === 'text')
-  const rows = fields.filter((f) => f !== about)
-  const spots = fields.find((f) => f.name === 'spots' && f.piece === 'number')
-  const [open, setOpen] = useState<string | null>(null)
+  const words = fields.filter((f) => WORDS.includes(f.name) && f.piece === 'text')
+  const photoFields = fields.filter((f) => f.piece === 'photo')
+  const rows = fields.filter((f) => !words.includes(f) && !photoFields.includes(f))
   // What still fits, and which answers didn't, so their fields are marked.
   const [start] = useState(() => (edit ? fitted(name, role, edit.body) : { body: {}, dropped: [] }))
   const [values, setValues] = useState<Body>(start.body)
   const [path] = useState(() => edit?.path ?? newPath('listing'))
   const picked = useRef<Picked>(new Map()).current
 
-  const photoFields = fields.filter((f) => f.piece === 'photo').map((f) => f.name)
   const send = useAction(async () => {
     const bytes = new Map([...picked].map(([sha, p]) => [sha, p.bytes]))
-    const body = withFiles(clean(values), photoFields, bytes)
+    const body = withFiles(clean(values), photoFields.map((f) => f.name), bytes)
     await check(config, me, 'listing', body, mine)
     await withSeed(passkey()!, async (seed) => post(config, seed, me, 'listing', await withPlacesMoved(seed, me.label, fields, body), path, newPhotos(body, bytes)))
+    for (const f of fields) if (f.piece === 'price' && isPrice(body[f.name])) keepCurrency((body[f.name] as { currency: string }).currency)
     onDone()
   })
   const remove = useAction(async () => {
     await withSeed(passkey()!, (seed) => unpost(config, seed, me, path))
     onDone()
   })
+  const [asking, setAsking] = useState(false)
 
   // The device keeps no profile in a market the directory doesn't list (markets.ts, `listed`).
   if (!market) return null
   const set = (n: string, v: unknown) => setValues((was) => settled(fields, { ...was, [n]: v as Body[string] }))
+  const changed = (f: Asked) => start.dropped.includes(f.name) && values[f.name] === undefined
   const word = kindWords('listing', me.label)
+  const busy = send.busy || remove.busy
   return (
-    <main>
-      <Top onClose={onBack} right={<Avatar label={me.label} size="sm" />}>
-        <h1 className="bar-title">{edit ? word : `New ${word.toLowerCase()}`}</h1>
+    <main className="listing-page">
+      <Top onBack={onBack} right={<Avatar label={me.label} size="sm" />}>
+        <h1 className="bar-title">{`${edit ? 'Edit' : 'New'} ${word.toLowerCase()}`}</h1>
       </Top>
-      {market.status === 'beta' && <p className="hint">{BETA}</p>}
       {start.dropped.length > 0 && <p className="redo">{REDO}</p>}
       <div className="posting">
         <form
           id="listing"
-          className="form rows-form"
+          className="form boxes-form"
           onSubmit={(e) => {
             e.preventDefault()
             void send.run()
           }}
         >
-          {about && <LongText field={about} value={values[about.name]} onChange={(v) => set(about.name, v)} />}
+          {words.length > 0 && (
+            <div className="words-card">
+              {words.map((f) => {
+                const text = typeof values[f.name] === 'string' ? (values[f.name] as string) : ''
+                const props = { 'aria-label': f.label, placeholder: f.label, defaultValue: text, className: changed(f) ? 'changed' : undefined }
+                return f.name === 'title' ? (
+                  <input key={f.name} {...props} name="title" autoComplete="off" onChange={(e) => set(f.name, given(e.target.value))} />
+                ) : (
+                  <textarea key={f.name} {...props} name="description" rows={4} onChange={(e) => set(f.name, given(e.target.value))} />
+                )
+              })}
+            </div>
+          )}
+          {photoFields
+            .filter((f) => applies(f, values))
+            .map((f) => (
+              <div key={f.name} className={changed(f) ? 'photos-row changed' : 'photos-row'}>
+                <Photos label={f.label} many={f.several === true} value={values[f.name]} onChange={(v) => set(f.name, v)} picked={picked} />
+              </div>
+            ))}
           {rows
             .filter((f) => applies(f, values))
             .map((f) => (
-              <FieldRow
-                key={f.name}
-                field={f}
-                value={values[f.name]}
-                request={!offers}
-                changed={start.dropped.includes(f.name) && values[f.name] === undefined}
-                open={open === f.name}
-                onOpen={() => setOpen(f.name)}
-                onClose={() => setOpen(null)}
-                onChange={(v) => set(f.name, v)}
-                picked={picked}
-                {...(spots && { spots })}
-              />
+              <FieldBox key={f.name} field={f} value={values[f.name]} request={!offers} changed={changed(f)} onChange={(v) => set(f.name, v)} />
             ))}
         </form>
         <aside className="how-it-reads" aria-label="How it reads">
@@ -120,13 +132,19 @@ export function Listing({ me, edit, onDone, onBack }: Props) {
       </div>
       <div className="foot">
         <Line note={send.note} />
-        <button type="submit" form="listing" className="primary" disabled={send.busy || remove.busy}>
-          {send.busy ? <Loader /> : <><UnlockIcon /> Post</>}
-        </button>
-        {edit && (
-          <>
-            <AskAgain words="Delete" ask={`Delete this ${word.toLowerCase()}?`} look="danger" unlock busy={remove.busy} disabled={send.busy || remove.busy} note={remove.note} onYes={() => remove.run()} />
-          </>
+        {edit ? (
+          <div className={asking ? 'pair asking' : 'pair'}>
+            <AskAgain words="Delete" ask={`Delete this ${word.toLowerCase()}?`} look="danger line" unlock busy={remove.busy} disabled={busy} note={remove.note} onAsking={setAsking} onYes={() => remove.run()} />
+            {!asking && (
+              <button type="submit" form="listing" className="primary" disabled={busy}>
+                {send.busy ? <Loader /> : <><UnlockIcon /> Save</>}
+              </button>
+            )}
+          </div>
+        ) : (
+          <button type="submit" form="listing" className="primary" disabled={busy}>
+            {send.busy ? <Loader /> : <><UnlockIcon /> Post</>}
+          </button>
         )}
       </div>
     </main>

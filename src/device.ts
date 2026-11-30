@@ -16,7 +16,8 @@
 // unlocked; the morning email, if it is on, the same way (flows/email.ts): the host's id for it, the
 // email address and the profiles it counts; and a face deletion asked for, the day it runs, a copy of
 // the Profiles folder's own the same way (flows/deletion.ts), so Your data counts its days with
-// nothing unlocked. Nothing of where a listing's place is: its centre is
+// nothing unlocked; and the currency a listing's price was last posted in here, which the next
+// price opens on (currency.ts). Nothing of where a listing's place is: its centre is
 // moved from the seed alone (near.ts). Never the seed, its 24 words, a key, a stamp or a message;
 // but a test seed, one the config lists, whose words are no secret, so every tab of this browser is
 // in until the person leaves it (test-seed.ts).
@@ -84,6 +85,7 @@ const KEYS = {
   email: 'forest.email',
   deletion: 'forest.deletion',
   backupAsked: 'forest.backupAsked',
+  currency: 'forest.currency',
   // A test seed in use: its id and its seed, in hex (test-seed.ts).
   test: 'forest.test',
 } as const
@@ -340,6 +342,13 @@ export const theme = (): Theme => {
 }
 export const saveTheme = (t: Theme) => write(KEYS.theme, t === 'device' ? undefined : t)
 
+/** The currency a listing's price was last posted in on this device, by its code: what the next price opens on. */
+export const lastCurrency = (): string | undefined => {
+  const kept = read<unknown>(KEYS.currency, undefined)
+  return typeof kept === 'string' && /^[A-Z]{3}$/.test(kept) ? kept : undefined
+}
+export const keepCurrency = (code: string) => write(KEYS.currency, code)
+
 /** The verification under way, if any: one kept without its passkey or its check is none. */
 export const under = (): Under | null => {
   const u = read<Under | null>(KEYS.under, null)
@@ -348,9 +357,9 @@ export const under = (): Under | null => {
 export const keepUnder = (u: Under) => write(KEYS.under, u)
 export const endUnder = () => write(KEYS.under, undefined)
 
-/** Forget this device, or leave a test seed: the test seed, the profiles, and the Profiles folder, the names given others, the morning email, a face deletion's day, how they are verified and their ID stamps, the AI apps and the keys it knows of, what was new on each, what it knew of the passkeys it made, the theme, the passkey in use and any verification under way. The ids of the passkeys it knows stay, so Start asks for them and never makes a second one. */
+/** Forget this device, or leave a test seed: the test seed, the profiles, and the Profiles folder, the names given others, the morning email, a face deletion's day, how they are verified and their ID stamps, the AI apps and the keys it knows of, what was new on each, what it knew of the passkeys it made, the theme, the last currency used, the passkey in use and any verification under way. The ids of the passkeys it knows stay, so Start asks for them and never makes a second one. */
 export function forget(): void {
-  for (const key of [KEYS.test, KEYS.passkey, KEYS.profiles, KEYS.ids, KEYS.folder, KEYS.names, KEYS.email, KEYS.deletion, KEYS.checks, KEYS.connections, KEYS.known, KEYS.read, KEYS.seen, KEYS.backups, KEYS.theme, KEYS.under]) store().removeItem(key)
+  for (const key of [KEYS.test, KEYS.passkey, KEYS.profiles, KEYS.ids, KEYS.folder, KEYS.names, KEYS.email, KEYS.deletion, KEYS.checks, KEYS.connections, KEYS.known, KEYS.read, KEYS.seen, KEYS.backups, KEYS.theme, KEYS.currency, KEYS.under]) store().removeItem(key)
   globalThis.dispatchEvent?.(new Event(CHANGED))
 }
 

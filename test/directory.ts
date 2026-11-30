@@ -99,40 +99,50 @@ export const marketWords = valueWords
 /** A role as a title says it (markets.ts): Tutor. */
 export const roleWords = valueWords
 
+/** A market's price field, found by its piece: its name and itself, or undefined. */
+export const priceOf = (market: Market): { name: string; field: Field } | undefined => {
+  const found = Object.entries(market.listing).find(([, f]) => f.piece === 'price')
+  return found && { name: found[0], field: found[1] }
+}
+
 /** A field of a role's listings that `fits`, by name, or undefined. */
 const named = (market: Market, role: string, fits: (f: Field, name: string) => boolean): string | undefined => Object.entries(market.listing).find(([n, f]) => isFor(f, role) && fits(f, n))?.[0]
 
 /**
  * Lessons, as a tutor posts them: a market with two sides whose offers hold a description, a price
- * per one of two values or more, a long list of several values waiting on nothing (a search), and
+ * that may be per hour and opens per hour for the role that offers, a long list of several values waiting on nothing (a search), and
  * places shown only on one value or more of another choice of several (in person, not online).
  */
 export function lessons(ms: Directory) {
   const shape = (m: Market) => {
     const role = m.roles.find((r) => r.listings === 'offers')?.role
-    if (!role || !m.listing.description || (m.listing.price?.per?.length ?? 0) < 2) return null
+    const price = priceOf(m)
+    const opensHourly = (r: string) => ({ ...price?.field.ask?.start, ...price?.field.ask?.as?.[r]?.start }).per === 'hour'
+    if (!role || !m.listing.description || !price?.field.hourly || !opensHourly(role)) return null
     const place = named(m, role, (f) => f.piece === 'place' && Object.keys(f.when ?? {}).length === 1 && m.listing[Object.keys(f.when!)[0]!]?.several === true)
     if (!place) return null
     const mode = Object.keys(m.listing[place]!.when!)[0]!
     const choice = named(m, role, (f, n) => n !== mode && f.several === true && isLong(f, ms.lists) && !f.when)
     const online = valuesOf(m.listing[mode]!, ms.lists).find((v) => !m.listing[place]!.when![mode]!.includes(v))
-    return choice && online ? { place, mode, choice, online, inPerson: m.listing[place]!.when![mode]![0]!, per: m.listing.price!.per! } : null
+    return choice && online ? { place, mode, choice, online, inPerson: m.listing[place]!.when![mode]![0]!, price: price.name } : null
   }
   const found = twoSides(ms, (m) => shape(m) !== null)
   return { ...found, ...shape(found.market)! }
 }
 
 /**
- * Things sold, as a seller posts them: a market with two sides whose offers hold photos, a price with
- * no per, and places both sides may hold, shown on a choice of several (in person); a choice of one
+ * Things sold, as a seller posts them: a market with two sides whose offers hold photos, a price for
+ * the whole deal, never per hour, and places both sides may hold, shown on a choice of several (in person); a choice of one
  * with more than a few values, waiting on nothing (what is sold), one of which opens a choice of one
  * (a kind), which opens a few values of several (who it's for) and a labelled list (a size), and with
- * who it's for a long list further down the chain; and a few values of several waiting on nothing.
+ * who it's for a long list further down the chain; and a choice waiting on nothing that the buyer
+ * answers with several and the seller with one (a condition).
  */
 export function shop(ms: Directory) {
   const shape = (m: Market) => {
     const [seller, buyer] = [m.roles.find((r) => r.listings === 'offers')?.role, m.roles.find((r) => r.listings === 'requests')?.role]
-    if (!seller || !buyer || !m.listing.description || m.listing.price?.piece !== 'price' || m.listing.price.per) return null
+    const price = priceOf(m)
+    if (!seller || !buyer || !m.listing.description || !price || price.field.hourly) return null
     const has = (fits: (f: Field, name: string) => boolean) => named(m, seller, fits)
     const long = (f: Field) => isLong(f, ms.lists)
     const on = (f: Field, ...names: string[]) => Object.keys(f.when ?? {}).sort().join() === [...names].sort().join()
@@ -145,7 +155,7 @@ export function shop(ms: Directory) {
     const follow = has((f) => f.piece === 'choice' && f.several === true && !long(f) && on(f, opener))
     const sized = has((f) => f.piece === 'choice' && Object.keys(f.ask?.labels ?? {}).length > 0 && on(f, opener))
     const chain = follow && has((f) => f.piece === 'choice' && long(f) && on(f, opener, follow))
-    const several = has((f, n) => f.piece === 'choice' && f.several === true && !f.when && !long(f) && valuesOf(f, ms.lists).length >= 3 && n !== handover)
+    const several = has((f, n) => f.piece === 'choice' && Array.isArray(f.several) && f.several.includes(buyer) && !f.several.includes(seller) && !f.when && !long(f) && valuesOf(f, ms.lists).length >= 3 && n !== handover)
     if (!follow || !sized || !chain || !several) return null
     const L = m.listing
     // What is sold that opens the kind: clothing. A kind that opens who it's for, the size, and the chain's list: clothes.
@@ -157,8 +167,8 @@ export function shop(ms: Directory) {
     const inPerson = L[place]!.when![handover]![0]!
     const away = valuesOf(L[handover]!, ms.lists).find((v) => v !== inPerson)
     if (!kind || !other || !away) return null
-    return { seller, buyer, photos, place, handover, inPerson, away, top, topValue, opener, kind, follow, opens, other, sized, chain, several }
+    return { seller, buyer, photos, place, handover, inPerson, away, top, topValue, opener, kind, follow, opens, other, sized, chain, several, price: price.name }
   }
-  const market = marketWith(ms, 'things sold, with photos, a chain of lists and chips', (m) => shape(m) !== null)
+  const market = marketWith(ms, 'things sold, with photos, a chain of lists, and a choice several for the buyer alone', (m) => shape(m) !== null)
   return { market, ...shape(market)! }
 }

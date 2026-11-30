@@ -1,15 +1,16 @@
 // One of the person's offers (or requests), opened from its card on their profile, or from a
 // laptop's Home, or from the listing a conversation is about. At the top, Back, and Share, round,
 // which hands out its page on the index. On a phone: the offer as one card, its first photo (else its
-// market's icon), its title, its first price, or "Needs updating" in yellow for one its market
+// market's icon), its title, its price as a line, or "Needs updating" in yellow for one its market
 // outgrew, and a pencil at its right: the whole card opens its edit (Listing.tsx). No details and no
 // description: its card is enough to tell it, and the edit holds the rest. Under it, Messages, and
 // the conversations about it, as Messages shows them but without its title, since every one is about
 // this offer: what is new first, newest first (order.ts); No messages yet, quiet, in the middle, with
 // none; before the messages are opened, the lock and Open, as Messages has them (opening.ts).
 // On a laptop, three panes beside the sidebar: the offer, big, on the left: its photos one at a time,
-// "1 of 4", its title, its price, its answers in words and its place (ListingRead.tsx), its own words,
-// and Edit; then its conversations; and, once one is tapped, that conversation beside them, the offer
+// "1 of 4", its title, its price in the full listing's words (a request's after its market's label
+// for it, Budget €60), its answers in words and its place (ListingRead.tsx), its own words, and
+// Edit; then its conversations; and, once one is tapped, that conversation beside them, the offer
 // staying. A listing that is gone (just deleted) leaves its page. Nothing here asks the passkey
 // before Open.
 
@@ -21,7 +22,7 @@ import { photoUrl, photosIn } from '../flows/photos.ts'
 import { useEntries, useMarks, useOpened, useOutgrown, useProfiles, useSteady } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { Loader } from '../mark.tsx'
-import { kindWords, markets, pairOf } from '../markets.ts'
+import { askOf, kindWords, markets, pairOf } from '../markets.ts'
 import { isFresh } from '../opened.ts'
 import { useOpening, useSeen } from '../opening.ts'
 import { newFirst } from '../order.ts'
@@ -29,7 +30,7 @@ import { answerLines } from '../show.ts'
 import { Line, Top, noteOf } from '../ui.tsx'
 import { ListingRead } from './ListingRead.tsx'
 import { Closed, ThreadRow } from './Messages.tsx'
-import { Thumb, offerShown } from './Offers.tsx'
+import { PriceTag, Thumb, offerShown } from './Offers.tsx'
 import type { Posted } from '../flows/entries.ts'
 import { NOT_YOUR_LISTING, Nothing } from './Nothing.tsx'
 import { ShareButton, pageOf } from './Profile.tsx'
@@ -76,7 +77,7 @@ export function Offer({ address, entry, wide, them, onBack, onEdit, onThread, on
   const market = markets.market(pair.market)
   if (!market) return null
   const at = `${address}/${entry}`
-  const { title, photo, price } = offerShown(market, listing.body, !pair.offers)
+  const { title, photo, price } = offerShown(market, pair.role, listing.body, !pair.offers)
   const top = <Top onBack={onBack} clear right={<ShareButton url={pageOf(at)} />} />
   const talks = <Talks address={address} market={pair.market} at={at} {...(wide && them && { open: them })} onThread={onThread} />
   if (!wide)
@@ -90,12 +91,7 @@ export function Offer({ address, entry, wide, them, onBack, onEdit, onThread, on
             {outgrown ? (
               <span className="needs">Needs updating</span>
             ) : (
-              price && (
-                <span className="offer-price">
-                  <span className="d">{price.amount}</span>
-                  {price.per && <span className="xs"> {price.per}</span>}
-                </span>
-              )
+              price && <PriceTag price={price} />
             )}
           </span>
           <Icon name="pencil-simple" className="pen" />
@@ -105,14 +101,15 @@ export function Offer({ address, entry, wide, them, onBack, onEdit, onThread, on
       </main>
     )
   const photos = Object.entries(market.listing).flatMap(([name, f]) => (f.piece === 'photo' ? photosIn(listing.body[name]) : []))
-  const prices = market.listing.price ? answerLines(market.listing.price, listing.body.price, { request: !pair.offers }) : []
+  const priced = askOf(market.name, pair.role, 'listing').find((f) => f.piece === 'price')
+  const prices = priced ? answerLines(priced, listing.body[priced.name], { full: true }) : []
   return (
     <main className={them ? 'offer-panes three' : 'offer-panes'}>
       <section className="offer-detail" aria-label={kindWords('listing', me.label)}>
         {top}
         <Photos market={market.name} photos={photos} />
         <h1 className="offer-title">{title}</h1>
-        {outgrown ? <span className="needs">Needs updating</span> : prices.length > 0 && <p className="offer-prices">{prices.join(' · ')}</p>}
+        {outgrown ? <span className="needs">Needs updating</span> : prices.length > 0 && <p className="offer-prices">{pair.offers ? prices.join(' · ') : `${priced!.label} ${prices.join(' · ')}`}</p>}
         <ListingRead label={me.label} address={address} body={listing.body} bare />
         <div className="foot">
           <button onClick={() => onEdit(listing)}>

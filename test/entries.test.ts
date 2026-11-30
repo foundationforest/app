@@ -3,8 +3,9 @@
 // does) and, for a review, a vouch or a report, against its subject's profile entry at the host,
 // and found again when written about the same person once more;
 // paid from the profile's folder, topped up from the wallet; edited at its own path; deleted. A
-// listing's photos: named in its files, then each sent to the host, paid the same way; a price's per
-// only from its field's list; a place a point and a radius, never an area alone. And a listing
+// listing's photos: named in its files, then each sent to the host, paid the same way; a price one
+// amount in its currency, per hour only where its field is hourly; a date one day, a weekly repeat or
+// a span, holding no spots; a place a point and a radius, never an area alone. And a listing
 // an older market shaped: not fitting, so not listed, and posted again with what still fits.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
@@ -23,7 +24,7 @@ import { valuesOf } from '@foundationforest/markets/browser'
 
 import { type Field, askOf, markets } from '../src/markets.ts'
 import { Said } from '../src/words.ts'
-import { fieldWith, isFor, lessons as findLessons, oneRole, opening, sides, twoSides } from './directory.ts'
+import { fieldWith, isFor, lessons as findLessons, oneRole, opening, priceOf, sides, twoSides } from './directory.ts'
 import { type World, freshDevice, verifiedWith, world } from './world.ts'
 
 let w: World
@@ -41,10 +42,10 @@ const labelIn = (market: string, role: string, name: string) => askOf(market, ro
 const fieldOf = (market: { listing: Record<string, Field> }, role: string, fits: (f: Field, name: string) => boolean) =>
   Object.entries(market.listing).find(([n, f]) => isFor(f, role) && !f.when && fits(f, n))
 
-/** Lessons, as a tutor posts them (directory.ts): the description, a price per its first value, the first of a long list, and a contact. */
+/** Lessons, as a tutor posts them (directory.ts): the description, a price per hour, the first of a long list, and a contact. */
 const lessons = (() => {
   const found = findLessons(markets)
-  const lesson = { description: 'Maths for secondary school, one hour online.', price: [{ amount: '30', currency: 'USD', per: found.per[0]! }], [found.choice]: [valuesOf(found.market.listing[found.choice]!, markets.lists)[0]!], contact: 'ada@example.com' }
+  const lesson: Body = { description: 'Maths for secondary school, one hour online.', [found.price]: { amount: '30', currency: 'USD', per: 'hour' }, [found.choice]: [valuesOf(found.market.listing[found.choice]!, markets.lists)[0]!], contact: 'ada@example.com' }
   return { ...found, lesson }
 })()
 const MATHS = lessons.lesson
@@ -52,20 +53,21 @@ const TUTOR = lessons.offer.label
 const STUDENT = lessons.request.label
 const NAME = lessons.market.name
 /** A tutor's price refused, by the label its market gives it. */
-const PRICE = `${askOf(lessons.market.name, lessons.offer.role).find((f) => f.name === 'price')!.label} doesn't fit.`
+const PRICE = `${labelIn(lessons.market.name, lessons.offer.role, lessons.price)} doesn't fit.`
 
 /** Another market with two sides. */
 const elsewhere = twoSides(markets, (m) => m.name !== NAME)
 
-/** A role whose listings hold photos, waiting on nothing, a price with no per, and places, with the answers they wait on: things sold, as a seller posts them. */
+/** A role whose listings hold photos, waiting on nothing, a price for the whole deal, never per hour, and a place, with the answers it waits on: things sold, as a seller posts them. */
 const shop = (() => {
   for (const side of sides(markets)) {
     const { market, role } = side
     const photos = fieldOf(market, role, (f) => f.piece === 'photo' && f.several === true)
-    const place = Object.entries(market.listing).find(([, f]) => isFor(f, role) && f.piece === 'place' && f.several === true)
-    if (photos && place && market.listing.price?.piece === 'price' && !market.listing.price.per) return { ...side, photos: photos[0], place: place[0], open: opening(market, place[1]) }
+    const place = Object.entries(market.listing).find(([, f]) => isFor(f, role) && f.piece === 'place')
+    const price = priceOf(market)
+    if (photos && place && price && !price.field.hourly) return { ...side, photos: photos[0], place: place[0], price: price.name, open: opening(market, place[1]) }
   }
-  throw new Error('No market in the directory has a role with photos, a price with no per, and places')
+  throw new Error('No market in the directory has a role with photos, a price never per hour, and a place')
 })()
 
 /** Why `check` refused, as the line the screen shows. */
@@ -101,14 +103,15 @@ describe('a listing', () => {
   })
 
   test('before the unlock: a field that does not fit, in red, by its name; a listing with nothing in it, quiet; no field demanded', async () => {
-    // A role, a many choice its listings hold, and a field kept for another role's listings.
-    const theirs = fieldWith(markets, "a choice kept for another role's listings", (f, _, side) => f.piece === 'choice' && f.roles !== undefined && side.market.listing.price?.piece === 'price' && side.market.roles.some((r) => !f.roles!.includes(r.role)))
+    // A role, a many choice its listings hold, and a field kept for another role's listings: a link or a date.
+    const theirs = fieldWith(markets, "a link or a date kept for another role's listings", (f, _, side) => (f.piece === 'link' || f.piece === 'date') && f.roles !== undefined && priceOf(side.market) !== undefined && side.market.roles.some((r) => !f.roles!.includes(r.role)))
+    const price = priceOf(theirs.market)!.name
     const role = theirs.market.roles.find((r) => !theirs.field.roles!.includes(r.role))!.role
     const [many, manyField] = fieldOf(theirs.market, role, (f) => f.piece === 'choice' && f.several === true)!
     const p = await verifiedWith(w, `${theirs.market.name}/${role}`)
     const me = p.profiles[0]!
-    const value = valuesOf(theirs.field, markets.lists)[0]!
-    expect(await refusal(check(w, me, 'listing', { description: 'A leak.', price: [{ amount: 'thirty', currency: 'USD' }] }, [me]))).toEqual([`${labelIn(theirs.market.name, role, 'price')} doesn't fit.`, true])
+    const value = theirs.field.piece === 'link' ? 'https://ada.example' : { on: '2027-06-05' }
+    expect(await refusal(check(w, me, 'listing', { description: 'A leak.', [price]: { amount: 'thirty', currency: 'USD' } }, [me]))).toEqual([`${labelIn(theirs.market.name, role, price)} doesn't fit.`, true])
     expect(await refusal(check(w, me, 'listing', { description: 'A leak.', [theirs.name]: theirs.field.several ? [value] : value }, [me])), "a field for the other role's listings").toEqual([`${labelIn(theirs.market.name, theirs.role, theirs.name)} doesn't fit.`, true])
     expect(await refusal(check(w, me, 'listing', {}, [me]))).toEqual(['Add something first.', false])
     await check(w, me, 'listing', { [many]: [valuesOf(manyField, markets.lists)[0]!] }, [me])
@@ -206,7 +209,7 @@ const photo = (size: number) => new Uint8Array(randomBytes(size))
 const shaOf = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
 describe('photos', () => {
-  test('a listing with two photos: named in its files, written, then each sent to the host, which serves it to anyone; no per; a place a point and a radius and no name, never an area alone', async () => {
+  test('a listing with two photos: named in its files, written, then each sent to the host, which serves it to anyone; never per hour; a place a point and a radius and no name, never an area alone', async () => {
     const p = await verifiedWith(w, shop.label)
     const me = p.profiles[0]!
     const [a, b] = [photo(20_000), photo(30_000)]
@@ -214,7 +217,7 @@ describe('photos', () => {
       [shaOf(a), a],
       [shaOf(b), b],
     ])
-    const given: Body = { description: 'A wool coat, worn twice.', price: [{ amount: '40', currency: 'EUR' }], ...shop.open, [shop.place]: [{ lat: '40.409', lon: '-3.701', radiusKm: 2 }], [shop.photos]: [shaOf(a), shaOf(b)] }
+    const given: Body = { description: 'A wool coat, worn twice.', [shop.price]: { amount: '40', currency: 'EUR' }, ...shop.open, [shop.place]: { lat: '40.409', lon: '-3.701', radiusKm: 2 }, [shop.photos]: [shaOf(a), shaOf(b)] }
     const body = withFiles(given, [shop.photos], picked)
     expect(body.files).toEqual([
       { sha256: shaOf(a), type: PHOTO_TYPE, size: 20_000 },
@@ -222,10 +225,11 @@ describe('photos', () => {
     ])
     await check(w, me, 'listing', body, [me])
     const place = `${labelIn(shop.market.name, shop.role, shop.place)} doesn't fit.`
-    expect(await refusal(check(w, me, 'listing', { ...body, price: [{ amount: '40', currency: 'EUR', per: 'hour' }] }, [me])), 'a jacket takes no per').toEqual([`${labelIn(shop.market.name, shop.role, 'price')} doesn't fit.`, true])
-    expect(await refusal(check(w, me, 'listing', { ...body, [shop.place]: [{ area: 'Lavapiés, Madrid' }] }, [me])), 'an area alone').toEqual([place, true])
-    expect(await refusal(check(w, me, 'listing', { ...body, [shop.place]: [{ lat: '40.409', lon: '-3.701', radiusKm: 2, area: 'Lavapiés, Madrid' }] }, [me])), 'a place has no name').toEqual([place, true])
-    expect(await refusal(check(w, me, 'listing', { ...body, [shop.place]: [{ online: true }] }, [me])), 'online is never a place').toEqual([place, true])
+    expect(await refusal(check(w, me, 'listing', { ...body, [shop.price]: { amount: '40', currency: 'EUR', per: 'hour' } }, [me])), 'a coat is never per hour').toEqual([`${labelIn(shop.market.name, shop.role, shop.price)} doesn't fit.`, true])
+    expect(await refusal(check(w, me, 'listing', { ...body, [shop.place]: { area: 'Lavapiés, Madrid' } }, [me])), 'an area alone').toEqual([place, true])
+    expect(await refusal(check(w, me, 'listing', { ...body, [shop.place]: { lat: '40.409', lon: '-3.701', radiusKm: 2, area: 'Lavapiés, Madrid' } }, [me])), 'a place has no name').toEqual([place, true])
+    expect(await refusal(check(w, me, 'listing', { ...body, [shop.place]: { online: true } }, [me])), 'online is never a place').toEqual([place, true])
+    expect(await refusal(check(w, me, 'listing', { ...body, [shop.place]: [{ lat: '40.409', lon: '-3.701', radiusKm: 2 }] }, [me])), 'one place a listing').toEqual([place, true])
     const path = await post(w, p.seed, me, 'listing', body, undefined, newPhotos(body, picked))
     for (const bytes of [a, b]) {
       const res = await fetch(`${w.host}/v1/files/${shaOf(bytes)}`)
@@ -242,27 +246,21 @@ describe('photos', () => {
     expect(withFiles({ description: 'No photos.', [shop.photos]: [] }, [shop.photos], new Map()), 'none: no field and no files').toEqual({ description: 'No photos.' })
   })
 
-  test("a price per one of its field's values; any other, red", async () => {
+  test('a price: one amount in its currency, per hour where its field is hourly, or for the whole deal; a list, a count or a note, as before the markets moved, red', async () => {
     const p = await verifiedWith(w, TUTOR)
     const me = p.profiles[0]!
-    expect(lessons.per, 'a night is none of them').not.toContain('night')
-    await check(w, me, 'listing', { ...MATHS, price: [{ amount: '30', currency: 'USD', per: lessons.per[1]! }] }, [me])
-    await check(w, me, 'listing', { ...MATHS, price: [{ amount: '300', currency: 'USD' }] }, [me])
-    expect(await refusal(check(w, me, 'listing', { ...MATHS, price: [{ amount: '30', currency: 'USD', per: 'night' }] }, [me]))).toEqual([PRICE, true])
-    // Per hour, a count is a length, 45 minutes as 0.75 hours; per anything else, whole.
-    expect(lessons.per).toContain('hour')
-    await check(w, me, 'listing', { ...MATHS, price: [{ amount: '25', currency: 'USD', per: 'hour', count: '0.75', note: 'at least 2 hours' }] }, [me])
-    const other = lessons.per.find((per) => per !== 'hour')!
-    expect(await refusal(check(w, me, 'listing', { ...MATHS, price: [{ amount: '25', currency: 'USD', per: other, count: '1.5' }] }, [me])), `a count of ${other}s is whole`).toEqual([PRICE, true])
-  })
-
-  test('a price list: two prices, one a pack with its count; a single price, as before the markets moved, red; a count with no per, red', async () => {
-    const p = await verifiedWith(w, TUTOR)
-    const me = p.profiles[0]!
-    const [one, two = one] = lessons.per as [string, string?]
-    await check(w, me, 'listing', { ...MATHS, price: [{ amount: '30', currency: 'USD', per: one }, { amount: '130', currency: 'USD', per: two, count: '5' }] }, [me])
-    expect(await refusal(check(w, me, 'listing', { ...MATHS, price: { amount: '30', currency: 'USD', per: one } }, [me])), 'one price is a list of one').toEqual([PRICE, true])
-    expect(await refusal(check(w, me, 'listing', { ...MATHS, price: [{ amount: '30', currency: 'USD', count: '5' }] }, [me])), 'a count counts its per').toEqual([PRICE, true])
+    const priced = (price: unknown) => ({ ...MATHS, [lessons.price]: price }) as Body
+    await check(w, me, 'listing', priced({ amount: '30', currency: 'USD', per: 'hour' }), [me])
+    await check(w, me, 'listing', priced({ amount: '300', currency: 'EUR' }), [me])
+    await check(w, me, 'listing', priced({ amount: '18.50', currency: 'MXN' }), [me])
+    const older: Array<[unknown, string]> = [
+      [[{ amount: '30', currency: 'USD', per: 'hour' }], 'a list of one'],
+      [{ amount: '30', currency: 'USD', per: 'day' }, 'per anything but an hour'],
+      [{ amount: '25', currency: 'USD', per: 'hour', count: '0.75' }, 'a count'],
+      [{ amount: '30', currency: 'USD', note: 'at least 2 hours' }, 'a note'],
+      [{ amount: '30', currency: 'usd' }, 'a currency not a code'],
+    ]
+    for (const [price, why] of older) expect(await refusal(check(w, me, 'listing', priced(price), [me])), why).toEqual([PRICE, true])
   })
 
   test('days that end before they start, and a range from more to less: each refused before the unlock in its own line, by the label its market gives; in order, and open at either end, they fit', async () => {
@@ -275,6 +273,9 @@ describe('photos', () => {
     await check(w, s, 'listing', at([{ from: '2027-06-01', to: '2027-06-02' }]), [s])
     await check(w, s, 'listing', at([{ every: ['friday'], start: '22:00', end: '02:00', zone: 'Europe/Lisbon' }]), [s])
     expect(await refusal(check(w, s, 'listing', at([{ every: ['friday'], start: '22:00' }]), [s])), 'hours name their zone').toEqual([`${spanLabel} doesn't fit.`, true])
+    expect(await refusal(check(w, s, 'listing', at([{ on: '2027-06-05', start: '10:00', zone: 'Europe/Lisbon', spots: '3' }]), [s])), 'a date holds no spots').toEqual([`${spanLabel} doesn't fit.`, true])
+    expect(await refusal(check(w, s, 'listing', at([{ to: '2027-06-05' }]), [s])), 'a span holds both its days').toEqual([`${spanLabel} doesn't fit.`, true])
+    await check(w, s, 'listing', at([{ on: '2027-06-05' }, { every: ['saturday', 'sunday'], from: '2027-06-05', to: '2027-08-22', start: '10:00', zone: 'Europe/Lisbon' }]), [s])
     const r = (await verifiedWith(w, range.label)).profiles[0]!
     const of = (value: Body[string]): Body => ({ ...opening(range.market, range.field), [range.name]: range.field.several ? [value] : value })
     const rangeLabel = labelIn(range.market.name, range.role, range.name)

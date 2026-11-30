@@ -158,7 +158,7 @@ export function Profile({ address, onBack, onNew, onOffer, onReviews, onMessages
       {listings && market && listings.length > 0 && (
         <div className={wide ? 'tiles' : 'offers'}>
           {shown.map((l) => (
-            <OfferCard key={l.path} market={market} listing={l} request={!pair.offers} mark={offers[l.path]?.mark ?? 0} look={wide ? 'tile' : 'card'} onClick={() => onOffer(l.path)} />
+            <OfferCard key={l.path} market={market} role={pair.role} listing={l} request={!pair.offers} mark={offers[l.path]?.mark ?? 0} look={wide ? 'tile' : 'card'} onClick={() => onOffer(l.path)} />
           ))}
         </div>
       )}

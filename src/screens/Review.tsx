@@ -21,8 +21,7 @@ import { type Body, publicKeyFromAddress } from '@foundationforest/folders'
 
 import { config } from '../config.ts'
 import { type Profile, passkey } from '../device.ts'
-import { Input } from '../fields/Field.tsx'
-import type { Picked } from '../fields/Photos.tsx'
+import { FieldInput } from '../fields/Field.tsx'
 import { type Posted, type Subject, addressIn, check, newPath, post, subjectOf, unpost, writtenAbout } from '../flows/entries.ts'
 import { fitting } from '../form.ts'
 import { useProfiles } from '../hooks.ts'
@@ -74,7 +73,6 @@ export function Review({ me, subject: given, edit, report = false, onDone, onBac
   // The listing an older review named, kept as it was: this screen names none, and dropping it would make it another review at the index.
   const [named, setNamed] = useState(typeof edit?.body.listing === 'string' ? edit.body.listing : undefined)
   const [text, setText] = useState(typeof edit?.body.text === 'string' ? edit.body.text : '')
-  const [picked] = useState<Picked>(() => new Map())
   const paths = useState(() => ({ review: newPath('review'), vouch: newPath('vouch'), report: newPath('report') }))[0]
 
   // The subject, read from the host as soon as an address is given.
@@ -187,7 +185,7 @@ export function Review({ me, subject: given, edit, report = false, onDone, onBac
           ) : (
             <label key={f.name} className="field">
               <span className="label">{f.question}</span>
-              <Input field={f} value={values[f.name]} onChange={(v) => setValues((was) => ({ ...was, [f.name]: v as Body[string] }))} picked={picked} />
+              <FieldInput field={f} value={values[f.name]} onChange={(v) => setValues((was) => ({ ...was, [f.name]: v as Body[string] }))} />
             </label>
           ),
         )}

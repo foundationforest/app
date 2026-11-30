@@ -184,7 +184,7 @@ function Block({ p, held, news, onOpen, onOffer }: { p: { label: string; address
       {read && 'entries' in read && market && (
         <div className="block-lines">
           {lines.map((l) => (
-            <OfferCard key={l.path} market={market} listing={l} request={!p.pair.offers} mark={offers[l.path]?.mark ?? 0} look="line" onClick={() => onOffer(l.path)} />
+            <OfferCard key={l.path} market={market} role={p.pair.role} listing={l} request={!p.pair.offers} mark={offers[l.path]?.mark ?? 0} look="line" onClick={() => onOffer(l.path)} />
           ))}
           {more > 0 && (
             <button className="link more" onClick={onOpen}>

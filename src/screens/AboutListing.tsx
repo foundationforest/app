@@ -1,7 +1,8 @@
 // A listing a message or a review names, as the index holds it (services/index.ts, `readListing`),
 // read once a page. Four ways to show it:
 // - the About box: "About", the listing's first photo (else its market's icon on its color), its
-//   title and its first price; a tap opens it on the index, in a new tab. One the index no longer
+//   title and its price as a line, as the markets read it (a request's after its market's label for
+//   it, Budget €60); a tap opens it on the index, in a new tab. One the index no longer
 //   lists (deleted, or its profile or its fit gone), or doesn't hold: "No longer listed", its
 //   market's icon, and no tap. A conversation shows it above its messages, for the first message
 //   written from a listing; a review that names its listing, wherever the review shows; each only
@@ -64,16 +65,16 @@ export function useListing(address: string): IndexedListing | null | undefined {
   return l
 }
 
-/** What a listing shows of itself: its market, its title, its first price and its first photo; null for one whose market or role the directory doesn't hold. */
+/** What a listing shows of itself: its market, its title, its price as a line and its first photo; null for one whose market or role the directory doesn't hold. */
 function shownOf(l: IndexedListing): { market: string; title: string; price: string | null; photo: string | undefined } | null {
   const pair = pairs.find((p) => p.market === l.market && p.role === l.role)
   const market = l.market ? markets.market(l.market) : undefined
   if (!pair || !market) return null
   const body = fitting(pair.market, pair.role, l.body)
-  const { title, price } = cardLines(market, body, { request: !pair.offers })
+  const { title, price } = cardLines(market, pair.role, body, { request: !pair.offers })
   // Its own title, as the index holds it, even where the market this app reads takes none yet.
   const own = titleOf(l.body)
-  return { market: pair.market, title: (typeof l.body.title === 'string' && own) || title || 'A listing', price: price ? [price.amount, price.per].filter(Boolean).join(' ') : null, photo: firstPhoto(market, body) }
+  return { market: pair.market, title: (typeof l.body.title === 'string' && own) || title || 'A listing', price: price ? [price.label, price.amount, price.rest].filter(Boolean).join(' ') : null, photo: firstPhoto(market, body) }
 }
 
 /** The title of the listing at `address`, cut with "…"; nothing while it is read, or for one the index no longer lists. */

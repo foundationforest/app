@@ -1381,21 +1381,6 @@ summary {
   gap: 16px;
 }
 
-/* A field whose answer no longer fit its market: one line under its name, in the sun, until it is answered. */
-.field-row.changed {
-  background: var(--sun-bg);
-}
-
-.field .changed-line {
-  justify-self: start;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--sun-bg);
-  color: var(--on-sun);
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .field .label {
   display: flex;
   gap: 8px;
@@ -1478,7 +1463,6 @@ button.chip.here {
   box-shadow: none;
   font-weight: 700;
 }
-
 
 
 /* A review's score: big, its slider under it, its thumb hidden until touched, so no score looks chosen. */
@@ -1752,8 +1736,6 @@ button.chip.here {
 }
 
 
-
-
 .map-box {
   position: relative;
   flex: 1 0 280px;
@@ -1779,10 +1761,6 @@ button.chip.here {
   padding: 0;
   border-radius: 50%;
 }
-
-
-
-
 
 
 /* What MapLibre's own stylesheet would set, and no more: the canvas, the pin, the attribution in
@@ -2942,73 +2920,6 @@ button.convo-head .name.key {
 }
 
 
-
-
-
-
-
-/* Several places in one field: each a row, with its remove button at its right. */
-.place-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-
-/* A number, its unit after it: 3 nights. */
-.number {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.number > input {
-  flex: none;
-  width: 128px;
-}
-
-.number > .unit {
-  color: var(--ink2);
-}
-
-/* A range: From and To, its unit after them, and the range in words under them: 18 years and over. */
-.range {
-  display: grid;
-  gap: 6px;
-}
-
-.range .number > input {
-  width: 96px;
-}
-
-.range-words {
-  font-size: 14px;
-  color: var(--ink2);
-}
-
-/* A listing's prices: a row each, how many it buys under it once its per is picked, Add a price under them. */
-.prices,
-.price-row {
-  display: grid;
-  gap: 8px;
-}
-
-.prices {
-  gap: 12px;
-}
-
-
-
-
-/* Money: the amount, its currency at its start, then what it is for. */
-.money {
-  display: flex;
-  gap: 10px;
-}
-
-
-
-
 .seg button {
   min-width: 0;
   padding: 0 8px;
@@ -3021,7 +2932,6 @@ button.convo-head .name.key {
 }
 
 
-
 /* A screen with a button held at its foot: a field scrolled into view stops above it. */
 html:has(main > .foot) {
   scroll-padding-bottom: 120px;
@@ -3031,8 +2941,6 @@ button.chip .icon {
   width: 16px;
   height: 16px;
 }
-
-
 
 
 /* A long list's screen: its search, then each value with its tick. */
@@ -3174,24 +3082,6 @@ button.danger.text {
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-}
-
-/* One choice's mark: a ring, with its dot when picked. */
-.radio {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--edge);
-}
-
-.radio.on {
-  box-shadow: none;
-  background: radial-gradient(circle, var(--forest) 0 5px, var(--mint) 5.5px);
-}
-
-.row.pick > .icon {
-  color: var(--ink2);
 }
 
 /* The person's badges beside Home's title; a check not done, its badge's outline, dashed, muted. */
@@ -3831,100 +3721,533 @@ a.out .icon {
   flex: none;
 }
 
-/* The posting form: one row a field, its label, then its answer in words or the market's question
-   in grey; tapped, it opens under itself, the input its piece takes, then Done. The listing's own
-   words, an open box at the foot. */
-.rows-form {
-  gap: 0;
+/* The posting form, as Forest's design system draws it, on the paper: the listing's words in one
+   white card, its title bold over a hairline and its description; its photos, 72 px tiles; then
+   each field its label, 14 px, bold, in the secondary ink, over one white box, 52 px tall, radius
+   16, a 1 px edge. A list opens in place, under its box, in the same card. A field to redo, its
+   label and box in the sun. */
+.boxes-form {
+  display: grid;
+  gap: 18px;
+}
+
+.words-card {
+  display: grid;
   border-radius: 22px;
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--line);
-  padding: 4px 16px 16px;
+  overflow: hidden;
 }
 
-.field-row + .field-row,
-.field-row + .field.long {
+.words-card > input,
+.words-card > textarea {
+  min-height: 52px;
+  padding: 14px 16px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.words-card > input {
+  font-weight: 700;
+}
+
+.words-card > textarea {
+  resize: none;
   border-top: 1px solid var(--line);
 }
 
-.field.long {
-  padding-top: 14px;
+.words-card > input:focus,
+.words-card > textarea:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
 }
 
-button.field-head {
+.words-card > .changed {
+  background: var(--sun-bg);
+}
+
+.words-card > .changed::placeholder {
+  color: var(--on-sun);
+}
+
+.field-box {
   display: grid;
-  grid-template-columns: 1fr auto;
-  justify-items: start;
-  align-items: center;
-  gap: 2px 12px;
-  width: 100%;
-  min-height: 60px;
-  padding: 12px 0;
-  text-align: left;
-  background: none;
-  box-shadow: none;
-  border-radius: 0;
-  font-weight: 400;
+  gap: 8px;
 }
 
-.field-head > .label,
-.field.long > .label {
-  grid-column: 1;
-  display: flex;
-  gap: 8px;
-  font-size: 13px;
+.box-label {
+  font-size: 14px;
   font-weight: 700;
   color: var(--ink2);
 }
 
-.field-head > .label .aside {
+.box-label > .aside {
   font-weight: 400;
   color: var(--ink3);
 }
 
-.field-head > .answer {
-  grid-column: 1;
-  font-size: 16.5px;
+input.fbox,
+textarea.fbox,
+span.fbox,
+button.fbox {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line2);
   color: var(--ink);
+  font-size: 16.5px;
+  font-weight: 400;
 }
 
-.field-head > .answer.muted {
+textarea.fbox {
+  padding: 14px 16px;
+}
+
+button.fbox {
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+}
+
+span.fbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+span.fbox > input {
+  flex: 1;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+span.fbox:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+span.fbox > input:focus {
+  outline: none;
+}
+
+.fbox .unit {
+  flex: none;
   color: var(--ink3);
 }
 
-.field-head > .car {
-  grid-column: 2;
-  grid-row: 1 / span 9;
+.box-words {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fbox > .car,
+.fbox > .icon {
+  flex: none;
   color: var(--ink3);
 }
 
-.field-head > .changed-line {
-  grid-column: 1;
-  padding: 3px 10px;
-  border-radius: 999px;
+.box-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.field-box.changed > .box-label {
+  color: var(--on-sun);
+}
+
+.field-box.changed .fbox,
+.fbox.yes-no.changed,
+.field-box.changed .dates-card,
+.photos-row.changed .tile.add {
+  background: var(--sun-bg);
+  box-shadow: inset 0 0 0 1px var(--sun);
+}
+
+/* A choice's box and its list, open under it in the same card: a check on the one picked, or a tick
+   box on each; a search row first in a long one. */
+.pick {
+  display: grid;
+}
+
+.pick-box[aria-expanded='true'] {
+  border-radius: 16px 16px 0 0;
+}
+
+.pick-list {
+  display: grid;
+  max-height: 22rem;
+  overflow-y: auto;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+
+.pick-box + .pick-list {
+  margin-top: -1px;
+  border-radius: 0 0 16px 16px;
+}
+
+.price-box > .pick-list {
+  margin-top: 8px;
+  border-radius: 16px;
+}
+
+.pick-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink3);
+}
+
+.pick-search > input {
+  min-height: 48px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.pick-search > input:focus {
+  outline: none;
+}
+
+.pick-rows {
+  display: grid;
+}
+
+button.pick-row {
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+.pick-row + .pick-row {
+  border-top: 1px solid var(--line);
+}
+
+.pick-row .aside {
+  color: var(--ink3);
+}
+
+.pick-row > .mark {
+  color: var(--forest);
+}
+
+/* A yes or no: one row, its label and a tick box. */
+button.fbox.yes-no {
+  min-height: 52px;
+}
+
+/* A price: the amount, with per hour or total where the field is hourly, and its currency. */
+.price-box .box-pair {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+
+.fbox.amount > button.per {
+  flex: none;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 0 0 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--ink3);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.fbox.amount > button.per > .icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* A place's box: its pin, its caption and size. */
+button.fbox.place-box {
+  justify-content: flex-start;
+}
+
+/* Photos: 72 px tiles in a row, each with its dark square and x, then the dashed one with its camera. */
+.photos-row .tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.photos-row .tile {
+  width: 72px;
+  height: 72px;
+  aspect-ratio: auto;
+  border-radius: 16px;
+}
+
+.photos-row .tile.add {
+  box-shadow: none;
+  border: 1.5px dashed var(--line2);
+  background: var(--card);
+  color: var(--ink2);
+}
+
+.photos-row .tile .remove {
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: start end;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 5px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.photos-row .tile .x-square {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgb(17 26 21 / 0.82);
+  color: #ffffff;
+}
+
+.photos-row .tile .x-square .icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* A date's card: one line a time, its caret; one that has passed in the sun; then Add a date. */
+.dates-card {
+  display: grid;
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+
+button.date-line {
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+.date-line + .date-line {
+  border-top: 1px solid var(--line);
+}
+
+button.date-line.passed {
   background: var(--sun-bg);
   color: var(--on-sun);
-  font-size: 13px;
+}
+
+button.date-line.add {
+  justify-content: flex-start;
+  color: var(--ink2);
   font-weight: 600;
 }
 
-.field-open {
+.date-line > .car {
+  color: var(--ink3);
+}
+
+/* A date's sheet: the calendar, Starts and Ends, Repeat, then Remove and Done. */
+.calendar {
   display: grid;
-  gap: 12px;
-  padding-bottom: 14px;
+  gap: 6px;
 }
 
-.field-open > .question,
-.field.long > .question {
-  font-size: 16.5px;
+.calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.calendar-head > strong {
+  font-size: 17px;
+}
+
+.calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.calendar-weekday {
+  padding: 4px 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink3);
+}
+
+button.calendar-day {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 14px;
+  background: none;
+  box-shadow: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+button.calendar-day.today {
+  box-shadow: inset 0 0 0 1.5px var(--line2);
+}
+
+button.calendar-day.soft {
+  background: var(--mint);
+  color: var(--forest);
+}
+
+button.calendar-day.on {
+  background: var(--forest);
+  color: var(--on-forest);
+  box-shadow: none;
+}
+
+button.calendar-day:disabled {
+  opacity: 0.35;
+}
+
+.times {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.time {
+  display: grid;
+  gap: 8px;
+}
+
+span.fbox.off {
+  opacity: 0.5;
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
   font-weight: 600;
 }
 
-button.quiet.done,
-button.quiet.add {
-  justify-self: start;
-  gap: 6px;
+.switch > input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 46px;
+  min-height: 28px;
+  height: 28px;
   padding: 0;
+  border-radius: 999px;
+  background: var(--line2);
+  box-shadow: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.switch > input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--card);
+  transition: transform 0.15s;
+}
+
+.switch > input:checked {
+  background: var(--forest);
+}
+
+.switch > input:checked::after {
+  transform: translateX(18px);
+}
+
+.weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.weekdays > button.day {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 14px;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+
+.weekdays > button.day.here {
+  background: var(--forest);
+  color: var(--on-forest);
+  box-shadow: none;
+}
+
+.for-weeks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+
+.for-weeks > input.fbox {
+  width: 72px;
+  padding: 0 8px;
+  text-align: center;
+}
+
+.sheet-foot {
+  display: flex;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.sheet-foot > button {
+  flex: 1;
+}
+
+/* A red line button: Delete, Remove. */
+button.danger.line {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+  color: var(--danger);
+}
+
+.foot .pair.asking {
+  grid-template-columns: 1fr;
 }
 
 /* On a laptop: the form, and How it reads beside it. On a phone, the form alone. */
@@ -3991,62 +4314,85 @@ button.quiet.add {
   white-space: pre-wrap;
 }
 
-/* A number, − and + beside it. */
-.numbers {
-  display: grid;
-  gap: 10px;
+/* A place's own screen: the map filling it, the back arrow and the search at its top, the device's
+   spot at its right; at its foot a sheet, the caption and size, the slider and Done. Full screen on
+   a phone, a centred window on a laptop. */
+.place-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--bg);
 }
 
-.number-row {
+.place-screen {
+  position: absolute;
+  inset: 0;
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  background: var(--card);
 }
 
-.number.stepper > input {
-  width: 96px;
-  text-align: center;
-}
-
-/* A price: its amount and currency, what it is for, its note. */
-.money > input.amount {
+.place-screen > .map-box {
   flex: 1;
-  min-width: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
-.money > select {
-  width: auto;
+.place-screen .maplibregl-ctrl-bottom-right {
+  bottom: 24px;
 }
 
-.price-for {
+.place-top {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  z-index: 3;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink2);
-}
-
-.price-for > input.how-many {
-  width: 80px;
-}
-
-.price-for > select {
-  width: auto;
-}
-
-.price-row + .price-row {
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-/* A place: its search, the map with its circle in the middle, how far, its caption. */
-.place-input {
-  display: grid;
+  align-items: flex-start;
   gap: 10px;
 }
 
-.place-input .map-box {
+.place-top > .round,
+.place-screen .locate {
   flex: none;
-  height: 280px;
+  background: var(--card);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
+}
+
+.place-screen .locate {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + var(--touch) + 12px);
+  right: 12px;
+  z-index: 3;
+  width: var(--touch);
+  min-height: var(--touch);
+  padding: 0;
+  border-radius: 50%;
+}
+
+.place-search {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+}
+
+.place-search > input {
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.12), inset 0 0 0 1px var(--line);
+}
+
+.place-search > .found {
+  max-height: 220px;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+}
+
+.rows.found .row.two {
+  display: grid;
+  justify-items: start;
+  text-align: left;
 }
 
 .map-pin.middle {
@@ -4058,15 +4404,20 @@ button.quiet.add {
   pointer-events: none;
 }
 
-.place-search {
+.place-sheet {
+  position: relative;
+  z-index: 4;
   display: grid;
-  gap: 6px;
+  gap: 12px;
+  margin-top: -24px;
+  padding: 22px 20px max(20px, env(safe-area-inset-bottom));
+  border-radius: 30px 30px 0 0;
+  background: var(--card);
+  box-shadow: 0 -2px 12px rgb(0 0 0 / 0.08);
 }
 
-.rows.found .row.two {
-  display: grid;
-  justify-items: start;
-  text-align: left;
+.place-caption {
+  font-weight: 600;
 }
 
 .size {
@@ -4097,193 +4448,21 @@ button.quiet.add {
   border-radius: 999px;
 }
 
-/* The search, over the map, at its top; what it finds drops down over the map. */
-.map-box > .place-search {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  right: calc(var(--touch) + 20px);
-  z-index: 3;
-}
+@media (min-width: 900px) {
+  .place-shade {
+    display: grid;
+    place-items: center;
+    background: rgb(0 0 0 / 0.36);
+  }
 
-.map-box > .place-search > input {
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.12), inset 0 0 0 1px var(--line);
-}
-
-.map-box > .place-search > .found {
-  max-height: 220px;
-  overflow-y: auto;
-  border-radius: 16px;
-  background: var(--card);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
-}
-
-.place-caption {
-  font-weight: 600;
-}
-
-.place-list .place-row {
-  justify-content: space-between;
-}
-
-.place-row > button.row-button {
-  flex: 1;
-  justify-content: flex-start;
-  gap: 8px;
-  text-align: left;
-  font-weight: 400;
-}
-
-.place-row.here > button.row-button {
-  background: var(--mint);
-}
-
-/* Days and times: a list of times, each with its Every week switch, its days, its hours. */
-.date-input {
-  display: grid;
-  gap: 12px;
-}
-
-.date-slot {
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 16px;
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.date-slot-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.switch {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 600;
-}
-
-.switch > input {
-  appearance: none;
-  position: relative;
-  flex: none;
-  width: 46px;
-  min-height: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 999px;
-  background: var(--line2);
-  box-shadow: none;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.switch > input::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--card);
-  transition: transform 0.15s;
-}
-
-.switch > input:checked {
-  background: var(--ink);
-}
-
-.switch > input:checked::after {
-  transform: translateX(18px);
-}
-
-.weekdays {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 6px;
-}
-
-.weekdays > button.day {
-  min-width: 0;
-  min-height: 44px;
-  padding: 0;
-  border-radius: 12px;
-  font-weight: 600;
-}
-
-.weekdays > button.day.here {
-  background: var(--mint);
-  color: var(--forest);
-  box-shadow: none;
-}
-
-/* In a listing's form, what is picked can be changed: a picked chip, a picked choice side by side and a
-   picked weekday are the strong green, their words and icons in its ink. Elsewhere a picked chip or
-   choice that only says where you are (Messages' chips, Appearance) stays on the soft green. */
-.field-open button.chip.here {
-  background: var(--forest);
-  color: var(--on-forest);
-  box-shadow: none;
-}
-
-.field-open .seg .here {
-  background: var(--forest);
-  color: var(--on-forest);
-}
-
-.field-open .weekdays > button.day.here {
-  background: var(--forest);
-  color: var(--on-forest);
-}
-
-.date-pairs {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
-}
-
-.date-pair > input {
-  min-width: 0;
-  padding: 12px;
-}
-
-.date-pair {
-  display: grid;
-  gap: 4px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink2);
-}
-
-.until {
-  display: grid;
-  gap: 8px;
-}
-
-/* A long list: those picked, a search, the values its words match. */
-.long-choice {
-  display: grid;
-  gap: 10px;
-}
-
-.long-choice .pick-list {
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.number-row > .range,
-.number-row > .number {
-  flex: 1;
-  min-width: 0;
-}
-
-.number-row .range .number > input {
-  flex: 1;
-  width: 0;
-  min-width: 0;
+  .place-screen {
+    position: relative;
+    inset: auto;
+    width: min(720px, 92vw);
+    height: min(680px, 88vh);
+    border-radius: 24px;
+    overflow: hidden;
+  }
 }
 
 /* A place's mark on its corner (counts.ts): how many things inside have something new, in black, up
@@ -5131,7 +5310,7 @@ a.text-link {
   flex-direction: column;
   gap: 14px;
   padding: 22px 20px max(20px, env(safe-area-inset-bottom));
-  border-radius: 24px 24px 0 0;
+  border-radius: 30px 30px 0 0;
   background: var(--card);
   outline: none;
 }
@@ -5516,4 +5695,9 @@ main.credits a.terms-link {
 
 .more .menu > button.danger {
   color: var(--danger);
+}
+
+/* A time box draws its own clock: the browser's own picker icon is left out. */
+.time input[type='time']::-webkit-calendar-picker-indicator {
+  display: none;
 }
