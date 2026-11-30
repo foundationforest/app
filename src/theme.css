@@ -4389,6 +4389,13 @@ button.danger.line {
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
 }
 
+/* While the place names first download: the loader, in the middle of the list's place. */
+.place-search > .found.loading {
+  display: grid;
+  place-items: center;
+  padding: 14px;
+}
+
 .rows.found .row.two {
   display: grid;
   justify-items: start;
@@ -5574,6 +5581,11 @@ ol.steps .copy-field {
 
 .company strong {
   color: var(--ink2);
+}
+
+/* The credit for the place names, a little apart from who runs this copy. */
+.company .credit {
+  margin-top: 8px;
 }
 
 /* Credits: the number big, credits left beside it, what it buys under it; Buy more credits and its

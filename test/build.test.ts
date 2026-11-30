@@ -38,7 +38,7 @@ test('Vercel installs, then runs ./standard.sh, then the build', () => {
   expect(vercel.outputDirectory).toBe('dist')
 })
 
-test("the CSP: the page reaches its own origin, its verifier, host, connector and index, places, and the map's tiles, and nothing else; it frames the verifier's payment page and Didit's check, and nothing else; it shows photos from the host and its bucket, and those picked here", () => {
+test("the CSP: the page reaches its own origin, its verifier, host, connector and index, and the map's tiles, and nothing else; it frames the verifier's payment page and Didit's check, and nothing else; it shows photos from the host and its bucket, and those picked here", () => {
   expect(config).toEqual({
     app: 'https://app.forest.foundation',
     verifier: 'https://verifier.forest.foundation',
@@ -48,7 +48,6 @@ test("the CSP: the page reaches its own origin, its verifier, host, connector an
     // No AI app has a page for adding Forest yet: both buttons open Add manually.
     addPages: {},
     index: 'https://index.forest.foundation',
-    places: 'https://places.forest.foundation',
     tiles: 'https://tiles.openfreemap.org',
     privacy: 'https://forest.foundation/privacy',
     terms: 'https://forest.foundation/terms',
@@ -66,7 +65,7 @@ test("the CSP: the page reaches its own origin, its verifier, host, connector an
   expect(sources, 'privacy and terms are links, in a new tab, never framed').not.toContain(new URL(config.privacy).origin)
   expect(directive('frame-src')).toEqual([config.verifier, config.didit])
   expect(new URL(config.terms).origin).toBe(new URL(config.privacy).origin)
-  expect(directive('connect-src')).toEqual(["'self'", config.verifier, config.host, config.connector, config.index, config.places, config.tiles])
+  expect(directive('connect-src')).toEqual(["'self'", config.verifier, config.host, config.connector, config.index, config.tiles])
   // The host answers a photo with a redirect to its bucket, at either address its FILES_STYLE gives.
   expect(directive('img-src')).toEqual(["'self'", 'blob:', config.host, 'https://t3.storageapi.dev', 'https://reserved-basket-15it-i6omre.t3.storageapi.dev'])
   for (const name of ['default-src', 'style-src', 'font-src', 'worker-src', 'manifest-src']) expect(directive(name), name).toEqual(["'self'"])

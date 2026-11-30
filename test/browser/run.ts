@@ -97,9 +97,10 @@
 //     applied at once, nothing floating, kept through a reload, then Light, then Auto. About Forest:
 //     one card, Your data, Privacy and Terms, each with its caret, and Source code in a new tab; under
 //     it the mark and the company lines the test's config sets, small and grey, the contact a mailto
-//     link; no version line, no Contact row; Privacy, its address under its title and the site's page
-//     framed below, filling the rest; Terms the same; Your data's four blocks, each its icon, title and
-//     words. Your AI's Connect another opens Connect your AI, with a back and no Skip. On a laptop, no
+//     link, the place names' credit; no version line, no Contact row; Privacy, its address under its
+//     title and the site's page framed below, filling the rest; Terms the same; Your data's four
+//     blocks, each its icon, title and words. Your AI's Connect another opens Connect your AI, with a
+//     back and no Skip. On a laptop, no
 //     tabs: the sidebar, its first line the mark, a link to Home, and the search filling the rest, no
 //     name; its places, the one picked on the soft green; the profiles with their markets' icons;
 //     Profiles with its small outlined New, which opens New profile, no New profile row and no AI
@@ -118,10 +119,10 @@
 //     yet; its box tapped, its own screen: the map from OpenFreeMap's stand-in with its attribution,
 //     a back arrow and the search at its top, the location asked for as it opens, the circle in its
 //     middle at the market's size, round the phone, its caption and size in the sheet at its foot;
-//     Chamberí searched for by name, picked, and the slider to 10 km; Done, and the box says
-//     Chamberí · 10 km; nothing of where kept on the device; the place gone again with In person; a
-//     contact, Public beside its label, which no market lists; the device keeping USD for the next
-//     price; asking nothing, the seed still held, so Save shows no unlock icon; the second
+//     Chamberí searched for by name, Madrid's first, picked, and the slider to 10 km; Done, and the
+//     box says the caption there · 10 km; nothing of where kept on the device; the place gone again
+//     with In person; a contact, Public beside its label, which no market lists; the device keeping
+//     USD for the next price; asking nothing, the seed still held, so Save shows no unlock icon; the second
 //     opens its link with nothing set up, goes through Start, which makes its passkey, and the face check (the link
 //     waiting in the page, which never left); the writing screen, no box for an address:
 //     the link's profile as its card, by its short key once, its market alone, the message box, and
@@ -452,12 +453,12 @@
 // SHOTS=<dir> keeps a screenshot of each screen there, light and dark.
 
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { crc32 } from 'node:zlib'
+import { crc32, gunzipSync } from 'node:zlib'
 
 import { Resvg } from '@resvg/resvg-js'
 
@@ -474,6 +475,7 @@ import { App } from '../../services/mcp/test/app.ts'
 import { REDIRECT, aiApp } from '../../services/mcp/test/setup.ts'
 import { PALETTE, colorFor } from '../../services/index/src/avatar.ts'
 import { animalOf } from '../../src/animals.ts'
+import { captionOf, readPlaces } from '../../src/places/places.ts'
 import { unitWords } from '../../src/units.ts'
 import { codeSentTo } from '../resend.ts'
 import { choiceWords, fieldWith, isFor, isLong, labelled, lessons, marketWords, opening, roleWords, shop, sides, twoSides, valueWords } from '../directory.ts'
@@ -587,6 +589,10 @@ function kmApart(a: Point, b: Point): number {
   return 2 * 6371 * Math.asin(Math.sqrt(h))
 }
 
+/** The app's own place names, the committed file read with the app's own code: what the screens must show. */
+let placeNames: ReturnType<typeof readPlaces> | undefined
+const PLACES = () => (placeNames ??= readPlaces(gunzipSync(readFileSync(new URL('../../src/places/places.bin', import.meta.url))).toString('utf8')))
+
 /** The distance between a place's point and SPOT, in kilometres. */
 const kmFromSpot = (p: Point) => kmApart(p, { lat: String(SPOT.latitude), lon: String(SPOT.longitude) })
 
@@ -624,10 +630,9 @@ async function setSize(screen: Locator, words: string) {
   assert.equal(await sizeOf(screen), words)
 }
 
-/** The caption places gives a circle's centre, as the app picks it: the nearest place not much smaller than the circle, else the nearest. */
-async function captionAt(p: Point & { radiusKm: number }): Promise<string> {
-  const { places } = (await (await fetch(`${services.places}/v1/name?near=${Number(p.lat).toFixed(2)},${Number(p.lon).toFixed(2)}`)).json()) as { places: Array<{ caption: string; radiusKm: number }> }
-  return (places.find((f) => f.radiusKm * 5 >= p.radiusKm) ?? places[0])!.caption
+/** The caption the app's place names give a circle's centre: the nearest place not much smaller than the circle, else the nearest. */
+function captionAt(p: Point & { radiusKm: number }): string {
+  return captionOf(PLACES().name({ lat: Number(p.lat), lon: Number(p.lon) }), p.radiusKm)!
 }
 
 /**
@@ -1304,7 +1309,7 @@ before(async () => {
   // page; ChatGPT with a page for adding Forest, so Connect your AI shows both ways: ChatGPT's page,
   // and Claude's Add manually; and company lines, so About Forest shows each.
   TESTER_ADDRESS = (await mainKey(TESTER, '')).address
-  process.env.VITE_FOREST_CONFIG = JSON.stringify({ ...TEST_CONFIG, testSeeds: [TESTER_ADDRESS], app: APP.slice(0, -1), verifier: services.verifier, host: services.host, connector: mcp.origin, index: services.index, places: services.places, tiles: tiles.origin })
+  process.env.VITE_FOREST_CONFIG = JSON.stringify({ ...TEST_CONFIG, testSeeds: [TESTER_ADDRESS], app: APP.slice(0, -1), verifier: services.verifier, host: services.host, connector: mcp.origin, index: services.index, tiles: tiles.origin })
   await build({ root: app, configFile: `${app}vite.config.ts`, logLevel: 'warn', build: { outDir, emptyOutDir: true } })
   const renamed = { entryFileNames: 'assets/[name]-next-[hash].js', chunkFileNames: 'assets/[name]-next-[hash].js' }
   await build({ root: app, configFile: `${app}vite.config.ts`, logLevel: 'warn', build: { outDir: nextDir, emptyOutDir: true, rolldownOptions: { output: renamed } }, worker: { rolldownOptions: { output: renamed } } })
@@ -1315,7 +1320,7 @@ before(async () => {
     .split('; ')
     .map((d) =>
       d.startsWith('connect-src ')
-        ? `connect-src 'self' ${services.verifier} ${services.host} ${mcp.origin} ${services.index} ${services.places} ${tiles.origin}`
+        ? `connect-src 'self' ${services.verifier} ${services.host} ${mcp.origin} ${services.index} ${tiles.origin}`
         : d.startsWith('img-src ')
           ? d.replace('https://host.forest.foundation', services.host)
           : d.startsWith('frame-src ')
@@ -2083,8 +2088,8 @@ test("You: its badges beside it, the face check's black square and the ID's outl
   await look('Auto').click()
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), undefined)
   // About Forest: one card, Your data, a page with its caret; Privacy, Terms and Source code, each the site's page in a new
-  // tab, with its arrow; under it, the mark, then each company line config sets, small and grey, and the contact, a mailto
-  // link; no version line.
+  // tab, with its arrow; under it, the mark, then each company line config sets, small and grey, the contact, a mailto
+  // link, and the place names' credit, GeoNames a link; no version line.
   await page.locator('button.row', { hasText: 'About Forest' }).click()
   await page.getByRole('heading', { name: 'About Forest' }).waitFor()
   assert.deepEqual(await page.locator('main .rows > .row').evaluateAll((r) => r.map((x) => [x.textContent, x.querySelector('svg')?.dataset.icon, x.getAttribute('href'), x.getAttribute('target')])), [
@@ -2094,8 +2099,11 @@ test("You: its badges beside it, the face check's black square and the ID's outl
     ['Source code', 'arrow-up-right', 'https://github.com/foundationforest/app', '_blank'],
   ])
   const company = page.locator('.company')
-  assert.deepEqual(await company.locator(':scope > :not(svg)').allTextContents(), ['Open Forest Test', 'Registered in Testland, No. 0001', '1 Test Street, Testville', 'support@forest.foundation'])
+  assert.deepEqual(await company.locator(':scope > :not(svg)').allTextContents(), ['Open Forest Test', 'Registered in Testland, No. 0001', '1 Test Street, Testville', 'support@forest.foundation', 'Places from GeoNames, CC BY 4.0.'])
   assert.equal(await company.getByRole('link', { name: 'support@forest.foundation' }).getAttribute('href'), 'mailto:support@forest.foundation')
+  // Then the credit for the place names: GeoNames, a link in a new tab.
+  const geonames = company.getByRole('link', { name: 'GeoNames' })
+  assert.deepEqual([await geonames.getAttribute('href'), await geonames.getAttribute('target')], ['https://www.geonames.org', '_blank'])
   assert.equal(await company.locator('.mark').count(), 1, 'the mark')
   assert.equal(await company.evaluate((c) => getComputedStyle(c).color), await muted(page), 'small and grey')
   assert.equal(await page.getByText(/^Version /).count(), 0, 'no version line')
@@ -2257,10 +2265,15 @@ test('two people: one posts an offer, its price per hour, the place only for ses
   await closeList(page, CHOICE.label)
   assert.deepEqual(await boxSays(page, CHOICE.label), [subject], 'the box says it')
   // How sessions are held: no place until they are in person; then the place, right after, its box,
-  // and nothing of the map asked for yet: its code and its tiles come with its screen alone.
+  // and nothing of the map asked for yet: its code and its tiles come with its screen alone, and so do
+  // the place names, the app's own file, from the app's own origin.
   const [IN_PERSON, ONLINE] = [wordOf(L.mode, L.inPerson), wordOf(L.mode, L.online)]
   const mapCode: string[] = []
-  const watch = (r: { url: () => string }) => void (/\/assets\/(PlaceMap|maplibre-gl-worker)-/.test(r.url()) && mapCode.push(r.url()))
+  const names: string[] = []
+  const watch = (r: { url: () => string }) => {
+    if (/\/assets\/(PlaceMap|maplibre-gl-worker)-/.test(r.url())) mapCode.push(r.url())
+    if (/\/assets\/places-[\w-]+\.bin$/.test(r.url())) names.push(r.url())
+  }
   page.on('request', watch)
   assert.equal(await fieldOf(page, PLACE.label).count(), 0, 'no place before In person')
   const mode = await openList(page, MODE.label)
@@ -2275,32 +2288,41 @@ test('two people: one posts an offer, its price per hour, the place only for ses
     .filter((f) => !['title', 'description'].includes(f.name) && f.piece !== 'photo' && Object.entries(f.when ?? {}).every(([n, v]) => n === L.mode && v.includes(L.inPerson)))
     .map((f) => f.label)
   assert.deepEqual(labels, expected, "the market's own order and words")
-  assert.deepEqual([mapCode, tiles.asked], [[], { styles: [], tilejson: 0, tiles: 0 }], 'nothing of the map yet')
+  assert.deepEqual([mapCode, tiles.asked, names], [[], { styles: [], tilejson: 0, tiles: 0 }, []], 'nothing of the map yet, nor of the place names')
   // Its box tapped: its own screen, the map filling it, on OpenFreeMap's tiles (the stand-in's), its
   // attribution shown, a back arrow and a search at its top, the circle in its middle at the market's
-  // own radius; the location allowed already, so the map goes to the phone, and the caption places
-  // gives that circle and its size show in the sheet at its foot, never stored.
+  // own radius; the location allowed already, so the map goes to the phone, and the caption the place
+  // names give that circle and its size show in the sheet at its foot, never stored.
   const placing = await placeScreen(page, PLACE.label)
   await placing.locator('.maplibregl-ctrl-attrib', { hasText: 'OpenFreeMap stand-in' }).waitFor()
   assert.ok(mapCode.some((u) => u.includes('/PlaceMap-')) && tiles.asked.styles[0] === 'positron' && tiles.asked.tiles > 0, "the map's code, its style and its tiles, now")
-  page.off('request', watch)
   await placing.getByRole('button', { name: 'Your location' }).waitFor()
   assert.equal(await placing.locator('.place-top button[aria-label="Back"]').count(), 1, 'a back arrow at its top')
   const radius = PLACE.start!.radiusKm!
   assert.equal(await sizeOf(placing), `${radius} km`, "the market's own size for the role")
-  const here = await captionAt({ lat: String(SPOT.latitude), lon: String(SPOT.longitude), radiusKm: radius })
+  const here = captionAt({ lat: String(SPOT.latitude), lon: String(SPOT.longitude), radiusKm: radius })
   await placing.locator('.place-caption', { hasText: `${here} · ${radius} km` }).waitFor({ timeout: 20_000 })
-  // A place searched for by its name: places' answers, each with where it is; one picked, the map goes there.
+  assert.equal(names.length, 1, 'the place names, once, from the app itself, as its screen asked for a caption')
+  assert.equal(new URL(names[0]!).origin, new URL(APP).origin)
+  page.off('request', watch)
+  // A place searched for by its name: the place names' answers, each with where it is, the nearest the circle first: Madrid's
+  // Chamberí before the one in Savoie. One picked, the map goes there.
   await placing.getByRole('searchbox', { name: 'Search a place' }).fill('chamberi')
   const found = placing.getByRole('option', { name: /^Chamberí/ })
-  await found.waitFor()
-  await found.click()
-  await placing.locator('.place-caption', { hasText: /^Chamberí/ }).waitFor({ timeout: 20_000 })
+  await found.first().waitFor()
+  assert.deepEqual(await found.locator('span').allTextContents(), PLACES().find('chamberi', { lat: SPOT.latitude, lon: SPOT.longitude }).filter((f) => f.name === 'Chamberí').map((f) => f.context))
+  assert.match((await found.allInnerTexts())[0]!, /Madrid/, 'the nearest first')
+  await found.first().click()
+  // The circle there, named as the place names name a circle at its centre: the nearest place big enough, which near
+  // Chamberí's own point may be a neighbourhood within it, as the index names it too.
+  const chamberi = PLACES().find('chamberi', { lat: SPOT.latitude, lon: SPOT.longitude })[0]!
+  const there = (radiusKm: number) => `${captionAt({ lat: String(chamberi.lat), lon: String(chamberi.lon), radiusKm })} · ${radiusKm} km`
+  await placing.locator('.place-caption', { hasText: there(radius) }).waitFor({ timeout: 20_000 })
   await setSize(placing, '10 km')
-  await placing.locator('.place-caption', { hasText: /^Chamberí.* · 10 km$/ }).waitFor({ timeout: 20_000 })
+  await placing.locator('.place-caption', { hasText: there(10) }).waitFor({ timeout: 20_000 })
   await shot(page, 'place-area')
   await placeDone(page, PLACE.label)
-  assert.match((await boxSays(page, PLACE.label))[0]!, /^Chamberí.* · 10 km$/, 'its box: its caption and its size')
+  assert.equal((await boxSays(page, PLACE.label))[0]!, there(10), 'its box: its caption and its size')
   assert.equal((await kept(page))['forest.points'], undefined, 'nothing of where it is kept on the device')
   assert.equal(await page.getByLabel(ABOUT.label, { exact: true }).inputValue(), OFFER, 'the form keeps all it holds')
   await fieldOf(page, 'Contact').getByText('Public', { exact: true }).waitFor()
@@ -3313,8 +3335,8 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   const spot = wanted.entry.body[S.place]
   assert.equal(spot.radiusKm, 0, 'an exact spot')
   assert.match(spot.lat, /^-?\d+(\.\d{1,4})?$/, 'to about 10 m')
-  const { places: madrids } = (await (await fetch(`${services.places}/v1/find?q=madrid`)).json()) as { places: Array<{ country: string; place: Point }> }
-  const searched = madrids.find((f) => f.country === 'ES')!.place
+  const madridES = PLACES().find('madrid').find((f) => f.country === 'ES')!
+  const searched = { lat: String(madridES.lat), lon: String(madridES.lon) }
   assert.ok(kmApart(spot, searched) < 0.05, `exactly where the map went, ${(kmApart(spot, searched) * 1000).toFixed(0)} m from the place found, never moved`)
   assert.equal(loadMarkets().checkEntry(SHOP, S.buyer, 'listing', wanted.entry.body), null, 'it fits the market')
   // Never asked: the location is asked for as the place's screen opens, the browser's own prompt with
@@ -4707,6 +4729,13 @@ test('the build: its manifest, its service worker in control, installable', asyn
     const cached = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => r.url)))).flat())
     assert.ok(cached.some((url) => /\/assets\/index-[\w-]+\.js/.test(url)), "the app's code, precached")
     assert.deepEqual(cached.filter((url) => /PlaceMap|maplibre/.test(url)), [], "nothing of the map's: it comes with the place screen alone")
+    // Nor the place names: they come the first time a screen needs them, and then the service worker keeps them, alone.
+    assert.deepEqual(cached.filter((url) => /\/places-/.test(url)), [], 'nothing of the place names')
+    const names = `/assets/${readdirSync(join(outDir, 'assets')).find((f) => /^places-[\w-]+\.bin$/.test(f))!}`
+    await page.evaluate((url) => fetch(url).then((r) => r.arrayBuffer()), names)
+    const keptNames = () => page.evaluate(async () => (await (await caches.open('places')).keys()).map((r) => new URL(r.url).pathname))
+    for (const until = Date.now() + 10_000; (await keptNames()).length === 0 && Date.now() < until; ) await page.waitForTimeout(200)
+    assert.deepEqual(await keptNames(), [names], 'the place names, kept once fetched')
     const manifest = await (await fetch(`http://127.0.0.1:${new URL(APP).port}/manifest.webmanifest`)).json()
     assert.deepEqual([manifest.name, manifest.display, manifest.start_url, manifest.icons.length], ['Forest', 'standalone', '/', 3])
     const cdp = await context.newCDPSession(page)
@@ -5149,7 +5178,7 @@ test("a place's own screen on a laptop: a centred window over the form, dimmed, 
   await button(page, `New ${at.offers ? 'offer' : 'request'}`).click()
   const field = fieldAsked(at.market.name, at.role, at.name)
   const radius = field.start!.radiusKm!
-  const here = await captionAt({ lat: String(SPOT.latitude), lon: String(SPOT.longitude), radiusKm: radius })
+  const here = captionAt({ lat: String(SPOT.latitude), lon: String(SPOT.longitude), radiusKm: radius })
   const where = await placeScreen(page, field.label)
   await where.locator('.place-caption', { hasText: `${here} · ${radius} km` }).waitFor({ timeout: 20_000 })
   const window_ = (await where.boundingBox())!
@@ -5740,7 +5769,7 @@ test("a range: a number the market asks as From and To, either end left empty; i
   say(`a range: ${said({ from: '18' })}, then ${said({ to: '11' })}`)
 })
 
-test("days: a card of lines and Add a date; its sheet a calendar, Monday first, Starts and Ends, Repeat with its weekdays for 12 weeks; several days a line each; posted as the markets write them, in the device's zone; a line opened again, Date and Remove; a time passed, in yellow; spots a plain number", async () => {
+test("days: a card of lines and Add a date; its sheet a calendar, Monday first, Starts and Ends, Repeat with its weekdays for 12 weeks; several days a line each; posted as the markets write them, with no place in the device's zone; a line opened again, Date and Remove; a time passed, in yellow; spots a plain number", async () => {
   const { page } = first
   const days = (f: { piece: string; several?: unknown; when?: unknown; start?: { way?: string; hours?: boolean } }) => f.piece === 'date' && f.several === true && !f.when && f.start?.way === 'day' && f.start?.hours === true
   const sp = fieldWith(MARKETS, 'spots, beside days asked with their hours', (_, name, side) => name === 'spots' && MARKETS.ask(side.market.name, side.role).some(days))
@@ -5836,6 +5865,41 @@ test("days: a card of lines and Add a date; its sheet a calendar, Monday first, 
   await button(page, 'Back').click()
   await button(page, 'Back').click()
   say(`days: ${MARKETS.read(day, repeat)}, and a day each, in ${zone}`)
+})
+
+test("hours with a place take the zone of the place nearest its centre, never the device's: a phone in Mexico City posts hours round Madrid in Europe/Madrid", async () => {
+  const { page, cdp } = first
+  const days = (f: { piece: string; several?: unknown; when?: unknown; start?: { way?: string; hours?: boolean } }) => f.piece === 'date' && f.several === true && !f.when && f.start?.way === 'day' && f.start?.hours === true
+  const sp = fieldWith(MARKETS, 'a place, beside days asked with their hours', (_, name, side) => name === 'spots' && MARKETS.ask(side.market.name, side.role).some(days) && MARKETS.ask(side.market.name, side.role).some((f) => f.piece === 'place'))
+  const asked = MARKETS.ask(sp.market.name, sp.role)
+  const [day, area] = [asked.find(days)!, asked.find((f) => f.piece === 'place')!]
+  const TEXT = 'Evenings by the river, in person.'
+  await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'America/Mexico_City' })
+  try {
+    await profileOf(page, sp.label)
+    await button(page, `New ${sp.offers ? 'offer' : 'request'}`).click()
+    assert.equal(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), 'America/Mexico_City', 'the device in Mexico City')
+    await page.getByLabel(fieldAsked(sp.market.name, sp.role, 'description').label, { exact: true }).fill(TEXT)
+    for (const [name, value] of Object.entries(opening(sp.market, sp.market.listing[area.name]!))) await choose(page, sp.market.name, sp.role, name, Array.isArray(value) ? value[0]! : value)
+    // The circle drops round the phone, in Madrid; its caption, by the place names.
+    const placing = await placeScreen(page, area.label)
+    await placing.locator('.place-caption', { hasText: / · \d+ km$/ }).waitFor({ timeout: 20_000 })
+    await placeDone(page, area.label)
+    const on = daysFromNow(9)
+    await addDate(page, day.label, { days: [on], starts: '19:00' })
+    await button(page, 'Post').click()
+    await offerCard(page, TEXT).waitFor({ timeout: 60_000 })
+    const address = (await mainKey(seed, sp.label)).address
+    const body = (await entriesOf(address, 'listing')).find(([, c]) => (c.entry.body as Record<string, unknown>).description === TEXT)![1].entry.body as any
+    const zone = PLACES().zoneAt({ lat: SPOT.latitude, lon: SPOT.longitude })
+    assert.equal(zone, 'Europe/Madrid')
+    assert.deepEqual(body[day.name], [{ on, start: '19:00', zone }], "its hours in the zone of the place nearest the circle's centre, Madrid's, not the device's")
+    assert.equal(loadMarkets().checkEntry(sp.market.name, sp.role, 'listing', body), null, 'it fits the market')
+    await button(page, 'Back').click()
+    say(`hours round Madrid, from a phone in Mexico City: ${zone}`)
+  } finally {
+    await cdp.send('Emulation.setTimezoneOverride', { timezoneId: '' })
+  }
 })
 
 test("spans: Add dates, the calendar alone; the first day, then the last, the days between in the soft green; one line, as the markets read it", async () => {

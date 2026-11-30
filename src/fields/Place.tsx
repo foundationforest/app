@@ -1,28 +1,28 @@
 // A place (the pieces page's place): a circle, its centre and its radius, and no name; one per
-// listing. In the form, its box: a map pin, then the caption places gives its centre and its size
-// (Lavapiés, Madrid · 2 km), or its size alone while places can't say. Tapped, it opens the place's
-// own screen: full screen on a phone, a centred window on a laptop. The map fills it, with the
-// circle fixed in its middle, which the person moves under it (PlaceMap.tsx, loaded with it alone);
-// at its top a back arrow and a search for a place by its name (places, services/places.ts); at its
-// right, the device's own spot. At its foot, a sheet: the caption and size, the slider for the
-// circle's size (all the way left an exact spot, then 1 km up to 100 km, starting where the market
-// starts the field for the role), and Done, which keeps it; the back arrow keeps what was there.
-// The device's location is asked for as the screen opens, where the browser hasn't been told no and
-// there is no place yet: a circle drops round it, so nothing needs typing; an exact spot is never set
-// from the location alone, since it would be the door the person posts from, so the map goes there
-// and waits to be moved to the spot, which anyone can then see. The circle set here is posted with
-// its centre moved by up to a tenth of its radius (near.ts); one an edit keeps stays where it was
-// posted.
+// listing. In the form, its box: a map pin, then the caption the app's place names give its centre
+// and its size (Lavapiés, Madrid · 2 km), or its size alone until they say. Tapped, it opens the
+// place's own screen: full screen on a phone, a centred window on a laptop. The map fills it, with
+// the circle fixed in its middle, which the person moves under it (PlaceMap.tsx, loaded with it
+// alone); at its top a back arrow and a search for a place by its name, on the device
+// (places/ask.ts), those nearest the circle, else the device's spot, first, the loader showing
+// while the names first download; at its right, the device's own spot. At its foot, a sheet: the
+// caption and size, the slider for the circle's size (all the way left an exact spot, then 1 km up
+// to 100 km, starting where the market starts the field for the role), and Done, which keeps it;
+// the back arrow keeps what was there. The device's location is asked for as the screen opens,
+// where the browser hasn't been told no and there is no place yet: a circle drops round it, so
+// nothing needs typing; an exact spot is never set from the location alone, since it would be the
+// door the person posts from, so the map goes there and waits to be moved to the spot, which anyone
+// can then see. The circle set here is posted with its centre moved by up to a tenth of its radius
+// (near.ts); one an edit keeps stays where it was posted.
 
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 
-import { config } from '../config.ts'
 import { useCaptions } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { Loader } from '../mark.tsx'
 import type { Asked, PlaceValue } from '../markets.ts'
 import { type Spot, placeAt, spotOf } from '../near.ts'
-import { type Found, captionFor, find, nearest } from '../services/places.ts'
+import { type Found, captionOf, find, namesRead } from '../places/ask.ts'
 import { isPlace, placeBox } from '../show.ts'
 
 const PlaceMap = lazy(() => import('./PlaceMap.tsx'))
@@ -153,7 +153,7 @@ function PlaceScreen({ field, held, onBack, onDone }: { field: Asked; held: Plac
             <button type="button" className="round" aria-label="Back" onClick={onBack}>
               <Icon name="arrow-left" />
             </button>
-            <Search near={place ? spotOf(place) : null} onPick={(f) => ((sentBy.current = 'search'), setGoTo({ spot: { lat: f.lat, lon: f.lon }, radiusKm: radius }))} />
+            <Search near={place ? spotOf(place) : located} onPick={(f) => ((sentBy.current = 'search'), setGoTo({ spot: { lat: f.lat, lon: f.lon }, radiusKm: radius }))} />
           </div>
           {!noMap && locator.can && (
             <button type="button" className="round locate" aria-label="Your location" disabled={locator.asking} onClick={locator.locate}>
@@ -187,14 +187,14 @@ function PlaceScreen({ field, held, onBack, onDone }: { field: Asked; held: Plac
   )
 }
 
-/** The sheet's first line: the place's caption and size, by places' caption for its middle; what to do while there is none; for an exact spot, that anyone can see it. */
+/** The sheet's first line: the place's caption and size, by the place names' caption for its middle; what to do while there is none; for an exact spot, that anyone can see it. */
 function Caption({ place, waiting }: { place: PlaceValue | undefined; waiting: boolean }) {
   const [caption, setCaption] = useState<string | undefined>()
   useEffect(() => {
     setCaption(undefined)
     if (!place) return
     let live = true
-    void nearest(config.places, Number(place.lat), Number(place.lon)).then((found) => live && setCaption(captionFor(found, place.radiusKm)))
+    void captionOf(place).then((c) => live && setCaption(c))
     return () => void (live = false)
   }, [place?.lat, place?.lon, place?.radiusKm])
   if (!place) return <p className="place-caption muted">{waiting ? PLACE_SAYS.toSpot : PLACE_SAYS.move}</p>
@@ -206,22 +206,32 @@ function Caption({ place, waiting }: { place: PlaceValue | undefined; waiting: b
   )
 }
 
-/** The search for a place by name: the places it finds, near the place where there is one; one picked sends the map there. */
+/** The search for a place by name: the places it finds, those nearest `near` first where there is one; one picked sends the map there. The loader shows while the names first download. */
 function Search({ near, onPick }: { near: Spot | null; onPick: (f: Found) => void }) {
   const [words, setWords] = useState('')
   const [found, setFound] = useState<Found[]>([])
+  const [loading, setLoading] = useState(false)
   const asked = useRef(0)
   // The words of a place just picked, which its name fills the box with: nothing to search for.
   const picked = useRef<string | null>(null)
   useEffect(() => {
     const n = ++asked.current
+    setLoading(false)
     if (!words.trim() || words === picked.current) return setFound([])
-    const t = setTimeout(() => void find(config.places, words, near ?? undefined).then((f) => n === asked.current && setFound(f)), TYPED_MS)
+    const t = setTimeout(() => {
+      setLoading(!namesRead())
+      void find(words, near ?? undefined).then((f) => n === asked.current && (setFound(f), setLoading(false)))
+    }, TYPED_MS)
     return () => clearTimeout(t)
   }, [words])
   return (
     <div className="place-search">
       <input type="search" aria-label={PLACE_SAYS.search} placeholder={PLACE_SAYS.search} autoComplete="off" value={words} onChange={(e) => setWords(e.target.value)} />
+      {loading && found.length === 0 && (
+        <div className="rows found loading">
+          <Loader />
+        </div>
+      )}
       {found.length > 0 && (
         <div className="rows found" role="listbox" aria-label="Places found">
           {found.map((f, i) => (

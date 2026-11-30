@@ -14,8 +14,9 @@
 //   in the soft green.
 //
 // Then Done, in the strong green; editing a line adds Remove, a red line button, beside it. What the
-// sheet writes is worked out in dates.ts, the hours in the device's own zone. A line the sheet
-// opens and Done closes unchanged stays as it was, so a repeat with no end stays endless.
+// sheet writes is worked out in dates.ts, the hours in the device's own zone until the listing is
+// posted, when they take its place's (Listing.tsx). A line the sheet opens and Done closes
+// unchanged stays as it was, so a repeat with no end stays endless.
 
 import { useRef, useState } from 'react'
 

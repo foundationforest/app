@@ -2,8 +2,9 @@
 // Privacy, Terms and Source code, each the site's own page in a new tab, with its arrow. Nothing
 // frames them. Under the card, centred, small and grey: the mark, then who runs this copy (config.ts,
 // `company`), each line only when it is set: its name, in bold; where it is registered, and its
-// number; its office's address; and the address to write to, a mailto link. Links only: nothing here
-// reaches another site until the person taps one.
+// number; its office's address; and the address to write to, a mailto link. Then the credit for
+// the place names: GeoNames, a link in a new tab, CC BY 4.0. Links only: nothing here reaches
+// another site until the person taps one.
 
 import { config } from '../config.ts'
 import { Icon } from '../icons.tsx'
@@ -44,6 +45,13 @@ export function About({ onBack, onData }: Props) {
         {where && <span>{where}</span>}
         {office && <span>{office}</span>}
         {config.contact && <a href={`mailto:${config.contact}`}>{config.contact}</a>}
+        <span className="credit">
+          Places from{' '}
+          <a href="https://www.geonames.org" target="_blank" rel="noopener noreferrer">
+            GeoNames
+          </a>
+          , CC BY 4.0.
+        </span>
       </div>
     </main>
   )

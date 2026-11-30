@@ -27,8 +27,6 @@ export type Config = {
   addPages: Partial<Record<AiApp, string>>
   /** The index, which rates each profile: the app reads what it says of the person's own. */
   index: string
-  /** Places, services' place lookup: words to towns and colonias for the place screen's search, and the name nearest a place's centre for its caption. Only ever a help: with no answer, a place reads by its size. */
-  places: string
   /** The map's tiles, OpenFreeMap: its styles, light and dark, at /styles/positron and /styles/dark, on the place screen alone. */
   tiles: string
   /** The pages About Forest opens, each in a new tab: how this copy treats what people give it, its terms (`#credits` on them, what buying credits agrees to), and its source code. */
@@ -54,7 +52,6 @@ const OURS: Config = {
   // No AI app has a page for adding Forest yet: each button opens Add manually until one is named here.
   addPages: {},
   index: 'https://index.forest.foundation',
-  places: 'https://places.forest.foundation',
   tiles: 'https://tiles.openfreemap.org',
   privacy: 'https://forest.foundation/privacy',
   terms: 'https://forest.foundation/terms',

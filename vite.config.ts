@@ -84,6 +84,9 @@ export default defineConfig({
           { urlPattern: /\/proofs\/[0-9a-f]{64}\.(wasm|zkey)$/, handler: 'CacheFirst', options: { cacheName: 'proofs' } },
           // The map's code, named by a hash of its content too: fetched the first time a place screen opens, then kept.
           { urlPattern: /\/assets\/(PlaceMap|maplibre-gl-worker)-[\w-]+\.js$/, handler: 'CacheFirst', options: { cacheName: 'map' } },
+          // The place names (src/places/), named by a hash of their content: fetched the first time the place screen or a
+          // caption needs them, then kept, only the newest, since each is about 4 MB.
+          { urlPattern: /\/assets\/places-[\w-]+\.bin$/, handler: 'CacheFirst', options: { cacheName: 'places', expiration: { maxEntries: 1 } } },
         ],
       },
     }),
