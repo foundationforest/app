@@ -1114,6 +1114,16 @@ async function elsewhere(p: Phone) {
 /** A role's Create on its market's page: Create seller. */
 const create = (role: string) => ({ name: `Create ${role}`, exact: true })
 
+/** A label's words, "Goods selling seller". */
+const wordsOf = (label: string) => `${marketWords(label.split('/')[0]!)} ${label.split('/')[1]}`
+/** The words of a device's profiles in Home's order: those whose time it knows, by it; then the rest, offers first, then by their words. */
+function inMadeOrder(list: Array<{ label: string; made?: number }>): string[] {
+  const offers = (label: string) => MARKETS.market(label.split('/')[0]!)?.roles.find((r) => r.role === label.split('/')[1])?.listings === 'offers'
+  const timed = list.filter((p) => p.made !== undefined).sort((a, b) => a.made! - b.made!)
+  const rest = list.filter((p) => p.made === undefined).sort((a, b) => Number(offers(b.label)) - Number(offers(a.label)) || wordsOf(a.label).localeCompare(wordsOf(b.label)))
+  return [...timed, ...rest].map((p) => wordsOf(p.label))
+}
+
 /** A profile's name, "Goods selling seller", as its market and its role. */
 const split = (words: string) => [words.slice(0, words.lastIndexOf(' ')), words.slice(words.lastIndexOf(' ') + 1)] as [string, string]
 
@@ -4997,7 +5007,10 @@ test("a deploy while the app is open: one quiet line says a new version is ready
   await marketSheet(page, DEPLOY).waitFor()
   await seller.click()
   const madeIt = page.getByRole('dialog', { name: `${roleWords(D.offer.role)} profile created` }).or(marketSheet(page, DEPLOY).getByRole('button', { name: `Open ${D.offer.role}`, exact: true }))
-  await madeIt.first().waitFor({ timeout: 120_000 })
+  await madeIt.first().waitFor({ timeout: 120_000 }).catch(async (err: unknown) => {
+    console.error('DEPLOY DEBUG', JSON.stringify(await page.locator('body').innerText()), JSON.stringify(await kept(page)))
+    throw err
+  })
   assert.equal(loads.length, 1, 'and no reload more')
   say('a deploy while open: one reload onto the next version, and the profile made')
 })
@@ -5637,15 +5650,18 @@ test("the app on a laptop: Home's profiles in columns, each a block, its header 
   await nothingFloats(page, 'Messages on a laptop')
   await shot(page, 'laptop-messages')
 
-  // The order: the profiles in the order they were made, the tutor first, the one just made last, on Home and in the
-  // sidebar; then a listing an older market shaped, one to update, in the profile made across the deploy: the yellow ! on its
-  // row in the sidebar and on its line on Home, and nothing moves.
+  // The order: the profiles in the order they were made, as far as this device knows: those it made, by when, the one just
+  // made last of them; then those it found from the seed (after Forget, every one it had), offers first, then by their
+  // words; on Home and in the sidebar. Then a listing an older market shaped, one to update, in the profile made across
+  // the deploy: the yellow ! on its row in the sidebar and on its line on Home, and nothing moves.
   const sideRows = side.locator('button.nav.profile .named')
   const blockNames = page.locator('main .blocks > section.block .block-head .bh-name')
   await side.getByRole('button', { name: 'Home', exact: true }).click()
   await homeTitle(page).waitFor()
   const order = await sideRows.allTextContents()
-  assert.deepEqual([order[0], order.at(-1)], [TUTOR_WORDS, longest.words], 'the first made first, the one just made last')
+  const timed = (JSON.parse((await kept(page))['forest.profiles']!) as Array<{ label: string; made?: number }>).filter((p) => p.made !== undefined).sort((a, b) => a.made! - b.made!)
+  assert.deepEqual(order, inMadeOrder(JSON.parse((await kept(page))['forest.profiles']!)), 'the order they were made in, as far as this device knows')
+  assert.equal(wordsOf(timed.at(-1)!.label), longest.words, 'the one just made, last of those it made')
   assert.deepEqual(await blockNames.allTextContents(), order, 'on Home too')
   const updatingKey = await mainKey(seed, D.offer.label)
   const path = 'listing/fedcba9876543210fedcba9876543210'
@@ -5683,7 +5699,7 @@ test("the app on a laptop: Home's profiles in columns, each a block, its header 
   assert.equal(await side.locator('button.nav.profile').count(), all.length, 'every profile in the sidebar')
   assert.equal(await side.getByRole('button', { name: /^All profiles/ }).count(), 0, 'no All profiles')
   assert.deepEqual(await sideRows.allTextContents(), await blockNames.allTextContents(), "in Home's order")
-  assert.deepEqual((await sideRows.allTextContents()).slice(0, order.length), order, 'those made, as they were; the rest after')
+  assert.deepEqual(await sideRows.allTextContents(), inMadeOrder(all), 'those made, as they were; the rest after, offers first, then by their words')
   const scrolls = await side.evaluate((s) => [s.scrollHeight > s.clientHeight, getComputedStyle(s).overflowY, s.getBoundingClientRect().height])
   assert.deepEqual(scrolls, [true, 'auto', 800], 'the sidebar scrolls inside itself, the screen tall')
   const lastRow = side.locator('button.nav.profile').last()
