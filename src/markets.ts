@@ -19,6 +19,7 @@ import {
   type Role,
   type Start,
   type Weekday,
+  PERSONAL,
   WEEKDAYS,
   labelOf,
   loadMarkets,
@@ -28,6 +29,8 @@ import files from 'virtual:markets'
 
 export type { Asked, DateValue, Field, Kind, Market, PlaceValue, PriceValue, Start, Weekday }
 export { WEEKDAYS }
+/** The personal profile's label, `personal`: one word, in no market, where a person is vouched for and reported (trust.ts). Never a market's label, so never `listed`: the device keeps it out of its profiles. */
+export { PERSONAL }
 /** The listing fields that matter first, as the pieces page's market file says: the markets' own. */
 export { previewOf }
 

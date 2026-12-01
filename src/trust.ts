@@ -1,0 +1,142 @@
+// Keeping the person's trust showing (flows/trust.ts), in the background: after every unlock, and
+// after a market profile is made. Only while the seed is held, with the seed held: each step asks
+// for it as the page's own work does (`ifHeld`), so it never asks the passkey, restarts none of the
+// 15 minutes, and stops where the seed is dropped. It never blocks a screen: its proofs run in the
+// background's line, behind any of the person's own (proof/prove.ts), and it shows nothing, a failure
+// included. Whatever is left when it stops, the page closed or the seed dropped, the next unlock
+// works out again from the host and the index: the device keeps nothing of it but the personal
+// profile's address, for Credits.
+//
+// In order, for a person with a stamp that counts and a market profile, never a test seed:
+//   1. the index's two lists, whole; with none, nothing more;
+//   2. the personal profile's reports proof, when it has none or it is due (flows/trust.ts), on the
+//      reports list, a slice of four labels at a time; the personal profile made with it the first time,
+//      its label in the Profiles folder;
+//   3. once a reports proof is written, here or in the three passes before: the trust list read
+//      again each pass until it holds the personal profile's numbers (the first time), or once,
+//      three passes on (a reports proof made again, whose numbers may or may not move);
+//   4. a trust proof on each market profile where one is due, in an order of its own each time.
+// A write that adds the first proof of its kind goes at once: the profile shows Outdated until then,
+// and making it gave its time away already. A proof made again waits first, after the last profile
+// entry this page wrote, a time picked at random between the config's two (`renewWait`), so a
+// person's profile entries are never written in one burst.
+
+import { mainKey } from '@foundationforest/keys'
+
+import { config } from './config.ts'
+import { keepPersonal, passkey } from './device.ts'
+import { lastWritten } from './flows/profile-entry.ts'
+import { labelPersonal, leafOf, makePersonal, personOf, personalOf, reportsDue, reportsItem, shownOf, showProof, slicesOf, totalOf, trustDue, trustItem } from './flows/trust.ts'
+import { ifHeld, isHeldFor } from './held.ts'
+import { PERSONAL } from './markets.ts'
+import { proveBehind, sliceBehind, trustBehind } from './proof/prove.ts'
+import { readView } from './services/host.ts'
+import { type TrustList, readReportsList, readTrustList, trustCounts } from './services/index.ts'
+
+/** The seed is no longer held: the keeping stops. */
+class Dropped extends Error {}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** The wait before a proof made again is written: after the last profile entry written, a time picked at random. */
+function pause(): Promise<void> {
+  const [least, most] = config.renewWait
+  const wait = (least + Math.random() * (most - least)) * 1000
+  return sleep(Math.max(0, lastWritten() + wait - Date.now()))
+}
+
+/** `list` in an order of its own. */
+function shuffled<T>(list: T[]): T[] {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j]!, out[i]!]
+  }
+  return out
+}
+
+let running = false
+let again = false
+
+/** The keeping, started; while it runs, run once more after it. */
+export function keepTrust(): void {
+  if (running) {
+    again = true
+    return
+  }
+  running = true
+  void keep()
+    .catch(() => undefined)
+    .finally(() => {
+      running = false
+      if (again) {
+        again = false
+        keepTrust()
+      }
+    })
+}
+
+async function keep(): Promise<void> {
+  const id = passkey()
+  if (!id || !isHeldFor(id)) return
+  /** `action` with the seed held, as the page's own work; the keeping stops when it is no longer held. */
+  const held = async <T>(action: (seed: Uint8Array) => Promise<T>): Promise<T> => {
+    const r = await ifHeld(id, async (seed) => ({ r: await action(seed) }))
+    if (!r) throw new Dropped()
+    return r.r
+  }
+  const s = config
+  const person = await held((seed) => personOf(s, seed))
+  if (!person) return
+  // 1. The two lists.
+  const [reports, trust] = await Promise.all([readReportsList(s.index), readTrustList(s.index)])
+  if (!reports || !trust) return
+
+  // 2. The personal profile's reports proof.
+  const personal = await held((seed) => personalOf(s, seed))
+  keepPersonal(personal.address)
+  if (personal.body) await labelPersonal(s, person)
+  const passMs = s.indexPass * 1000
+  const total = await held((seed) => totalOf(seed, reports))
+  const shown = shownOf(personal.body, 'reports')
+  const counted = !!leafOf(trust, personal.address)
+  let wrote = false
+  if (!personal.body || reportsDue(shown, { list: reports, total, trust, personal: personal.address, written: personal.written, passMs, days: s.indexDays.reports, now: Date.now() })) {
+    const slices = []
+    for (const labels of slicesOf(reports.labels)) slices.push(await held((seed) => sliceBehind(seed, labels, reports)))
+    const item = reportsItem(reports, slices)
+    if (shown) await pause()
+    if (personal.body) await held((seed) => showProof(s, seed, PERSONAL, item))
+    else await held((seed) => makePersonal(s, seed, person, item, proveBehind))
+    wrote = true
+  }
+
+  // 3. The trust list, holding the personal profile's numbers: read again while a reports proof
+  // written in the last three passes, here or before a reload, may not be counted yet.
+  let list: TrustList = trust
+  if (wrote && counted) await sleep(3 * passMs)
+  if (wrote || Date.now() - personal.written <= 3 * passMs) {
+    for (;;) {
+      list = (await readTrustList(s.index)) ?? list
+      if (leafOf(list, personal.address)) break
+      await sleep(passMs)
+      await held(async () => true)
+    }
+  }
+  const leaf = leafOf(list, personal.address)
+  if (!leaf) return
+  const numbers = [leaf.trust, leaf.voice, leaf.new]
+
+  // 4. A trust proof on each market profile where one is due.
+  for (const label of shuffled(person.markets)) {
+    const address = await held(async (seed) => (await mainKey(seed, label)).address)
+    const body = (await readView(s.host, address)).current.get('profile')?.entry.body
+    if (!body) continue
+    const showing = shownOf(body, 'trust')
+    const counts = typeof showing?.time === 'number' ? await trustCounts(s.index, address, showing.time).catch(() => null) : null
+    if (!trustDue(showing, { list, numbers, counts, days: s.indexDays.trust, now: Date.now() })) continue
+    const copied = await held((seed) => trustBehind(seed, list, label))
+    if (showing) await pause()
+    await held((seed) => showProof(s, seed, label, trustItem(list, copied)))
+  }
+}

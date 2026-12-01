@@ -48,6 +48,9 @@ test("the CSP: the page reaches its own origin, its verifier, host, connector an
     // No AI app has a page for adding Forest yet: both buttons open Add manually.
     addPages: {},
     index: 'https://index.forest.foundation',
+    indexDays: { reports: 30, trust: 30 },
+    indexPass: 30,
+    renewWait: [30, 120],
     tiles: 'https://tiles.openfreemap.org',
     privacy: 'https://forest.foundation/privacy',
     terms: 'https://forest.foundation/terms',
@@ -84,11 +87,16 @@ test("every screen's path is the page; a missing chunk or proving file is a 404"
   expect(vercel.redirects).toBeUndefined()
 })
 
-test("the proving files: the standard's committed setup, each under the SHA-256 setup.json names", () => {
+test("the proving files: the standard's committed setup, each under the SHA-256 setup.json names, the verification's, the reports proof's and the trust proof's", () => {
   const files = proofFiles()
-  expect(Object.keys(files).sort()).toEqual(['proofs/02b04c7c9dd1240689c72c88294641bccb619fa838fa67d06a7ae79b4093f86f.zkey', 'proofs/547464a052a93451fcd528c255c344cafe453a71443587cd6478ae5ca46683ee.wasm'])
+  const named = (circuit: string) => {
+    const setup = JSON.parse(readFileSync(new URL(`../standard/proofs/${circuit}/setup/setup.json`, import.meta.url), 'utf8')) as { files: Record<string, { sha256: string }> }
+    return ['wasm', 'zkey'].map((e) => `proofs/${setup.files[`${circuit}.${e}`]!.sha256}.${e}`)
+  }
+  expect(Object.keys(files).sort()).toEqual(['verification', 'reports', 'trust'].flatMap(named).sort())
+  expect(Object.keys(files)).toContain('proofs/02b04c7c9dd1240689c72c88294641bccb619fa838fa67d06a7ae79b4093f86f.zkey')
   const total = Object.values(files).reduce((n, b) => n + b.length, 0)
-  expect(total / 1e6, 'about 7 MB').toBeCloseTo(6.7, 0)
+  expect(total / 1e6, 'about 37 MB').toBeCloseTo(36.6, 0)
 })
 
 test("the markets: every role in the directory, in its market's words, no symbol between, one pick each", () => {
@@ -118,7 +126,7 @@ test('a beta market is beta, a live one is not; both are listed', () => {
   // The same directory with its first market live: listed still, not beta; the rest as they were.
   const dir = files().directory
   const [first, ...rest] = dir.markets
-  const live = listOf({ markets: [{ ...first!, status: 'live' }, ...rest] })
+  const live = listOf({ ...dir, markets: [{ ...first!, status: 'live' }, ...rest] })
   expect(live.map((m) => m.market)).toEqual(marketList.map((m) => m.market))
   expect(live[0]!.beta).toBe(false)
   expect(live.slice(1).map((m) => m.beta)).toEqual(marketList.slice(1).map((m) => m.beta))

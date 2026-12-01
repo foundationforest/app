@@ -7,14 +7,48 @@
 // fields as they were), free at the host, which never refuses a later profile entry but for its
 // size.
 
-import { type Body, entry, nextTime, proofsOf } from '@foundationforest/folders'
+import { type Body, proofsOf } from '@foundationforest/folders'
 import { mainKey } from '@foundationforest/keys'
 
 import type { Services } from '../config.ts'
-import { readView, writeAll } from '../services/host.ts'
+import { readView } from '../services/host.ts'
 import { counted, stamps as standard } from '../services/verifier.ts'
 import type { Prove } from './profile.ts'
+import { rewrite } from './profile-entry.ts'
 import type { Opened } from './profiles.ts'
+
+/** The most proofs a profile entry carries (the standard's profile entry). */
+export const MAX_PROOFS = 4
+
+/**
+ * Of verifications, oldest first, the ones that fit in `room`, in their order: the newest of each
+ * verifier key first, since a second under one key adds nothing to the badge and dropping the only one
+ * under another lowers it; then the newest of the rest.
+ */
+export function fitting<T extends { verifier?: unknown }>(list: T[], room: number): T[] {
+  if (list.length <= room) return list
+  const keys = new Set<unknown>()
+  const [firsts, rest]: [T[], T[]] = [[], []]
+  for (const v of [...list].reverse()) {
+    if (keys.has(v.verifier)) rest.push(v)
+    else firsts.push(v)
+    keys.add(v.verifier)
+  }
+  const kept = new Set([...firsts, ...rest].slice(0, Math.max(0, room)))
+  return list.filter((v) => kept.has(v))
+}
+
+/**
+ * A profile entry's proofs with `added` verifications: its verifications first, then the new ones, then
+ * its one other proof (a reports or a trust proof, trust.ts), at most four in all as the standard's
+ * profile entry takes them: past four, the verifications that fit (`fitting`).
+ */
+export function withVerifications(body: Body, added: Body[]): Body[] {
+  const all = proofsOf(body) as Body[]
+  const verifications = [...all.filter((p) => p.circuit === 'verification'), ...added]
+  const others = all.filter((p) => p.circuit !== 'verification').slice(0, 1)
+  return [...fitting(verifications, MAX_PROOFS - others.length), ...others]
+}
 
 /** The verifier keys a profile entry's verifications are from. */
 const shownBy = (body: Body) => new Set(proofsOf(body).filter((p) => p.circuit === 'verification').map((p) => p.verifier))
@@ -26,8 +60,7 @@ export async function showStamps(s: Services, seed: Uint8Array, folder: Pick<Ope
   let written = 0
   for (const label of folder.labels) {
     const main = await mainKey(seed, label)
-    const view = await readView(s.host, main.address)
-    const body = view.current.get('profile')?.entry.body
+    const body = (await readView(s.host, main.address)).current.get('profile')?.entry.body
     if (!body) continue
     const shown = shownBy(body)
     const added: Body[] = []
@@ -37,9 +70,12 @@ export async function showStamps(s: Services, seed: Uint8Array, folder: Pick<Ope
       shown.add(stamp.key)
     }
     if (!added.length) continue
-    const proofs = [...((body.proofs as Body[] | undefined) ?? []), ...added]
-    await writeAll(s.host, [entry(main, 'profile', { ...body, proofs }, nextTime(Date.now(), view, 'profile'))])
-    written++
+    // Written as the entry is when it is written, read again: a proof shown since, or a key listed, stays.
+    const wrote = await rewrite(s.host, main, (now) => {
+      const fresh = added.filter((p) => !shownBy(now).has(p.verifier))
+      return fresh.length ? { ...now, proofs: withVerifications(now, fresh) } : null
+    })
+    if (wrote) written++
   }
   return written
 }

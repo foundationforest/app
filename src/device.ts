@@ -17,7 +17,8 @@
 // email address and the profiles it counts; and a face deletion asked for, the day it runs, a copy of
 // the Profiles folder's own the same way (flows/deletion.ts), so Your data counts its days with
 // nothing unlocked; and the currency a listing's price was last posted in here, which the next
-// price opens on (currency.ts). Nothing of where a listing's place is: its centre is
+// price opens on (currency.ts); and the personal profile's address, so Credits counts its balance,
+// though it is never listed among the profiles (trust.ts). Nothing of where a listing's place is: its centre is
 // moved from the seed alone (near.ts). Never the seed, its 24 words, a key, a stamp or a message;
 // but a test seed, one the config lists, whose words are no secret, so every tab of this browser is
 // in until the person leaves it (test-seed.ts).
@@ -86,6 +87,8 @@ const KEYS = {
   deletion: 'forest.deletion',
   backupAsked: 'forest.backupAsked',
   currency: 'forest.currency',
+  // The personal profile's address, once made or found (trust.ts): never one of `profiles`.
+  personal: 'forest.personal',
   // A test seed in use: its id and its seed, in hex (test-seed.ts).
   test: 'forest.test',
 } as const
@@ -162,6 +165,13 @@ export const saveProfiles = (list: Profile[]) => write(KEYS.profiles, [...new Ma
 export const addProfile = (p: Profile) => saveProfiles([...profiles().filter((q) => q.label !== p.label), p])
 /** A profile deleted: this device lists it no more. */
 export const dropProfile = (label: string) => saveProfiles(profiles().filter((p) => p.label !== label))
+
+/** The personal profile's address, once this device has made or found it (trust.ts), so Credits counts its balance; it is never one of the profiles listed. Else null. */
+export const personal = (): string | null => {
+  const address = read<unknown>(KEYS.personal, null)
+  return typeof address === 'string' ? address : null
+}
+export const keepPersonal = (address: string) => personal() !== address && write(KEYS.personal, address)
 
 /** The Profiles folder, once this device has opened it; else null. */
 export const folder = (): Folder | null => {
@@ -357,9 +367,9 @@ export const under = (): Under | null => {
 export const keepUnder = (u: Under) => write(KEYS.under, u)
 export const endUnder = () => write(KEYS.under, undefined)
 
-/** Forget this device, or leave a test seed: the test seed, the profiles, and the Profiles folder, the names given others, the morning email, a face deletion's day, how they are verified and their ID stamps, the AI apps and the keys it knows of, what was new on each, what it knew of the passkeys it made, the theme, the last currency used, the passkey in use and any verification under way. The ids of the passkeys it knows stay, so Start asks for them and never makes a second one. */
+/** Forget this device, or leave a test seed: the test seed, the profiles, the personal profile's address, and the Profiles folder, the names given others, the morning email, a face deletion's day, how they are verified and their ID stamps, the AI apps and the keys it knows of, what was new on each, what it knew of the passkeys it made, the theme, the last currency used, the passkey in use and any verification under way. The ids of the passkeys it knows stay, so Start asks for them and never makes a second one. */
 export function forget(): void {
-  for (const key of [KEYS.test, KEYS.passkey, KEYS.profiles, KEYS.ids, KEYS.folder, KEYS.names, KEYS.email, KEYS.deletion, KEYS.checks, KEYS.connections, KEYS.known, KEYS.read, KEYS.seen, KEYS.backups, KEYS.theme, KEYS.currency, KEYS.under]) store().removeItem(key)
+  for (const key of [KEYS.test, KEYS.passkey, KEYS.profiles, KEYS.personal, KEYS.ids, KEYS.folder, KEYS.names, KEYS.email, KEYS.deletion, KEYS.checks, KEYS.connections, KEYS.known, KEYS.read, KEYS.seen, KEYS.backups, KEYS.theme, KEYS.currency, KEYS.under]) store().removeItem(key)
   globalThis.dispatchEvent?.(new Event(CHANGED))
 }
 

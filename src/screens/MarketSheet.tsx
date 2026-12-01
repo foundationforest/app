@@ -34,6 +34,7 @@ import { type MarketRoles, roleWords } from '../markets.ts'
 import { withSeed } from '../passkey.ts'
 import { proveInWorker } from '../proof/prove.ts'
 import { Sheet } from '../sheet.tsx'
+import { keepTrust } from '../trust.ts'
 import { Line, UnlockIcon, useAction } from '../ui.tsx'
 import { RoundTick } from './Ticks.tsx'
 
@@ -68,6 +69,8 @@ export function MarketSheet({ market, mine, link, onOpen, onClose }: Props) {
     } finally {
       setMaking(null)
     }
+    // Its trust, from now on, in the background: a trust proof for it, the personal profile first the first time.
+    keepTrust()
     if (label === link) {
       if (apps) {
         setGiven(apps)

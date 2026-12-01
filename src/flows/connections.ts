@@ -26,6 +26,7 @@ import { listed as inDirectory } from '../markets.ts'
 import { openKeyOf } from '../services/connector.ts'
 import { readView, writeAll } from '../services/host.ts'
 import { paid } from './paid.ts'
+import { rewrite } from './profile-entry.ts'
 import { openProfiles, opened, randomId, walletKey } from './profiles.ts'
 
 /** Where a connection lives and which connector it is for: the host, and this app's connector. */
@@ -51,14 +52,10 @@ export async function accessEntry(conn: Conn, label: string, main: MainKey, host
   return entry(conn.key, `access/${randomId()}`, await lock({ label, address: main.address, hosts, key: b64u.encode(key.secret) }, [conn.key.openKey, openKey]), Date.now())
 }
 
-/** `main`'s profile entry, changed by `change`, given the new one's time, and written by its main key at it. */
+/** `main`'s profile entry, changed by `change`, given the new one's time, and written by its main key at it, one write at a time for the profile (profile-entry.ts). */
 async function changeProfile(host: string, main: MainKey, wallet: MainKey, change: (body: Body, time: number) => Body): Promise<void> {
-  const view = await readView(host, main.address)
-  const body = view.current.get('profile')?.entry.body
-  if (!body) throw new Error('no profile entry')
-  const time = nextTime(Date.now(), view, 'profile')
-  const changed = entry(main, 'profile', change(body, time), time)
-  await paid(host, main.address, wallet, () => writeAll(host, [changed]))
+  const wrote = await rewrite(host, main, change, (changed) => paid(host, main.address, wallet, () => writeAll(host, [changed])))
+  if (!wrote) throw new Error('no profile entry')
 }
 
 /**

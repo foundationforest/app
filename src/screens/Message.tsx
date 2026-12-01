@@ -31,6 +31,7 @@ import { otherSide, pairOf } from '../markets.ts'
 import { holdThread, opened } from '../opened.ts'
 import { withSeed } from '../passkey.ts'
 import { checkInWorker, proveInWorker } from '../proof/prove.ts'
+import { keepTrust } from '../trust.ts'
 import { Line, type Note, Top, UnlockIcon, useAction } from '../ui.tsx'
 import { listingOf } from '../about.ts'
 import { ListingTop } from './AboutListing.tsx'
@@ -68,6 +69,7 @@ export function Message({ to: given, listing: from, onSent, onBack }: Props) {
   const make = useAction(async () => {
     if (!label) return
     await withSeed(passkey()!, (seed) => makeProfile(config, seed, label, proveInWorker))
+    keepTrust()
   })
   const go = useAction(async () => {
     if (!me || !text.trim()) return

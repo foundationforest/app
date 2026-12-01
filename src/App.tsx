@@ -152,6 +152,7 @@ const checkOf = (id: string): Screen => ({ at: 'verify', setup: false, id })
 /** The screen a link opens, for the person in here: what it names of theirs, or why it matches nothing. */
 function linkedScreen(link: Link): Screen {
   if (link.to === 'give') return { at: 'give', folder: link.folder }
+  if (link.to === 'personal') return { at: 'you' }
   const mine = profiles().find((p) => p.label === link.label)
   if (link.to === 'profile') {
     if (mine) return { at: 'profile', address: mine.address }

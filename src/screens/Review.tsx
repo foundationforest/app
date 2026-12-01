@@ -1,13 +1,14 @@
 // Review someone, one screen, from a conversation's Review, someone's profile or a review received,
 // who it is about known; or a review written, to edit, from You wrote. At the top, Close, then
-// their avatar, market and role and badge. A switch of three, Score, Vouch and Report, and one quiet
-// line under it saying what the one picked is. Score: the score big with its star, over a slider, 1
-// to 10 in tenths, its thumb hidden until touched, so no score looks chosen. Vouch: says they're
-// real and honest, without a score, its neutral square. Report: warns others it's fake or a scam, its
-// red one. Then, for a score, the market's own fields for their role, each by the market's own
+// their avatar, market and role and badge. A switch of two, Score and Report, and one quiet line
+// under it saying what the one picked is. Score: the score big with its star, over a slider, 1 to 10
+// in tenths, its thumb hidden until touched, so no score looks chosen. Report: warns others it's fake
+// or a scam, its red square. No vouch: the markets take one only in a personal profile, which has no
+// screen yet; one a market profile wrote before opens from You wrote with its words, its neutral
+// square and Delete alone. Then, for a score, the market's own fields for their role, each by the market's own
 // words for it (`ask`): a choice of two in one row, its question and its chips, any other field its
 // piece's own input (Field.tsx); then one comment, its placeholder by what is picked; and the button at
-// the foot names what it does: Post, Vouch, or Report, in red. No review here names one of their
+// the foot names what it does: Post, or Report, in red. No review here names one of their
 // listings. Before the unlock, the app checks it as for any entry: they are on the other side of
 // the same market, and none of the person's own profiles (flows/entries.ts); a refusal shows once.
 // One of a kind about someone this profile wrote before goes in its place (writtenAbout). An edit
@@ -57,6 +58,9 @@ const KINDS: Record<Said, { words: string; icon: 'star' | 'handshake' | 'flag'; 
   report: { words: 'Report', icon: 'flag', says: "Warn others it's fake or a scam.", asks: 'What happened?', button: 'Report' },
 }
 
+/** What the switch offers: a vouch comes only from a personal profile. */
+const PICKED: Said[] = ['review', 'report']
+
 /** A slider's value as a score: "9.4", or "9" for a whole one. */
 const scoreOf = (v: string) => Number(v).toFixed(1).replace(/\.0$/, '')
 
@@ -102,7 +106,10 @@ export function Review({ me, subject: given, edit, report = false, onDone, onBac
     setText(typeof fit.text === 'string' ? fit.text : '')
   }, [subject])
 
+  // A vouch a market profile wrote before: shown, to delete, never posted again.
+  const kept = kind === 'vouch'
   const send = useAction(async () => {
+    if (kept) return
     // Refused already, under their name: nothing more to say.
     if (subjectNote) return
     if (kind === 'review' && !score) throw new Quiet('Add a score.')
@@ -145,7 +152,7 @@ export function Review({ me, subject: given, edit, report = false, onDone, onBac
         }}
       >
         <div className="stack">
-          {!edit && <Seg label="Kind" options={(Object.keys(KINDS) as Said[]).map((v) => ({ value: v, words: KINDS[v].words, icon: KINDS[v].icon }))} value={kind} onPick={(v) => v && setKind(v)} />}
+          {!edit && <Seg label="Kind" options={PICKED.map((v) => ({ value: v, words: KINDS[v].words, icon: KINDS[v].icon }))} value={kind} onPick={(v) => v && setKind(v)} />}
           <p className="kind-line">{k.says}</p>
         </div>
         {kind === 'review' ? (
@@ -189,14 +196,16 @@ export function Review({ me, subject: given, edit, report = false, onDone, onBac
             </label>
           ),
         )}
-        <textarea aria-label="Comment" placeholder={k.asks} rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea aria-label="Comment" placeholder={k.asks} rows={4} value={text} readOnly={kept} onChange={(e) => setText(e.target.value)} />
       </form>
       <div className="foot">
         {/* The subject's refusal is said once, under their name. */}
         <Line note={send.note && send.note.text !== subjectNote?.text ? send.note : null} />
-        <button type="submit" form="review" className={kind === 'report' ? 'danger solid' : 'primary'} disabled={busy}>
-          {send.busy ? <Loader /> : <><UnlockIcon /> {k.button}</>}
-        </button>
+        {!kept && (
+          <button type="submit" form="review" className={kind === 'report' ? 'danger solid' : 'primary'} disabled={busy}>
+            {send.busy ? <Loader /> : <><UnlockIcon /> {k.button}</>}
+          </button>
+        )}
         {edit && (
           <>
             <AskAgain words="Delete" ask={`Delete this ${kind}?`} look="danger" unlock busy={remove.busy} disabled={busy} note={remove.note} onYes={() => remove.run()} />

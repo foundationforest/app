@@ -9,8 +9,13 @@
 //   #/<market>/<role>/listing/<id>           that listing of theirs: its offer page
 //   #/<market>/<role>/messages/<address>     their conversation with that profile
 //   #/give-credits/<Profiles folder address> Give credits (screens/Give.tsx)
+//   #/personal                               You: the personal profile has no screen of its own
+//                                            yet (trust.ts)
 //
 // Each part is read as a URL's path part is, percent-decoded. Anything else after the # is no link.
+
+/** The personal profile's label: one word, never a market's. */
+const PERSONAL = 'personal'
 
 /** A link, read: what it opens. */
 export type Link =
@@ -18,6 +23,7 @@ export type Link =
   | { to: 'listing'; label: string; id: string }
   | { to: 'thread'; label: string; them: string }
   | { to: 'give'; folder: string }
+  | { to: 'personal' }
 
 /** An address, as the standard's keys spell one: base58, almost always 43 or 44 characters. */
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,50}$/
@@ -36,6 +42,7 @@ export function linkIn(hash: string): Link | null {
     return null
   }
   const [a, b, kind, c, ...rest] = parts
+  if (a === PERSONAL && parts.length === 1) return { to: 'personal' }
   if (rest.length || !a || !b) return null
   if (a === 'give-credits') return kind === undefined && ADDRESS.test(b) ? { to: 'give', folder: b } : null
   if (!NAME.test(a) || !NAME.test(b)) return null
@@ -60,6 +67,8 @@ export function isLink(value: unknown): value is Link {
       return text('label') && text('them')
     case 'give':
       return text('folder')
+    case 'personal':
+      return true
     default:
       return false
   }
@@ -67,4 +76,4 @@ export function isLink(value: unknown): value is Link {
 
 /** The link that opens `l`, as linkIn reads it back. */
 export const linkTo = (l: Link): string =>
-  l.to === 'give' ? `#/give-credits/${l.folder}` : `#/${l.label}${l.to === 'listing' ? `/listing/${encodeURIComponent(l.id)}` : l.to === 'thread' ? `/messages/${l.them}` : ''}`
+  l.to === 'personal' ? `#/${PERSONAL}` : l.to === 'give' ? `#/give-credits/${l.folder}` : `#/${l.label}${l.to === 'listing' ? `/listing/${encodeURIComponent(l.id)}` : l.to === 'thread' ? `/messages/${l.them}` : ''}`
