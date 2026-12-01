@@ -27,15 +27,6 @@ export type Config = {
   addPages: Partial<Record<AiApp, string>>
   /** The index, which rates each profile: the app reads what it says of the person's own, and its two lists, which it proves its trust from (trust.ts). */
   index: string
-  /**
-   * What the app must know of the index that the index does not serve: how many days old a signing a
-   * reports proof and a trust proof may name when it is not its list's newest (its
-   * config/scoring.json's reportsProofDays and trustProofDays; test/trust.test.ts checks them against
-   * services' file at SERVICES), and the seconds from the end of one of its passes to the start of the
-   * next (its READ_SECONDS).
-   */
-  indexDays: { reports: number; trust: number }
-  indexPass: number
   /** How long a proof made again in the background waits after the last profile entry this page wrote, in seconds, picked at random between these two, so a person's profile entries are never written in one burst (trust.ts). */
   renewWait: [number, number]
   /** The map's tiles, OpenFreeMap: its styles, light and dark, at /styles/positron and /styles/dark, on the place screen alone. */
@@ -63,8 +54,6 @@ const OURS: Config = {
   // No AI app has a page for adding Forest yet: each button opens Add manually until one is named here.
   addPages: {},
   index: 'https://index.forest.foundation',
-  indexDays: { reports: 30, trust: 30 },
-  indexPass: 30,
   renewWait: [30, 120],
   tiles: 'https://tiles.openfreemap.org',
   privacy: 'https://forest.foundation/privacy',

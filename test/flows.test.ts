@@ -4,31 +4,35 @@
 // before, as Didit decides it; a stamp from a key the verifier no longer signs with, which counts for
 // nothing, and a person whose stamps all do, who checks again; back to the two checks, losing
 // nothing; a new profile, its folder
-// funded and topped up; a profile made on another device, told with nothing unlocked and listed in
-// one unlock; and the same seed read the same way by the app and by the reference app (services'
-// mcp/test/app.ts).
+// funded and topped up, nothing written in the Profiles folder; the person's profiles found from the
+// seed, writing nothing: one made on another device listed at the next unlock, one deleted there
+// dropped, a read that fails dropping nothing, a label entry an older app wrote ignored; and the same
+// seed read the same way by the app and by the reference app (services' mcp/test/app.ts).
 
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 
-import { type Body, entry, nextTime, proofsOf, readFolder, verificationCheck } from '@foundationforest/folders'
+import { type Body, entry, liveContent, nextTime, proofsOf, readAll, readFolder, verificationCheck } from '@foundationforest/folders'
 import { lock } from '@foundationforest/folders/locked'
-import { mainKey, newAccessKey, newSeed, payAddresses } from '@foundationforest/keys'
+import { mainKey, newSeed, openingHalf, payAddresses } from '@foundationforest/keys'
 import { checkVerification, factListOf, signStamp, stampFromJson, stampToJson } from '@foundationforest/proofs'
 
 import { App } from '../services/mcp/test/app.ts'
 import { refusedWith } from '../services/verifier/test/fakes.ts'
 import * as device from '../src/device.ts'
 import { readCard } from '../src/flows/cards.ts'
-import { anyNew, labelIds, takeElsewhere } from '../src/flows/elsewhere.ts'
+import { findProfiles, keepFound } from '../src/flows/found.ts'
 import { makeProfile } from '../src/flows/profile.ts'
+import { removeProfile } from '../src/flows/remove.ts'
 import { addTo, openProfiles, walletKey } from '../src/flows/profiles.ts'
 import { showStamps } from '../src/flows/stamps.ts'
 import { enter } from '../src/flows/start.ts'
 import { NotPassed, ask, choose, collect, finish, open, resume, stampNumberAt, stepOf } from '../src/flows/verify.ts'
+import { markets } from '../src/markets.ts'
 import { NoCredits, fund } from '../src/services/credits.ts'
 import { writeAll } from '../src/services/host.ts'
+import { Unreachable } from '../src/services/http.ts'
 import { about, stampsBack } from '../src/services/verifier.ts'
-import { CHECK_FIRST } from '../src/words.ts'
+import { CHECK_FIRST, NO_MARKET } from '../src/words.ts'
 import { OFFERS, OTHER_OFFERS, OTHER_REQUESTS, REQUESTS, split } from './labels.ts'
 import { FACE_CREDITS, type World, freshDevice, proveHere, world } from './world.ts'
 
@@ -95,15 +99,15 @@ describe('a verification', () => {
 
     const wallet = (await walletKey(p.seed)).address
     expect(await collect(w, p.id, wallet)).toBe(FACE_CREDITS)
-    expect(await w.balance(wallet)).toBe(FACE_CREDITS)
+    expect(await w.balance(await walletKey(p.seed))).toBe(FACE_CREDITS)
     await finish(w, p.id, p.seed, (step as { stamps: string[] }).stamps, proveHere)
-    const left = await w.balance(wallet)
+    const left = await w.balance(await walletKey(p.seed))
     expect(left, "the Profiles folder's first write, paid from the wallet").toBeLessThan(FACE_CREDITS)
     expect(left).toBeGreaterThan(FACE_CREDITS - 0.1)
 
     expect(device.under(), 'nothing of the verification left').toBeNull()
     expect(device.passkey(), 'the passkey in use from now').toBe(p.id)
-    const found = await App.find(p.seed, [w.host])
+    const found = await App.find(p.seed, [w.host], markets.labels)
     expect(found.labels).toEqual([])
     expect(found.stamps.map((s) => stampFromJson(JSON.parse(s)).verifier), "the reference app finds the stamp in the Profiles folder").toEqual([w.keys.face])
     const folder = await readFolder([w.host], wallet, Date.now())
@@ -140,13 +144,14 @@ describe('a verification', () => {
 
     // As a device kept it before: every stamp the folder held, the old key's among them.
     device.saveChecks(['face', 'id'])
-    expect(await resume(w, p.id, again(p).seed, proveHere)).toEqual({ verified: true, labels: [] })
+    expect(await resume(w, p.id, again(p).seed, proveHere)).toEqual({ verified: true, found: { labels: [], profiles: [] } })
     expect(device.checks(), "worked out fresh, against the verifier's current keys").toEqual(['face'])
 
     const made = await makeProfile(w, p.seed, OFFERS, proveHere)
     const body = (await readFolder([w.host], made.address, Date.now())).current.get('profile')!.entry.body!
     expect(proofsOf(body).map((x) => x.verifier), 'a verification of the face stamp alone').toEqual([w.keys.face])
-    expect(await showStamps(w, p.seed, await openProfiles(p.seed, w.host), proveHere), 'nothing more to show').toBe(0)
+    const folder = await openProfiles(p.seed, w.host)
+    expect(await showStamps(w, p.seed, { labels: (await findProfiles(w, p.seed, folder)).labels, stamps: folder.stamps }, proveHere), 'nothing more to show').toBe(0)
     expect(await stampsBack(w.verifier, n), 'the verifier hands back only its own').toEqual({ face: expect.any(String), id: [], faceTriesLeft: 1, deletion: null })
   })
 
@@ -158,7 +163,7 @@ describe('a verification', () => {
     await fund(w.host, (await walletKey(p.seed)).address, 6, await walletKey(donor.seed))
     const n = await stampNumberAt(w, p.seed)
     const old = signStamp(crypto.getRandomValues(new Uint8Array(32)), { stampNumber: n, facts: 1n, verifierName: (await about(w.verifier)).name })
-    const ref = new App({ seed: p.seed, hosts: [w.host] })
+    const ref = new App({ seed: p.seed, hosts: [w.host], labels: markets.labels })
     await ref.keep(old)
     await ref.fund((await mainKey(p.seed, OFFERS)).address, 1)
     const address = await ref.addProfile(OFFERS)
@@ -207,8 +212,8 @@ describe('a verification', () => {
 describe('Start picks up a verification stopped anywhere, and loses nothing', () => {
   /** Where the stamp number's credits went, and the stamps kept: what a stopped setup must not double or lose. */
   const after = async (p: ReturnType<typeof person>) => ({
-    wallet: await w.balance((await walletKey(p.seed)).address),
-    stamps: (await App.find(p.seed, [w.host])).stamps.length,
+    wallet: await w.balance(await walletKey(p.seed)),
+    stamps: (await App.find(p.seed, [w.host], markets.labels)).stamps.length,
   })
 
   test('the check opened, then the page closed before it was finished', async () => {
@@ -262,7 +267,7 @@ describe('Start picks up a verification stopped anywhere, and loses nothing', ()
     await collect(w, p.id, wallet)
     device.keepUnder(kept)
     expect(await collect(w, p.id, wallet), 'collected again, the same credits, already in').toBe(FACE_CREDITS)
-    expect(await w.balance(wallet)).toBe(FACE_CREDITS)
+    expect(await w.balance(await walletKey(p.seed))).toBe(FACE_CREDITS)
   })
 
   test('a device lost after the stamp was signed: a new one gets the stamp back, but a lost gift is lost', async () => {
@@ -305,14 +310,20 @@ describe('back to Get verified, a check picked again loses nothing', () => {
 })
 
 describe('a new profile', () => {
-  test('its folder funded with one credit, its profile entry as the reference app writes it, its verification checking, its label listed', async () => {
+  test('its folder funded with one credit, its profile entry as the reference app writes it, its verification checking; nothing in the Profiles folder, which holds no label/ entry, before or after a first and a second', async () => {
     const p = await verified()
     const wallet = (await walletKey(p.seed)).address
-    const before = await w.balance(wallet)
+    const before = await w.balance(await walletKey(p.seed))
+    const entries = async () => [...liveContent(await readFolder([w.host], wallet, Date.now()))].map(([path]) => path).sort()
+    const held = await entries()
+    const t0 = Date.now()
     const made = await makeProfile(w, p.seed, OFFERS, proveHere)
     const main = await mainKey(p.seed, OFFERS)
     expect(made).toEqual({ label: OFFERS, address: main.address })
-    expect(device.profiles(), 'the device keeps its label and address').toEqual([made])
+    expect(device.profiles(), 'the device keeps its label and address, and when it was made').toEqual([{ ...made, made: expect.any(Number) }])
+    expect(device.madeOf()[OFFERS]).toBeGreaterThanOrEqual(t0)
+    expect(await entries(), 'the Profiles folder as it was').toEqual(held)
+    expect(held.filter((path) => path.startsWith('label/')), 'no label/ entry').toEqual([])
 
     const body = (await readFolder([w.host], main.address, Date.now())).current.get('profile')!.entry.body!
     expect(body.market).toBe(split(OFFERS).market)
@@ -326,15 +337,17 @@ describe('a new profile', () => {
     expect(proof!.verifier).toBe(w.keys.face)
     expect(await readCard(w, main.address)).toEqual({ checks: ['face'], listings: 0, keys: [] })
 
-    const spent = before - (await w.balance(wallet))
-    expect(spent, 'one credit to the new folder, and the label entry').toBeGreaterThan(1)
-    expect(spent).toBeLessThan(1.1)
-    expect(await w.balance(main.address), 'the profile entry paid from it').toBeLessThan(1)
-    expect((await App.find(p.seed, [w.host])).labels, 'the reference app finds it').toEqual([OFFERS])
+    const spent = before - (await w.balance(await walletKey(p.seed)))
+    expect(spent, 'one credit to the new folder, and nothing else').toBeCloseTo(1, 6)
+    expect(await w.balance(main), 'the profile entry paid from it').toBeLessThan(1)
+    expect((await App.find(p.seed, [w.host], markets.labels)).labels, 'the reference app finds it').toEqual([OFFERS])
+    await makeProfile(w, p.seed, OTHER_OFFERS, proveHere)
+    expect(await entries(), 'and after a second, the same').toEqual(held)
+    expect((await App.find(p.seed, [w.host], markets.labels)).labels, 'the reference app finds both').toEqual([OFFERS, OTHER_OFFERS].sort())
 
     // The reference app, from another seed with a stamp from the same verifier, writes the same shape.
     const q = await verified()
-    const ref = new App({ seed: q.seed, hosts: [w.host] })
+    const ref = new App({ seed: q.seed, hosts: [w.host], labels: markets.labels })
     await ref.keep(stampFromJson(JSON.parse(q.stamp)))
     const theirs = (await mainKey(q.seed, OFFERS)).address
     await ref.fund(theirs, 1)
@@ -352,70 +365,97 @@ describe('a new profile', () => {
       const step = await ask(pricey, p.id, await stampNumberAt(pricey, p.seed))
       await finish(pricey, p.id, p.seed, (step as { stamps: string[] }).stamps, proveHere)
       const wallet = (await walletKey(p.seed)).address
-      const before = await pricey.balance(wallet)
+      const before = await pricey.balance(await walletKey(p.seed))
       const made = await makeProfile(pricey, p.seed, OTHER_REQUESTS, proveHere)
       expect((await readFolder([pricey.host], made.address, Date.now())).current.has('profile')).toBe(true)
-      expect(before - (await pricey.balance(wallet)), 'two credits went in: the first did not cover the profile entry').toBeGreaterThan(2)
+      expect(before - (await pricey.balance(await walletKey(p.seed))), 'two credits went in: the first did not cover the profile entry; nothing else').toBeCloseTo(2, 6)
     } finally {
       await pricey.close()
     }
   })
 })
 
-describe('a profile made on another device', () => {
-  test('the first device tells it with nothing unlocked, even after opening the folder for something else; one unlock lists it; one that never opens is told once', async () => {
+describe("the person's profiles, found from the seed", () => {
+  /** The host's feed, read to its end: its cursor, which any write moves on. */
+  const fed = async () => (await readAll(w.host)).cursor
+  /** At the next unlock: the profiles found and kept on the device, as unlocked.ts keeps them. */
+  const unlock = async (seed: Uint8Array) => keepFound(device.profiles(), await findProfiles(w, seed, await openProfiles(seed, w.host)))
+
+  test('one made on another device, listed at the next unlock; one deleted there, gone at the next; the looking writes nothing', async () => {
     const p = await verified()
     const tutor = await makeProfile(w, p.seed, OFFERS, proveHere)
     const first = globalThis.localStorage
-    const wallet = (await walletKey(p.seed)).address
-    const held = () => new Set(device.profiles().map((x) => x.label))
-    const told = async () => anyNew(await labelIds(w.host, wallet), device.folder()!, held())
-    expect(device.folder()?.address, "the Profiles folder's address, kept as the profile was made").toBe(wallet)
-    expect(await told(), 'what this device made').toBe(false)
 
-    // The second device: Start, then a profile of its own.
+    // The second device: Start finds the tutor, writing nothing; then a profile of its own.
     freshDevice()
+    const quiet = await fed()
     expect(await enter(w, again(p), proveHere)).toEqual({ to: 'profiles' })
-    expect(await told(), 'what Start read').toBe(false)
+    expect(await fed(), 'Start wrote nothing while it looked').toBe(quiet)
+    expect(device.profiles()).toEqual([tutor])
     const student = await makeProfile(w, p.seed, REQUESTS, proveHere)
-    expect(await told()).toBe(false)
 
-    // Back on the first.
+    // Back on the first: the next unlock finds the student, writing nothing, and keeps it beside the tutor.
+    const second = globalThis.localStorage
     globalThis.localStorage = first
-    expect(await labelIds(w.host, wallet)).toHaveLength(2)
-    expect(await told(), 'a label entry it never read').toBe(true)
-    await openProfiles(p.seed, w.host)
-    expect(Object.values(device.folder()!.labels).sort(), 'the folder opened for something else: both read').toEqual([REQUESTS, OFFERS])
-    expect(await told(), 'but one not listed here, so still told').toBe(true)
-    expect(await takeElsewhere(w, again(p).seed)).toEqual([student])
-    expect(device.profiles(), 'kept beside the one listed').toEqual([student, tutor])
-    expect(await told()).toBe(false)
+    expect(device.profiles()).toEqual([{ ...tutor, made: expect.any(Number) }])
+    const still = await fed()
+    expect(await unlock(again(p).seed)).toEqual([student])
+    expect(await fed(), 'the find wrote nothing').toBe(still)
+    expect(device.profiles().map((x) => x.label)).toEqual([OFFERS, REQUESTS].sort())
+    expect(device.madeOf(), 'when the tutor was made, as this device knows; the student, unknown here').toEqual({ [OFFERS]: expect.any(Number) })
     expect(student.address in device.cursors(), 'marked as on a new device, by what it holds when first read').toBe(false)
 
-    // A label entry the person's seed cannot open: told until one unlock reads it, then never again.
-    const key = await walletKey(p.seed)
-    const view = await readFolder([w.host], wallet, Date.now())
-    const stranger = await newAccessKey()
-    await writeAll(w.host, [entry(key, 'label/00000000000000000000000000000000', await lock({ label: OTHER_OFFERS }, [stranger.openKey]), nextTime(Date.now(), view, 'label/00000000000000000000000000000000'))])
-    expect(await told()).toBe(true)
-    expect(await takeElsewhere(w, again(p).seed)).toEqual([])
-    expect(await told(), 'read once, nothing to show').toBe(false)
+    // Deleted on the second: gone from the first at its next unlock.
+    globalThis.localStorage = second
+    await removeProfile(w, p.seed, student)
+    globalThis.localStorage = first
+    expect(await unlock(again(p).seed)).toEqual([])
+    expect(device.profiles().map((x) => x.label), 'its profile entry deleted, no body: not a profile').toEqual([OFFERS])
   })
 
-  test("a profile in a market the directory no longer lists: never told as new, never listed, here or at Start on a new device", async () => {
+  test('a read that fails drops nothing: a profile leaves the list only when every host asked answered and none holds its profile entry', async () => {
     const p = await verified()
     const tutor = await makeProfile(w, p.seed, OFFERS, proveHere)
-    // A test profile from the old markets: its label in the Profiles folder, as a profile's is.
-    await addTo(await openProfiles(p.seed, w.host), w.host, 'label', { label: 'pottery/potter' })
-    const wallet = (await walletKey(p.seed)).address
-    const told = async () => anyNew(await labelIds(w.host, wallet), device.folder()!, new Set(device.profiles().map((x) => x.label)))
-    expect(await told(), 'read as the folder was opened, and not listed: never told').toBe(false)
-    expect(await takeElsewhere(w, again(p).seed), 'nothing taken').toEqual([])
-    expect(device.profiles()).toEqual([tutor])
+    const folder = await openProfiles(p.seed, w.host)
+    // A host the Profiles folder names that doesn't answer: the find throws, and the device keeps what it listed.
+    const named = { view: { ...folder.view, hosts: [w.host, 'http://127.0.0.1:9'] } }
+    const err = await findProfiles(w, p.seed, named).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(Unreachable)
+    expect(device.profiles()).toEqual([{ ...tutor, made: expect.any(Number) }])
+
+    // A find that ran while this device made or deleted a profile: the device's change stands.
+    const found = await findProfiles(w, p.seed, folder)
+    const before = device.profiles()
+    const student = await makeProfile(w, p.seed, REQUESTS, proveHere)
+    expect(keepFound(before, found), 'made meanwhile: kept, not added again').toEqual([])
+    expect(device.profiles().map((x) => x.label)).toEqual([OFFERS, REQUESTS].sort())
+    const during = device.profiles()
+    const later = await findProfiles(w, p.seed, folder)
+    device.dropProfile(student.label)
+    expect(keepFound(during, later), 'deleted meanwhile: not taken back').toEqual([])
+    expect(device.profiles().map((x) => x.label)).toEqual([OFFERS])
+  })
+
+  test("a label entry an older app wrote in the Profiles folder is ignored and never deleted; a label off the markets' list is never looked under, and no profile is made under one", async () => {
+    const p = await verified()
+    const tutor = await makeProfile(w, p.seed, OFFERS, proveHere)
+    const key = await walletKey(p.seed)
+    const view = await readFolder([w.host], key.address, Date.now())
+    const path = 'label/00000000000000000000000000000000'
+    await writeAll(w.host, [entry(key, path, await lock({ label: OTHER_OFFERS, time: Date.now() }, [(await openingHalf(key.secret)).openKey]), nextTime(Date.now(), view, path))])
     freshDevice()
     expect(await enter(w, again(p), proveHere)).toEqual({ to: 'profiles' })
-    expect(device.profiles(), 'Start lists only the profile in a listed market').toEqual([tutor])
-    expect(await told()).toBe(false)
+    expect(device.profiles(), 'only what the seed finds').toEqual([tutor])
+    expect((await readFolder([w.host], key.address, Date.now())).current.get(path)?.entry.body, 'still there').not.toBeNull()
+
+    // The reference app makes one under a label no list has had: the seed never finds it.
+    const ref = new App({ seed: p.seed, hosts: [w.host], labels: markets.labels })
+    const old = 'pottery/potter'
+    await ref.fund((await mainKey(p.seed, old)).address, 1)
+    await ref.addProfile(old)
+    expect((await findProfiles(w, p.seed, await openProfiles(p.seed, w.host))).labels).toEqual([OFFERS])
+    await expect(makeProfile(w, p.seed, old, proveHere)).rejects.toThrow(NO_MARKET)
+    await expect(makeProfile(w, p.seed, 'personal', proveHere)).rejects.toThrow(NO_MARKET)
   })
 })
 
@@ -436,7 +476,7 @@ describe('Start, on a device that knows nothing', () => {
     await open(w, p.id, () => stampNumberAt(w, p.seed))
     const step = await ask(w, p.id, await stampNumberAt(w, p.seed))
     await collect(w, p.id, (await walletKey(p.seed)).address)
-    const ref = new App({ seed: p.seed, hosts: [w.host] })
+    const ref = new App({ seed: p.seed, hosts: [w.host], labels: markets.labels })
     await ref.keep(stampFromJson(JSON.parse((step as { stamps: string[] }).stamps[0]!)))
     const address = (await mainKey(p.seed, OTHER_REQUESTS)).address
     await ref.fund(address, 1)
@@ -457,7 +497,7 @@ test('what the device keeps, through all of it: its own keys, and nothing of the
   await makeProfile(w, p.seed, OTHER_OFFERS, proveHere)
   const after = JSON.stringify({ ...localStorage })
   expect(Object.keys(localStorage).sort()).toEqual(['forest.counted', 'forest.folder', 'forest.passkey', 'forest.passkeys', 'forest.profiles', 'forest.read', 'forest.seen'])
-  expect([device.folder()?.address, Object.values(device.folder()?.labels ?? {})], "the Profiles folder's address, and its one label entry read here").toEqual([(await walletKey(p.seed)).address, [OTHER_OFFERS]])
+  expect(device.folder(), "the Profiles folder's address alone").toEqual({ address: (await walletKey(p.seed)).address })
   expect([device.cursors(), device.seen()], 'the profile made here, marked new from its start').toEqual([{ [(await mainKey(p.seed, OTHER_OFFERS)).address]: 0 }, { [(await mainKey(p.seed, OTHER_OFFERS)).address]: 0 }])
   const hex = (b: Uint8Array) => Buffer.from(b).toString('hex')
   const secrets = [hex(p.seed), Buffer.from(p.seed).toString('base64url'), hex((await walletKey(p.seed)).secret), hex((await mainKey(p.seed, OTHER_OFFERS)).secret), String(stampFromJson(JSON.parse((step as { stamps: string[] }).stamps[0]!)).signature.S)]

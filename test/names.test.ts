@@ -13,6 +13,7 @@ import { App } from '../services/mcp/test/app.ts'
 import * as device from '../src/device.ts'
 import { NAMES_PATH, NAME_MOST, saveName } from '../src/flows/names.ts'
 import { openProfiles, walletKey } from '../src/flows/profiles.ts'
+import { markets } from '../src/markets.ts'
 import { readView } from '../src/services/host.ts'
 import { ONE_ROLE, OTHER_OFFERS, OTHER_REQUESTS, split } from './labels.ts'
 import { type World, freshDevice, verifiedWith, world } from './world.ts'
@@ -47,7 +48,7 @@ test("a name saved: one locked entry in the Profiles folder, locked to it alone,
   const theirs = await readView(w.host, p.profiles[0]!.address)
   expect([...theirs.current.keys()].filter((path) => path.startsWith(NAMES_PATH)), "nothing of it in the person's profile").toEqual([])
 
-  const found = await App.find(p.seed, [w.host])
+  const found = await App.find(p.seed, [w.host], markets.labels)
   expect(found.labels, 'the reference app finds the same profiles beside it').toEqual([ONE_ROLE])
   expect(found.stamps).toHaveLength(1)
 })

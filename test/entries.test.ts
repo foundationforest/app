@@ -13,6 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
 
 import type { Body } from '@foundationforest/folders'
+import { mainKey } from '@foundationforest/keys'
 
 import { loadMarkets } from '../markets/build/dist/index.js'
 import * as device from '../src/device.ts'
@@ -83,10 +84,11 @@ describe('a listing', () => {
     const me = p.profiles[0]!
     await check(w, me, 'listing', MATHS, [me])
     expect(loadMarkets().checkEntry(NAME, lessons.offer.role, 'listing', MATHS), 'the Node entry agrees').toBeNull()
-    const before = await w.balance(me.address)
+    const key = await mainKey(p.seed, me.label)
+    const before = await w.balance(key)
     const path = await post(w, p.seed, me, 'listing', MATHS)
     expect(path).toMatch(/^listing\/[0-9a-f]{32}$/)
-    expect(await w.balance(me.address), "paid from the profile's folder").toBeLessThan(before)
+    expect(await w.balance(key), "paid from the profile's folder").toBeLessThan(before)
     const [posted] = await readEntries(w, me.address)
     expect([posted?.path, posted?.kind, posted?.body, posted?.key]).toEqual([path, 'listing', MATHS, undefined])
 
@@ -96,10 +98,10 @@ describe('a listing', () => {
     expect(after.map((x) => [x.path, x.body.description])).toEqual([[path, edited.description]])
     expect(after[0]!.time).toBeGreaterThan(posted!.time)
 
-    const kept = await w.balance(me.address)
+    const kept = await w.balance(key)
     await unpost(w, p.seed, me, path)
     expect(await readEntries(w, me.address)).toEqual([])
-    expect(await w.balance(me.address), 'a delete is free').toBe(kept)
+    expect(await w.balance(key), 'a delete is free').toBe(kept)
   })
 
   test('before the unlock: a field that does not fit, in red, by its name; a listing with nothing in it, quiet; no field demanded', async () => {
@@ -294,7 +296,7 @@ describe('photos', () => {
       const path = newPath('listing')
       const stray = photo(1_000)
       await expect(post(pricey, p.seed, me, 'listing', body, path, [stray]), 'bytes no entry names').rejects.toThrow()
-      const wallet = (await walletKey(p.seed)).address
+      const wallet = await walletKey(p.seed)
       const before = await pricey.balance(wallet)
       expect(await post(pricey, p.seed, me, 'listing', body, path, newPhotos(body, picked))).toBe(path)
       expect(await pricey.balance(wallet), 'the wallet topped the profile up for the photo').toBeLessThan(before - 0.9)

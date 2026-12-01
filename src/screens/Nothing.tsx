@@ -3,11 +3,12 @@
 // is theirs says it on the screen it opens (Offer.tsx, Thread.tsx).
 
 import { Line, Top } from '../ui.tsx'
+import { NO_MARKET } from '../words.ts'
 
 /** What a link that matches nothing says. */
 export const NOT_YOUR_LISTING = "This listing isn't one of yours."
 export const NO_CONVERSATION = 'You have no conversation with this profile.'
-export const NO_MARKET = 'Forest has no such market.'
+export { NO_MARKET }
 
 export function Nothing({ said, onBack }: { said: string; onBack: () => void }) {
   return (

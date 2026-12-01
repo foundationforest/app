@@ -24,6 +24,7 @@ import { whoIs } from '../src/flows/inbox.ts'
 import { makeProfile } from '../src/flows/profile.ts'
 import { openProfiles, walletKey } from '../src/flows/profiles.ts'
 import { NotPassed, TRIES, Unpaid, advance, ask, cancel, consentOf, creditLines, creditsOf, faceTryLeft, finish, idCheckOf, open, pay, priceText, resume, stampNumberAt, stepOf } from '../src/flows/verify.ts'
+import { markets } from '../src/markets.ts'
 import { about } from '../src/services/verifier.ts'
 import { Said } from '../src/words.ts'
 import { OFFERS, OTHER_OFFERS, OTHER_REQUESTS } from './labels.ts'
@@ -130,7 +131,7 @@ describe('the checks, as the box runs them', () => {
     expect(device.checks()).toEqual(['face'])
 
     const wallet = (await walletKey(p.seed)).address
-    const before = await w.balance(wallet)
+    const before = await w.balance(await walletKey(p.seed))
     const secret = await sold(p)
     const unpaidOne = device.under()!.payment!
     expect(unpaidOne).toMatch(/^cs_test_/)
@@ -147,7 +148,7 @@ describe('the checks, as the box runs them', () => {
     expect(stepOf(p.id)).toEqual({ at: 'away' })
     expect(await advance(w, p.id, p.seed, proveHere), 'the stamp kept, every profile showing it').toBeNull()
 
-    const gained = (await w.balance(wallet)) - before
+    const gained = (await w.balance(await walletKey(p.seed))) - before
     expect(gained, "the ID check's gift in the wallet, less the stamp's write").toBeGreaterThan(ID_CREDITS - 0.1)
     expect(gained).toBeLessThan(ID_CREDITS)
     expect(w.payments!.state(payment), 'its price taken').toBe('taken')
@@ -158,7 +159,7 @@ describe('the checks, as the box runs them', () => {
       expect(strongest((await readCard(w, address))!.checks), 'its strongest check, the ID').toBe('id')
       expect((await whoIs(w, address, checkHere)).who?.checks, 'and anyone who reads it sees both badges').toEqual(['face', 'id'])
     }
-    const found = await App.find(p.seed, [w.host])
+    const found = await App.find(p.seed, [w.host], markets.labels)
     expect(found.stamps.map((s) => stampFromJson(JSON.parse(s)).verifier).sort(), 'the reference app finds both stamps').toEqual(keys)
     expect(device.under(), 'nothing of the verification left').toBeNull()
     expect(device.checks()).toEqual(['face', 'id'])
@@ -181,7 +182,7 @@ describe('the checks, as the box runs them', () => {
     const p = person('grace')
     await paid(p)
     await checked(p)
-    expect(await resume(w, p.id, p.seed, proveHere)).toEqual({ verified: true, labels: [] })
+    expect(await resume(w, p.id, p.seed, proveHere)).toEqual({ verified: true, found: { labels: [], profiles: [] } })
     expect(device.checks(), 'both, from one check').toEqual(['face', 'id'])
     expect(device.passkey()).toBe(p.id)
     expect((await openProfiles(p.seed, w.host)).stamps.length).toBe(2)
@@ -327,7 +328,7 @@ describe('the checks, as the box runs them', () => {
     await expect(advance(w, p.id, p.seed, closed)).rejects.toThrow('the page closed')
     expect(stepOf(p.id)).toEqual({ at: 'kept' })
     expect(await shown(made.address)).toEqual([w.keys.face])
-    expect(await resume(w, p.id, p.seed, proveHere)).toEqual({ verified: true, labels: [OTHER_REQUESTS] })
+    expect(await resume(w, p.id, p.seed, proveHere)).toMatchObject({ verified: true, found: { labels: [OTHER_REQUESTS] } })
     expect(await shown(made.address)).toEqual([w.keys.face, w.keys.id].sort())
     expect(device.under()).toBeNull()
   })

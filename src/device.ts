@@ -1,7 +1,8 @@
 // What this device keeps, in localStorage, none of it secret: the id of the passkey in use and of
 // every passkey this device has made or used (so Start asks for those), the person's profiles'
-// labels and addresses, the Profiles folder's address and the label entries it has read there, with
-// when each was made (the entry says), how they are verified, of each ID stamp the kind of document
+// labels and addresses, with when each was made as far as this device knows (made here, or as a
+// label entry read before the Profiles folder stopped listing profiles said), the Profiles folder's
+// address, how they are verified, of each ID stamp the kind of document
 // and its own name for it, its country, when it runs out and the path of its entry (from the stamp's
 // facts, a copy, so Your checks lists them with nothing unlocked; never the name, birth date or number
 // on it), their AI apps (each one's name, when it connected, its connection folder's address and its
@@ -18,15 +19,15 @@
 // the Profiles folder's own the same way (flows/deletion.ts), so Your data counts its days with
 // nothing unlocked; and the currency a listing's price was last posted in here, which the next
 // price opens on (currency.ts); and the personal profile's address, so Credits counts its balance,
-// though it is never listed among the profiles (trust.ts). Nothing of where a listing's place is: its centre is
+// though it is never listed among the profiles (trust.ts); and the credits the person held, the last
+// time this device read them with the seed (balance.ts), so Credits shows them with nothing unlocked.
+// Nothing of where a listing's place is: its centre is
 // moved from the seed alone (near.ts). Never the seed, its 24 words, a key, a stamp or a message;
 // but a test seed, one the config lists, whose words are no secret, so every tab of this browser is
 // in until the person leaves it (test-seed.ts).
 //
-// A label entry in the Profiles folder that this device never read, or whose label it doesn't list,
-// is a profile made elsewhere, on another device with the same seed: Profiles offers to read them
-// then (flows/elsewhere.ts). Each entry read is kept with its label, since the folder is opened
-// by flows that save no profile here (an AI app's ticks, the verification): read is not listed.
+// The profiles are found from the seed at every unlock (flows/found.ts): what it finds takes the
+// place of what the device listed, so one made on another device shows, and one deleted there goes.
 //
 // An access key the person's profile entries list that this device doesn't know was made
 // elsewhere, by another browser with the same seed: the next unlock finds its AI app
@@ -37,7 +38,7 @@
 // shows as new; one made here is marked at the start, so all that comes to it is.
 //
 // Anything else in this origin's storage is not this app's, or no longer: each start clears it
-// (`cleanOld`).
+// (`cleanOld`), and what it kept before in another shape it keeps in this one.
 
 import { hex } from '@foundationforest/folders'
 
@@ -48,9 +49,10 @@ import { RELOADED } from './version.ts'
 
 export type { Check }
 
-export type Profile = { label: string; address: string }
-/** The Profiles folder, as this device last opened it: its address (the wallet's), and each label entry it read there, by the random id of its path, with its label, and when it says the profile was made. Never a key. */
-export type Folder = { address: string; labels: Record<string, string>; made: Record<string, number> }
+/** One of the person's profiles: its label and address, and when it was made, as far as this device knows: made here, or as a label entry read before said; none for one found. */
+export type Profile = { label: string; address: string; made?: number }
+/** The Profiles folder, as this device last opened it: its address (the wallet's). Never a key. */
+export type Folder = { address: string }
 /** An AI app connected: its connection folder's address, the AI app's name, when it connected, and the labels of the profiles it acts for. Never a key. */
 export type Connection = { address: string; name: string; time: number; labels: string[] }
 export type Theme = 'device' | 'light' | 'dark'
@@ -87,6 +89,8 @@ const KEYS = {
   deletion: 'forest.deletion',
   backupAsked: 'forest.backupAsked',
   currency: 'forest.currency',
+  // The credits the wallet and the profiles held together, as last read with the seed (balance.ts).
+  credits: 'forest.credits',
   // The personal profile's address, once made or found (trust.ts): never one of `profiles`.
   personal: 'forest.personal',
   // A test seed in use: its id and its seed, in hex (test-seed.ts).
@@ -160,8 +164,24 @@ export function testSeed(id: string): Uint8Array | null {
   }
 }
 
-export const profiles = (): Profile[] => read<Profile[]>(KEYS.profiles, [])
-export const saveProfiles = (list: Profile[]) => write(KEYS.profiles, [...new Map(list.map((p) => [p.label, p])).values()].sort((a, b) => a.label.localeCompare(b.label)))
+const isProfile = (v: unknown): v is Profile => {
+  const p = v as Profile | null
+  return typeof p?.label === 'string' && typeof p.address === 'string'
+}
+
+export const profiles = (): Profile[] =>
+  read<unknown[]>(KEYS.profiles, [])
+    .filter(isProfile)
+    .map((p) => ({ label: p.label, address: p.address, ...(Number.isSafeInteger(p.made) && { made: p.made }) }))
+/** The profiles listed from now, each keeping when this device knows it was made, when given none. */
+export function saveProfiles(list: Profile[]): void {
+  const made = new Map(profiles().flatMap((p) => (p.made === undefined ? [] : [[p.label, p.made] as const])))
+  const kept = [...new Map(list.map((p) => [p.label, p])).values()].map((p) => {
+    const t = p.made ?? made.get(p.label)
+    return { label: p.label, address: p.address, ...(t !== undefined && { made: t }) }
+  })
+  write(KEYS.profiles, kept.sort((a, b) => a.label.localeCompare(b.label)))
+}
 export const addProfile = (p: Profile) => saveProfiles([...profiles().filter((q) => q.label !== p.label), p])
 /** A profile deleted: this device lists it no more. */
 export const dropProfile = (label: string) => saveProfiles(profiles().filter((p) => p.label !== label))
@@ -176,33 +196,20 @@ export const keepPersonal = (address: string) => personal() !== address && write
 /** The Profiles folder, once this device has opened it; else null. */
 export const folder = (): Folder | null => {
   const f = read<Folder | null>(KEYS.folder, null)
-  if (typeof f?.address !== 'string' || typeof f.labels !== 'object' || f.labels === null) return null
-  const made = typeof f.made === 'object' && f.made !== null ? f.made : {}
-  return {
-    address: f.address,
-    labels: Object.fromEntries(Object.entries(f.labels).filter((e): e is [string, string] => typeof e[1] === 'string')),
-    made: Object.fromEntries(Object.entries(made).filter((e): e is [string, number] => Number.isSafeInteger(e[1]))),
-  }
+  return typeof f?.address === 'string' ? { address: f.address } : null
 }
-/** The Profiles folder at `address` opened, with these label entries read in it, by id, and when each says its profile was made: kept beside those read before, unless they were another folder's. */
-export function readLabels(address: string, labels: Record<string, string>, made: Record<string, number> = {}): void {
-  const was = folder()
-  const same = was?.address === address
-  write(KEYS.folder, { address, labels: { ...(same ? was.labels : {}), ...labels }, made: { ...(same ? was.made : {}), ...made } })
-}
+/** The Profiles folder at `address` opened. */
+export const keepFolder = (address: string) => folder()?.address !== address && write(KEYS.folder, { address })
 
-/** When the profile of each label was made, as the label entries this device read say: the earliest, for a label written twice. */
-export function madeOf(): Record<string, number> {
-  const f = folder()
-  const out: Record<string, number> = {}
-  if (!f) return out
-  for (const [id, label] of Object.entries(f.labels)) {
-    const t = f.made[id]
-    const before = out[label]
-    if (label && t !== undefined && (before === undefined || t < before)) out[label] = t
-  }
-  return out
+/** When the profile of each label was made, as far as this device knows. */
+export const madeOf = (): Record<string, number> => Object.fromEntries(profiles().flatMap((p) => (p.made === undefined ? [] : [[p.label, p.made]])))
+
+/** The credits the person held, the wallet and every profile together, as this device last read them with the seed; null before it has. */
+export const credits = (): number | null => {
+  const n = read<unknown>(KEYS.credits, null)
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null
 }
+export const keepCredits = (n: number) => write(KEYS.credits, n)
 
 /** How the person is verified: the checks whose stamps their Profiles folder holds from the verifier's current keys, as this device last worked them out. */
 export const checks = (): Check[] => {
@@ -367,15 +374,32 @@ export const under = (): Under | null => {
 export const keepUnder = (u: Under) => write(KEYS.under, u)
 export const endUnder = () => write(KEYS.under, undefined)
 
-/** Forget this device, or leave a test seed: the test seed, the profiles, the personal profile's address, and the Profiles folder, the names given others, the morning email, a face deletion's day, how they are verified and their ID stamps, the AI apps and the keys it knows of, what was new on each, what it knew of the passkeys it made, the theme, the last currency used, the passkey in use and any verification under way. The ids of the passkeys it knows stay, so Start asks for them and never makes a second one. */
+/** Forget this device, or leave a test seed: the test seed, the profiles, the personal profile's address, the credits last read, and the Profiles folder, the names given others, the morning email, a face deletion's day, how they are verified and their ID stamps, the AI apps and the keys it knows of, what was new on each, what it knew of the passkeys it made, the theme, the last currency used, the passkey in use and any verification under way. The ids of the passkeys it knows stay, so Start asks for them and never makes a second one. */
 export function forget(): void {
-  for (const key of [KEYS.test, KEYS.passkey, KEYS.profiles, KEYS.personal, KEYS.ids, KEYS.folder, KEYS.names, KEYS.email, KEYS.deletion, KEYS.checks, KEYS.connections, KEYS.known, KEYS.read, KEYS.seen, KEYS.backups, KEYS.theme, KEYS.currency, KEYS.under]) store().removeItem(key)
+  for (const key of [KEYS.test, KEYS.passkey, KEYS.profiles, KEYS.personal, KEYS.credits, KEYS.ids, KEYS.folder, KEYS.names, KEYS.email, KEYS.deletion, KEYS.checks, KEYS.connections, KEYS.known, KEYS.read, KEYS.seen, KEYS.backups, KEYS.theme, KEYS.currency, KEYS.under]) store().removeItem(key)
   globalThis.dispatchEvent?.(new Event(CHANGED))
 }
 
-/** Clears, at every start, any key in localStorage or sessionStorage that is not one of this app's, so one it stops using goes too. */
+/**
+ * Clears, at every start, any key in localStorage or sessionStorage that is not one of this app's, so
+ * one it stops using goes too; and keeps in its new shape what it kept before in another: the label
+ * entries it read in the Profiles folder, kept while the folder listed profiles, become when each
+ * profile was made, the earliest for a label read twice, and are read no more.
+ */
 export function cleanOld(): void {
   const s = store()
+  const was = read<{ address?: unknown; labels?: unknown; made?: unknown } | null>(KEYS.folder, null)
+  if (was && typeof was === 'object' && ('labels' in was || 'made' in was)) {
+    const labels = typeof was.labels === 'object' && was.labels !== null ? (was.labels as Record<string, unknown>) : {}
+    const times = typeof was.made === 'object' && was.made !== null ? (was.made as Record<string, unknown>) : {}
+    const made: Record<string, number> = {}
+    for (const [id, label] of Object.entries(labels)) {
+      const t = times[id]
+      if (typeof label === 'string' && label && Number.isSafeInteger(t) && (made[label] === undefined || (t as number) < made[label]!)) made[label] = t as number
+    }
+    if (Object.keys(made).length) saveProfiles(profiles().map((p) => (p.made === undefined && made[p.label] !== undefined ? { ...p, made: made[p.label] } : p)))
+    write(KEYS.folder, typeof was.address === 'string' ? { address: was.address } : undefined)
+  }
   const known: string[] = Object.values(KEYS)
   for (const key of Object.keys(s)) if (!known.includes(key)) s.removeItem(key)
   const session = globalThis.sessionStorage

@@ -48,8 +48,6 @@ test("the CSP: the page reaches its own origin, its verifier, host, connector an
     // No AI app has a page for adding Forest yet: both buttons open Add manually.
     addPages: {},
     index: 'https://index.forest.foundation',
-    indexDays: { reports: 30, trust: 30 },
-    indexPass: 30,
     renewWait: [30, 120],
     tiles: 'https://tiles.openfreemap.org',
     privacy: 'https://forest.foundation/privacy',

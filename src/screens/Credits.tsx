@@ -4,7 +4,9 @@
 // "a month". Where this copy sells credits (config.ts, `buyCredits`, off while paying by card isn't
 // there yet): Buy more credits, strong green, which opens in place its two buys, 500 credits for
 // $5 USD and 2,500 credits for $20 USD, and a small Terms link, to what buying credits agrees to.
-// Nothing here asks the passkey: every balance is public.
+// Nothing here asks the passkey: with the seed held, every balance is read with its folder's key;
+// with none, the total the device kept from the last read shows, and no balance is asked of the host;
+// before any was read on this device, the title alone, until the next unlock reads it (balance.ts).
 
 import { useState } from 'react'
 
@@ -29,7 +31,7 @@ export function Credits({ onBack }: { onBack: () => void }) {
       <Top onBack={onBack} clear>
         <h1>Credits</h1>
       </Top>
-      {held === null ? (
+      {held === 'none' ? null : held === 'reading' ? (
         <Loader big />
       ) : held === 'failed' ? (
         <p className="line">Can't reach the host. Try again.</p>

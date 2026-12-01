@@ -9,8 +9,11 @@
 // And its two lists, each served whole (/v1/lists/reports and /v1/lists/trust), which the person's
 // device proves its reports and copies its trust from, so the index never learns which profiles are
 // one person's: the app never asks it about one profile's place in a list, and never about the
-// personal profile at all. Of a market profile, the app reads what the index made of the trust proof
-// its profile entry shows, from the page it reads for its rating.
+// personal profile at all. Each list also says the index's two settings for it, which the app's
+// trust keeping follows: how many days old a signing a proof on it may name and still count when it
+// is not the newest (`proofDays`), and the seconds between the end of one of its passes and the start
+// of the next (`readSeconds`). Of a market profile, the app reads what the index made of the trust
+// proof its profile entry shows, from the page it reads for its rating.
 
 import type { Body } from '@foundationforest/folders'
 
@@ -92,12 +95,21 @@ export async function readListing(origin: string, address: string): Promise<Inde
 
 /** An index's signing of one of its lists: its key's address, the root as 32 bytes in hex, the time it signed it with, in ms, and its signature in base64url. */
 export type Signed = { index: string; root: string; time: number; signature: string }
-/** The reports list as served: its signing, the labels a proof on it walks, and each reported market profile with what its reports weigh, in hundredths. */
-export type ReportsList = Signed & { labels: string[]; leaves: Array<{ profile: string; reports: number }> }
-/** The trust list as served: its signing, and each person with numbers, by their personal profile: trust and voice, 0 to 100, and New, 1 or 0. */
-export type TrustList = Signed & { leaves: Array<{ profile: string; trust: number; voice: number; new: number }> }
+/** What a list says of the index's settings for it: how many days old a signing a proof on it may name and still count when it is not the newest, and the seconds between the end of one of its passes and the start of the next. */
+export type Settings = { proofDays: number; readSeconds: number }
+/** The reports list as served: its signing, its settings, the labels a proof on it walks, and each reported market profile with what its reports weigh, in hundredths. */
+export type ReportsList = Signed & Settings & { labels: string[]; leaves: Array<{ profile: string; reports: number }> }
+/** The trust list as served: its signing, its settings, and each person with numbers, by their personal profile: trust and voice, 0 to 100, and New, 1 or 0. */
+export type TrustList = Signed & Settings & { leaves: Array<{ profile: string; trust: number; voice: number; new: number }> }
 
 const isWhole = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
+
+/** A list's settings, as served, or null when they are not that shape: a window of at least a day, and whole seconds. */
+function settingsOf(page: Record<string, unknown>): Settings | null {
+  const { proofDays, readSeconds } = page
+  if (!isWhole(proofDays) || proofDays < 1 || !isWhole(readSeconds)) return null
+  return { proofDays, readSeconds }
+}
 
 /** A signing's fields, as served, or null when one is not that shape. */
 function signedOf(page: Record<string, unknown>): Signed | null {
@@ -125,10 +137,11 @@ export async function readReportsList(origin: string): Promise<ReportsList | nul
   const page = await listPage(origin, 'reports')
   if (!page) return null
   const signed = signedOf(page)
+  const settings = settingsOf(page)
   const { labels, leaves } = page
-  if (!signed || !Array.isArray(labels) || !labels.every((l) => typeof l === 'string') || !Array.isArray(leaves)) throw new Unreachable(SERVICE)
+  if (!signed || !settings || !Array.isArray(labels) || !labels.every((l) => typeof l === 'string') || !Array.isArray(leaves)) throw new Unreachable(SERVICE)
   if (!leaves.every((l) => isObject(l) && typeof l.profile === 'string' && isWhole(l.reports))) throw new Unreachable(SERVICE)
-  return { ...signed, labels: labels as string[], leaves: (leaves as Array<{ profile: string; reports: number }>).map(({ profile, reports }) => ({ profile, reports })) }
+  return { ...signed, ...settings, labels: labels as string[], leaves: (leaves as Array<{ profile: string; reports: number }>).map(({ profile, reports }) => ({ profile, reports })) }
 }
 
 /** The index's trust list, whole, as served; null before its first signing. */
@@ -136,9 +149,10 @@ export async function readTrustList(origin: string): Promise<TrustList | null> {
   const page = await listPage(origin, 'trust')
   if (!page) return null
   const signed = signedOf(page)
+  const settings = settingsOf(page)
   const { leaves } = page
-  if (!signed || !Array.isArray(leaves) || !leaves.every((l) => isObject(l) && typeof l.profile === 'string' && isWhole(l.trust) && isWhole(l.voice) && isWhole(l.new))) throw new Unreachable(SERVICE)
-  return { ...signed, leaves: (leaves as TrustList['leaves']).map(({ profile, trust, voice, new: fresh }) => ({ profile, trust, voice, new: fresh })) }
+  if (!signed || !settings || !Array.isArray(leaves) || !leaves.every((l) => isObject(l) && typeof l.profile === 'string' && isWhole(l.trust) && isWhole(l.voice) && isWhole(l.new))) throw new Unreachable(SERVICE)
+  return { ...signed, ...settings, leaves: (leaves as TrustList['leaves']).map(({ profile, trust, voice, new: fresh }) => ({ profile, trust, voice, new: fresh })) }
 }
 
 /** What the index said of one proof on a profile entry: `counts`, or why not. */

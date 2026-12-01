@@ -5,7 +5,7 @@
 // retired key's), a verification of it is made on the device for that profile and added beside the
 // ones the entry has; then the entry is written again, as the reference app writes one (its other
 // fields as they were), free at the host, which never refuses a later profile entry but for its
-// size.
+// size. Every profile is one the seed finds (found.ts), the personal profile among them.
 
 import { type Body, proofsOf } from '@foundationforest/folders'
 import { mainKey } from '@foundationforest/keys'
@@ -15,7 +15,6 @@ import { readView } from '../services/host.ts'
 import { counted, stamps as standard } from '../services/verifier.ts'
 import type { Prove } from './profile.ts'
 import { rewrite } from './profile-entry.ts'
-import type { Opened } from './profiles.ts'
 
 /** The most proofs a profile entry carries (the standard's profile entry). */
 export const MAX_PROOFS = 4
@@ -53,8 +52,8 @@ export function withVerifications(body: Body, added: Body[]): Body[] {
 /** The verifier keys a profile entry's verifications are from. */
 const shownBy = (body: Body) => new Set(proofsOf(body).filter((p) => p.circuit === 'verification').map((p) => p.verifier))
 
-/** Each profile `folder` lists, made to show each stamp it holds from the verifier's current keys. Gives back how many profile entries were written again. */
-export async function showStamps(s: Services, seed: Uint8Array, folder: Pick<Opened, 'labels' | 'stamps'>, prove: Prove): Promise<number> {
+/** Each profile of `labels`, the person's profiles found, made to show each of `stamps`, the Profiles folder's, from the verifier's current keys. Gives back how many profile entries were written again. */
+export async function showStamps(s: Services, seed: Uint8Array, folder: { labels: string[]; stamps: string[] }, prove: Prove): Promise<number> {
   const { stampFromJson } = await standard()
   const held = (await counted(s.verifier, folder.stamps)).map((text) => ({ text, key: stampFromJson(JSON.parse(text)).verifier }))
   let written = 0

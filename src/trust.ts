@@ -10,8 +10,7 @@
 // In order, for a person with a stamp that counts and a market profile, never a test seed:
 //   1. the index's two lists, whole; with none, nothing more;
 //   2. the personal profile's reports proof, when it has none or it is due (flows/trust.ts), on the
-//      reports list, a slice of four labels at a time; the personal profile made with it the first time,
-//      its label in the Profiles folder;
+//      reports list, a slice of four labels at a time; the personal profile made with it the first time;
 //   3. once a reports proof is written, here or in the three passes before: the trust list read
 //      again each pass until it holds the personal profile's numbers (the first time), or once,
 //      three passes on (a reports proof made again, whose numbers may or may not move);
@@ -19,14 +18,18 @@
 // A write that adds the first proof of its kind goes at once: the profile shows Outdated until then,
 // and making it gave its time away already. A proof made again waits first, after the last profile
 // entry this page wrote, a time picked at random between the config's two (`renewWait`), so a
-// person's profile entries are never written in one burst.
+// person's profile entries are never written in one burst. The index's own settings, the seconds
+// between its passes and how old a signing a proof may name, are its lists' (services/index.ts).
+// The person's market profiles are those the seed finds (flows/found.ts): the unlock's own find,
+// when it hands it over, else one of its own.
 
 import { mainKey } from '@foundationforest/keys'
 
 import { config } from './config.ts'
 import { keepPersonal, passkey } from './device.ts'
+import type { Found } from './flows/found.ts'
 import { lastWritten } from './flows/profile-entry.ts'
-import { labelPersonal, leafOf, makePersonal, personOf, personalOf, reportsDue, reportsItem, shownOf, showProof, slicesOf, totalOf, trustDue, trustItem } from './flows/trust.ts'
+import { leafOf, makePersonal, personOf, personalOf, reportsDue, reportsItem, shownOf, showProof, slicesOf, totalOf, trustDue, trustItem } from './flows/trust.ts'
 import { ifHeld, isHeldFor } from './held.ts'
 import { PERSONAL } from './markets.ts'
 import { proveBehind, sliceBehind, trustBehind } from './proof/prove.ts'
@@ -58,14 +61,14 @@ function shuffled<T>(list: T[]): T[] {
 let running = false
 let again = false
 
-/** The keeping, started; while it runs, run once more after it. */
-export function keepTrust(): void {
+/** The keeping, started, on the profiles `found` when an unlock's find hands them over; while it runs, run once more after it. */
+export function keepTrust(found?: Found): void {
   if (running) {
     again = true
     return
   }
   running = true
-  void keep()
+  void keep(found)
     .catch(() => undefined)
     .finally(() => {
       running = false
@@ -76,7 +79,7 @@ export function keepTrust(): void {
     })
 }
 
-async function keep(): Promise<void> {
+async function keep(found?: Found): Promise<void> {
   const id = passkey()
   if (!id || !isHeldFor(id)) return
   /** `action` with the seed held, as the page's own work; the keeping stops when it is no longer held. */
@@ -86,7 +89,7 @@ async function keep(): Promise<void> {
     return r.r
   }
   const s = config
-  const person = await held((seed) => personOf(s, seed))
+  const person = await held((seed) => personOf(s, seed, found))
   if (!person) return
   // 1. The two lists.
   const [reports, trust] = await Promise.all([readReportsList(s.index), readTrustList(s.index)])
@@ -95,13 +98,13 @@ async function keep(): Promise<void> {
   // 2. The personal profile's reports proof.
   const personal = await held((seed) => personalOf(s, seed))
   keepPersonal(personal.address)
-  if (personal.body) await labelPersonal(s, person)
-  const passMs = s.indexPass * 1000
+  // The index's settings, as its lists say them: the seconds between its passes, and how old a signing a proof may name.
+  const passMs = trust.readSeconds * 1000
   const total = await held((seed) => totalOf(seed, reports))
   const shown = shownOf(personal.body, 'reports')
   const counted = !!leafOf(trust, personal.address)
   let wrote = false
-  if (!personal.body || reportsDue(shown, { list: reports, total, trust, personal: personal.address, written: personal.written, passMs, days: s.indexDays.reports, now: Date.now() })) {
+  if (!personal.body || reportsDue(shown, { list: reports, total, trust, personal: personal.address, written: personal.written, passMs, days: reports.proofDays, now: Date.now() })) {
     const slices = []
     for (const labels of slicesOf(reports.labels)) slices.push(await held((seed) => sliceBehind(seed, labels, reports)))
     const item = reportsItem(reports, slices)
@@ -119,7 +122,7 @@ async function keep(): Promise<void> {
     for (;;) {
       list = (await readTrustList(s.index)) ?? list
       if (leafOf(list, personal.address)) break
-      await sleep(passMs)
+      await sleep(list.readSeconds * 1000)
       await held(async () => true)
     }
   }
@@ -134,7 +137,7 @@ async function keep(): Promise<void> {
     if (!body) continue
     const showing = shownOf(body, 'trust')
     const counts = typeof showing?.time === 'number' ? await trustCounts(s.index, address, showing.time).catch(() => null) : null
-    if (!trustDue(showing, { list, numbers, counts, days: s.indexDays.trust, now: Date.now() })) continue
+    if (!trustDue(showing, { list, numbers, counts, days: list.proofDays, now: Date.now() })) continue
     const copied = await held((seed) => trustBehind(seed, list, label))
     if (showing) await pause()
     await held((seed) => showProof(s, seed, label, trustItem(list, copied)))

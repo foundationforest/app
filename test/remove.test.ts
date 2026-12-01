@@ -1,8 +1,9 @@
 // Delete profile (flows/remove.ts), against services' own host and verifier in this process
 // (world.ts): every live entry in its folder deleted at the host, its profile entry last; an AI app
 // that acted for it alone disconnected, one that acts for others too no longer acting for it; the
-// morning email counting the rest; its label out of the Profiles folder; the device listing it no
-// more; and made again, the same profile at the same address, its folder working as before.
+// morning email counting the rest; nothing written in the Profiles folder, and the seed finding it no
+// more; the device listing it no more; and made again, the same profile at the same address, its
+// folder working as before.
 
 import { randomBytes } from 'node:crypto'
 
@@ -17,7 +18,8 @@ import { connect } from '../src/flows/connect.ts'
 import { askCode, turnOn } from '../src/flows/email.ts'
 import { post } from '../src/flows/entries.ts'
 import { makeProfile } from '../src/flows/profile.ts'
-import { openProfiles } from '../src/flows/profiles.ts'
+import { findProfiles } from '../src/flows/found.ts'
+import { openProfiles, walletKey } from '../src/flows/profiles.ts'
 import { removeProfile } from '../src/flows/remove.ts'
 import { OFFERS, OTHER_OFFERS, REQUESTS } from './labels.ts'
 import { codeSentTo } from './resend.ts'
@@ -41,7 +43,7 @@ async function connected(seed: Uint8Array, labels: string[], name: string) {
 /** The paths of a folder's live entries at the host. */
 const livePaths = async (address: string) => [...liveContent(await readFolder([w.host], address, Date.now()))].map(([path]) => path).sort()
 
-test('deleted: every entry in its folder gone at the host, its AI apps and email let go of it, its label out of the Profiles folder, the device listing it no more; made again, the same profile', async () => {
+test('deleted: every entry in its folder gone at the host, its AI apps and email let go of it, nothing written in the Profiles folder and the seed finding it no more, the device listing it no more; made again, the same profile', async () => {
   const p = await verifiedWith(w, OFFERS, OTHER_OFFERS, REQUESTS)
   const [tutor, seller] = p.profiles
   await post(w, p.seed, tutor!, 'listing', { description: 'Maths, every level.' })
@@ -53,12 +55,15 @@ test('deleted: every entry in its folder gone at the host, its AI apps and email
   await turnOn(w, p.seed, pending, codeSentTo(w.sent, email), null)
   expect((await livePaths(tutor!.address)).filter((x) => x.startsWith('listing/')), 'its two listings').toHaveLength(2)
   expect(device.connections().map((c) => c.name).sort()).toEqual(['Alone', 'Both'])
+  const wallet = (await walletKey(p.seed)).address
+  const profilesFolder = await livePaths(wallet)
 
   await removeProfile(w, p.seed, tutor!)
 
   expect(await livePaths(tutor!.address), 'nothing live in its folder, its profile entry neither').toEqual([])
   expect(device.profiles().map((x) => x.label), 'the device lists it no more').toEqual([OTHER_OFFERS, REQUESTS].sort())
-  expect((await openProfiles(p.seed, w.host)).labels, 'its label out of the Profiles folder').toEqual([OTHER_OFFERS, REQUESTS].sort())
+  expect(await livePaths(wallet), 'nothing written in the Profiles folder').toEqual(profilesFolder)
+  expect((await findProfiles(w, p.seed, await openProfiles(p.seed, w.host))).labels.sort(), 'the seed finds it no more').toEqual([OTHER_OFFERS, REQUESTS].sort())
   expect(device.connections().map((c) => [c.name, c.labels]), 'the app that acted for it alone, disconnected; the other, for the rest').toEqual([['Both', [OTHER_OFFERS]]])
   expect(device.email()?.profiles, 'the morning email counts the rest').toEqual([seller!.address])
   expect(await livePaths(seller!.address), 'the other profiles as they were').toContain('profile')

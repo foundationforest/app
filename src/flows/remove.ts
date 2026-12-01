@@ -10,16 +10,15 @@
 //      reviews, vouches and reports it wrote, its AI apps' notes, the locked copies of what it sent;
 //      deletes over live entries are free there (services' host/README.md);
 //   4. its profile entry deleted last, so nothing it signed counted for a moment without it;
-//   5. its label taken out of the Profiles folder: each `label/<id>` naming it deleted, signed by the
-//      folder's own key;
-//   6. the device lists it no more.
+//   5. the device lists it no more.
 //
-// The reviews, vouches and reports others wrote about it live in their folders, and stay. The seed
+// Nothing is written in the Profiles folder, which lists no profile: another device finds it gone at
+// its next unlock (found.ts). The reviews, vouches and reports others wrote about it live in their folders, and stay. The seed
 // gives the same address for the same market and role, so making it again makes the same profile,
 // and those come back with it.
 
 import { entry, liveContent, nextTime } from '@foundationforest/folders'
-import { mainKey, openingHalf } from '@foundationforest/keys'
+import { mainKey } from '@foundationforest/keys'
 
 import type { Services } from '../config.ts'
 import { type Profile, connections, dropProfile, email, profiles } from '../device.ts'
@@ -27,7 +26,6 @@ import { readView, writeAll } from '../services/host.ts'
 import { type Where, end, removeFrom } from './connections.ts'
 import { saveProfiles, turnOff } from './email.ts'
 import { oneAtATime } from './profile-entry.ts'
-import { opened, walletKey } from './profiles.ts'
 
 /** How many entries go in one write: the host takes up to 100 lines a request. */
 const BATCH = 50
@@ -39,7 +37,7 @@ async function deleteAll(host: string, key: Awaited<ReturnType<typeof mainKey>>,
   for (let i = 0; i < gone.length; i += BATCH) await writeAll(host, gone.slice(i, i + BATCH))
 }
 
-/** The profile `p` deleted: its AI apps and email first, then everything in its folder, its profile entry last, then its label, and the device's copy. */
+/** The profile `p` deleted: its AI apps and email first, then everything in its folder, its profile entry last, and the device's copy. */
 export async function removeProfile(s: Services & Where, seed: Uint8Array, p: Profile): Promise<void> {
   // 1. Its AI apps.
   for (const c of connections()) {
@@ -64,12 +62,6 @@ export async function removeProfile(s: Services & Where, seed: Uint8Array, p: Pr
     const now = await readView(s.host, main.address)
     if (now.current.get('profile')?.entry.body) await deleteAll(s.host, main, now, ['profile'])
   })
-  // 5. Its label, out of the Profiles folder.
-  const wallet = await walletKey(seed)
-  const folder = await readView(s.host, wallet.address)
-  const { identity } = await openingHalf(wallet.secret)
-  const labels = (await opened(folder, 'label', identity)).filter((o) => o.body.label === p.label).map((o) => o.path)
-  if (labels.length) await deleteAll(s.host, wallet, folder, labels)
-  // 6. The device.
+  // 5. The device.
   dropProfile(p.label)
 }

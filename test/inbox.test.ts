@@ -88,12 +88,13 @@ test('a message and its reply: counted with nothing unlocked, opened in one unlo
   const student = await verifiedWith(w, REQUESTS)
   const [t, s] = [tutor.profiles[0]!, student.profiles[0]!]
 
-  const [fromBefore, toBefore] = [await w.balance(s.address), await w.balance(t.address)]
+  const [from, to] = [await mainKey(student.seed, s.label), await mainKey(tutor.seed, t.label)]
+  const [fromBefore, toBefore] = [await w.balance(from), await w.balance(to)]
   const asked = await send(w, student.seed, s.label, t.address, ASK)
   expect(asked).toMatchObject({ text: ASK, mine: true })
   expect(asked.id).toMatch(/^sent\/[0-9a-f]{32}$/)
-  expect(await w.balance(s.address), "paid from the sender's folder").toBeLessThan(fromBefore)
-  expect(await w.balance(t.address), "and nothing from the recipient's").toBe(toBefore)
+  expect(await w.balance(from), "paid from the sender's folder").toBeLessThan(fromBefore)
+  expect(await w.balance(to), "and nothing from the recipient's").toBe(toBefore)
 
   expect(await newCount(w.host, [t]), 'one new, listed with nothing unlocked: the profile was made on this device').toBe(1)
   const opened = await openAll(w, tutor.seed, [t], checkHere)
@@ -179,7 +180,7 @@ test('a message refused for its price: one more credit from the wallet, and sent
     const tutor = await verifiedWith(pricey, OFFERS)
     const student = await verifiedWith(pricey, REQUESTS)
     const [t, s] = [tutor.profiles[0]!, student.profiles[0]!]
-    const wallet = (await walletKey(student.seed)).address
+    const wallet = await walletKey(student.seed)
     const before = await pricey.balance(wallet)
     await send(pricey, student.seed, s.label, t.address, 'Hello. '.repeat(100))
     expect(await pricey.balance(wallet), 'the wallet topped the profile up').toBeLessThan(before - 0.9)

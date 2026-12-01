@@ -82,6 +82,9 @@ export const VERIFIER_CODES = Object.keys(VERIFIER)
 /** Where a person's stamps all come from keys the verifier no longer signs with, Get verified's one line at the top. */
 export const CHECK_AGAIN = 'Your earlier check no longer counts: the verifier changed its keys. Check again.'
 
+/** A market or role the directory doesn't list: a link to one, or a profile asked for under a label no device looks under. */
+export const NO_MARKET = 'Forest has no such market.'
+
 /** A new profile, while no stamp of the person's counts: none is made. */
 export const CHECK_FIRST = 'Get verified first: your earlier check no longer counts.'
 

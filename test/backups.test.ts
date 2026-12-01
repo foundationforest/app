@@ -44,7 +44,7 @@ describe('a backup', () => {
   test("added as the standard's example says: backup/<id> holding its seed, its seed entry holding the first, each locked to its own folder alone; its folder funded from the wallet", async () => {
     const p = await verifiedWith(w, OFFERS)
     const first = await profilesOf(w.host, p.seed)
-    const before = await w.balance(first.key.address)
+    const before = await w.balance(first.key)
     const b = person()
     const made = { ...again(b), aaguid: 'bada5566-a7aa-401f-bd96-45619a55120d' }
     await addBackup(w, p.seed, made)
@@ -61,10 +61,10 @@ describe('a backup', () => {
     expect(await seedOf(seedEntry, theirs.identity), 'its seed entry holds the first seed').toEqual(p.seed)
     expect(await seedOf(seedEntry, mine.identity), 'locked to its own folder alone').toBeNull()
 
-    const spent = before - (await w.balance(first.key.address))
+    const spent = before - (await w.balance(first.key))
     expect(spent, "one credit to the backup's folder, and the backup/<id> entry").toBeGreaterThan(1)
     expect(spent).toBeLessThan(1.1)
-    expect(await w.balance(theirs.key.address), 'its two entries paid from it').toBeLessThan(1)
+    expect(await w.balance(theirs.key), 'its two entries paid from it').toBeLessThan(1)
 
     expect(device.passkeys(), 'the device knows it: Start asks for it, the next backup excludes it').toContain(b.id)
     expect(device.madeHere(), 'its maker, by its entry').toEqual({ [listed[0]!.id]: { maker: '1Password' } })
@@ -157,8 +157,8 @@ describe("a backup whose folder can't be written", () => {
     const p = await verifiedWith(free)
     const wallet = await walletKey(p.seed)
     // The wallet spent down below one credit, into a folder of nobody's.
-    await fund(free.host, (await walletKey(newSeed())).address, Math.floor(await free.balance(wallet.address)), wallet)
-    expect(await free.balance(wallet.address)).toBeLessThan(1)
+    await fund(free.host, (await walletKey(newSeed())).address, Math.floor(await free.balance(wallet)), wallet)
+    expect(await free.balance(wallet)).toBeLessThan(1)
 
     const b = person()
     const failed = await addBackup(free, p.seed, again(b)).catch((err: unknown) => err)
