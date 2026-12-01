@@ -10,8 +10,8 @@ import { freshDevice } from './world.ts'
 const found = vi.hoisted(() => ({ calls: [] as Array<{ seed: Uint8Array; labels: string[] | undefined }>, fail: false }))
 
 vi.mock('../src/flows/connections.ts', () => ({
-  findConnections: async (_s: unknown, seed: Uint8Array, labels?: string[]) => {
-    found.calls.push({ seed, labels })
+  findConnections: async (_s: unknown, seed: Uint8Array, profiles?: Array<{ label: string }>) => {
+    found.calls.push({ seed, labels: profiles?.map((p) => p.label) })
     if (found.fail) throw new Error('the host did not answer')
     return []
   },

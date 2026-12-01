@@ -2,14 +2,17 @@
 // the gift's buy, made before the stamp is asked for and collected with the ticket that comes back
 // (as services' loop does, e2e/e2e.ts), and a folder funded from the wallet (the reference app's
 // `fund`): a buy paid from the Profiles folder's balance, signed by its main key, its credits spent
-// into the folder. The host signed the credits blind, so it cannot tell which folder a buy went to.
-// And what anyone can read, with nothing signed: a folder's balance, and the host's prices, from its
-// directory's `forest-credit` entry, which the credits client reads only for its unit and its price.
+// into the folder. The credits say nothing of who paid for them, but the host sees the wallet fall just
+// as the folder's balance rises. A folder's balance, read with one of its keys, the credits client's
+// `balanceAt`: the host answers it to nobody else, and nothing else the app is answered gives it
+// (a spend says only how many it added). And what anyone can read, with nothing signed: the host's
+// prices, from its directory's `forest-credit` entry, which the credits client reads only for its
+// unit and its price.
 
 import { b64u } from '@foundationforest/folders'
 import type { MainKey } from '@foundationforest/keys'
 
-import { BUY_TYPE, DIRECTORY_PATH, PAYMENT_HEADER, type Pending, balancePayment, bought, buy, finish, serviceAt, spendInto } from '../../services/host/client/client.ts'
+import { BUY_TYPE, DIRECTORY_PATH, PAYMENT_HEADER, type Pending, balanceAt, balancePayment, bought, buy, finish, serviceAt, spendInto } from '../../services/host/client/client.ts'
 import { Said } from '../words.ts'
 import { Refused, Unreachable } from './http.ts'
 
@@ -75,17 +78,13 @@ export class NoCredits extends Said {
   }
 }
 
-/** A folder's balance at the host, in credits, up to six decimals: public, read by its address alone. */
-export async function balanceOf(host: string, folder: string): Promise<number> {
-  let res: Response
-  try {
-    res = await fetch(`${host}/credits/balance/${folder}`, { redirect: 'error' })
-  } catch {
+/** The balance of `key`'s folder at the host, in credits, up to six decimals: read with that key, its main key, which the host answers alone. */
+export async function balanceOf(host: string, key: MainKey): Promise<number> {
+  const credits = await balanceAt(host, key).catch(() => {
     throw new Unreachable('host')
-  }
-  const body = (await res.json().catch(() => ({}))) as { credits?: unknown; error?: string }
-  if (!res.ok || typeof body.credits !== 'number' || !Number.isFinite(body.credits)) throw new Refused('host', res.status, body.error ?? 'internal')
-  return body.credits
+  })
+  if (!Number.isFinite(credits)) throw new Unreachable('host')
+  return credits
 }
 
 /** What the host charges, in credits, for 1,000 bytes: of an entry (on its disk) and of a file (in its bucket). */

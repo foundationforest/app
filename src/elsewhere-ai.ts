@@ -28,7 +28,7 @@ onHeld(() => {
   const id = passkey()
   if (!unknown || !id || !isHeldFor(id)) return
   unknown = false
-  void ifHeld(id, (seed) => findConnections(config, seed, profiles().map((p) => p.label))).catch(() => {
+  void ifHeld(id, (seed) => findConnections(config, seed, profiles())).catch(() => {
     unknown = true
   })
 })

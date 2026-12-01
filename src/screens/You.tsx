@@ -4,7 +4,8 @@
 // `forSale`, or once it is done). Then one card of settings rows, each its icon, its name, its detail
 // under it and a caret, opening a page of its own: Your checks, with what the person holds (Face,
 // INE), or Not yet (YourChecks.tsx); Credits, with how many the wallet and every profile's folder
-// hold together, "10 credits" (Credits.tsx, balance.ts); Your AI, with the apps' names (AiApps.tsx); Passkeys, with
+// hold together, "10 credits", as last read with the seed, and no line before any was (Credits.tsx,
+// balance.ts); Your AI, with the apps' names (AiApps.tsx); Passkeys, with
 // their names, the main one first (Passkeys.tsx); Email, Every morning or Off (Email.tsx); and About
 // Forest (About.tsx); last, Appearance, with three icon buttons at its right, Auto, Light and Dark,
 // each named for screen readers, a tap applying it at once. At the foot, Forget this device, red

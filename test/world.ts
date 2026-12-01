@@ -33,10 +33,11 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { b64u } from '@foundationforest/folders'
+import { type Writer, b64u } from '@foundationforest/folders'
 import { newAccessKey, newSeed } from '@foundationforest/keys'
 import { checkVerification, proofBytes, proveVerification, stampFromJson } from '@foundationforest/proofs'
 
+import { balanceAt } from '../services/host/client/client.ts'
 import { readConfig, startHost } from '../services/host/src/host.ts'
 import type { Decision as Decided } from '../services/verifier/src/didit.ts'
 import { readConfig as verifierConfig, startVerifier } from '../services/verifier/src/service.ts'
@@ -156,8 +157,8 @@ export type World = Services & {
   connectorIdentity: string
   /** Every email the host asked the stand-in Resend to send, oldest first. */
   sent: Sent[]
-  /** A folder's balance at the host, in credits. */
-  balance(folder: string): Promise<number>
+  /** A folder's balance at the host, in credits, read with one of its keys, as the host answers it to nobody else. */
+  balance(key: Writer): Promise<number>
   /** The verifier's clock moved on by `ms`, and its sweep, run now; `now`, its clock. */
   later(ms: number): void
   sweep(): Promise<void>
@@ -242,7 +243,7 @@ export async function world({ entryPerKb, filePerKb, forSale = true, faceCredits
     connector: `http://127.0.0.1:${(connector.address() as AddressInfo).port}`,
     connectorIdentity: opening.identity,
     sent: resend.sent,
-    balance: async (folder) => ((await (await fetch(`${host}/credits/balance/${folder}`)).json()) as { credits: number }).credits,
+    balance: (key) => balanceAt(host, key),
     later: (ms) => void (skew += ms),
     sweep: () => verifier.sweep(),
     now,

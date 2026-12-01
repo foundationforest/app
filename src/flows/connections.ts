@@ -4,9 +4,10 @@
 // listed in its profile entry, and given its note, only once its access entry is written, so a write
 // that fails leaves no key listed that nothing holds. What is written is the same.
 //
-// - A connection is found from the seed alone: each profile the Profiles folder lists, its notes
-//   (key/<id>) opened with its main key, and each connection folder they name, opened with the
-//   folder's own key, which the note holds. One whose `connection` entry is gone has ended.
+// - A connection is found from the seed alone: each of the person's profiles the seed finds
+//   (found.ts), its notes (key/<id>) opened with its main key, and each connection folder they name,
+//   opened with the folder's own key, which the note holds. One whose `connection` entry is gone has
+//   ended.
 // - A profile counts in a connection while its access entry's key is listed, unended, in its
 //   profile entry: an access entry a write that failed left behind counts for nothing, and is
 //   deleted when the profile is ticked again, so the connector never takes it for the profile.
@@ -22,9 +23,9 @@ import { type AccessKey, type MainKey, accessKey, mainKey, newAccessKey, opening
 
 import type { Config } from '../config.ts'
 import { type Connection, connections, dropConnection, keepConnection, knowKeys, saveConnections, saveKnownKeys } from '../device.ts'
-import { listed as inDirectory } from '../markets.ts'
 import { openKeyOf } from '../services/connector.ts'
 import { readView, writeAll } from '../services/host.ts'
+import { type Found, findProfiles } from './found.ts'
 import { paid } from './paid.ts'
 import { rewrite } from './profile-entry.ts'
 import { openProfiles, opened, randomId, walletKey } from './profiles.ts'
@@ -36,7 +37,7 @@ export type Where = Pick<Config, 'host' | 'connector'>
 export type Conn = { key: AccessKey; connector: string; name: string }
 
 /** A connection found from the seed: its folder's address and key, its connector, the AI app's name, when it connected, its folder, and its access entries, opened. */
-export type Found = Conn & { address: string; time: number; view: View; access: Array<{ path: string; body: Body }> }
+export type Named = Conn & { address: string; time: number; view: View; access: Array<{ path: string; body: Body }> }
 
 /** The access key an access entry holds. */
 const keyOf = (a: { body: Body }) => accessKey(b64u.decode(a.body.key as string))
@@ -106,15 +107,15 @@ async function endKey(host: string, seed: Uint8Array, wallet: MainKey, label: st
 }
 
 /**
- * Every connection the person's notes name, found from the seed, each profile in `labels` read for
- * them; and, by label, the keys each profile entry lists now, unended.
+ * Every connection the person's notes name, found from the seed, each of `profiles` read for them,
+ * or taken as a find read it; and, by label, the keys each profile entry lists now, unended.
  */
-async function scan(host: string, seed: Uint8Array, labels: string[]): Promise<{ found: Found[]; listed: Map<string, Set<string>> }> {
+async function scan(host: string, seed: Uint8Array, profiles: Array<{ label: string; view?: View }>): Promise<{ found: Named[]; listed: Map<string, Set<string>> }> {
   const named = new Map<string, { key: AccessKey; connector: string }>()
   const listed = new Map<string, Set<string>>()
-  for (const label of labels) {
+  for (const { label, view: read } of profiles) {
     const main = await mainKey(seed, label)
-    const view = await readView(host, main.address)
+    const view = read ?? (await readView(host, main.address))
     listed.set(label, live(view))
     for (const n of await opened(view, 'key', (await openingHalf(main.secret)).identity)) {
       if (typeof n.body.connection !== 'string' || typeof n.body.connector !== 'string') continue
@@ -122,7 +123,7 @@ async function scan(host: string, seed: Uint8Array, labels: string[]): Promise<{
       if (key) named.set(key.address, { key, connector: n.body.connector })
     }
   }
-  const found: Found[] = []
+  const found: Named[] = []
   for (const [address, { key, connector }] of named) {
     const view = await readView(host, address)
     const head = view.current.get('connection')?.entry
@@ -135,7 +136,7 @@ async function scan(host: string, seed: Uint8Array, labels: string[]): Promise<{
 }
 
 /** The labels a connection acts for: each access entry whose key its profile entry lists now, unended. */
-async function labelsOf(c: Found, listed: Map<string, Set<string>>): Promise<string[]> {
+async function labelsOf(c: Named, listed: Map<string, Set<string>>): Promise<string[]> {
   const labels: string[] = []
   for (const a of c.access) {
     const label = a.body.label
@@ -144,13 +145,18 @@ async function labelsOf(c: Found, listed: Map<string, Set<string>>): Promise<str
   return labels
 }
 
+/** The person's profiles, found from the seed (found.ts), with their folders as the find read them. */
+const allFound = async (s: Where, seed: Uint8Array): Promise<Found> => findProfiles(s, seed, await openProfiles(seed, s.host))
+
 /**
  * The person's connections to this app's connector, found from the seed, kept on the device in
  * place of what it kept; and every key their profile entries list now, which it knows of from
- * now. `labels` are the Profiles folder's, read here when not given.
+ * now. Through `profiles`, the person's profiles found (found.ts), with their folders when a find
+ * read them, or the device's own; each found here when not given.
  */
-export async function findConnections(s: Where, seed: Uint8Array, labels?: string[]): Promise<Connection[]> {
-  const { found, listed } = await scan(s.host, seed, labels ?? (await openProfiles(seed, s.host)).labels.filter(inDirectory))
+export async function findConnections(s: Where, seed: Uint8Array, profiles?: Found | Array<{ label: string }>): Promise<Connection[]> {
+  const those = profiles ?? (await allFound(s, seed))
+  const { found, listed } = await scan(s.host, seed, Array.isArray(those) ? those : those.profiles)
   const ours: Connection[] = []
   for (const c of found) if (c.connector === s.connector) ours.push({ address: c.address, name: c.name, time: c.time, labels: await labelsOf(c, listed) })
   saveConnections(ours)
@@ -160,14 +166,14 @@ export async function findConnections(s: Where, seed: Uint8Array, labels?: strin
 
 /** The connection at `address`, found from the seed, with the keys each profile lists now. */
 async function connectionAt(s: Where, seed: Uint8Array, address: string) {
-  const { found, listed } = await scan(s.host, seed, (await openProfiles(seed, s.host)).labels)
+  const { found, listed } = await scan(s.host, seed, (await allFound(s, seed)).profiles)
   const c = found.find((x) => x.address === address)
   if (!c) throw new Error('no such connection')
   return { c, listed }
 }
 
 /** The device's connection at `address`, changed to act for `labels`. */
-function keep(c: Found, labels: string[]): void {
+function keep(c: Named, labels: string[]): void {
   const was = connections().find((d) => d.address === c.address)
   keepConnection({ address: c.address, name: was?.name ?? c.name, time: was?.time ?? c.time, labels })
 }

@@ -21,7 +21,6 @@ import { CHANGED, type Check, type Connection, type Email, type IdShown, type Pr
 import { type Card, readCard } from './flows/cards.ts'
 import { type Backup, backupsAt } from './flows/backups.ts'
 import { type IdCheck, idCheckOf } from './flows/verify.ts'
-import { anyNew, labelIds } from './flows/elsewhere.ts'
 import { type Received, newOf, rate } from './flows/feedback.ts'
 import { type Posted, readEntries } from './flows/entries.ts'
 import { onOutgrown, outgrownHeld, readOutgrown } from './flows/outgrown.ts'
@@ -289,32 +288,6 @@ export function useEntries(list: Profile[]): Record<string, Entries | undefined>
 export function useIds(): IdShown[] {
   useDevice()
   return ids()
-}
-
-/** Whether the Profiles folder holds a profile made on another device: its list read with nothing unlocked as the screen opens, and again whenever the page comes back into view. */
-export function useElsewhere(): boolean {
-  useDevice()
-  const kept = folder()
-  const address = kept?.address
-  const [ids, setIds] = useState<string[]>([])
-  useEffect(() => {
-    setIds([])
-    if (!address) return
-    let live = true
-    const look = () =>
-      labelIds(config.host, address).then(
-        (found) => live && setIds(found),
-        () => undefined,
-      )
-    const shown = () => document.visibilityState === 'visible' && void look()
-    void look()
-    document.addEventListener('visibilitychange', shown)
-    return () => {
-      live = false
-      document.removeEventListener('visibilitychange', shown)
-    }
-  }, [address])
-  return kept !== null && anyNew(ids, kept, new Set(profiles().map((p) => p.label)))
 }
 
 /** The event that has the backups read again: one was added or removed. */

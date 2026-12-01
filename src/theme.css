@@ -4516,48 +4516,6 @@ main.home .titled {
   gap: 10px;
 }
 
-/* Profiles made on another device: one yellow line, Sync profiles, round arrows at its right that
-   spin while the passkey's seed reads them. */
-button.sync {
-  justify-content: space-between;
-  width: 100%;
-  min-height: 50px;
-  padding: 0 8px 0 18px;
-  border-radius: 16px;
-  background: var(--sun-bg);
-  color: var(--on-sun);
-  box-shadow: none;
-  font-size: 15.5px;
-}
-
-button.sync > .grow {
-  text-align: left;
-}
-
-button.sync .arrows {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px currentColor;
-}
-
-button.sync .arrows .icon {
-  width: 18px;
-  height: 18px;
-}
-
-button.sync .arrows.spin .icon {
-  animation: spin 0.9s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* A profile's page: its market big, its role small with its badges after it, its rating pill with
    what is new. */
 .profile-head .ph2 .mk {

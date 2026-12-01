@@ -153,11 +153,10 @@
 //  7. A second browser, with the same passkey, answered from the first, as a phone answers through
 //     the passkey prompt's QR code, from another device: Start, then
 //     Save a passkey on this device?, in Start's own place, Save with the unlock icon, and Not now; it finds the
-//     profile and the stamp; it
-//     makes a profile of its own, nothing asked again; the first, with nothing unlocked, shows one
-//     yellow line under Profiles, Sync profiles, its round arrows at its right, no unlock icon, which,
-//     the page closed and opened again, one unlock reads, the line gone and the profiles in the order
-//     they were made.
+//     profile and the stamp from the seed, writing nothing; it makes a profile of its own, nothing
+//     asked again; the first, with nothing unlocked, shows what it listed, no Sync profiles; its next
+//     unlock finds it, after the one made here; deleted on the second, the first drops it at its next
+//     unlock; made again there, free, the first finds it again.
 //     Then a message from one of the person's profiles to another of theirs: the page opened anew,
 //     the profile's messages button asks the passkey itself, no Open, the inbox's read slowed: the loader, hidden for its first
 //     half second, then shown, alone, in the middle: at 1280px across both panes, on a phone in the
@@ -476,11 +475,12 @@ import { Resvg } from '@resvg/resvg-js'
 import { type Browser, type BrowserContext, type CDPSession, type Locator, type Page, chromium } from 'playwright'
 import { build } from 'vite'
 
-import { type Body, b64u, entry, liveContent, nextTime, proofsOf, readFolder, verificationCheck, write } from '../../standard/folders/dist/index.js'
+import { type Body, type Writer, b64u, entry, liveContent, nextTime, proofsOf, readAll, readFolder, verificationCheck, write } from '../../standard/folders/dist/index.js'
 import { isLocked, openLocked } from '../../standard/folders/dist/locked.js'
 import { exportWords, mainKey, newSeed, openingHalf } from '../../standard/keys/dist/index.js'
 import { checkVerification, stampFromJson } from '../../standard/proofs/dist/index.js'
 import { labelOf, loadMarkets, previewOf, valuesOf } from '../../markets/build/dist/index.js'
+import { balanceAt } from '../../services/host/client/client.ts'
 import { type Served, serve } from '../../services/mcp/src/server.ts'
 import { App } from '../../services/mcp/test/app.ts'
 import { REDIRECT, aiApp } from '../../services/mcp/test/setup.ts'
@@ -533,10 +533,9 @@ const valuesIn = (name: string, market = L.market) => valuesOf(market.listing[na
 /** A field as its market asks it of a role: its label, its question, its hint. */
 const fieldAsked = (market: string, role: string, name: string, kind: 'listing' | 'review' = 'listing', about?: string) => MARKETS.ask(market, role, kind, about).find((f) => f.name === name)!
 
-/** What the test's build sets in the app's config beside the services: the stand-in Didit's page, ChatGPT's page for adding Forest, a company to show, and Buy more credits, which the real config keeps off until paying by card is there; and the test index's passes, every 2 seconds (services.ts), with a proof made again waiting a second or so, not minutes. */
+/** What the test's build sets in the app's config beside the services: the stand-in Didit's page, ChatGPT's page for adding Forest, a company to show, and Buy more credits, which the real config keeps off until paying by card is there; and a proof made again waiting a second or so, not minutes. The test index's passes, every 2 seconds (services.ts), its lists say themselves. */
 const TEST_CONFIG = {
   didit: 'https://fake-didit.invalid',
-  indexPass: INDEX_SECONDS,
   renewWait: [0.5, 1.5],
   addPages: { ChatGPT: 'https://chatgpt.example/add-forest' },
   company: { name: 'Open Forest Test', registered: 'Registered in Testland', number: 'No. 0001', office: '1 Test Street, Testville' },
@@ -876,7 +875,8 @@ const trusted = (address: string) => waitUntil(`the index to show trust for ${ad
   return page && page.trust !== null ? page : null
 })
 
-const balance = async (folder: string) => ((await (await fetch(`${services.host}/credits/balance/${folder}`)).json()) as { credits: number }).credits
+/** A folder's balance at the host, read with one of its keys, as the host answers it to nobody else. */
+const balance = (key: Writer) => balanceAt(services.host, key)
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 
 /** A profile's name as it shows in `within`: its market in bold, then its role in the muted tone, no symbol between. */
@@ -1113,6 +1113,16 @@ async function elsewhere(p: Phone) {
 
 /** A role's Create on its market's page: Create seller. */
 const create = (role: string) => ({ name: `Create ${role}`, exact: true })
+
+/** A label's words, "Goods selling seller". */
+const wordsOf = (label: string) => `${marketWords(label.split('/')[0]!)} ${label.split('/')[1]}`
+/** The words of a device's profiles in Home's order: those whose time it knows, by it; then the rest, offers first, then by their words. */
+function inMadeOrder(list: Array<{ label: string; made?: number }>): string[] {
+  const offers = (label: string) => MARKETS.market(label.split('/')[0]!)?.roles.find((r) => r.role === label.split('/')[1])?.listings === 'offers'
+  const timed = list.filter((p) => p.made !== undefined).sort((a, b) => a.made! - b.made!)
+  const rest = list.filter((p) => p.made === undefined).sort((a, b) => Number(offers(b.label)) - Number(offers(a.label)) || wordsOf(a.label).localeCompare(wordsOf(b.label)))
+  return [...timed, ...rest].map((p) => wordsOf(p.label))
+}
 
 /** A profile's name, "Goods selling seller", as its market and its role. */
 const split = (words: string) => [words.slice(0, words.lastIndexOf(' ')), words.slice(words.lastIndexOf(' ') + 1)] as [string, string]
@@ -1445,7 +1455,7 @@ test("Start, on a device that knows no passkey: one cream Start, nothing asked f
   assert.deepEqual(credentials.map((c) => [c.rpId, c.isResidentCredential]), [['app.forest.foundation', true]])
   const local = await kept(page)
   assert.deepEqual(Object.keys(local).sort(), ['forest.folder', 'forest.passkeys'], 'the passkey known, not yet in use: no one is verified here yet; nothing noted of it, since this one sends no maker')
-  assert.deepEqual(JSON.parse(local['forest.folder']!).labels, {}, 'its Profiles folder looked at, with no profile in it')
+  assert.deepEqual(Object.keys(JSON.parse(local['forest.folder']!)), ['address'], "its Profiles folder looked at: its address alone")
   await shot(page, 'verify')
   // Type: Figtree sets every word, the titles at 800, a little tight; no other font is fetched.
   const title = await page.getByRole('heading', { name: 'Get verified' }).evaluate((h) => [getComputedStyle(h).fontFamily, getComputedStyle(h).fontWeight, getComputedStyle(h).letterSpacing])
@@ -1666,7 +1676,7 @@ test("the face check, in its box: Didit's page framed, didit:completed taking it
   await shot(page, 'first-profiles')
   seed = await seedOn(page)
   const wallet = await mainKey(seed, '')
-  const left = await balance(wallet.address)
+  const left = await balance(wallet)
   assert.ok(left > 9.9 && left < 10, `the gift's 10 credits in the wallet, less the Profiles folder's first write: ${left}`)
   const view = await readFolder([services.host], wallet.address, Date.now())
   assert.deepEqual(view.current.get('profile')?.entry.body, { hosts: [services.host] })
@@ -1681,7 +1691,7 @@ test("the face check, in its box: Didit's page framed, didit:completed taking it
   assert.deepEqual(Object.keys(local).sort(), ['forest.backupAsked', 'forest.counted', 'forest.folder', 'forest.passkey', 'forest.passkeys'])
   assert.deepEqual(await page.evaluate(() => Object.keys(sessionStorage)), [], 'nothing waits in this tab')
   assert.deepEqual(JSON.parse(local['forest.counted']!), ['face'], 'how the person is verified')
-  assert.deepEqual(JSON.parse(local['forest.folder']!), { address: wallet.address, labels: {}, made: {} }, "the Profiles folder's address, never a key")
+  assert.deepEqual(JSON.parse(local['forest.folder']!), { address: wallet.address }, "the Profiles folder's address, never a key")
   for (const secret of [Buffer.from(seed).toString('hex'), Buffer.from(seed).toString('base64url'), String(stamp.signature.S)]) assert.ok(!JSON.stringify(local).includes(secret), 'nothing of the seed or the stamp kept')
   say(`verified: the stamp in the Profiles folder, the wallet at ${left} credits`)
 })
@@ -1923,7 +1933,8 @@ test("Your first profiles: every market a tile, its color filling it, a plain wh
   assert.deepEqual([(await avatarOf(card.locator('.av'))).h, (await avatarOf(card.locator('.av'))).icon], [colorOf(LESSONS), tutorIcon], "its avatar: its market's icon, on its color")
   await card.locator('.rt2', { hasText: 'No reviews' }).waitFor()
   assert.deepEqual([await card.locator('.corner').count(), await card.locator('[data-icon="caret-right"]').count()], [0, 0], 'nothing new, no mark; no caret')
-  assert.deepEqual(JSON.parse((await kept(page))['forest.profiles']!), [{ label: TUTOR_LABEL, address: tutor }])
+  assert.deepEqual(JSON.parse((await kept(page))['forest.profiles']!), [{ label: TUTOR_LABEL, address: tutor, made: JSON.parse((await kept(page))['forest.profiles']!)[0].made }])
+  assert.ok(Number.isSafeInteger(JSON.parse((await kept(page))['forest.profiles']!)[0].made), 'and when it was made, here')
   // At the top of Home, the mark and Search Forest, the index in a new tab; no Messages button: they open from Notifications.
   const search = page.getByRole('link', { name: 'Search Forest' })
   assert.deepEqual([await search.getAttribute('href'), await search.getAttribute('target')], [services.index, '_blank'])
@@ -2008,7 +2019,7 @@ test("Your first profiles: every market a tile, its color filling it, a plain wh
   await card.waitFor()
 })
 
-test("You: its badges beside it, the face check's black square and the ID's outline, dashed; Your checks, Your AI, Passkeys, Email and About Forest, each its icon, detail and caret, Your checks a page of its own, Face alone there, no price; then Appearance switching in place; Credits, the number, what it buys, Buy more credits; About Forest's rows, Privacy and Terms in a new tab, its company lines, Your data's four blocks, Delete your face? and Undo; Forget this device in red, asking again in place; on a laptop, the sidebar in place of the tabs, its first line the mark and the search, its place on the soft green, its strong green + New beside Profiles", async () => {
+test("You: its badges beside it, the face check's black square and the ID's outline, dashed; Your checks, Your AI, Passkeys, Email and About Forest, each its icon, detail and caret, Your checks a page of its own, Face alone there, no price; then Appearance switching in place; Credits, the number, what it buys, Buy more credits; locked, the total kept and no balance asked of the host; before any was read, the title alone and no line; About Forest's rows, Privacy and Terms in a new tab, its company lines, Your data's four blocks, Delete your face? and Undo; Forget this device in red, asking again in place; on a laptop, the sidebar in place of the tabs, its first line the mark and the search, its place on the soft green, its strong green + New beside Profiles", async () => {
   const { page } = first
   await button(page, 'You').click()
   await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
@@ -2080,7 +2091,38 @@ test("You: its badges beside it, the face check's black square and the ID's outl
   assert.deepEqual([await terms.getAttribute('href'), await terms.getAttribute('target')], ['https://forest.foundation/terms#credits', '_blank'])
   await nothingFloats(page, 'Credits')
   await shot(page, 'credits')
-  await button(page, 'Back').click()
+  // Locked, after a reload: the total this device kept from its last read with the seed, looking the same, what it buys
+  // at the host's prices read as ever; no balance asked of the host, which answers one only to a folder's keys.
+  const shownCount = await heldCount.textContent()
+  const keptCredits = (await kept(page))['forest.credits']!
+  assert.ok(Number(JSON.parse(keptCredits)) > 0, 'the total kept on the device')
+  const balanceAsks: string[] = []
+  const onRequest = (r: { url(): string }) => void (r.url().startsWith(services.host) && new URL(r.url()).pathname.startsWith('/credits/balance') && balanceAsks.push(r.url()))
+  page.on('request', onRequest)
+  await page.goto(`${APP}you`)
+  await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
+  await page.locator('button.row', { hasText: 'Credits' }).locator('.two > span').waitFor()
+  assert.equal(await page.locator('button.row', { hasText: 'Credits' }).locator('.two > span').textContent(), heldLine, "You's line, the same")
+  await page.locator('button.row', { hasText: 'Credits' }).click()
+  await page.getByRole('heading', { name: 'Credits' }).waitFor()
+  await heldCount.waitFor()
+  assert.equal(await heldCount.textContent(), shownCount, 'the kept number, as it showed')
+  await page.locator('.held p.lead').waitFor()
+  assert.deepEqual(balanceAsks, [], 'no balance asked of the host while locked')
+  // Before any total was read on a device: the title alone, and You's row with no line, until the next unlock reads it.
+  await page.evaluate(() => localStorage.removeItem('forest.credits'))
+  await page.goto(`${APP}you`)
+  await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
+  await page.locator('button.row', { hasText: 'Passkeys' }).locator('.two > span').waitFor()
+  assert.equal(await page.locator('button.row', { hasText: 'Credits' }).locator('.two > span').count(), 0, "You's Credits row, no line")
+  await page.locator('button.row', { hasText: 'Credits' }).click()
+  await page.getByRole('heading', { name: 'Credits' }).waitFor()
+  await page.locator('.held p.lead').or(page.locator('main.credits .stack')).first().waitFor()
+  assert.deepEqual([await heldCount.count(), await page.locator('main.credits .loader').count(), await page.getByText("Can't reach the host. Try again.").count()], [0, 0, 0], 'the title alone: no number, no loader, no line')
+  assert.deepEqual(balanceAsks, [], 'and none asked')
+  page.off('request', onRequest)
+  await page.evaluate((n) => localStorage.setItem('forest.credits', n), keptCredits)
+  await page.goto(`${APP}you`)
   await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
   const forget = button(page, 'Forget this device')
   assert.deepEqual(await forget.evaluate((b) => [getComputedStyle(b).color, (b.querySelector('.icon') as SVGElement).dataset.icon]), [await page.evaluate(() => {
@@ -2632,12 +2674,15 @@ test('two people: one posts an offer, its price per hour, the place only for ses
   say('two people: an offer per hour, found by its link, messaged, replied to, reviewed in tenths; nothing asked while the seed was held')
 })
 
-test("a second browser, the same passkey answering from the first, as a phone answers through the passkey prompt's QR code: Start finds the profile and the stamp, after Save a passkey on this device?, in Start's place, Not now; a profile it makes, the first shows as New profiles from another device, read in one unlock", async () => {
+test("a second browser, the same passkey answering from the first, as a phone answers through the passkey prompt's QR code: Start finds the profile and the stamp from the seed, writing nothing, after Save a passkey on this device?, in Start's place, Not now; a profile it makes, the first lists at its next unlock, with no Sync profiles; deleted there, the first drops it at its next; made again, found again", async () => {
   const second = await phone()
   // The second browser's own authenticator holds no Forest passkey. Asked with the sheet, the first
   // browser's answers, as a phone does through the QR code: its PRF secret for the same salt.
   await answerFrom(second, first)
   const asked = first.counts.asserted
+  /** Every entry the host holds, by id: what a write adds to. */
+  const feed = async () => new Set((await readAll(services.host)).entries.map((e) => e.id))
+  const quiet = await feed()
   await second.page.goto(APP)
   await elsewhere(second)
   // From another device: once, Save a passkey on this device?, in Start's own place, Save and Not now.
@@ -2652,44 +2697,56 @@ test("a second browser, the same passkey answering from the first, as a phone an
   assert.equal(first.counts.asserted - asked, 1, "answered once, by the first browser's passkey")
   assert.equal(second.counts.created, 0, 'and no second passkey')
   assert.deepEqual(JSON.parse((await kept(second.page))['forest.profiles']!), [{ label: TUTOR_LABEL, address: tutor }])
+  assert.deepEqual([...(await feed())].filter((id) => !quiet.has(id)), [], 'Start found them from the seed, writing nothing')
 
   // The second browser makes a profile of its own, with the seed it holds since its Start.
   await button(second.page, 'New profile').click()
   await pickProfile(second.page, STUDENT_WORDS)
   assert.equal(first.counts.asserted - asked, 1, 'nothing asked again: the seed held since Start')
-  await second.context.close()
   const student = (await mainKey(seed, STUDENT_LABEL)).address
 
-  // The first, with nothing unlocked, tells it: one yellow line under the title, Sync profiles, with round arrows at its
-  // right; a tap asks the passkey once, the arrows spin, then the line goes and the card shows.
+  // The first, with nothing unlocked, shows what it listed: no Sync profiles line, nothing asked. Its next unlock (a
+  // tap into Messages asks the passkey) finds the student from the seed, and Home shows it.
   const { page, counts } = first
-  await button(page, 'You').click()
-  await button(page, 'Home').click()
-  const row = page.locator('main button.sync', { hasText: 'Sync profiles' })
-  await row.waitFor({ timeout: 30_000 })
-  assert.equal(first.counts.asserted - asked, 1, 'told with nothing unlocked')
-  assert.deepEqual(await row.evaluate((b) => [getComputedStyle(b).backgroundColor, (b.querySelector('.arrows .icon') as SVGElement).dataset.icon, b.querySelectorAll('.unlock').length]), [await tokenColor(page, 'sun-bg'), 'arrows-clockwise', 0], 'yellow, its round arrows, no unlock icon')
-  const [titleBox, lineBox] = [(await homeTitle(page).boundingBox())!, (await row.boundingBox())!]
-  assert.ok(lineBox.y > titleBox.y + titleBox.height - 1 && lineBox.y - (titleBox.y + titleBox.height) < 40, 'under the title')
-  await shot(page, 'profiles-elsewhere')
+  /** An unlock on the first browser: a tap into Messages asks the passkey; then Home. */
+  const unlock = async () => {
+    const before = counts.asserted
+    await page.locator('.tabbar button', { hasText: 'Messages' }).click()
+    await page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+    assert.equal(counts.asserted - before, 1, 'one unlock')
+    await button(page, 'Home').click()
+  }
   await closed(page)
-  await row.waitFor({ timeout: 30_000 })
-  const before = counts.asserted
-  await row.click()
+  await homeTitle(page).waitFor()
+  assert.equal(await page.getByText('Sync profiles').count(), 0, 'no Sync profiles: nothing tells a profile made elsewhere with nothing unlocked')
+  assert.equal(await page.locator('button.card').count(), 1, 'the tutor alone, until an unlock')
+  await unlock()
   await page.locator('button.card', { hasText: STUDENT_WORDS }).waitFor({ timeout: 60_000 })
-  assert.equal(counts.asserted - before, 1, 'one unlock')
-  await row.waitFor({ state: 'detached' })
-  // In the order they were made: the tutor, then the student, as their label entries say.
-  assert.deepEqual(await page.locator('main button.card .nm2 strong + span').allTextContents(), [L.offer.role, L.request.role], 'the order they were made in')
-  // In label order.
-  assert.deepEqual(
-    JSON.parse((await kept(page))['forest.profiles']!),
-    [
-      { label: STUDENT_LABEL, address: student },
-      { label: TUTOR_LABEL, address: tutor },
-    ].sort((a, b) => a.label.localeCompare(b.label)),
-  )
-  say('a second browser found the profile and its verification, answered by the same passkey; the profile it made, the first read in one unlock')
+  // In the order they were made, as this device knows it: the tutor, made here, then the student, found.
+  assert.deepEqual(await page.locator('main button.card .nm2 strong + span').allTextContents(), [L.offer.role, L.request.role], 'the order they were made in, as far as this device knows')
+  const listed = JSON.parse((await kept(page))['forest.profiles']!) as Array<{ label: string; address: string; made?: number }>
+  assert.deepEqual(listed.map((x) => [x.label, x.address, typeof x.made]), [[STUDENT_LABEL, student, 'undefined'], [TUTOR_LABEL, tutor, 'number']].sort((a, b) => a[0]!.localeCompare(b[0]!)), 'in label order; when each was made, as far as this device knows')
+
+  // Deleted on the second browser: kept on the first until its next unlock, then gone.
+  await button(second.page, 'More').click()
+  await second.page.getByRole('menuitem', { name: 'Delete profile' }).click()
+  await second.page.getByRole('dialog', { name: 'Delete this profile?' }).getByRole('button', { name: 'Delete profile' }).click()
+  await homeTitle(second.page).waitFor({ timeout: 60_000 })
+  await closed(page)
+  await page.locator('button.card', { hasText: STUDENT_WORDS }).waitFor()
+  await unlock()
+  await page.locator('button.card', { hasText: STUDENT_WORDS }).waitFor({ state: 'detached', timeout: 60_000 })
+  assert.deepEqual(JSON.parse((await kept(page))['forest.profiles']!).map((x: { label: string }) => x.label), [TUTOR_LABEL])
+
+  // Made again on the second, the same profile at the same address, free: the first finds it again at its next unlock.
+  await button(second.page, 'New profile').click()
+  await pickProfile(second.page, STUDENT_WORDS)
+  await second.context.close()
+  await closed(page)
+  await unlock()
+  await page.locator('button.card', { hasText: STUDENT_WORDS }).waitFor({ timeout: 60_000 })
+  assert.deepEqual(JSON.parse((await kept(page))['forest.profiles']!).map((x: { label: string; address: string }) => [x.label, x.address]), [[STUDENT_LABEL, student], [TUTOR_LABEL, tutor]].sort((a, b) => a[0]!.localeCompare(b[0]!)))
+  say('a second browser found the profile and its verification, answered by the same passkey; the profile it made, the first found at its next unlock; deleted there, dropped at the next; made again, found again')
 })
 
 const NOTE = 'Note to self: Tuesday at six.'
@@ -4131,13 +4188,15 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   const leaf = (await listOf('trust')).leaves.find((l: { profile: string }) => l.profile === aPersonal)
   assert.deepEqual([leaf?.trust, leaf?.new], [50, 1], 'the personal profile in the trust list')
   // The personal profile, as the reference app makes it: its label, host, open key, pay addresses, its verification and
-  // its reports proof; in the Profiles folder; the tutor showing its verification and its trust proof.
+  // its reports proof; found from the seed by any app, nothing of it in the Profiles folder; the tutor showing its
+  // verification and its trust proof.
   const personal = (await profileEntry(aPersonal))!
   assert.deepEqual(Object.keys(personal.body!).sort(), ['hosts', 'label', 'openKey', 'pay', 'proofs'])
   assert.equal(personal.body!.label, 'personal')
   assert.deepEqual(proofsOf(personal.body).map((x) => x.circuit), ['verification', 'reports'])
   assert.ok(await checkVerification(verificationCheck(proofsOf(personal.body)[0], aPersonal)!), 'its verification checks')
-  assert.deepEqual((await App.find(aSeed, [services.host])).labels, [TUTOR_LABEL, 'personal'].sort(), 'in the Profiles folder, for any app with the seed')
+  assert.deepEqual((await App.find(aSeed, [services.host], MARKETS.labels)).labels, [TUTOR_LABEL, 'personal'].sort(), 'found from the seed, by any app with it')
+  assert.deepEqual([...liveContent(await readFolder([services.host], aWallet, Date.now()))].filter(([path]) => path.startsWith('label/')), [], 'no label/ entry in the Profiles folder')
   const tutorEntry = (await profileEntry(aTutor))!
   assert.deepEqual(proofsOf(tutorEntry.body).map((x) => x.circuit), ['verification', 'trust'])
   // Shown nowhere: Home holds the tutor alone; the device lists it among no profiles, and keeps its address for Credits
@@ -4146,7 +4205,7 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   const local = await kept(a.page)
   assert.deepEqual(JSON.parse(local['forest.profiles']!).map((x: { label: string }) => x.label), [TUTOR_LABEL])
   assert.equal(JSON.parse(local['forest.personal']!), aPersonal)
-  const held = (await Promise.all([aWallet, aTutor, aPersonal].map(balance))).reduce((x, y) => x + y, 0)
+  const held = (await Promise.all(['', TUTOR_LABEL, 'personal'].map(async (label) => balance(await mainKey(aSeed, label))))).reduce((x, y) => x + y, 0)
   const words = (n: number) => `${(n < 10 ? Math.floor(n * 10) / 10 : Math.floor(n)).toLocaleString('en-US', { maximumFractionDigits: 1 })} credits`
   await button(a.page, 'You').click()
   await a.page.locator('button.row', { hasText: 'Credits' }).locator('.two > span', { hasText: words(held) }).waitFor()
@@ -4343,7 +4402,7 @@ test("an AI app's login: the connect page, its name and its redirect's host, the
 
   // The device: the AI app's name, its day, its folder's address and its profile; no key.
   const local = await kept(page)
-  const [conn] = await new App({ seed, hosts: [services.host] }).connections()
+  const [conn] = await new App({ seed, hosts: [services.host], labels: MARKETS.labels }).connections()
   assert.deepEqual(JSON.parse(local['forest.connections']!), [{ address: conn!.address, name: 'An AI app', time: conn!.view.current.get('connection')!.entry.time, labels: [TUTOR_LABEL] }])
   const all = JSON.stringify(local)
   for (const secret of [b64u.encode(conn!.key.secret), ...conn!.access.map((a) => a.body.key as string)]) assert.equal(all.includes(secret), false, 'never a key')
@@ -4695,7 +4754,8 @@ test("a face seen before, in the box: its answer, Use my other passkey first and
   await pickFirst(b.page, TUTOR_WORDS)
   assert.equal(b.counts.asserted - mine, 1, "this browser's own passkey, asked once")
   assert.equal(a.counts.asserted - asked, 1, 'nothing more asked of the first browser')
-  assert.equal((await entriesOf(JSON.parse(local['forest.folder']!).address, 'label')).length, 1, "the profile listed in the person's Profiles folder")
+  assert.equal((await entriesOf(JSON.parse(local['forest.folder']!).address, 'label')).length, 0, "no label/ entry in the person's Profiles folder")
+  assert.equal((await readFolder([services.host], (await mainKey(await seedOn(b.page), TUTOR_LABEL)).address, Date.now())).current.get('profile')?.entry.body?.role, L.offer.role, 'the profile in its own folder, which the seed finds')
   await a.context.close()
   await b.context.close()
   say("a face seen before: its answer in the box; Use my other passkey added this browser's passkey to the person's, and it opens their Forest from then")
@@ -5104,7 +5164,7 @@ test("a test seed: Give credits from its link, on a checked person's phone; its 
   await shot(giver, 'give-credits')
   await button(giver, 'Give 20 credits').click()
   await giver.getByText('20 credits given.', { exact: true }).waitFor({ timeout: 30_000 })
-  assert.equal(await balance(TESTER_ADDRESS), 20)
+  assert.equal(await balance(await mainKey(TESTER, '')), 20)
   await button(giver, 'Done').click()
   await homeTitle(giver).waitFor()
 
@@ -5422,7 +5482,7 @@ test("a profile whose market is gone: forgotten by the device as the page opens,
   const label = 'pottery/potter'
   assert.equal(MARKETS.market('pottery'), undefined, 'a market the directory does not list')
   const key = await mainKey(seed, label)
-  await new App({ seed, hosts: [services.host] }).fund(key.address, 1)
+  await new App({ seed, hosts: [services.host], labels: MARKETS.labels }).fund(key.address, 1)
   const view = await readFolder([services.host], key.address, Date.now())
   await write([services.host], [entry(key, 'profile', { market: 'pottery', role: 'potter', hosts: [services.host] }, nextTime(Date.now(), view, 'profile'))])
   const listed = (await kept(page))['forest.profiles']!
@@ -5431,7 +5491,6 @@ test("a profile whose market is gone: forgotten by the device as the page opens,
   await homeTitle(page).waitFor()
   assert.equal((await kept(page))['forest.profiles'], listed, 'forgotten as the page opened: the device lists only the profiles it listed before')
   assert.equal(await page.locator('button.card', { hasText: 'Pottery' }).count(), 0, 'not on Home')
-  assert.equal(await page.locator('main button.sync').count(), 0, 'and not offered to sync')
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.locator('aside.side').waitFor()
   assert.equal(await page.locator('aside.side').getByText('Pottery').count(), 0, 'not in the sidebar')
@@ -5594,15 +5653,18 @@ test("the app on a laptop: Home's profiles in columns, each a block, its header 
   await nothingFloats(page, 'Messages on a laptop')
   await shot(page, 'laptop-messages')
 
-  // The order: the profiles in the order they were made, the tutor first, the one just made last, on Home and in the
-  // sidebar; then a listing an older market shaped, one to update, in the profile made across the deploy: the yellow ! on its
-  // row in the sidebar and on its line on Home, and nothing moves.
+  // The order: the profiles in the order they were made, as far as this device knows: those it made, by when, the one just
+  // made last of them; then those it found from the seed (after Forget, every one it had), offers first, then by their
+  // words; on Home and in the sidebar. Then a listing an older market shaped, one to update, in the profile made across
+  // the deploy: the yellow ! on its row in the sidebar and on its line on Home, and nothing moves.
   const sideRows = side.locator('button.nav.profile .named')
   const blockNames = page.locator('main .blocks > section.block .block-head .bh-name')
   await side.getByRole('button', { name: 'Home', exact: true }).click()
   await homeTitle(page).waitFor()
   const order = await sideRows.allTextContents()
-  assert.deepEqual([order[0], order.at(-1)], [TUTOR_WORDS, longest.words], 'the first made first, the one just made last')
+  const timed = (JSON.parse((await kept(page))['forest.profiles']!) as Array<{ label: string; made?: number }>).filter((p) => p.made !== undefined).sort((a, b) => a.made! - b.made!)
+  assert.deepEqual(order, inMadeOrder(JSON.parse((await kept(page))['forest.profiles']!)), 'the order they were made in, as far as this device knows')
+  assert.equal(wordsOf(timed.at(-1)!.label), longest.words, 'the one just made, last of those it made')
   assert.deepEqual(await blockNames.allTextContents(), order, 'on Home too')
   const updatingKey = await mainKey(seed, D.offer.label)
   const path = 'listing/fedcba9876543210fedcba9876543210'
@@ -5640,7 +5702,7 @@ test("the app on a laptop: Home's profiles in columns, each a block, its header 
   assert.equal(await side.locator('button.nav.profile').count(), all.length, 'every profile in the sidebar')
   assert.equal(await side.getByRole('button', { name: /^All profiles/ }).count(), 0, 'no All profiles')
   assert.deepEqual(await sideRows.allTextContents(), await blockNames.allTextContents(), "in Home's order")
-  assert.deepEqual((await sideRows.allTextContents()).slice(0, order.length), order, 'those made, as they were; the rest after')
+  assert.deepEqual(await sideRows.allTextContents(), inMadeOrder(all), 'those made, as they were; the rest after, offers first, then by their words')
   const scrolls = await side.evaluate((s) => [s.scrollHeight > s.clientHeight, getComputedStyle(s).overflowY, s.getBoundingClientRect().height])
   assert.deepEqual(scrolls, [true, 'auto', 800], 'the sidebar scrolls inside itself, the screen tall')
   const lastRow = side.locator('button.nav.profile').last()

@@ -21,6 +21,7 @@ import { App } from '../services/mcp/test/app.ts'
 import * as device from '../src/device.ts'
 import { EMAIL_PATH, askCode, saveProfiles, turnOff, turnOn } from '../src/flows/email.ts'
 import { openProfiles, walletKey } from '../src/flows/profiles.ts'
+import { markets } from '../src/markets.ts'
 import { Refused } from '../src/services/http.ts'
 import { readView } from '../src/services/host.ts'
 import { OFFERS, OTHER_OFFERS } from './labels.ts'
@@ -170,7 +171,7 @@ test('turned off elsewhere (the email\'s Stop link): the next Save finds out, th
 
 test('the reference app, which knows no such entry, finds the person\'s profiles and stamps as before', async () => {
   const t = await on()
-  const found = await App.find(t.p.seed, [w.host])
+  const found = await App.find(t.p.seed, [w.host], markets.labels)
   expect([...found.labels].sort()).toEqual([OFFERS, OTHER_OFFERS].sort())
   expect(found.stamps).toHaveLength(1)
 })

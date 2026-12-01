@@ -53,6 +53,7 @@ import { Refused } from '../services/http.ts'
 import { type About, type Price, about, askStamp, checkOfStamp, counted, faceSession, idCancel, idPayment, idSession, stamps, stampsBack } from '../services/verifier.ts'
 import { Said, verifierSays } from '../words.ts'
 import type { Prove } from './profile.ts'
+import { type Found, findProfiles } from './found.ts'
 import { addTo, openProfiles } from './profiles.ts'
 import { landDeletion } from './deletion.ts'
 import { showStamps } from './stamps.ts'
@@ -375,7 +376,7 @@ export async function noteChecks(s: Services, held: Held[]): Promise<void> {
  * with it), every profile made to show them, and the verification over: the passkey is in use here
  * from now.
  */
-export async function finish(s: Services, passkey: string, seed: Uint8Array, signed: string[], prove: Prove): Promise<void> {
+export async function finish(s: Services, passkey: string, seed: Uint8Array, signed: string[], prove: Prove, found?: Found): Promise<void> {
   const folder = await openProfiles(seed, s.host)
   await collect(s, passkey, folder.key.address)
   const held: Held[] = [...folder.held]
@@ -390,15 +391,16 @@ export async function finish(s: Services, passkey: string, seed: Uint8Array, sig
   await noteChecks(s, held)
   const u = mine(passkey)
   if (u) keepUnder({ passkey, check: u.check, kept: true, ...unused(u) })
-  await showStamps(s, seed, { labels: folder.labels, stamps: held.map((h) => h.stamp) }, prove)
+  const labels = (found ?? (await findProfiles(s, seed, folder))).labels
+  await showStamps(s, seed, { labels, stamps: held.map((h) => h.stamp) }, prove)
   over(passkey)
   usePasskey(passkey)
 }
 
 /** A stamp kept, its profiles not all showing it yet when the page closed: they are made to now, and the verification is over. */
-export async function finishShowing(s: Services, passkey: string, seed: Uint8Array, prove: Prove): Promise<void> {
+export async function finishShowing(s: Services, passkey: string, seed: Uint8Array, prove: Prove, found?: Found): Promise<void> {
   const folder = await openProfiles(seed, s.host)
-  await showStamps(s, seed, folder, prove)
+  await showStamps(s, seed, { labels: (found ?? (await findProfiles(s, seed, folder))).labels, stamps: folder.stamps }, prove)
   if (mine(passkey)) over(passkey)
 }
 
@@ -418,15 +420,16 @@ export async function advance(s: Services, passkey: string, seed: Uint8Array, pr
 }
 
 /**
- * Where a person stands: verified, with the labels their Profiles folder lists; or not, at the step
+ * Where a person stands: verified, with the profiles the seed finds (found.ts); or not, at the step
  * their verification stopped at, with `again` when the folder holds stamps that all count for
- * nothing, and its labels, and `never` when the folder holds no stamp and no profile at all.
+ * nothing, and the profiles found, and `never` when the folder holds no stamp and the seed finds no
+ * profile at all.
  */
-export type Standing = { verified: true; labels: string[] } | { verified: false; step: Step; again?: { labels: string[] }; never?: true; unchecked?: { labels: string[] } }
+export type Standing = { verified: true; found: Found } | { verified: false; step: Step; again?: { found: Found }; never?: true; unchecked?: { found: Found } }
 
 /**
  * Where the person whose seed this is stands: verified, with a stamp from one of the verifier's
- * current keys, and the labels their Profiles folder lists; or the step their verification stopped
+ * current keys, and the profiles the seed finds; or the step their verification stopped
  * at, taken up as far as it goes. A stamp the verifier signed and the app had not kept yet is kept
  * now. A verified person's ID check under way stays under way, to go on from You or Home. One whose
  * stamps all come from keys the verifier no longer signs with is not verified: they check again. A
@@ -435,23 +438,24 @@ export type Standing = { verified: true; labels: string[] } | { verified: false;
  * after a face deletion when the face was all the person held (flows/deletion.ts): they go in with
  * their profiles, which carry no badge, and check again from Get verified when they choose. A face
  * deletion whose day has come is landed first. A face stamp the verifier still serves after its
- * deletion is kept again only when the folder lists no profile: a stamp never kept can't have made
- * one, so a folder with profiles and no face stamp had it taken out.
+ * deletion is kept again only when the seed finds no profile: a stamp never kept can't have made
+ * one, so a person with profiles and no face stamp had it taken out.
  */
 export async function resume(s: Services, passkey: string, seed: Uint8Array, prove: Prove): Promise<Standing> {
   let folder = await openProfiles(seed, s.host)
   if (await landDeletion(s, seed, folder)) folder = await openProfiles(seed, s.host)
+  const found = await findProfiles(s, seed, folder)
   const u = mine(passkey)
   // With profiles and no stamp left (a face deleted), no check either.
-  if (folder.held.length || folder.labels.length) await noteChecks(s, folder.held)
+  if (folder.held.length || found.labels.length) await noteChecks(s, folder.held)
   if ((await counted(s.verifier, folder.stamps)).length) {
-    if (u?.kept) await finishShowing(s, passkey, seed, prove)
+    if (u?.kept) await finishShowing(s, passkey, seed, prove, found)
     else if (u?.check === 'face') {
       // The face stamp is kept: only its gift may be left to collect.
       await collect(s, passkey, folder.key.address)
       over(passkey)
     } else if (u?.session) await advance(s, passkey, seed, prove).catch(() => undefined)
-    return { verified: true, labels: folder.labels }
+    return { verified: true, found }
   }
   const stampNumber = await stampNumberAt(s, seed)
   let step: Step
@@ -464,15 +468,15 @@ export async function resume(s: Services, passkey: string, seed: Uint8Array, pro
   if (step.at === 'start' || step.at === 'choose') {
     // Stamps signed and never kept: a device lost after the signing. A face stamp, only with no profile yet.
     const back = await stampsBack(s.verifier, stampNumber)
-    const signed = [...back.id, ...(back.face && !folder.labels.length ? [back.face] : [])]
+    const signed = [...back.id, ...(back.face && !found.labels.length ? [back.face] : [])]
     if (signed.length) step = { at: 'signed', stamps: signed }
   }
   if (step.at !== 'signed') {
     // Never verified: no stamp, no profile, and no check under way on this device for it.
-    const never = folder.stamps.length === 0 && folder.labels.length === 0 && !mine(passkey)
-    const unchecked = folder.stamps.length === 0 && folder.labels.length > 0
-    return { verified: false, step, ...(folder.stamps.length > 0 && { again: { labels: folder.labels } }), ...(never && { never: true }), ...(unchecked && { unchecked: { labels: folder.labels } }) }
+    const never = folder.stamps.length === 0 && found.labels.length === 0 && !mine(passkey)
+    const unchecked = folder.stamps.length === 0 && found.labels.length > 0
+    return { verified: false, step, ...(folder.stamps.length > 0 && { again: { found } }), ...(never && { never: true }), ...(unchecked && { unchecked: { found } }) }
   }
-  await finish(s, passkey, seed, step.stamps, prove)
-  return { verified: true, labels: folder.labels }
+  await finish(s, passkey, seed, step.stamps, prove, found)
+  return { verified: true, found }
 }

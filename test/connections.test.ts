@@ -30,6 +30,7 @@ import { accessEntry, addTo, end, findConnections, removeFrom } from '../src/flo
 import { makeForAi } from '../src/flows/linked.ts'
 import { walletKey } from '../src/flows/profiles.ts'
 import { enter } from '../src/flows/start.ts'
+import { markets } from '../src/markets.ts'
 import { OFFERS, OTHER_OFFERS, REQUESTS } from './labels.ts'
 import { type World, freshDevice, proveHere, verifiedWith, world } from './world.ts'
 
@@ -65,7 +66,7 @@ const keysOf = async (address: string) => (await readFolder([w.host], address, D
 
 /** The reference app, with the person's seed, its connection folders funded from the wallet as services' end-to-end test funds its own. */
 const reference = (seed: Uint8Array) => {
-  const app: App = new App({ seed, hosts: [w.host], pay: (folder) => app.fund(folder, 1) })
+  const app: App = new App({ seed, hosts: [w.host], labels: markets.labels, pay: (folder) => app.fund(folder, 1) })
   return app
 }
 
@@ -73,7 +74,7 @@ describe('the connect page', () => {
   test("what it writes is the reference app's format, read as services' mcp reads it; the first write paid from the wallet; the device keeps the AI app, never a key", async () => {
     const p = await verifiedWith(w, TUTOR, STUDENT, SELLER)
     const own = Object.fromEntries(p.profiles.map((x) => [x.label, x.address]))
-    const wallet = (await walletKey(p.seed)).address
+    const wallet = await walletKey(p.seed)
     const before = await w.balance(wallet)
     const { r, to, pointer } = await connected(p.seed, [STUDENT, TUTOR])
 
@@ -108,6 +109,7 @@ describe('the connect page', () => {
     // Each profile ticked: one key, with every switch and its open key; its note, locked to the main
     // key alone, naming the key, the AI app, the connector, the time, and the folder's key.
     const app = reference(p.seed)
+    let folderKey: Awaited<ReturnType<typeof accessKey>> | undefined
     for (const label of [STUDENT, TUTOR]) {
       const keys = await keysOf(own[label]!)
       expect(keys).toHaveLength(1)
@@ -120,13 +122,15 @@ describe('the connect page', () => {
       expect(lockCount(note.locked)).toBe(1)
       expect(Object.keys(note.body).sort()).toEqual(['connection', 'connector', 'key', 'name', 'time'])
       expect([note.body.name, note.body.connector]).toEqual(['An AI app', w.connector])
-      expect((await accessKey(b64u.decode(note.body.connection as string))).address).toBe(pointer.folder)
+      folderKey = await accessKey(b64u.decode(note.body.connection as string))
+      expect(folderKey.address).toBe(pointer.folder)
     }
     expect(await keysOf(own[SELLER]!), 'none in the profile not ticked').toEqual([])
 
     // Paid from the wallet: the folder funded with one credit.
     expect(await w.balance(wallet)).toBeLessThan(before - 0.99)
-    expect(await w.balance(pointer.folder)).toBeGreaterThan(0.9)
+    // Read with the connection folder's own key, which its notes hold: the host answers a balance to nobody else.
+    expect(await w.balance(folderKey!)).toBeGreaterThan(0.9)
 
     // The device: the AI app's name, when it connected, its folder's address and its profiles; the
     // keys' addresses it knows of; never a key.

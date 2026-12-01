@@ -1,7 +1,8 @@
 // The orders the app lists things in. The person's own profiles keep the order they were made in,
-// on Home, in the sidebar and in Messages' chips, by when each was made (its label entry in the
-// Profiles folder says, device.ts); one whose time the device doesn't know yet comes after, offers
-// first and by their words. Everything else (a profile's offers, the conversations in Messages and
+// on Home, in the sidebar and in Messages' chips, by when each was made as far as this device knows
+// (device.ts: made here, or as a label entry read before the Profiles folder stopped listing profiles
+// said); one whose time it doesn't know (found from the seed, as on a new device) comes after, offers
+// first and by their words. No entry says when a profile was made, so two devices can differ. Everything else (a profile's offers, the conversations in Messages and
 // in an offer, the reviews a profile received, the ones it wrote): what is new or needs the person
 // (a count, a dot or a !) first, newest first; then the rest, newest first. A list shown keeps its
 // order while it is on screen (hooks.ts, `useSteady`), and takes this one the next time it shows.

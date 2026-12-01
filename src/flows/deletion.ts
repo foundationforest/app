@@ -7,7 +7,8 @@
 //
 // Once its day has come, a device that opens the folder (an unlock, Start) asks the verifier once
 // (POST /stamp). Done, or no longer said (the verifier says done for 90 days, and the entry would
-// have gone with an undo): the face badge comes off. Every profile entry is written again without
+// have gone with an undo): the face badge comes off. Every profile entry, each profile the seed
+// finds (found.ts), the personal profile's among them, is written again without
 // its verification from the face key, its other fields as they were (free at the host, as stamps.ts
 // adds one); each face stamp's `stamp/<id>` entry is deleted from the Profiles folder (free), so no
 // device or app with the seed shows it or proves it again; and the `deletion` entry goes. An ID stamp
@@ -23,6 +24,7 @@ import type { Services } from '../config.ts'
 import { keepDeletion } from '../device.ts'
 import { readView, writeAll } from '../services/host.ts'
 import { about, checkOfStamp, deleteFace, stampsBack, undoDeleteFace } from '../services/verifier.ts'
+import { findProfiles } from './found.ts'
 import { setLocked } from './locked.ts'
 import { rewrite } from './profile-entry.ts'
 
@@ -67,8 +69,8 @@ export async function undoDeletion(s: Services, seed: Uint8Array): Promise<void>
   await keep(s, await mainKey(seed, ''), null)
 }
 
-/** The Profiles folder as it was just opened: its key, its view, the labels it lists, and each stamp with its entry's path. */
-type Folder = { key: MainKey; view: View; labels: string[]; held: Array<{ stamp: string; path: string }> }
+/** The Profiles folder as it was just opened: its key, its view, and each stamp with its entry's path. */
+type Folder = { key: MainKey; view: View; held: Array<{ stamp: string; path: string }> }
 
 /**
  * A face deletion whose day has come, landed, with the Profiles folder just opened: the verifier
@@ -91,10 +93,10 @@ export async function landDeletion(s: Services, seed: Uint8Array, folder: Folder
   return true
 }
 
-/** The face badge off every profile the folder lists, and each face stamp's entry out of the folder; an ID stamp stays. */
+/** The face badge off every profile the seed finds, and each face stamp's entry out of the folder; an ID stamp stays. */
 async function faceOff(s: Services, seed: Uint8Array, folder: Folder): Promise<void> {
   const face = (await about(s.verifier)).face.key
-  for (const label of folder.labels) {
+  for (const label of (await findProfiles(s, seed, folder)).labels) {
     await rewrite(s.host, await mainKey(seed, label), (body) => {
       const proofs = (body.proofs as Body[] | undefined) ?? []
       const kept = proofs.filter((p) => !(p.circuit === 'verification' && p.verifier === face))

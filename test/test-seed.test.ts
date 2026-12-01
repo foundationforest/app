@@ -57,10 +57,10 @@ test('credits from a checked person, twenty into its wallet; then a profile with
   await expect(makeProfile(t.s, t.seed, OFFERS, proveHere), 'no credits yet: its wallet pays for the folder').rejects.toThrow(Said)
 
   const giver = await verifiedWith(w)
-  const before = await w.balance((await walletKey(giver.seed)).address)
+  const before = await w.balance(await walletKey(giver.seed))
   await giveCredits(w, giver.seed, t.address)
-  expect(await w.balance(t.address)).toBe(GIVE)
-  expect(await w.balance((await walletKey(giver.seed)).address), "from the giver's wallet").toBeLessThan(before)
+  expect(await w.balance(await walletKey(t.seed))).toBe(GIVE)
+  expect(await w.balance(await walletKey(giver.seed)), "from the giver's wallet").toBeLessThan(before)
 
   const made = await makeProfile(t.s, t.seed, OFFERS, proveHere)
   const body = (await readFolder([w.host], made.address, Date.now())).current.get('profile')!.entry.body!

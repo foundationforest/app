@@ -7,8 +7,8 @@
 // - the personal profile, made as the reference app makes it (services' mcp/test/app.ts,
 //   `addProfile('personal')`): its profile entry with its label, its host, its main key's open key,
 //   both pay addresses, a verification of each stamp that counts, and its reports proof; its folder
-//   funded with one credit from the wallet, as any new profile's is; its label in the Profiles folder.
-//   Made only for a person with a stamp that counts and a market profile, never for a test seed,
+//   funded with one credit from the wallet, as any new profile's is. Nothing in the Profiles folder:
+//   the seed finds it again, as it finds every profile (found.ts). Made only for a person with a stamp that counts and a market profile, never for a test seed,
 //   which counts at no index;
 // - its reports proof: every label the index's reports list stands for walked, in slices of four,
 //   each slice a proof, all on one signing of the list, shown on the personal profile;
@@ -39,7 +39,8 @@ import { isTestSeed } from '../test-seed.ts'
 import { paid } from './paid.ts'
 import type { Prove } from './profile.ts'
 import { oneAtATime, rewrite } from './profile-entry.ts'
-import { type Opened, addTo, openProfiles } from './profiles.ts'
+import { type Found, findProfiles } from './found.ts'
+import { type Opened, openProfiles } from './profiles.ts'
 import { MAX_PROOFS, fitting } from './stamps.ts'
 
 /** One slice of a reports proof, as the profile entry carries it: the labels it walked, their reports added up, and its proof's 256 bytes in base64url. */
@@ -138,11 +139,11 @@ export const trustItem = (list: TrustList, copied: Copied): Body => ({
 /** The person trust is kept for: their Profiles folder, opened; the labels of their market profiles; and their stamps that count. */
 export type Person = { folder: Opened; markets: string[]; stamps: string[] }
 
-/** The person, read from the Profiles folder with the seed; null for a test seed, or with no market profile or no stamp that counts. */
-export async function personOf(s: Services, seed: Uint8Array): Promise<Person | null> {
+/** The person, read from the Profiles folder with the seed, their profiles as the seed finds them (`found`, else found here); null for a test seed, or with no market profile or no stamp that counts. */
+export async function personOf(s: Services, seed: Uint8Array, found?: Found): Promise<Person | null> {
   const folder = await openProfiles(seed, s.host)
   if (isTestSeed(s, folder.key.address)) return null
-  const markets = folder.labels.filter(listed)
+  const markets = (found ?? (await findProfiles(s, seed, folder))).labels.filter(listed)
   if (!markets.length) return null
   const stamps = await counted(s.verifier, folder.stamps)
   return stamps.length ? { folder, markets, stamps } : null
@@ -160,8 +161,8 @@ export async function personalOf(s: Services, seed: Uint8Array): Promise<Persona
 /**
  * The personal profile made, showing `reports`: its folder funded with one credit from the wallet
  * while it holds none (a page closed between the two left the credit there, so it is never funded
- * twice), its profile entry, then its label in the Profiles folder. Its entry already there, only its
- * label, if the Profiles folder lacks it.
+ * twice), read with its own key, then its profile entry. Its entry already there, nothing. Nothing in
+ * the Profiles folder.
  */
 export async function makePersonal(s: Services, seed: Uint8Array, person: Person, reports: Body, prove: Prove): Promise<void> {
   const main = await mainKey(seed, PERSONAL)
@@ -181,15 +182,9 @@ export async function makePersonal(s: Services, seed: Uint8Array, person: Person
   await oneAtATime(main.address, async () => {
     const view = await readView(s.host, main.address)
     if (view.current.get('profile')?.entry.body) return
-    if (view.current.size === 0 && (await balanceOf(s.host, main.address)) < 1) await fund(s.host, main.address, 1, wallet)
+    if (view.current.size === 0 && (await balanceOf(s.host, main)) < 1) await fund(s.host, main.address, 1, wallet)
     await paid(s.host, main.address, wallet, () => writeAll(s.host, [entry(main, 'profile', body, nextTime(Date.now(), view, 'profile'))]))
   })
-  await labelPersonal(s, person)
-}
-
-/** The personal profile's label in the Profiles folder, when it lacks it. */
-export async function labelPersonal(s: Services, person: Person): Promise<void> {
-  if (!person.folder.labels.includes(PERSONAL)) await addTo(person.folder, s.host, 'label', { label: PERSONAL, time: Date.now() })
 }
 
 /**

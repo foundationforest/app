@@ -22,27 +22,23 @@
 // many more, which opens the profile; or No offers yet. Its offers are read from its folder as Home
 // opens.
 // Nothing on Home asks the passkey: the device keeps which profiles are the person's, and all it
-// shows is public. Under the title, when the Profiles folder holds a profile made on another device,
-// one yellow line, Sync profiles, with round arrows at its right: a tap asks the passkey once, the
-// arrows spin, then the line goes and the cards show (unlocked.ts); any other unlock does it by
-// itself.
+// shows is public. A profile made on another device shows after the next unlock, which finds the
+// person's profiles from the seed (unlocked.ts); one deleted there goes.
 
 import type { CSSProperties } from 'react'
 
 import { Avatar, MarketIcon, colorOf, forWhite, iconOf } from '../avatar.tsx'
-import { type Check, passkey } from '../device.ts'
+import type { Check } from '../device.ts'
 import type { Posted } from '../flows/entries.ts'
 import { useWide } from '../frame.tsx'
-import { type News, useChecks, useElsewhere, useEntries, useHeldRated, useIdCheck, useInOrder, useMarks, useOffers, useProfiles } from '../hooks.ts'
+import { type News, useChecks, useEntries, useHeldRated, useIdCheck, useInOrder, useMarks, useOffers, useProfiles } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { Mark } from '../mark.tsx'
 import { type Pair, kindWords, marketWords, markets, pairs } from '../markets.ts'
 import { marked } from '../counts.ts'
-import { withSeed } from '../passkey.ts'
 import type { Held } from '../rated.ts'
 import { ratingText, reviewCount, saidCount } from '../show.ts'
-import { Corner, Line, Rating, Search, Unverified, Verified, useAction } from '../ui.tsx'
-import { sync } from '../unlocked.ts'
+import { Corner, Rating, Search, Unverified, Verified } from '../ui.tsx'
 import { OfferCard, offersInOrder } from './Offers.tsx'
 
 type Props = { onOpen: (address: string) => void; onOffer: (address: string, path: string) => void; onNew: () => void; onCheck: (check: Check) => void }
@@ -62,10 +58,6 @@ export function Home({ onOpen, onOffer, onNew, onCheck }: Props) {
   const unreached = list.some((p) => {
     const r = rated[p.address]
     return r && 'failed' in r
-  })
-  const elsewhere = useElsewhere()
-  const take = useAction(async () => {
-    await withSeed(passkey()!, sync)
   })
   const free = pairs.some((p) => !held.has(p.label))
   return (
@@ -91,15 +83,6 @@ export function Home({ onOpen, onOffer, onNew, onCheck }: Props) {
           </button>
         )}
       </div>
-      {elsewhere && (
-        <button className="sync" disabled={take.busy} onClick={() => take.run()}>
-          <span className="grow">Sync profiles</span>
-          <span className={take.busy ? 'arrows spin' : 'arrows'} aria-hidden>
-            <Icon name="arrows-clockwise" bold />
-          </span>
-        </button>
-      )}
-      <Line note={take.note} />
       {wide ? (
         <div className="blocks">
           {shown.map((p) => (

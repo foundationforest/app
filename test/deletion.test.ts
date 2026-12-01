@@ -18,6 +18,7 @@ import { doc, passedId } from '../services/verifier/test/fakes.ts'
 import * as device from '../src/device.ts'
 import { DELETION_PATH, askDeletion, daysUntil, landDeletion, today, undoDeletion } from '../src/flows/deletion.ts'
 import { enter } from '../src/flows/start.ts'
+import { findProfiles } from '../src/flows/found.ts'
 import { openProfiles, walletKey } from '../src/flows/profiles.ts'
 import { advance, open, pay, stampNumberAt } from '../src/flows/verify.ts'
 import { readView } from '../src/services/host.ts'
@@ -124,7 +125,7 @@ test('before its day nothing is asked and nothing changes; once it ran, the face
   for (const x of p.profiles) expect(await shownBy(x.address), 'no badge on any profile').toEqual([])
   const folder = await openProfiles(p.seed, w.host)
   expect(folder.stamps, 'no face stamp in the Profiles folder').toEqual([])
-  expect(folder.labels.sort()).toEqual([OFFERS, OTHER_OFFERS].sort())
+  expect((await findProfiles(w, p.seed, folder)).labels.sort()).toEqual([OFFERS, OTHER_OFFERS].sort())
   expect((await deletionEntry(p.seed)).body, 'the entry gone').toBeNull()
   expect(device.deletion()).toBeNull()
   // The verifier still serves the face stamp, and says the deletion is done.
