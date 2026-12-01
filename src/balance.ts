@@ -1,5 +1,6 @@
 // What the person holds in credits, with nothing unlocked: the wallet (the Profiles folder's balance)
-// and every profile's folder, each read from the host by its address (services/credits.ts), summed.
+// and every profile's folder, the personal profile's among them, each read from the host by its
+// address (services/credits.ts), summed.
 // Read as You and Credits open. What it buys, at the host's prices: a typical post, 1,500 bytes of an
 // entry, and a typical photo, 400 KB of a file, each said to two leading digits, rounded down, so it
 // never promises more than the credits buy (2,200 posts, 80 photos). Credits never run out with time,
@@ -8,7 +9,7 @@
 import { useEffect, useState } from 'react'
 
 import { config } from './config.ts'
-import { folder, profiles } from './device.ts'
+import { folder, personal, profiles } from './device.ts'
 import { type Prices, balanceOf, pricesOf } from './services/credits.ts'
 
 /** A typical post's bytes, and a typical photo's. */
@@ -52,7 +53,7 @@ export function useHeldCredits(): number | null | 'failed' {
   const [held, setHeld] = useState<number | null | 'failed'>(null)
   useEffect(() => {
     let live = true
-    heldCredits(config.host, folder()?.address ?? null, profiles().map((p) => p.address)).then(
+    heldCredits(config.host, folder()?.address ?? null, [...profiles().map((p) => p.address), ...(personal() ? [personal()!] : [])]).then(
       (n) => live && setHeld(n),
       () => live && setHeld('failed'),
     )

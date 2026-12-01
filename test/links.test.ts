@@ -9,6 +9,7 @@ const ADDRESS = '2KsR6wpfN78YfGgvdmt2C1Hxzquj3DQXwsjVn4o31TDY'
 
 test('each shape, read back into what it opens', () => {
   expect(linkIn('#/tutoring/tutor')).toEqual({ to: 'profile', label: 'tutoring/tutor' })
+  expect(linkIn('#/personal'), 'the personal profile: You, until it has a screen').toEqual({ to: 'personal' })
   expect(linkIn('#/tutoring/tutor/'), 'a trailing slash').toEqual({ to: 'profile', label: 'tutoring/tutor' })
   expect(linkIn('#/goods-selling/seller/listing/0a1b2c')).toEqual({ to: 'listing', label: 'goods-selling/seller', id: '0a1b2c' })
   expect(linkIn(`#/tutoring/tutor/messages/${ADDRESS}`)).toEqual({ to: 'thread', label: 'tutoring/tutor', them: ADDRESS })
@@ -27,6 +28,7 @@ test('linkTo writes what linkIn reads; isLink takes back what the history kept',
     { to: 'listing', label: 'tutoring/tutor', id: 'x y' },
     { to: 'thread', label: 'tutoring/tutor', them: ADDRESS },
     { to: 'give', folder: ADDRESS },
+    { to: 'personal' },
   ]
   for (const l of links) {
     expect(linkIn(linkTo(l))).toEqual(l)

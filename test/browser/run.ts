@@ -148,8 +148,8 @@
 //     green in ink; the time under each run and Today above them; the tab's mark gone once looked at;
 //     the second, their page closed and opened again, the dot on their card, opens Messages from their
 //     profile's button, whose tap asks the passkey, picked to it, with Back to it, reads the
-//     reply beside what they sent, and reviews the tutor from the thread: Close, Score, Vouch and
-//     Report, Score picked, its line, the slider's thumb hidden until touched, naming no listing.
+//     reply beside what they sent, and reviews the tutor from the thread: Close, Score and Report,
+//     never Vouch, Score picked, its line, the slider's thumb hidden until touched, naming no listing.
 //  7. A second browser, with the same passkey, answered from the first, as a phone answers through
 //     the passkey prompt's QR code, from another device: Start, then
 //     Save a passkey on this device?, in Start's own place, Save with the unlock icon, and Not now; it finds the
@@ -225,14 +225,15 @@
 //     conversation shows it pinned under its header, no About, the coat's photo, title and price,
 //     opening it on the index. They review the seller from the thread, a score and words, no question
 //     of the market's, since it asks none, naming no listing; then, from the seller's profile, opened
-//     by the thread's header, a vouch, its neutral square, written again in the same place, and a
-//     report, its red square, Report in red; their profile's rating pill, No reviews yet, opens its
-//     Reviews, and You wrote 3 ›, underlined, lists all three, each About, the seller's animal and
-//     short key, a pencil at its right, then its score or chip; the whole card opens it to edit. The
-//     seller sees the rating with its star over 1 review on the card and on the profile's pill, 3 new
-//     on the pill, no caret, 1 on its messages button, the card counting the three and the
-//     conversation, 4, the Messages tab the conversation alone; the pill opens the profile's Reviews,
-//     the profile's line and no You wrote, the score large and how many, never which index, the three
+//     by the thread's header, Score and Report, no Vouch, and a report, its red square, Report in
+//     red; their profile's rating pill, No reviews yet, opens its Reviews, and You wrote 2 ›,
+//     underlined, lists both, each About, the seller's animal and short key, a pencil at its right,
+//     then its score or chip; the whole card opens it to edit. Their review counts once their own
+//     profile shows its trust, kept by their app by itself. The
+//     seller sees the rating with its star over 1 review on the card and on the profile's pill, 2 new
+//     on the pill, no caret, 1 on its messages button, the card counting the two and the
+//     conversation, 3, the Messages tab the conversation alone; the pill opens the profile's Reviews,
+//     the profile's line and no You wrote, the score large and how many, never which index, the two
 //     marked and first, each a card with who wrote it right after its score, by their key, and once
 //     seen there they are new no more, nothing new on the pill, the card counting the conversation
 //     alone; the review opened: the day, the score big with its star, no listing named, From a row
@@ -272,10 +273,20 @@
 //     offer, a profile in neither: no About, the review as ever.
 //     Then a review of one of the person's own profiles, from their student about their tutor, from
 //     the conversation between them: refused under the name, in one red line, nothing asked, Post
-//     doing nothing; Close. Someone else writes to the tutor from its link and vouches for them from
-//     the conversation: the tutor's pill reads 1 new, its Reviews the vouch first, with its dot, by
-//     their key; once shown it is seen, the pill saying nothing new. The tutor vouches back, from
-//     that conversation: with no score yet, their pill reads 1 vouch, opening their Reviews.
+//     doing nothing; Close. Someone else writes to the tutor from its link and reports them from
+//     the conversation: the tutor's pill reads 1 new, its Reviews the report first, with its dot, by
+//     their key; once shown it is seen, the pill saying nothing new. The tutor reports back, from
+//     that conversation: with no score yet, their pill reads 1 report, opening their Reviews.
+//     Then trust, kept by the app by itself, in the background, as services' index works it out: a
+//     new person makes their first profile and nothing else, and the index comes to show it at
+//     trust 50 and New, their personal profile in its trust list, made as the reference app makes
+//     one, in their Profiles folder, its verification and its reports proof, the profile its
+//     verification and its trust proof; the personal profile on no screen: Home, Email's Which
+//     profiles?, an AI app's connect page and Messages' chips the tutor alone, its link opening
+//     You, Credits counting it; a second person's review of it counts once their own trust shows;
+//     an unlock with nothing changed writes nothing; their report on it makes the next unlock show
+//     a new reports proof, then, the trust list moved, a new trust proof, 50 to 30; a person whose
+//     page closed right after their first profile has no personal profile until their next unlock.
 //     Then the AI apps, with services' own mcp and an AI app as services' tests make one (the MCP
 //     SDK's client, mcp/test/setup.ts):
 //  a. its login comes to the connect page: the AI app's name, its redirect's host, the profiles
@@ -479,7 +490,7 @@ import { captionOf, readPlaces } from '../../src/places/places.ts'
 import { unitWords } from '../../src/units.ts'
 import { codeSentTo } from '../resend.ts'
 import { choiceWords, fieldWith, isFor, isLong, labelled, lessons, marketWords, opening, roleWords, shop, sides, twoSides, valueWords } from '../directory.ts'
-import { type Running, freePort, startServices } from './services.ts'
+import { INDEX_SECONDS, type Running, freePort, startServices } from './services.ts'
 import { type Tiles, standInTiles } from './tiles.ts'
 import { serveLikeVercel } from './vercel.ts'
 
@@ -522,9 +533,11 @@ const valuesIn = (name: string, market = L.market) => valuesOf(market.listing[na
 /** A field as its market asks it of a role: its label, its question, its hint. */
 const fieldAsked = (market: string, role: string, name: string, kind: 'listing' | 'review' = 'listing', about?: string) => MARKETS.ask(market, role, kind, about).find((f) => f.name === name)!
 
-/** What the test's build sets in the app's config beside the services: the stand-in Didit's page, ChatGPT's page for adding Forest, a company to show, and Buy more credits, which the real config keeps off until paying by card is there. */
+/** What the test's build sets in the app's config beside the services: the stand-in Didit's page, ChatGPT's page for adding Forest, a company to show, and Buy more credits, which the real config keeps off until paying by card is there; and the test index's passes, every 2 seconds (services.ts), with a proof made again waiting a second or so, not minutes. */
 const TEST_CONFIG = {
   didit: 'https://fake-didit.invalid',
+  indexPass: INDEX_SECONDS,
+  renewWait: [0.5, 1.5],
   addPages: { ChatGPT: 'https://chatgpt.example/add-forest' },
   company: { name: 'Open Forest Test', registered: 'Registered in Testland', number: 'No. 0001', office: '1 Test Street, Testville' },
   buyCredits: true,
@@ -839,6 +852,29 @@ async function closed(page: Page) {
   await page.reload()
   await page.locator('main').waitFor()
 }
+
+/** The index's page for the profile at `address`, as JSON; null while it holds none. */
+async function indexPage(address: string): Promise<any> {
+  const res = await fetch(`${services.index}/profiles/${address}.json`)
+  return res.ok ? res.json() : null
+}
+/** One of the index's two lists, whole, as it serves it. */
+const listOf = async (list: 'reports' | 'trust'): Promise<any> => (await fetch(`${services.index}/v1/lists/${list}`)).json()
+/** The profile entry of the folder at `address` on the host, and when it was written; undefined with none. */
+const profileEntry = async (address: string) => (await readFolder([services.host], address, Date.now())).current.get('profile')?.entry
+/** What `ok` gives, once it gives something, asked every second; else, after `timeout`, why not. */
+async function waitUntil<T>(what: string, ok: () => Promise<T | null | undefined | false>, timeout = 240_000): Promise<T> {
+  for (const until = Date.now() + timeout; ; await new Promise((r) => setTimeout(r, 1_000))) {
+    const got = await ok()
+    if (got) return got
+    if (Date.now() > until) throw new Error(`waited for ${what}`)
+  }
+}
+/** Once the index shows the market profile at `address` with trust: its person's app showed a trust proof, by itself, in the background. */
+const trusted = (address: string) => waitUntil(`the index to show trust for ${address}`, async () => {
+  const page = await indexPage(address)
+  return page && page.trust !== null ? page : null
+})
 
 const balance = async (folder: string) => ((await (await fetch(`${services.host}/credits/balance/${folder}`)).json()) as { credits: number }).credits
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
@@ -2563,13 +2599,13 @@ test('two people: one posts an offer, its price per hour, the place only for ses
   await second.page.locator('button.thread-row', { hasText: short(tutor) }).click()
   await second.page.locator('.said.mine', { hasText: ASK }).waitFor()
   await second.page.locator('.said:not(.mine)', { hasText: YES }).waitFor()
-  // Review, from the thread: who it is about known, at the top with Close; Score, Vouch and Report, Score picked, its line.
+  // Review, from the thread: who it is about known, at the top with Close; Score and Report, never Vouch, Score picked, its line.
   await button(second.page, 'Review').click()
   await badge(second.page.locator('.top .who', { hasText: TUTOR_WORDS })).waitFor()
   assert.equal(await button(second.page, 'Close').locator('.icon').getAttribute('data-icon'), 'x')
   const kinds = second.page.getByRole('group', { name: 'Kind' })
-  assert.deepEqual(await kinds.getByRole('button').allTextContents(), ['Score', 'Vouch', 'Report'])
-  assert.deepEqual(await kinds.getByRole('button').evaluateAll((b) => b.map((x) => [x.getAttribute('aria-pressed'), (x.querySelector('.icon') as SVGElement).dataset.icon])), [['true', 'star'], ['false', 'handshake'], ['false', 'flag']])
+  assert.deepEqual(await kinds.getByRole('button').allTextContents(), ['Score', 'Report'])
+  assert.deepEqual(await kinds.getByRole('button').evaluateAll((b) => b.map((x) => [x.getAttribute('aria-pressed'), (x.querySelector('.icon') as SVGElement).dataset.icon])), [['true', 'star'], ['false', 'flag']])
   await second.page.getByText('How did it go, from 1 to 10?').waitFor()
   assert.equal(await second.page.getByLabel('Comment').getAttribute('placeholder'), "What went well, or didn't?")
   const score = second.page.getByLabel('Score')
@@ -3145,7 +3181,7 @@ const COAT = 'A wool coat, worn twice.'
 /** What the buyer asks for, at an exact spot. */
 const WANTED = 'A warm winter coat, size M.'
 
-test('clothing, with the index: a coat with two photos redrawn on the device, no per, for women, size XL, picked up or shipped, near Lavapiés, $40, listed; a buyer, with no location allowed, puts an area on the map and asks for a coat at an exact spot; the buyer messages, reviews, vouches and reports, and finds them under You wrote; the seller sees the rating, "3 new" on its pill, the card counting the three and the conversation, the three marked in the profile\'s Reviews and seen there; Messages holds the conversation alone', async () => {
+test('clothing, with the index: a coat with two photos redrawn on the device, no per, for women, size XL, picked up or shipped, near Lavapiés, $40, listed; a buyer, with no location allowed, puts an area on the map and asks for a coat at an exact spot; the buyer messages, reviews and reports, never vouches, and finds them under You wrote; their trust showing by itself, the seller sees the rating, "2 new" on its pill, the card counting the two and the conversation, the two marked in the profile\'s Reviews and seen there; Messages holds the conversation alone', async () => {
   const { page, counts } = first
   // The seller's profile, and the coat.
   await button(page, 'New profile').click()
@@ -3440,39 +3476,16 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   const [[, reviewed]] = (await entriesOf(buyerAddress, 'review')) as unknown as [[string, { entry: { body: any } }]]
   assert.deepEqual(reviewed.entry.body, { subject: seller, text: 'Just like the photos.', score: '10' })
 
-  // A vouch and a report, from the seller's profile, opened from the thread's header: a vouch, written again in its place,
-  // then a report, each about the seller.
+  // A report, from the seller's profile, opened from the thread's header, about the seller. Review offers Score and
+  // Report, never Vouch: the markets take a vouch only in a personal profile.
   await buyer.page.locator('button.convo-head').click()
   const sellerPage = buyer.page.locator('main.them')
   await sellerPage.locator('.chip', { hasText: 'Not yours' }).waitFor()
   await button(buyer.page, 'Review').click()
   await badge(buyer.page.locator('.top .who', { hasText: SELLER_WORDS })).waitFor()
-  // Vouch: its line, its neutral square, no score, its comment's own placeholder, and Vouch at the foot.
   const kinds = buyer.page.getByRole('group', { name: 'Kind' })
-  await kinds.getByRole('button', { name: 'Vouch' }).click()
-  await buyer.page.getByText("Say they're real and honest, without a score.").waitFor()
-  assert.equal(await kinds.getByRole('button', { name: 'Vouch' }).locator('.icon').getAttribute('data-icon'), 'handshake')
-  assert.equal(await buyer.page.locator('.kind-mark .sq.plain [data-icon="handshake"]').count(), 1, 'its neutral square: nothing else is green')
-  assert.equal(await buyer.page.getByLabel('Score').count(), 0, 'no score: a vouch')
-  assert.equal(await buyer.page.locator('.qrow').count(), 0, "a review's questions only, where its market asks any")
-  assert.equal(await buyer.page.getByLabel('Comment').getAttribute('placeholder'), 'How do you know them? (optional)')
-  assert.match((await button(buyer.page, 'Vouch').last().getAttribute('class')) ?? '', /primary/)
-  await shot(buyer.page, 'review-vouch')
-  await buyer.page.getByLabel('Comment').fill('Real.')
-  await buyer.page.locator('.foot').getByRole('button', { name: 'Vouch' }).click()
-  await sellerPage.waitFor({ timeout: 60_000 })
-  const [[vouchAt]] = await entriesOf(buyerAddress, 'vouch')
-  // Vouched again for the same person: in place of the first, never a second.
-  await button(buyer.page, 'Review').click()
-  await kinds.getByRole('button', { name: 'Vouch' }).click()
-  await buyer.page.getByLabel('Comment').fill('Real and kind.')
-  await buyer.page.locator('.foot').getByRole('button', { name: 'Vouch' }).click()
-  await sellerPage.waitFor({ timeout: 60_000 })
-  const vouches = await entriesOf(buyerAddress, 'vouch')
-  assert.deepEqual(vouches.map(([path, c]) => [path, c.entry.body]), [[vouchAt, { subject: seller, text: 'Real and kind.' }]], 'one vouch, at the first one\'s path')
+  assert.deepEqual(await kinds.getByRole('button').allTextContents(), ['Score', 'Report'], 'no Vouch')
   // Report: its line, its red square, Report in red at the foot.
-  await button(buyer.page, 'Review').click()
-  await buyer.page.locator('.top .who', { hasText: SELLER_WORDS }).waitFor()
   await kinds.getByRole('button', { name: 'Report' }).click()
   await buyer.page.getByText("Warn others it's fake or a scam.").waitFor()
   assert.equal(await buyer.page.locator('.kind-mark .sq.red [data-icon="flag"]').count(), 1, 'its red square')
@@ -3485,7 +3498,7 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   await shot(buyer.page, 'report')
   await red.click()
   await sellerPage.waitFor({ timeout: 60_000 })
-  // What the buyer wrote, from their profile: its rating pill, No reviews yet, opens its Reviews; there, You wrote 3 ›, an
+  // What the buyer wrote, from their profile: its rating pill, No reviews yet, opens its Reviews; there, You wrote 2 ›, an
   // underlined link at the profile's line, opens them: each a card, About, the seller's animal and short key, no one having
   // named them, a pencil at its right, then its score or chip and the words; the whole card edits it.
   await button(buyer.page, 'Back').click()
@@ -3493,7 +3506,7 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   await buyer.page.locator('button.card', { hasText: BUYER_WORDS }).click()
   await buyer.page.locator('button.ratepill', { hasText: 'No reviews yet' }).click()
   await buyer.page.getByRole('heading', { name: 'Reviews', exact: true }).waitFor()
-  const wroteLink = buyer.page.locator('.of-line button.link', { hasText: 'You wrote 3 ›' })
+  const wroteLink = buyer.page.locator('.of-line button.link', { hasText: 'You wrote 2 ›' })
   await wroteLink.waitFor({ timeout: 30_000 })
   assert.equal(await wroteLink.evaluate((b) => getComputedStyle(b).textDecorationLine), 'underline', 'an underlined link')
   await named(buyer.page.locator('.of-line'), BUYER_WORDS)
@@ -3501,9 +3514,9 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   await wroteLink.click()
   await buyer.page.getByRole('heading', { name: 'You wrote' }).waitFor()
   const given = buyer.page.locator('main .cards > button.card.wrote')
-  await given.nth(2).waitFor()
-  assert.deepEqual((await given.locator('.said-chip').allTextContents()).sort(), ['10', 'Report', 'Vouch'])
-  for (let i = 0; i < 3; i++) {
+  await given.nth(1).waitFor()
+  assert.deepEqual((await given.locator('.said-chip').allTextContents()).sort(), ['10', 'Report'])
+  for (let i = 0; i < 2; i++) {
     assert.deepEqual(await given.nth(i).locator('.wrote-head').evaluate((h) => [...h.children].map((c) => c.classList[0])), ['about-word', 'av', 'name', 'grow', 'icon'], 'About, who, then the pencil at the right')
     assert.equal(await given.nth(i).locator('.wrote-head .name').textContent(), short(seller), 'their short key, no one having named them')
     assert.equal(await given.nth(i).locator('.pen').getAttribute('data-icon'), 'pencil-simple')
@@ -3511,12 +3524,16 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   }
   await shot(buyer.page, 'profile-written')
   // Tapped, one opens to edit: its kind kept, its Delete; closed, You wrote again.
-  await given.filter({ hasText: 'Real and kind.' }).click()
+  await given.filter({ hasText: 'Sold me the wrong size twice.' }).click()
   await button(buyer.page, 'Delete').waitFor()
   assert.equal(await buyer.page.getByRole('group', { name: 'Kind' }).count(), 0, 'an edit keeps its kind')
   await button(buyer.page, 'Close').click()
   await buyer.page.getByRole('heading', { name: 'You wrote' }).waitFor()
-  for (const kind of ['vouch', 'report']) assert.equal((await entriesOf(buyerAddress, kind)).length, 1, `one ${kind}, in the buyer's folder`)
+  assert.equal((await entriesOf(buyerAddress, 'report')).length, 1, "one report, in the buyer's folder")
+  assert.equal((await entriesOf(buyerAddress, 'vouch')).length, 0, 'and no vouch')
+  // Their review counts once their own profile shows its trust, which their app keeps by itself, in the background: their
+  // personal profile first, then a trust proof on this one. Until then it weighs nothing; the browser stays open for it.
+  await trusted(buyerAddress)
   // The coat's link once more, opened on a laptop, for its picture there.
   if (shots) {
     await buyer.page.setViewportSize({ width: 1280, height: 800 })
@@ -3537,16 +3554,16 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   const card = await untilCard(page, SELLER_WORDS, '10.0')
   assert.deepEqual(await card.locator('.rt2 > *').allTextContents(), ['10.0', '1 review'], 'its rating over how many reviews')
   assert.equal(await card.locator('.rate .icon').getAttribute('data-icon'), 'star')
-  // The card counts the things with something new, once the index counts all three: the review, the vouch and the report,
-  // and the conversation, opened by itself with the seed held since the coat: 4, never a number of messages. The Messages
-  // tab counts the conversation alone.
-  await untilCard(page, SELLER_WORDS, '4 new')
+  // The card counts the things with something new, once the index counts both: the review and the report, and the
+  // conversation, opened by itself with the seed held since the coat: 3, never a number of messages. The Messages tab
+  // counts the conversation alone.
+  await untilCard(page, SELLER_WORDS, '3 new')
   await page.locator('.tabbar .corner', { hasText: '1' }).waitFor()
   await shot(page, 'home-rated')
-  // The profile: the rating under its role, a pill, its star, its score, how many reviews, and "3 new" while something
+  // The profile: the rating under its role, a pill, its star, its score, how many reviews, and "2 new" while something
   // came, no caret; the conversation, 1 on its messages button.
   await untilLine(page, SELLER_WORDS, '10.0 1 review')
-  await page.locator('button.ratepill .new-words', { hasText: '3 new' }).waitFor()
+  await page.locator('button.ratepill .new-words', { hasText: '2 new' }).waitFor()
   assert.deepEqual(await page.locator('button.ratepill .icon').evaluateAll((i) => i.map((x) => (x as SVGElement).dataset.icon)), ['star'])
   await inbox(page).locator('.corner', { hasText: '1' }).waitFor()
   await shot(page, 'profile-new')
@@ -3562,12 +3579,12 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   const said = page.locator('main .cards button.said-card')
   const received = said.filter({ hasText: 'Just like the photos.' })
   await received.waitFor({ timeout: 60_000 })
-  await said.nth(2).waitFor()
-  assert.equal(await said.count(), 3)
-  assert.deepEqual(await said.locator('.said-chip').allTextContents(), ['Report', 'Vouch', '10'], 'newest first')
-  assert.deepEqual(await said.locator('.said-chip .icon').evaluateAll((i) => i.map((x) => (x as SVGElement).dataset.icon)), ['flag', 'handshake', 'star'])
-  assert.equal(await said.locator('.dot').count(), 3, 'each with its dot')
-  for (let i = 0; i < 3; i++) {
+  await said.nth(1).waitFor()
+  assert.equal(await said.count(), 2)
+  assert.deepEqual(await said.locator('.said-chip').allTextContents(), ['Report', '10'], 'newest first')
+  assert.deepEqual(await said.locator('.said-chip .icon').evaluateAll((i) => i.map((x) => (x as SVGElement).dataset.icon)), ['flag', 'star'])
+  assert.equal(await said.locator('.dot').count(), 2, 'each with its dot')
+  for (let i = 0; i < 2; i++) {
     assert.equal(await said.nth(i).locator('.said-head .name.key').textContent(), short(buyerAddress), 'who wrote it, by their key')
     assert.equal(await said.nth(i).getByText('From').count(), 0, 'no From')
   }
@@ -3605,7 +3622,7 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   await chip.locator('[data-icon="pencil-simple"]').waitFor()
   assert.equal(await chip.textContent(), short(buyerAddress), 'their short key: no one named them')
   await them.locator('.stat3').waitFor({ timeout: 30_000 })
-  assert.deepEqual(await them.locator('.stat3 > span').evaluateAll((s) => s.map((x) => [...x.children].map((c) => c.textContent))), [['–', 'No reviews'], ['1', 'request'], ['3', 'written']], 'no rating, one request, three written')
+  assert.deepEqual(await them.locator('.stat3 > span').evaluateAll((s) => s.map((x) => [...x.children].map((c) => c.textContent))), [['–', 'No reviews'], ['1', 'request'], ['2', 'written']], 'no rating, one request, two written')
   assert.match((await button(page, 'Message').getAttribute('class')) ?? '', /primary/)
   assert.deepEqual(await button(page, 'Review').evaluate((b) => [b.className, getComputedStyle(b.querySelector('.icon')!).color]), ['', await tokenColor(page, 'sun')], 'Review, outlined, its star in the sun')
   const site = them.getByRole('link', { name: 'See everything on the index' })
@@ -3628,7 +3645,7 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   assert.equal(await page.locator('button.ratepill .new-words').count(), 0, 'seen: nothing new on the rating')
   await button(page, 'Back').click()
   await page.locator('.tabbar .corner', { hasText: '1' }).waitFor()
-  assert.equal(await card.locator('.corner').getAttribute('aria-label'), '1 new', "the card counting the conversation alone now, the three seen in the profile's Reviews")
+  assert.equal(await card.locator('.corner').getAttribute('aria-label'), '1 new', "the card counting the conversation alone now, the two seen in the profile's Reviews")
   await page.locator('button.card', { hasText: SELLER_WORDS }).click()
   await page.locator('button.ratepill').click()
   await received.waitFor()
@@ -3650,7 +3667,7 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   assert.equal(await page.locator('.said-chip').count(), 0, 'messages only: no review, vouch or report')
   await shot(page, 'messages-about')
   await button(page, 'Home').click()
-  say("clothing: two photos redrawn and sent, a review, a vouch and a report, under You wrote; the rating with 3 new, the card counting them and the conversation, the profile's Reviews, and Messages")
+  say("clothing: two photos redrawn and sent, a review and a report, under You wrote, and no vouch; the rating with 2 new once the buyer's trust showed, the card counting them and the conversation, the profile's Reviews, and Messages")
 })
 
 test("someone else's profile from a conversation, and the names you give others: their short key by default; Message from their profile opens the conversation; a name, saved where their chip opens in place, for you alone, in the Profiles folder, locked; the name in place of the key in the conversation, Messages, Review and the reviews they wrote; the name back on another device after one unlock; Show the key instead", async () => {
@@ -3931,6 +3948,11 @@ test("a review that names its listing, as another app or an AI writes one: its A
   const { page } = first
   // The seller's review of the buyer, written again to the host naming the buyer's request: a review's listing is the deal's.
   const main = await mainKey(seed, SELLER_LABEL)
+  // The seller's review counts once the seller shows its trust, which the app keeps by itself after an unlock.
+  await page.goto(APP)
+  await page.locator('.tabbar button', { hasText: 'Messages' }).click()
+  await page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+  await trusted(main.address)
   const reviewPath = 'review/0123456789abcdef0123456789abcdef'
   const [[wantedPath]] = await entriesOf(buyerAt, 'listing')
   const wantedAt = `${buyerAt}/${wantedPath}`
@@ -3997,9 +4019,9 @@ test("a review that names its listing, as another app or an AI writes one: its A
 })
 
 const OWN = 'Patient with my own questions.'
-const VOUCH = 'Real, and there every week.'
+const REPORTED = 'Took the money for four lessons and came to one.'
 
-test("no review of one's own profiles: from their student, about their tutor, refused before the unlock in one red line; someone else's vouch, new: counted on the tutor's card, 1 new on its rating, first in its Reviews with its dot; opened, it is seen", async () => {
+test("no review of one's own profiles: from their student, about their tutor, refused before the unlock in one red line; someone else's report, new: counted on the tutor's card, 1 new on its rating, first in its Reviews with its dot; opened, it is seen", async () => {
   const { page, counts } = first
   // From the student's conversation with their own tutor: Review, who it is about known, refused under their name, in
   // one red line, before any unlock; Post does nothing.
@@ -4022,7 +4044,8 @@ test("no review of one's own profiles: from their student, about their tutor, re
   await button(page, 'Back').click()
   await homeTitle(page).waitFor()
 
-  // Someone else, a student, writes to the tutor from its link, and vouches for them from the conversation.
+  // Someone else, a student, writes to the tutor from its link, and reports them from the conversation: a report counts
+  // at the index whatever its writer's voice, which only says what it weighs.
   const other = await phone()
   await newPerson(other)
   await onward(other)
@@ -4036,9 +4059,9 @@ test("no review of one's own profiles: from their student, about their tutor, re
   await button(other.page, 'Review').click()
   await badge(other.page.locator('.top .who', { hasText: TUTOR_WORDS })).waitFor()
   assert.equal(await other.page.locator('main .line').count(), 0, 'not refused')
-  await other.page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'Vouch' }).click()
-  await other.page.getByLabel('Comment').fill(VOUCH)
-  await other.page.locator('.foot').getByRole('button', { name: 'Vouch' }).click()
+  await other.page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'Report' }).click()
+  await other.page.getByLabel('Comment').fill(REPORTED)
+  await other.page.locator('.foot').getByRole('button', { name: 'Report' }).click()
   await other.page.locator('.said.mine', { hasText: OWN }).waitFor({ timeout: 60_000 })
   const theirs = (JSON.parse((await kept(other.page))['forest.profiles']!) as Array<{ address: string }>)[0]!.address
 
@@ -4046,17 +4069,16 @@ test("no review of one's own profiles: from their student, about their tutor, re
   const tutorCard = page.locator('button.card', { hasText: TUTOR_WORDS })
   await untilLine(page, TUTOR_WORDS, '1 new')
   await page.locator('button.ratepill .new-words', { hasText: '1 new' }).waitFor()
-  await shot(page, 'profile-new-vouch')
+  await shot(page, 'profile-new-report')
   await page.locator('button.ratepill').click()
   await page.getByRole('heading', { name: 'Reviews', exact: true }).waitFor()
   await named(page.locator('.of-line'), TUTOR_WORDS)
   const said = page.locator('main .cards button.said-card')
-  const vouch = said.filter({ hasText: VOUCH })
-  await vouch.locator('.said-head .name.key', { hasText: short(theirs) }).waitFor({ timeout: 30_000 })
-  await vouch.locator('.dot').waitFor()
-  assert.match((await said.first().textContent()) ?? '', new RegExp(VOUCH), 'the new one first')
-  await vouch.locator('.said-chip', { hasText: 'Vouch' }).locator('[data-icon="handshake"]').waitFor()
-  assert.equal(await vouch.locator('.said-chip', { hasText: 'Vouch' }).evaluate((c) => getComputedStyle(c).backgroundColor), await tokenColor(page, 'sunk'), 'a vouch on a neutral chip: nothing else is green')
+  const report = said.filter({ hasText: REPORTED })
+  await report.locator('.said-head .name.key', { hasText: short(theirs) }).waitFor({ timeout: 30_000 })
+  await report.locator('.dot').waitFor()
+  assert.match((await said.first().textContent()) ?? '', new RegExp(REPORTED), 'the new one first')
+  await report.locator('.said-chip', { hasText: 'Report' }).locator('[data-icon="flag"]').waitFor()
   await shot(page, 'reviews-new')
   // Shown, it is seen: the rating says nothing new any more.
   await button(page, 'Back').click()
@@ -4065,29 +4087,175 @@ test("no review of one's own profiles: from their student, about their tutor, re
   await button(page, 'Back').click()
   await tutorCard.waitFor()
 
-  // The tutor vouches back, from the conversation the other started. A profile with no score yet, only a vouch: its rating
-  // line reads what came, 1 vouch, a button to its Reviews.
+  // The tutor reports back, from the conversation the other started. A profile with no score yet, only a report: its rating
+  // line reads what came, 1 report, a button to its Reviews.
   await messagesOf(page, TUTOR_WORDS)
   await page.locator('button.thread-row', { hasText: short(theirs) }).click({ timeout: 60_000 })
   await button(page, 'Review').click()
   await badge(page.locator('.top .who', { hasText: STUDENT_WORDS })).waitFor()
-  await page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'Vouch' }).click()
-  await page.locator('.foot').getByRole('button', { name: 'Vouch' }).click()
+  await page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'Report' }).click()
+  await page.getByLabel('Comment').fill('Never paid.')
+  await page.locator('.foot').getByRole('button', { name: 'Report' }).click()
   await page.locator('.said', { hasText: OWN }).waitFor({ timeout: 60_000 })
   await button(page, 'Back').click()
   await button(page, 'Back').click()
   await button(page, 'Back').click()
   await homeTitle(page).waitFor()
   await other.page.goto(APP)
-  await untilLine(other.page, STUDENT_WORDS, '1 vouch')
+  await untilLine(other.page, STUDENT_WORDS, '1 report')
   assert.equal(await other.page.locator('button.ratepill').count(), 1, 'a button')
-  await shot(other.page, 'profile-vouched')
+  await shot(other.page, 'profile-reported')
   await other.page.locator('button.ratepill').click()
   await other.page.getByRole('heading', { name: 'Reviews' }).waitFor()
-  await other.page.locator('.rated').getByText('1 vouch', { exact: true }).waitFor()
+  await other.page.locator('.rated').getByText('1 report', { exact: true }).waitFor()
   await other.page.locator('button.said-card .said-head .name.key', { hasText: short(tutor) }).waitFor()
   await other.context.close()
-  say("one's own profile: refused before the unlock; someone else's vouch, 1 new on the rating, first in its Reviews, seen once shown; a vouch alone, 1 vouch under the name")
+  say("one's own profile: refused before the unlock; someone else's report, 1 new on the rating, first in its Reviews, seen once shown; a report alone, 1 report under the name")
+})
+
+test("trust, kept by itself: a new person's first profile and nothing else, and the index shows it at 50 and New, their personal profile in its trust list, shown nowhere; a second person's review of it then counts; an unlock with nothing changed writes nothing; a report on it makes the next unlock show a new reports proof, then a new trust proof; profiles and no personal profile, one at the next unlock", async () => {
+  // A new person makes their first profile, a tutor, and does nothing else: their app makes their personal profile, its
+  // reports proof on the index's reports list, then, once the trust list holds it, a trust proof on the tutor.
+  const a = await phone()
+  await newPerson(a)
+  await onward(a)
+  await pickFirst(a.page, TUTOR_WORDS)
+  await button(a.page, 'Back').click()
+  await homeTitle(a.page).waitFor()
+  const aSeed = await seedOn(a.page)
+  const [aTutor, aPersonal, aWallet] = await Promise.all([TUTOR_LABEL, 'personal', ''].map(async (l) => (await mainKey(aSeed, l)).address)) as [string, string, string]
+  const started = Date.now()
+  const shown = await trusted(aTutor)
+  say(`a new person: their tutor at trust ${shown.trust}, New, ${Math.round((Date.now() - started) / 1000)} s after their first profile`)
+  assert.deepEqual([shown.trust, shown.new], [50, true], 'trust 50 and New')
+  const leaf = (await listOf('trust')).leaves.find((l: { profile: string }) => l.profile === aPersonal)
+  assert.deepEqual([leaf?.trust, leaf?.new], [50, 1], 'the personal profile in the trust list')
+  // The personal profile, as the reference app makes it: its label, host, open key, pay addresses, its verification and
+  // its reports proof; in the Profiles folder; the tutor showing its verification and its trust proof.
+  const personal = (await profileEntry(aPersonal))!
+  assert.deepEqual(Object.keys(personal.body!).sort(), ['hosts', 'label', 'openKey', 'pay', 'proofs'])
+  assert.equal(personal.body!.label, 'personal')
+  assert.deepEqual(proofsOf(personal.body).map((x) => x.circuit), ['verification', 'reports'])
+  assert.ok(await checkVerification(verificationCheck(proofsOf(personal.body)[0], aPersonal)!), 'its verification checks')
+  assert.deepEqual((await App.find(aSeed, [services.host])).labels, [TUTOR_LABEL, 'personal'].sort(), 'in the Profiles folder, for any app with the seed')
+  const tutorEntry = (await profileEntry(aTutor))!
+  assert.deepEqual(proofsOf(tutorEntry.body).map((x) => x.circuit), ['verification', 'trust'])
+  // Shown nowhere: Home holds the tutor alone; the device lists it among no profiles, and keeps its address for Credits
+  // alone, which counts its credits with the rest.
+  assert.equal(await a.page.locator('button.card').count(), 1, 'Home: the tutor alone')
+  const local = await kept(a.page)
+  assert.deepEqual(JSON.parse(local['forest.profiles']!).map((x: { label: string }) => x.label), [TUTOR_LABEL])
+  assert.equal(JSON.parse(local['forest.personal']!), aPersonal)
+  const held = (await Promise.all([aWallet, aTutor, aPersonal].map(balance))).reduce((x, y) => x + y, 0)
+  const words = (n: number) => `${(n < 10 ? Math.floor(n * 10) / 10 : Math.floor(n)).toLocaleString('en-US', { maximumFractionDigits: 1 })} credits`
+  await button(a.page, 'You').click()
+  await a.page.locator('button.row', { hasText: 'Credits' }).locator('.two > span', { hasText: words(held) }).waitFor()
+  // Not in Email's Which profiles?.
+  await a.page.locator('button.row', { hasText: 'Email' }).click()
+  await a.page.getByLabel('Your email').fill('ada@example.com')
+  await button(a.page, 'Turn on').click()
+  await a.page.getByRole('dialog', { name: 'Which profiles?' }).getByRole('heading', { name: 'Which profiles?' }).waitFor()
+  assert.deepEqual(Object.keys(await ticks(a.page)), [split(TUTOR_WORDS).join(' · ')], 'Which profiles?: the tutor alone')
+  await a.page.keyboard.press('Escape')
+  // Not offered to an AI app: its connect page ticks the tutor alone.
+  const bot = await aiLogin()
+  await a.page.goto(bot.app.authorization!.href)
+  await a.page.getByRole('heading', { name: 'An AI app' }).waitFor()
+  assert.deepEqual(await ticks(a.page), { [TUTOR_WORDS]: 'false' }, 'the connect page: the tutor alone')
+  // Its link opens You, the personal profile having no screen yet.
+  await a.page.goto(`${APP}#/personal`)
+  await a.page.getByRole('heading', { name: 'You', exact: true }).waitFor()
+  // Not in Messages' chips.
+  await a.page.goto(APP)
+  await a.page.locator('.tabbar button', { hasText: 'Messages' }).click()
+  await a.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+  assert.deepEqual(await a.page.getByRole('group', { name: 'Whose' }).getByRole('button').allTextContents(), ['All', TUTORING], "Messages' chips: All and the tutor")
+
+  // A second person, a student: their first profile, a message to the tutor, and a review from the thread, which counts at
+  // the index once their own trust shows, kept by their app by itself.
+  const b = await phone()
+  await newPerson(b)
+  await onward(b)
+  await pickFirst(b.page, STUDENT_WORDS)
+  await button(b.page, 'Back').click()
+  const bStudent = (await mainKey(await seedOn(b.page), STUDENT_LABEL)).address
+  await b.page.goto(`${APP}message?to=${aTutor}`)
+  await b.page.locator('.from-line', { hasText: `From your ${STUDENT_WORDS} profile` }).waitFor({ timeout: 60_000 })
+  await b.page.getByLabel('Message').fill('Are Tuesdays free?')
+  await button(b.page, 'Send').click()
+  await b.page.locator('.said.mine', { hasText: 'Are Tuesdays free?' }).waitFor({ timeout: 60_000 })
+  await button(b.page, 'Review').click()
+  await badge(b.page.locator('.top .who', { hasText: TUTOR_WORDS })).waitFor()
+  const score = b.page.getByLabel('Score')
+  await score.focus()
+  await score.press('End')
+  await button(b.page, 'Post').click()
+  await b.page.locator('.said.mine', { hasText: 'Are Tuesdays free?' }).waitFor({ timeout: 60_000 })
+  const bShown = await trusted(bStudent)
+  assert.deepEqual([bShown.trust, bShown.new], [50, true], 'the student, 50 and New too')
+  const rated = await waitUntil('the review to count at the index', async () => {
+    const page = await indexPage(aTutor)
+    return page?.ratings?.count === 1 ? page : null
+  })
+  assert.equal(rated.ratings.value, 10, 'rated 10 by one, at the student\'s voice')
+
+  // The tutor's page closed and opened again, and one unlock: with nothing changed and no proof near its limit, nothing is
+  // written, to any of the person's folders.
+  const writes = async () => JSON.stringify(await Promise.all([aWallet, aTutor, aPersonal].map(async (f) => [...(await readFolder([services.host], f, Date.now())).current].map(([path, c]) => [path, c.entry.time]))))
+  const before = await writes()
+  await closed(a.page)
+  await a.page.locator('.tabbar button', { hasText: 'Messages' }).click()
+  await a.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+  await a.page.locator('button.thread-row').first().waitFor({ timeout: 60_000 })
+  await a.page.waitForTimeout(15_000)
+  assert.equal(await writes(), before, 'an unlock with nothing changed: nothing written')
+
+  // The student reports the tutor, from their conversation. The reports list holds it at once, at the student's voice; the
+  // tutor's next unlock shows a new reports proof on their personal profile, then, once the trust list moved, a new trust
+  // proof on the tutor: 50 to 30.
+  await button(b.page, 'Review').click()
+  await b.page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'Report' }).click()
+  await b.page.getByLabel('Comment').fill('Never came.')
+  await b.page.locator('.foot').getByRole('button', { name: 'Report' }).click()
+  await b.page.locator('.said.mine', { hasText: 'Are Tuesdays free?' }).waitFor({ timeout: 60_000 })
+  const weighs = (await waitUntil('the report in the reports list', async () => (await listOf('reports')).leaves.find((l: { profile: string; reports: number }) => l.profile === aTutor && l.reports > 0))).reports
+  assert.equal(weighs, bShown.voice, "the report, at the student's voice")
+  await closed(a.page)
+  await a.page.locator('.tabbar button', { hasText: 'Messages' }).click()
+  await a.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+  const fell = await waitUntil('the tutor to show its new trust', async () => {
+    const page = await indexPage(aTutor)
+    return page && page.trust !== null && page.trust < 50 ? page : null
+  })
+  const [reportsAt, trustAt] = [(await profileEntry(aPersonal))!, (await profileEntry(aTutor))!]
+  const shownReports = proofsOf(reportsAt.body).find((x) => x.circuit === 'reports')!
+  const shownTrust = proofsOf(trustAt.body).find((x) => x.circuit === 'trust')!
+  assert.equal(shownReports.total, weighs, 'the reports proof: the report, at its weight')
+  assert.deepEqual((shownTrust.numbers as number[])[0], fell.trust, 'the trust proof: the new trust')
+  assert.ok(reportsAt.time < trustAt.time, 'the reports proof first, then the trust proof')
+  say(`a report: the tutor's next unlock showed a reports proof of ${weighs}, then a trust proof, 50 to ${fell.trust}`)
+  await b.context.close()
+  await a.context.close()
+
+  // A person whose page closed right after their first profile, before their app had made the personal profile: none on
+  // the host, and no trust proof; at their next unlock, the personal profile, and the trust proof.
+  const c = await phone()
+  await newPerson(c)
+  await onward(c)
+  await pickFirst(c.page, STUDENT_WORDS)
+  const cSeed = await seedOn(c.page)
+  await c.page.goto(APP)
+  await homeTitle(c.page).waitFor()
+  const [cStudent, cPersonal] = await Promise.all([STUDENT_LABEL, 'personal'].map(async (l) => (await mainKey(cSeed, l)).address)) as [string, string]
+  assert.equal((await profileEntry(cPersonal))?.body ?? null, null, 'no personal profile yet')
+  assert.deepEqual(proofsOf((await profileEntry(cStudent))!.body).map((x) => x.circuit), ['verification'], 'no trust proof yet')
+  await c.page.locator('.tabbar button', { hasText: 'Messages' }).click()
+  await c.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+  const cShown = await trusted(cStudent)
+  assert.deepEqual([cShown.trust, cShown.new], [50, true])
+  assert.equal((await profileEntry(cPersonal))!.body!.label, 'personal')
+  await c.context.close()
+  say('profiles and no personal profile: one at the next unlock, and the trust proof')
 })
 
 type AiApp = Awaited<ReturnType<typeof aiApp>>
@@ -5009,6 +5177,9 @@ test("a test seed: Give credits from its link, on a checked person's phone; its 
   await page.goto(`${APP}#/${TUTOR_LABEL}`)
   await inbox(page).waitFor({ timeout: 30_000 })
 
+  // A test seed counts at no index: no personal profile, and no proof on its profiles.
+  assert.equal((await profileEntry((await mainKey(TESTER, 'personal')).address))?.body ?? null, null, 'no personal profile')
+  for (const label of [TUTOR_LABEL, STUDENT_LABEL]) assert.deepEqual(proofsOf((await profileEntry((await mainKey(TESTER, label)).address))!.body), [], `no proof on ${label}`)
   // You: Leave this test seed, plain (ink, no outline) with its icon, where Forget this device is;
   // it asks nothing, and the browser is out, keeping nothing of it, after a reload too.
   await page.goto(`${APP}you`)

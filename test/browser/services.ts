@@ -29,7 +29,7 @@ const services = fileURLToPath(new URL('../../services/', import.meta.url))
 /** This test's verifier's name, as services' end-to-end test names its own: one no real verifier has. */
 export const VERIFIER_NAME = 'verifier.app-test.invalid'
 /** How often the index reads the host: often, so the test waits little for what it counts. */
-const INDEX_SECONDS = 2
+export const INDEX_SECONDS = 2
 /** The stand-in Didit's two workflows. */
 const FACE_WORKFLOW = '00000000-0000-4000-8000-00000000f0ce'
 const ID_WORKFLOW = '00000000-0000-4000-8000-0000000001d0'
@@ -115,7 +115,6 @@ export async function startServices({ appOrigin, say }: { appOrigin: string; say
         { key: verifier.keys.id, verifier: VERIFIER_NAME, label: 'ID check', confidence: 0.95 },
       ],
     })
-    list('indexes.json', { maxAgeDays: 30, indexes: [{ index: 'self', name: 'app test index' }] })
     const indexPort = await freePort()
     const index = `http://127.0.0.1:${indexPort}`
     const ix = await startIndex({ dataDir: join(dir, 'index'), publicUrl: index, readSeconds: INDEX_SECONDS, listsRoot: lists, port: indexPort, hostname: '127.0.0.1', log: log('index') })

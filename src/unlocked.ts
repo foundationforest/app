@@ -6,7 +6,8 @@
 // whose day has come, landed (flows/deletion.ts), the one time an unlock asks the verifier; and the profiles
 // made on another device (flows/elsewhere.ts), which then show on Home with no Sync profiles. Home's
 // Sync profiles, the person's own tap, does the same, the one read shared when both run at once. A
-// read that failed is tried again at the next unlock.
+// read that failed is tried again at the next unlock. Then it keeps the person's trust showing
+// (trust.ts).
 
 import { config } from './config.ts'
 import { passkey } from './device.ts'
@@ -15,6 +16,7 @@ import { keepElsewhere } from './flows/elsewhere.ts'
 import { openProfiles } from './flows/profiles.ts'
 import { noteChecks } from './flows/verify.ts'
 import { ifHeld, isHeldFor, onHeld } from './held.ts'
+import { keepTrust } from './trust.ts'
 
 /** The read under way, shared by the unlock's own and Sync profiles. */
 let reading: Promise<void> | null = null
@@ -38,5 +40,8 @@ onHeld(() => {
   const now = !!id && isHeldFor(id)
   const unlocked = now && !was
   was = now
-  if (unlocked) void ifHeld(id!, sync).catch(() => undefined)
+  if (unlocked)
+    void ifHeld(id!, sync)
+      .catch(() => undefined)
+      .then(keepTrust)
 })

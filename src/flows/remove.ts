@@ -26,6 +26,7 @@ import { type Profile, connections, dropProfile, email, profiles } from '../devi
 import { readView, writeAll } from '../services/host.ts'
 import { type Where, end, removeFrom } from './connections.ts'
 import { saveProfiles, turnOff } from './email.ts'
+import { oneAtATime } from './profile-entry.ts'
 import { opened, walletKey } from './profiles.ts'
 
 /** How many entries go in one write: the host takes up to 100 lines a request. */
@@ -53,12 +54,16 @@ export async function removeProfile(s: Services & Where, seed: Uint8Array, p: Pr
     if (rest.length) await saveProfiles(s, seed, on, rest.map((q) => q.label))
     else await turnOff(s, seed, on)
   }
-  // 3. and 4. Every live entry in its folder, its profile entry last.
+  // 3. and 4. Every live entry in its folder, its profile entry last, after any other write to it
+  // this page started (profile-entry.ts), read again.
   const main = await mainKey(seed, p.label)
   const view = await readView(s.host, main.address)
   const live = [...liveContent(view)].map(([path]) => path)
   await deleteAll(s.host, main, view, live.filter((path) => path !== 'profile'))
-  if (live.includes('profile')) await deleteAll(s.host, main, view, ['profile'])
+  await oneAtATime(main.address, async () => {
+    const now = await readView(s.host, main.address)
+    if (now.current.get('profile')?.entry.body) await deleteAll(s.host, main, now, ['profile'])
+  })
   // 5. Its label, out of the Profiles folder.
   const wallet = await walletKey(seed)
   const folder = await readView(s.host, wallet.address)

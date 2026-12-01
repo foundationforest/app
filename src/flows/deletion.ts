@@ -24,6 +24,7 @@ import { keepDeletion } from '../device.ts'
 import { readView, writeAll } from '../services/host.ts'
 import { about, checkOfStamp, deleteFace, stampsBack, undoDeleteFace } from '../services/verifier.ts'
 import { setLocked } from './locked.ts'
+import { rewrite } from './profile-entry.ts'
 
 /** The entry's path in the Profiles folder: the app's own. */
 export const DELETION_PATH = 'deletion'
@@ -94,14 +95,11 @@ export async function landDeletion(s: Services, seed: Uint8Array, folder: Folder
 async function faceOff(s: Services, seed: Uint8Array, folder: Folder): Promise<void> {
   const face = (await about(s.verifier)).face.key
   for (const label of folder.labels) {
-    const main = await mainKey(seed, label)
-    const view = await readView(s.host, main.address)
-    const body = view.current.get('profile')?.entry.body
-    if (!body) continue
-    const proofs = (body.proofs as Body[] | undefined) ?? []
-    const kept = proofs.filter((p) => !(p.circuit === 'verification' && p.verifier === face))
-    if (kept.length === proofs.length) continue
-    await writeAll(s.host, [entry(main, 'profile', { ...body, proofs: kept }, nextTime(Date.now(), view, 'profile'))])
+    await rewrite(s.host, await mainKey(seed, label), (body) => {
+      const proofs = (body.proofs as Body[] | undefined) ?? []
+      const kept = proofs.filter((p) => !(p.circuit === 'verification' && p.verifier === face))
+      return kept.length === proofs.length ? null : { ...body, proofs: kept }
+    })
   }
   const faces = (await Promise.all(folder.held.map(async (h) => ((await checkOfStamp(s.verifier, h.stamp)) === 'face' ? h.path : null)))).filter((p): p is string => p !== null)
   const view = await readView(s.host, folder.key.address)

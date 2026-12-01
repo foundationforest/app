@@ -151,8 +151,8 @@ describe('a listing', () => {
   })
 })
 
-describe('a review, a vouch or a report', () => {
-  test("about someone on the other side of the same market, never the profile itself nor another of the person's own; a review naming their listing", async () => {
+describe('a review or a report', () => {
+  test("about someone on the other side of the same market, never the profile itself nor another of the person's own; a review naming their listing; no vouch, which the markets take only in a personal profile", async () => {
     const tutor = await verifiedWith(w, TUTOR)
     const offer = await post(w, tutor.seed, tutor.profiles[0]!, 'listing', MATHS)
     const student = await verifiedWith(w, STUDENT, TUTOR, elsewhere.request.label)
@@ -165,7 +165,8 @@ describe('a review, a vouch or a report', () => {
     expect(await refusal(review('not an address'))).toEqual(["That isn't a profile's address.", true])
     expect(await refusal(review(me.address)), 'never the profile itself, which the index never counts').toEqual(["That's this profile.", true])
     expect(await refusal(review(myTutor.address)), "never one of the person's own other profiles, before the unlock").toEqual(["That's one of your profiles.", true])
-    for (const kind of ['vouch', 'report'] as const) expect(await refusal(check(w, me, kind, { subject: myTutor.address }, mine)), kind).toEqual(["That's one of your profiles.", true])
+    expect(await refusal(check(w, me, 'report', { subject: myTutor.address }, mine))).toEqual(["That's one of your profiles.", true])
+    expect(await refusal(check(w, me, 'vouch', { subject: tutor.profiles[0]!.address }, mine)), 'the markets take a vouch only in a personal profile').toEqual(['A vouch comes only from a personal profile.', true])
     expect(await refusal(subjectOf(w, me, myBuyer.address, mine)), 'their own in another market too').toEqual(["That's one of your profiles.", true])
     expect(await refusal(review(other.profiles[1]!.address))).toEqual(["This profile isn't in this market.", true])
     expect(await refusal(review(other.profiles[0]!.address))).toEqual(["This profile isn't on the other side of this market.", true])
@@ -179,16 +180,14 @@ describe('a review, a vouch or a report', () => {
     await check(w, me, 'review', body, mine)
     const path = await post(w, student.seed, me, 'review', body)
     expect(path).toMatch(/^review\/[0-9a-f]{32}$/)
-    for (const kind of ['vouch', 'report'] as const) {
-      const said = { subject: body.subject, text: kind === 'vouch' ? 'Real and honest.' : 'Fake.' }
-      await check(w, me, kind, said, mine)
-      expect(await post(w, student.seed, me, kind, said)).toMatch(new RegExp(`^${kind}/[0-9a-f]{32}$`))
-    }
-    expect((await readEntries(w, me.address)).map((x) => x.kind).sort()).toEqual(['report', 'review', 'vouch'])
+    const said = { subject: body.subject, text: 'Fake.' }
+    await check(w, me, 'report', said, mine)
+    expect(await post(w, student.seed, me, 'report', said)).toMatch(/^report\/[0-9a-f]{32}$/)
+    expect((await readEntries(w, me.address)).map((x) => x.kind).sort()).toEqual(['report', 'review'])
     // Written again about the same person, one goes where that kind was: the index counts one. A
     // review naming a listing, as an older app wrote it, is another one at the index, so it is left be.
-    const vouch = (await readEntries(w, me.address)).find((e) => e.kind === 'vouch')!
-    expect(await writtenAbout(w, me, 'vouch', body.subject), 'the vouch, in its place').toBe(vouch.path)
+    const report = (await readEntries(w, me.address)).find((e) => e.kind === 'report')!
+    expect(await writtenAbout(w, me, 'report', body.subject), 'the report, in its place').toBe(report.path)
     expect(await writtenAbout(w, me, 'review', body.subject), 'the review names a listing').toBeUndefined()
     expect(await writtenAbout(w, me, 'report', other.profiles[0]!.address), 'about no one else').toBeUndefined()
   })
