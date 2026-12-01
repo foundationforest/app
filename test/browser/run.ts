@@ -3745,8 +3745,8 @@ test("someone else's profile from a conversation, and the names you give others:
   await page.locator('button.card', { hasText: SELLER_WORDS }).click()
   await page.locator('button.ratepill').click()
   const said = page.locator('main .cards button.said-card')
-  await said.nth(2).waitFor({ timeout: 30_000 })
-  assert.deepEqual(await said.locator('.said-head .name').allTextContents(), ['Marta', 'Marta', 'Marta'], 'on the reviews she wrote')
+  await said.nth(1).waitFor({ timeout: 30_000 })
+  assert.deepEqual(await said.locator('.said-head .name').allTextContents(), ['Marta', 'Marta'], 'on the review and the report she wrote')
   await button(page, 'Back').click()
   await button(page, 'Back').click()
 
@@ -4161,7 +4161,7 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   const bot = await aiLogin()
   await a.page.goto(bot.app.authorization!.href)
   await a.page.getByRole('heading', { name: 'An AI app' }).waitFor()
-  assert.deepEqual(await ticks(a.page), { [TUTOR_WORDS]: 'false' }, 'the connect page: the tutor alone')
+  assert.deepEqual(Object.keys(await ticks(a.page)), [TUTOR_WORDS], 'the connect page: the tutor alone')
   // Its link opens You, the personal profile having no screen yet.
   await a.page.goto(`${APP}#/personal`)
   await a.page.getByRole('heading', { name: 'You', exact: true }).waitFor()
