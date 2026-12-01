@@ -2089,8 +2089,8 @@ test("You: its badges beside it, the face check's black square and the ID's outl
   const balanceAsks: string[] = []
   const onRequest = (r: { url(): string }) => void (r.url().startsWith(services.host) && new URL(r.url()).pathname.startsWith('/credits/balance') && balanceAsks.push(r.url()))
   page.on('request', onRequest)
-  await closed(page)
-  await button(page, 'You').click()
+  await page.goto(`${APP}you`)
+  await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
   await page.locator('button.row', { hasText: 'Credits' }).locator('.two > span').waitFor()
   assert.equal(await page.locator('button.row', { hasText: 'Credits' }).locator('.two > span').textContent(), heldLine, "You's line, the same")
   await page.locator('button.row', { hasText: 'Credits' }).click()
@@ -2101,18 +2101,18 @@ test("You: its badges beside it, the face check's black square and the ID's outl
   assert.deepEqual(balanceAsks, [], 'no balance asked of the host while locked')
   // Before any total was read on a device: the title alone, and You's row with no line, until the next unlock reads it.
   await page.evaluate(() => localStorage.removeItem('forest.credits'))
-  await closed(page)
-  await page.getByRole('heading', { name: 'Credits' }).or(page.getByRole('heading', { name: 'You', exact: true })).first().waitFor()
-  if (!(await page.getByRole('heading', { name: 'Credits' }).isVisible())) await page.locator('button.row', { hasText: 'Credits' }).click()
-  await page.getByRole('heading', { name: 'Credits' }).waitFor()
-  assert.deepEqual([await heldCount.count(), await page.locator('main.credits .loader').count(), await page.getByText("Can't reach the host. Try again.").count()], [0, 0, 0], 'the title alone: no number, no loader, no line')
-  await button(page, 'Back').click()
+  await page.goto(`${APP}you`)
   await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
+  await page.locator('button.row', { hasText: 'Passkeys' }).locator('.two > span').waitFor()
   assert.equal(await page.locator('button.row', { hasText: 'Credits' }).locator('.two > span').count(), 0, "You's Credits row, no line")
+  await page.locator('button.row', { hasText: 'Credits' }).click()
+  await page.getByRole('heading', { name: 'Credits' }).waitFor()
+  await page.locator('.held p.lead').or(page.locator('main.credits .stack')).first().waitFor()
+  assert.deepEqual([await heldCount.count(), await page.locator('main.credits .loader').count(), await page.getByText("Can't reach the host. Try again.").count()], [0, 0, 0], 'the title alone: no number, no loader, no line')
   assert.deepEqual(balanceAsks, [], 'and none asked')
   page.off('request', onRequest)
   await page.evaluate((n) => localStorage.setItem('forest.credits', n), keptCredits)
-  await closed(page)
+  await page.goto(`${APP}you`)
   await page.getByRole('heading', { name: 'You', exact: true }).waitFor()
   const forget = button(page, 'Forget this device')
   assert.deepEqual(await forget.evaluate((b) => [getComputedStyle(b).color, (b.querySelector('.icon') as SVGElement).dataset.icon]), [await page.evaluate(() => {
@@ -2692,9 +2692,7 @@ test("a second browser, the same passkey answering from the first, as a phone an
   // The second browser makes two profiles of its own, with the seed it holds since its Start.
   const otherWords = `${marketWords(D.market.name)} ${D.request.role}`
   await button(second.page, 'New profile').click()
-  await pickProfile(second.page, STUDENT_WORDS)
-  await button(second.page, 'Home').click()
-  await button(second.page, 'New profile').click()
+  await made(second.page, STUDENT_WORDS)
   await pickProfile(second.page, otherWords)
   assert.equal(first.counts.asserted - asked, 1, 'nothing asked again: the seed held since Start')
   const student = (await mainKey(seed, STUDENT_LABEL)).address
