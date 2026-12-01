@@ -34,12 +34,13 @@ import { PERSONAL, listed } from '../markets.ts'
 import { balanceOf, fund } from '../services/credits.ts'
 import { readView, writeAll } from '../services/host.ts'
 import type { ReportsList, TrustList } from '../services/index.ts'
-import { counted } from '../services/verifier.ts'
+import { counted, stamps as standard } from '../services/verifier.ts'
 import { isTestSeed } from '../test-seed.ts'
 import { paid } from './paid.ts'
 import type { Prove } from './profile.ts'
 import { oneAtATime, rewrite } from './profile-entry.ts'
 import { type Opened, addTo, openProfiles } from './profiles.ts'
+import { MAX_PROOFS, fitting } from './stamps.ts'
 
 /** One slice of a reports proof, as the profile entry carries it: the labels it walked, their reports added up, and its proof's 256 bytes in base64url. */
 export type Slice = { labels: string[]; total: number; proof: string }
@@ -53,8 +54,6 @@ export type CopyTrust = (seed: Uint8Array, list: TrustList, profileLabel: string
 const DAY_MS = 86_400_000
 /** The labels one reports proof walks: the circuit's slots. */
 const SLICE = 4
-/** The most proofs a profile entry carries (the standard's profile entry). */
-const MAX_PROOFS = 4
 
 /** Whether a signing makes a proof made on it due again for its age: not its list's newest, and past two thirds of `days`, how old one may be. */
 export const aged = (time: number, newest: number, days: number, now: number): boolean => time !== newest && now - time > ((2 / 3) * days) * DAY_MS
@@ -62,8 +61,8 @@ export const aged = (time: number, newest: number, days: number, now: number): b
 /** The one proof of `circuit` a profile entry shows, if any. */
 export const shownOf = (body: Body | null | undefined, circuit: 'reports' | 'trust'): Body | undefined => proofsOf(body).find((p) => p.circuit === circuit) as Body | undefined
 
-/** A profile entry's verifications, the newest three, so one more proof keeps it within four. */
-const verificationsOf = (body: Body): Body[] => (proofsOf(body).filter((p) => p.circuit === 'verification') as Body[]).slice(-(MAX_PROOFS - 1))
+/** A profile entry's verifications that fit beside one more proof, four in all (stamps.ts, `fitting`). */
+const verificationsOf = (body: Body): Body[] => fitting(proofsOf(body).filter((p) => p.circuit === 'verification') as Body[], MAX_PROOFS - 1)
 
 /** The labels a reports proof walks, in slices of four, in the order its signing gives them. */
 export function slicesOf(labels: string[]): string[][] {
@@ -168,7 +167,10 @@ export async function makePersonal(s: Services, seed: Uint8Array, person: Person
   const main = await mainKey(seed, PERSONAL)
   const wallet = person.folder.key
   const verifications: Body[] = []
-  for (const stamp of person.stamps.slice(-(MAX_PROOFS - 1))) verifications.push({ circuit: 'verification', ...(await prove(seed, stamp, PERSONAL)) })
+  // The stamps whose verifications fit beside the reports proof, chosen by their verifier keys as `fitting` chooses verifications.
+  const { stampFromJson } = await standard()
+  const keyed = person.stamps.map((text) => ({ text, verifier: stampFromJson(JSON.parse(text)).verifier }))
+  for (const { text } of fitting(keyed, MAX_PROOFS - 1)) verifications.push({ circuit: 'verification', ...(await prove(seed, text, PERSONAL)) })
   const body: Body = {
     label: PERSONAL,
     hosts: [s.host],

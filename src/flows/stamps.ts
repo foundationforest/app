@@ -17,17 +17,37 @@ import type { Prove } from './profile.ts'
 import { rewrite } from './profile-entry.ts'
 import type { Opened } from './profiles.ts'
 
+/** The most proofs a profile entry carries (the standard's profile entry). */
+export const MAX_PROOFS = 4
+
+/**
+ * Of verifications, oldest first, the ones that fit in `room`, in their order: the newest of each
+ * verifier key first, since a second under one key adds nothing to the badge and dropping the only one
+ * under another lowers it; then the newest of the rest.
+ */
+export function fitting<T extends { verifier?: unknown }>(list: T[], room: number): T[] {
+  if (list.length <= room) return list
+  const keys = new Set<unknown>()
+  const [firsts, rest]: [T[], T[]] = [[], []]
+  for (const v of [...list].reverse()) {
+    if (keys.has(v.verifier)) rest.push(v)
+    else firsts.push(v)
+    keys.add(v.verifier)
+  }
+  const kept = new Set([...firsts, ...rest].slice(0, Math.max(0, room)))
+  return list.filter((v) => kept.has(v))
+}
+
 /**
  * A profile entry's proofs with `added` verifications: its verifications first, then the new ones, then
  * its one other proof (a reports or a trust proof, trust.ts), at most four in all as the standard's
- * profile entry takes them: past four, its oldest verifications go first, those from keys the verifier
- * no longer signs with, which count for nothing.
+ * profile entry takes them: past four, the verifications that fit (`fitting`).
  */
 export function withVerifications(body: Body, added: Body[]): Body[] {
   const all = proofsOf(body) as Body[]
   const verifications = [...all.filter((p) => p.circuit === 'verification'), ...added]
   const others = all.filter((p) => p.circuit !== 'verification').slice(0, 1)
-  return [...verifications.slice(Math.max(0, verifications.length + others.length - 4)), ...others]
+  return [...fitting(verifications, MAX_PROOFS - others.length), ...others]
 }
 
 /** The verifier keys a profile entry's verifications are from. */

@@ -22,7 +22,7 @@ import { config } from '../src/config.ts'
 import * as device from '../src/device.ts'
 import { type CopyTrust, type ProveSlice, aged, leafOf, makePersonal, personOf, personalOf, reportsDue, reportsItem, shownOf, showProof, slicesOf, totalOf, trustDue, trustItem } from '../src/flows/trust.ts'
 import { PERSONAL, markets } from '../src/markets.ts'
-import { withVerifications } from '../src/flows/stamps.ts'
+import { fitting, withVerifications } from '../src/flows/stamps.ts'
 import { sliceOn, trustOn } from '../src/proof/make.ts'
 import { type ReportsList, type TrustList, readReportsList, readTrustList, trustCounts } from '../src/services/index.ts'
 import { OFFERS, REQUESTS } from './labels.ts'
@@ -86,12 +86,18 @@ describe('when a proof is due', () => {
     expect(trustDue({ ...shown, time: now - 21 * DAY }, o), 'old').toBe(true)
   })
 
-  test('a new verification goes beside the others, before the one other proof, four at most, its oldest verifications first to go', () => {
-    const v = (n: number) => ({ circuit: 'verification', verifier: `v${n}` })
+  test('a new verification goes beside the others, before the one other proof, four at most: past four, the newest of each verifier key first, then the newest of the rest', () => {
+    const v = (key: string, n: number) => ({ circuit: 'verification', verifier: key, n })
     const trusted = { circuit: 'trust' }
-    expect(withVerifications({ proofs: [v(1), trusted] }, [v(2)])).toEqual([v(1), v(2), trusted])
-    expect(withVerifications({ proofs: [v(1), v(2), v(3), trusted] }, [v(4)])).toEqual([v(2), v(3), v(4), trusted])
-    expect(withVerifications({}, [v(1)])).toEqual([v(1)])
+    expect(withVerifications({ proofs: [v('face', 1), trusted] }, [v('id', 2)])).toEqual([v('face', 1), v('id', 2), trusted])
+    expect(withVerifications({}, [v('face', 1)])).toEqual([v('face', 1)])
+    // Two ID stamps and a face one, and a third ID stamp: the face's only one stays, and the two newest IDs.
+    expect(withVerifications({ proofs: [v('face', 1), v('id', 2), v('id', 3), trusted] }, [v('id', 4)])).toEqual([v('face', 1), v('id', 3), v('id', 4), trusted])
+    // An older key's only one, a retired one, stays before a second under the same current key.
+    expect(fitting([v('old', 1), v('face', 2), v('face', 3), v('id', 4)], 3)).toEqual([v('old', 1), v('face', 3), v('id', 4)])
+    // More keys than room: the newest keys' newest ones.
+    expect(fitting([v('a', 1), v('b', 2), v('c', 3), v('d', 4)], 3)).toEqual([v('b', 2), v('c', 3), v('d', 4)])
+    expect(fitting([v('a', 1), v('a', 2)], 3), 'room for all: all, in their order').toEqual([v('a', 1), v('a', 2)])
   })
 
   test('every label the signing stands for, in slices of four, in its order; the markets\' every label but personal, in six', () => {
