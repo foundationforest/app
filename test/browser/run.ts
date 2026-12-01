@@ -4169,7 +4169,9 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   await a.page.goto(APP)
   await a.page.locator('.tabbar button', { hasText: 'Messages' }).click()
   await a.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
-  assert.deepEqual(await a.page.getByRole('group', { name: 'Whose' }).getByRole('button').allTextContents(), ['All', TUTORING], "Messages' chips: All and the tutor")
+  const whose = a.page.getByRole('group', { name: 'Whose' })
+  await whose.waitFor({ timeout: 60_000 })
+  assert.deepEqual(await whose.getByRole('button').allTextContents(), ['All', TUTORING], "Messages' chips: All and the tutor")
 
   // A second person, a student: their first profile, a message to the tutor, and a review from the thread, which counts at
   // the index once their own trust shows, kept by their app by itself.
