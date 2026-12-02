@@ -8,8 +8,8 @@
 // Opening takes the seed, once for every profile: each profile's main key opens its inbox entries,
 // each message checked as the standard says (openInbox: to this folder, its signature), then
 // against the sender's own profile entry (senderCounts), read from the host. That entry also says
-// who the sender is: their market and role, and each check whose verification, from this app's
-// verifier, checks: the face check's, the ID check's, or both. The message's own `host` names
+// who the sender is: the market and role its label states (shape.ts), and each check whose
+// verification, from this app's verifier, checks: the face check's, the ID check's, or both. The message's own `host` names
 // where their folder is; the app reaches its one host only (the CSP), so it reads them there. A
 // message whose body has no text, or that does not count, is not shown; and one whose sender's
 // profile shows no check from this app's verifier counts no more than one that fails senderCounts:
@@ -44,11 +44,12 @@ import { type Check, about } from '../services/verifier.ts'
 import { Said, hostSays } from '../words.ts'
 import { paid } from './paid.ts'
 import { randomId, walletKey } from './profiles.ts'
+import { pairIn } from './shape.ts'
 
 /** One message in a thread: from the other side, or one of the person's own (`mine`), with its text, and the listing it was written from, when it names one. */
 export type Message = { id: string; time: number; text: string; mine: boolean; listing?: string }
 
-/** Who a profile is, as its profile entry says: its market and role, and each check whose verification from this app's verifier checks, the selfie's first. Null when no host here holds its profile entry. */
+/** Who a profile is, as its profile entry says: the market and role its label states, and each check whose verification from this app's verifier checks, the selfie's first. Null when no host here holds its profile entry, or it states no market profile's label. */
 export type Who = { market: string; role: string; checks: Check[] } | null
 
 /** The messages between one of the person's profiles (`mine`, its address) and another (`them`), oldest first. */
@@ -97,11 +98,12 @@ async function checksOf(s: Services, address: string, body: Body, check: CheckPr
   return out
 }
 
-/** Who the profile at `address` is, from its profile entry. */
+/** Who the profile at `address` is, from its profile entry: the market and role its label states (shape.ts). */
 export async function whoIs(s: Services, address: string, check: CheckProofs): Promise<{ who: Who; body: Body | null }> {
   const body = await profileEntry(s.host, address).catch(() => null)
-  if (!body || typeof body.market !== 'string' || typeof body.role !== 'string') return { who: null, body }
-  return { who: { market: body.market, role: body.role, checks: await checksOf(s, address, body, check) }, body }
+  const pair = pairIn(body)
+  if (!body || !pair) return { who: null, body }
+  return { who: { ...pair, checks: await checksOf(s, address, body, check) }, body }
 }
 
 /** What a message's body says: its text, and the listing it names, when its address has a listing's shape; null with no text. */

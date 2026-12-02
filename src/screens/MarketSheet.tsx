@@ -69,7 +69,7 @@ export function MarketSheet({ market, mine, link, onOpen, onClose }: Props) {
     } finally {
       setMaking(null)
     }
-    // Its trust, from now on, in the background: a trust proof for it, the personal profile first the first time.
+    // Its trust, from now on, in the background: a trust proof for it, People first the first time.
     keepTrust()
     if (label === link) {
       if (apps) {
