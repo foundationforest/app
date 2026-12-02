@@ -7,7 +7,8 @@
 // from the seed (flows/found.ts), in place of those the device listed: one made on another device
 // shows on Home, and one deleted there goes. A read that failed drops nothing, and is tried again at
 // the next unlock. Then the credits the person holds, read with each folder's key and kept for
-// Credits (balance.ts); and it keeps the person's trust showing (trust.ts), on the same find.
+// Credits (balance.ts); and it keeps the person's profile entries in shape and their trust showing
+// (trust.ts), on the same find.
 
 import { readHeld } from './balance.ts'
 import { config } from './config.ts'

@@ -278,14 +278,16 @@
 //     that conversation: with no score yet, their pill reads 1 report, opening their Reviews.
 //     Then trust, kept by the app by itself, in the background, as services' index works it out: a
 //     new person makes their first profile and nothing else, and the index comes to show it at
-//     trust 50 and New, their personal profile in its trust list, made as the reference app makes
-//     one, in their Profiles folder, its verification and its reports proof, the profile its
-//     verification and its trust proof; the personal profile on no screen: Home, Email's Which
+//     trust 50 and New, People in its trust list, made as the reference app makes it, with no pay
+//     address, its verification and its reports proof, the profile its verification and its trust
+//     proof; People on no screen: Home, Email's Which
 //     profiles?, an AI app's connect page and Messages' chips the tutor alone, its link opening
 //     You, Credits counting it; a second person's review of it counts once their own trust shows;
-//     an unlock with nothing changed writes nothing; their report on it makes the next unlock show
-//     a new reports proof, then, the trust list moved, a new trust proof, 50 to 30; a person whose
-//     page closed right after their first profile has no personal profile until their next unlock.
+//     an unlock with nothing changed writes nothing; the profile entry put back as the app wrote it
+//     before, `market` and `role` and pay addresses, the next unlock writes it in shape, and nothing
+//     else; their report on it makes the next unlock show a new reports proof, then, the trust list
+//     moved, a new trust proof, 50 to 30; a person whose page closed right after their first profile
+//     has no People until their next unlock.
 //     Then the AI apps, with services' own mcp and an AI app as services' tests make one (the MCP
 //     SDK's client, mcp/test/setup.ts):
 //  a. its login comes to the connect page: the AI app's name, its redirect's host, the profiles
@@ -456,7 +458,8 @@
 //     have and to no market, each its one line; an AI app connected with no passkey, from its connect
 //     page opened in a new tab, straight to its ticks; a link to another role, Create giving it to the
 //     AI app at once, "Your AI can use it. Go back to your chat.", and the AI acting for both; a link to
-//     its own profile and to the listing the AI wrote, each opening it; then You, Leave this test seed,
+//     its own profile and to the listing the AI wrote, each opening it; no People and no proof; its
+//     profile put back in the old shape, written in shape after a reload; then You, Leave this test seed,
 //     plain, in Forget this device's place, asking nothing, and Start, the browser keeping nothing of
 //     it, after a reload too.
 // 31. Nothing the app did, through all of it, was refused by the CSP.
@@ -477,7 +480,7 @@ import { build } from 'vite'
 
 import { type Body, type Writer, b64u, entry, liveContent, nextTime, proofsOf, readAll, readFolder, verificationCheck, write } from '../../standard/folders/dist/index.js'
 import { isLocked, openLocked } from '../../standard/folders/dist/locked.js'
-import { exportWords, mainKey, newSeed, openingHalf } from '../../standard/keys/dist/index.js'
+import { exportWords, mainKey, newSeed, openingHalf, payAddresses } from '../../standard/keys/dist/index.js'
 import { checkVerification, stampFromJson } from '../../standard/proofs/dist/index.js'
 import { labelOf, loadMarkets, previewOf, valuesOf } from '../../markets/build/dist/index.js'
 import { balanceAt } from '../../services/host/client/client.ts'
@@ -862,6 +865,20 @@ const listOf = async (list: 'reports' | 'trust'): Promise<any> => (await fetch(`
 /** The profile entry of the folder at `address` on the host, and when it was written; undefined with none. */
 const profileEntry = async (address: string) => (await readFolder([services.host], address, Date.now())).current.get('profile')?.entry
 /** What `ok` gives, once it gives something, asked every second; else, after `timeout`, why not. */
+/**
+ * `label`'s profile entry, of `seed`, written again as the app wrote it before a profile entry stated its label in one
+ * field: `market` and `role` in its place, and both pay addresses; its other fields as they are.
+ */
+async function asBefore(seed: Uint8Array, label: string): Promise<void> {
+  const main = await mainKey(seed, label)
+  const view = await readFolder([services.host], main.address, Date.now())
+  const { label: _, ...rest } = view.current.get('profile')!.entry.body!
+  const [market, role] = label.split('/')
+  const [o] = await write([services.host], [entry(main, 'profile', { market, role, ...rest, pay: { ...(await payAddresses(seed, label)) } }, nextTime(Date.now(), view, 'profile'))])
+  assert.ok(o && !o.error && o.status === 200 && o.results.every((r) => r.ok), 'written as before')
+}
+/** Whether a profile entry is as the app writes one: its label in `label`, and no market, role or pay. */
+const inShape = (body: Body | null | undefined, label: string) => !!body && body.label === label && !['market', 'role', 'pay'].some((k) => k in body)
 async function waitUntil<T>(what: string, ok: () => Promise<T | null | undefined | false>, timeout = 240_000): Promise<T> {
   for (const until = Date.now() + timeout; ; await new Promise((r) => setTimeout(r, 1_000))) {
     const got = await ok()
@@ -1898,7 +1915,8 @@ test("Your first profiles: every market a tile, its color filling it, a plain wh
   const main = await mainKey(seed, TUTOR_LABEL)
   tutor = main.address
   const body = (await readFolder([services.host], tutor, Date.now())).current.get('profile')?.entry.body
-  assert.deepEqual([body?.market, body?.role, body?.hosts], [LESSONS, L.offer.role, [services.host]])
+  assert.deepEqual([body?.label, body?.hosts], [TUTOR_LABEL, [services.host]], 'its label in one field')
+  assert.ok(inShape(body, TUTOR_LABEL), 'no market, role or pay')
   const check = verificationCheck(proofsOf(body).find((p) => p.circuit === 'verification'), tutor)
   assert.ok(check && (await checkVerification(check)), 'its verification checks, as any reader checks it')
   // Its ···: a small menu under it, Share profile and Delete profile, red; a tap outside closes it.
@@ -3534,7 +3552,7 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   assert.deepEqual(reviewed.entry.body, { subject: seller, text: 'Just like the photos.', score: '10' })
 
   // A report, from the seller's profile, opened from the thread's header, about the seller. Review offers Score and
-  // Report, never Vouch: the markets take a vouch only in a personal profile.
+  // Report, never Vouch: the markets take a vouch only in People.
   await buyer.page.locator('button.convo-head').click()
   const sellerPage = buyer.page.locator('main.them')
   await sellerPage.locator('.chip', { hasText: 'Not yours' }).waitFor()
@@ -3589,7 +3607,7 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   assert.equal((await entriesOf(buyerAddress, 'report')).length, 1, "one report, in the buyer's folder")
   assert.equal((await entriesOf(buyerAddress, 'vouch')).length, 0, 'and no vouch')
   // Their review counts once their own profile shows its trust, which their app keeps by itself, in the background: their
-  // personal profile first, then a trust proof on this one. Until then it weighs nothing; the browser stays open for it.
+  // People first, then a trust proof on this one. Until then it weighs nothing; the browser stays open for it.
   await trusted(buyerAddress)
   // The coat's link once more, opened on a laptop, for its picture there.
   if (shots) {
@@ -4170,8 +4188,8 @@ test("no review of one's own profiles: from their student, about their tutor, re
   say("one's own profile: refused before the unlock; someone else's report, 1 new on the rating, first in its Reviews, seen once shown; a report alone, 1 report under the name")
 })
 
-test("trust, kept by itself: a new person's first profile and nothing else, and the index shows it at 50 and New, their personal profile in its trust list, shown nowhere; a second person's review of it then counts; an unlock with nothing changed writes nothing; a report on it makes the next unlock show a new reports proof, then a new trust proof; profiles and no personal profile, one at the next unlock", async () => {
-  // A new person makes their first profile, a tutor, and does nothing else: their app makes their personal profile, its
+test("trust, kept by itself: a new person's first profile and nothing else, and the index shows it at 50 and New, People in its trust list, shown nowhere; a second person's review of it then counts; an unlock with nothing changed writes nothing; one in the old shape, written in shape at the next unlock; a report on it makes the next unlock show a new reports proof, then a new trust proof; profiles and no People, made at the next unlock", async () => {
+  // A new person makes their first profile, a tutor, and does nothing else: their app makes People, its
   // reports proof on the index's reports list, then, once the trust list holds it, a trust proof on the tutor.
   const a = await phone()
   await newPerson(a)
@@ -4180,22 +4198,22 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   await button(a.page, 'Back').click()
   await homeTitle(a.page).waitFor()
   const aSeed = await seedOn(a.page)
-  const [aTutor, aPersonal, aWallet] = await Promise.all([TUTOR_LABEL, 'personal', ''].map(async (l) => (await mainKey(aSeed, l)).address)) as [string, string, string]
+  const [aTutor, aPeople, aWallet] = await Promise.all([TUTOR_LABEL, 'people', ''].map(async (l) => (await mainKey(aSeed, l)).address)) as [string, string, string]
   const started = Date.now()
   const shown = await trusted(aTutor)
   say(`a new person: their tutor at trust ${shown.trust}, New, ${Math.round((Date.now() - started) / 1000)} s after their first profile`)
   assert.deepEqual([shown.trust, shown.new], [50, true], 'trust 50 and New')
-  const leaf = (await listOf('trust')).leaves.find((l: { profile: string }) => l.profile === aPersonal)
-  assert.deepEqual([leaf?.trust, leaf?.new], [50, 1], 'the personal profile in the trust list')
-  // The personal profile, as the reference app makes it: its label, host, open key, pay addresses, its verification and
-  // its reports proof; found from the seed by any app, nothing of it in the Profiles folder; the tutor showing its
+  const leaf = (await listOf('trust')).leaves.find((l: { profile: string }) => l.profile === aPeople)
+  assert.deepEqual([leaf?.trust, leaf?.new], [50, 1], 'People in the trust list')
+  // People, as the reference app makes it: its label, host and open key, no pay address, its verification and its
+  // reports proof; found from the seed by any app, nothing of it in the Profiles folder; the tutor showing its
   // verification and its trust proof.
-  const personal = (await profileEntry(aPersonal))!
-  assert.deepEqual(Object.keys(personal.body!).sort(), ['hosts', 'label', 'openKey', 'pay', 'proofs'])
-  assert.equal(personal.body!.label, 'personal')
-  assert.deepEqual(proofsOf(personal.body).map((x) => x.circuit), ['verification', 'reports'])
-  assert.ok(await checkVerification(verificationCheck(proofsOf(personal.body)[0], aPersonal)!), 'its verification checks')
-  assert.deepEqual((await App.find(aSeed, [services.host], MARKETS.labels)).labels, [TUTOR_LABEL, 'personal'].sort(), 'found from the seed, by any app with it')
+  const people = (await profileEntry(aPeople))!
+  assert.deepEqual(Object.keys(people.body!).sort(), ['hosts', 'label', 'openKey', 'proofs'])
+  assert.equal(people.body!.label, 'people')
+  assert.deepEqual(proofsOf(people.body).map((x) => x.circuit), ['verification', 'reports'])
+  assert.ok(await checkVerification(verificationCheck(proofsOf(people.body)[0], aPeople)!), 'its verification checks')
+  assert.deepEqual((await App.find(aSeed, [services.host], MARKETS.labels)).labels, [TUTOR_LABEL, 'people'].sort(), 'found from the seed, by any app with it')
   assert.deepEqual([...liveContent(await readFolder([services.host], aWallet, Date.now()))].filter(([path]) => path.startsWith('label/')), [], 'no label/ entry in the Profiles folder')
   const tutorEntry = (await profileEntry(aTutor))!
   assert.deepEqual(proofsOf(tutorEntry.body).map((x) => x.circuit), ['verification', 'trust'])
@@ -4204,8 +4222,8 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   assert.equal(await a.page.locator('button.card').count(), 1, 'Home: the tutor alone')
   const local = await kept(a.page)
   assert.deepEqual(JSON.parse(local['forest.profiles']!).map((x: { label: string }) => x.label), [TUTOR_LABEL])
-  assert.equal(JSON.parse(local['forest.personal']!), aPersonal)
-  const held = (await Promise.all(['', TUTOR_LABEL, 'personal'].map(async (label) => balance(await mainKey(aSeed, label))))).reduce((x, y) => x + y, 0)
+  assert.equal(JSON.parse(local['forest.people']!), aPeople)
+  const held = (await Promise.all(['', TUTOR_LABEL, 'people'].map(async (label) => balance(await mainKey(aSeed, label))))).reduce((x, y) => x + y, 0)
   const words = (n: number) => `${(n < 10 ? Math.floor(n * 10) / 10 : Math.floor(n)).toLocaleString('en-US', { maximumFractionDigits: 1 })} credits`
   await button(a.page, 'You').click()
   await a.page.locator('button.row', { hasText: 'Credits' }).locator('.two > span', { hasText: words(held) }).waitFor()
@@ -4221,8 +4239,8 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   await a.page.goto(bot.app.authorization!.href)
   await a.page.getByRole('heading', { name: 'An AI app' }).waitFor()
   assert.deepEqual(Object.keys(await ticks(a.page)), [TUTOR_WORDS], 'the connect page: the tutor alone')
-  // Its link opens You, the personal profile having no screen yet.
-  await a.page.goto(`${APP}#/personal`)
+  // Its link opens You, People having no screen yet.
+  await a.page.goto(`${APP}#/people`)
   await a.page.getByRole('heading', { name: 'You', exact: true }).waitFor()
   // Not in Messages' chips.
   await a.page.goto(APP)
@@ -4262,7 +4280,7 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
 
   // The tutor's page closed and opened again, and one unlock: with nothing changed and no proof near its limit, nothing is
   // written, to any of the person's folders.
-  const writes = async () => JSON.stringify(await Promise.all([aWallet, aTutor, aPersonal].map(async (f) => [...(await readFolder([services.host], f, Date.now())).current].map(([path, c]) => [path, c.entry.time]))))
+  const writes = async (folders = [aWallet, aTutor, aPeople]) => JSON.stringify(await Promise.all(folders.map(async (f) => [...(await readFolder([services.host], f, Date.now())).current].map(([path, c]) => [path, c.entry.time]))))
   const before = await writes()
   await closed(a.page)
   await a.page.locator('.tabbar button', { hasText: 'Messages' }).click()
@@ -4271,8 +4289,27 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   await a.page.waitForTimeout(15_000)
   assert.equal(await writes(), before, 'an unlock with nothing changed: nothing written')
 
+  // The tutor's profile entry, put back as the app wrote it before a profile entry stated its label in one field:
+  // `market` and `role`, and both pay addresses. The next unlock writes it again in shape, its label in `label` and no
+  // pay address, its proofs as they were, and nothing else.
+  await asBefore(aSeed, TUTOR_LABEL)
+  const old = (await profileEntry(aTutor))!
+  const others = await writes([aWallet, aPeople])
+  await closed(a.page)
+  await a.page.locator('.tabbar button', { hasText: 'Messages' }).click()
+  await a.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+  const reshaped = await waitUntil('the tutor written again in shape', async () => {
+    const now = (await profileEntry(aTutor))!
+    return inShape(now.body, TUTOR_LABEL) ? now : null
+  })
+  assert.deepEqual(Object.keys(reshaped.body!).sort(), ['hosts', 'label', 'openKey', 'proofs'])
+  assert.deepEqual(reshaped.body!.proofs, old.body!.proofs, 'its proofs as they were')
+  await a.page.waitForTimeout(5_000)
+  assert.equal(await writes([aWallet, aPeople]), others, 'nothing else written')
+  say('a profile entry in the old shape: written again in shape at the next unlock, and nothing else')
+
   // The student reports the tutor, from their conversation. The reports list holds it at once, at the student's voice; the
-  // tutor's next unlock shows a new reports proof on their personal profile, then, once the trust list moved, a new trust
+  // tutor's next unlock shows a new reports proof on People, then, once the trust list moved, a new trust
   // proof on the tutor: 50 to 30.
   await button(b.page, 'Review').click()
   await b.page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'Report' }).click()
@@ -4288,7 +4325,7 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
     const page = await indexPage(aTutor)
     return page && page.trust !== null && page.trust < 50 ? page : null
   })
-  const [reportsAt, trustAt] = [(await profileEntry(aPersonal))!, (await profileEntry(aTutor))!]
+  const [reportsAt, trustAt] = [(await profileEntry(aPeople))!, (await profileEntry(aTutor))!]
   const shownReports = proofsOf(reportsAt.body).find((x) => x.circuit === 'reports')!
   const shownTrust = proofsOf(trustAt.body).find((x) => x.circuit === 'trust')!
   assert.equal(shownReports.total, weighs, 'the reports proof: the report, at its weight')
@@ -4298,8 +4335,8 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   await b.context.close()
   await a.context.close()
 
-  // A person whose page closed right after their first profile, before their app had made the personal profile: none on
-  // the host, and no trust proof; at their next unlock, the personal profile, and the trust proof.
+  // A person whose page closed right after their first profile, before their app had made People: none on the host, and
+  // no trust proof; at their next unlock, People, and the trust proof.
   const c = await phone()
   await newPerson(c)
   await onward(c)
@@ -4307,16 +4344,16 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   const cSeed = await seedOn(c.page)
   await c.page.goto(APP)
   await homeTitle(c.page).waitFor()
-  const [cStudent, cPersonal] = await Promise.all([STUDENT_LABEL, 'personal'].map(async (l) => (await mainKey(cSeed, l)).address)) as [string, string]
-  assert.equal((await profileEntry(cPersonal))?.body ?? null, null, 'no personal profile yet')
+  const [cStudent, cPeople] = await Promise.all([STUDENT_LABEL, 'people'].map(async (l) => (await mainKey(cSeed, l)).address)) as [string, string]
+  assert.equal((await profileEntry(cPeople))?.body ?? null, null, 'no People yet')
   assert.deepEqual(proofsOf((await profileEntry(cStudent))!.body).map((x) => x.circuit), ['verification'], 'no trust proof yet')
   await c.page.locator('.tabbar button', { hasText: 'Messages' }).click()
   await c.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
   const cShown = await trusted(cStudent)
   assert.deepEqual([cShown.trust, cShown.new], [50, true])
-  assert.equal((await profileEntry(cPersonal))!.body!.label, 'personal')
+  assert.equal((await profileEntry(cPeople))!.body!.label, 'people')
   await c.context.close()
-  say('profiles and no personal profile: one at the next unlock, and the trust proof')
+  say('profiles and no People: made at the next unlock, and the trust proof')
 })
 
 type AiApp = Awaited<ReturnType<typeof aiApp>>
@@ -4755,7 +4792,7 @@ test("a face seen before, in the box: its answer, Use my other passkey first and
   assert.equal(b.counts.asserted - mine, 1, "this browser's own passkey, asked once")
   assert.equal(a.counts.asserted - asked, 1, 'nothing more asked of the first browser')
   assert.equal((await entriesOf(JSON.parse(local['forest.folder']!).address, 'label')).length, 0, "no label/ entry in the person's Profiles folder")
-  assert.equal((await readFolder([services.host], (await mainKey(await seedOn(b.page), TUTOR_LABEL)).address, Date.now())).current.get('profile')?.entry.body?.role, L.offer.role, 'the profile in its own folder, which the seed finds')
+  assert.equal((await readFolder([services.host], (await mainKey(await seedOn(b.page), TUTOR_LABEL)).address, Date.now())).current.get('profile')?.entry.body?.label, TUTOR_LABEL, 'the profile in its own folder, which the seed finds')
   await a.context.close()
   await b.context.close()
   say("a face seen before: its answer in the box; Use my other passkey added this browser's passkey to the person's, and it opens their Forest from then")
@@ -5239,9 +5276,20 @@ test("a test seed: Give credits from its link, on a checked person's phone; its 
   await page.goto(`${APP}#/${TUTOR_LABEL}`)
   await inbox(page).waitFor({ timeout: 30_000 })
 
-  // A test seed counts at no index: no personal profile, and no proof on its profiles.
-  assert.equal((await profileEntry((await mainKey(TESTER, 'personal')).address))?.body ?? null, null, 'no personal profile')
+  // A test seed counts at no index: no People, and no proof on its profiles.
+  assert.equal((await profileEntry((await mainKey(TESTER, 'people')).address))?.body ?? null, null, 'no People')
   for (const label of [TUTOR_LABEL, STUDENT_LABEL]) assert.deepEqual(proofsOf((await profileEntry((await mainKey(TESTER, label)).address))!.body), [], `no proof on ${label}`)
+  // Its tutor put back as the app wrote it before a profile entry stated its label in one field, as the test profiles the
+  // AI directories' reviewers use are: a reload, the seed held as ever, writes it again in shape, its AI app's key listed
+  // as it was.
+  await asBefore(TESTER, TUTOR_LABEL)
+  const was = (await profileEntry(tutor))!
+  await closed(page)
+  const shaped = await waitUntil("the test seed's tutor written again in shape", async () => {
+    const now = (await profileEntry(tutor))!
+    return inShape(now.body, TUTOR_LABEL) ? now : null
+  })
+  assert.deepEqual(shaped.body!.keys, was.body!.keys, 'its access key listed as it was')
   // You: Leave this test seed, plain (ink, no outline) with its icon, where Forget this device is;
   // it asks nothing, and the browser is out, keeping nothing of it, after a reload too.
   await page.goto(`${APP}you`)

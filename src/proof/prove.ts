@@ -5,7 +5,7 @@
 //
 // Two kinds of proof. The person's own, a verification as they make a profile or finish a check,
 // run at once. The background's, which keep their trust showing (../trust.ts): a verification for
-// the personal profile, each slice of its reports proof, each trust proof, run one at a time, never
+// People, each slice of its reports proof, each trust proof, run one at a time, never
 // beside one of the person's own, so a phone holds one proof's memory at most. One of the person's
 // own stops a background proof under way, which runs again once theirs are done; so the person never
 // waits behind the background for more than the moment it takes to stop a worker. A background
@@ -17,7 +17,7 @@ import type { VerificationCheck } from '@foundationforest/folders'
 import type { CheckProofs } from '../flows/inbox.ts'
 import type { Prove } from '../flows/profile.ts'
 import type { CopyTrust, ProveSlice } from '../flows/trust.ts'
-import { PERSONAL } from '../markets.ts'
+import { PEOPLE } from '../markets.ts'
 import { Reloading, reloadOnce } from '../version.ts'
 import type { Reply, Request } from './worker.ts'
 
@@ -90,7 +90,7 @@ export const proveInWorker: Prove = (seed, stamp, label) =>
 
 export const checkInWorker: CheckProofs = async (checks: VerificationCheck[]) => (await inWorker({ kind: 'check', checks }, [], true)).checked === true
 
-/** A verification made in the background: the personal profile's. */
+/** A verification made in the background: People's. */
 export const proveBehind: Prove = async (seed, stamp, label) =>
   (
     await behind(() => {
@@ -99,20 +99,20 @@ export const proveBehind: Prove = async (seed, stamp, label) =>
     })
   ).made!
 
-/** One slice of the reports proof, made in the background, shown on the personal profile. */
+/** One slice of the reports proof, made in the background, shown on People. */
 export const sliceBehind: ProveSlice = async (seed, labels, list) =>
   (
     await behind(() => {
       const { copy, transfer } = seedCopy(seed)
-      return { request: { kind: 'reports', seed: copy, labels, list, profileLabel: PERSONAL }, transfer }
+      return { request: { kind: 'reports', seed: copy, labels, list, profileLabel: PEOPLE }, transfer }
     })
   ).slice!
 
-/** A trust proof made in the background, copying the personal profile's numbers onto `profileLabel`'s profile. */
+/** A trust proof made in the background, copying People's numbers onto `profileLabel`'s profile. */
 export const trustBehind: CopyTrust = async (seed, list, profileLabel) =>
   (
     await behind(() => {
       const { copy, transfer } = seedCopy(seed)
-      return { request: { kind: 'trust', seed: copy, label: PERSONAL, list, profileLabel }, transfer }
+      return { request: { kind: 'trust', seed: copy, label: PEOPLE, list, profileLabel }, transfer }
     })
   ).copied!

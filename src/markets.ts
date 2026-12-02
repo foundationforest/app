@@ -11,7 +11,7 @@ import {
   type Asked,
   type DateValue,
   type Field,
-  type Kind,
+  type Kind as Kinds,
   type Market,
   type Markets,
   type PlaceValue,
@@ -19,7 +19,7 @@ import {
   type Role,
   type Start,
   type Weekday,
-  PERSONAL,
+  PEOPLE,
   WEEKDAYS,
   labelOf,
   loadMarkets,
@@ -27,10 +27,13 @@ import {
 } from '@foundationforest/markets/browser'
 import files from 'virtual:markets'
 
-export type { Asked, DateValue, Field, Kind, Market, PlaceValue, PriceValue, Start, Weekday }
+export type { Asked, DateValue, Field, Market, PlaceValue, PriceValue, Start, Weekday }
 export { WEEKDAYS }
-/** The personal profile's label, `personal`: one word, in no market, where a person is vouched for and reported (trust.ts). Never a market's label, so never `listed`: the device keeps it out of its profiles. */
-export { PERSONAL }
+/** People's label, `people`: one word, in no market, where a person is vouched for and reported (trust.ts). Never a market's label, so never `listed`: the device keeps it out of its profiles. */
+export { PEOPLE }
+
+/** The kinds of entry the app writes and shows: the markets' own, but a connection, which People holds and the app has no screen for. */
+export type Kind = Exclude<Kinds, 'connection'>
 /** The listing fields that matter first, as the pieces page's market file says: the markets' own. */
 export { previewOf }
 

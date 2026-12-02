@@ -1,5 +1,5 @@
 // What the person holds in credits: the wallet (the Profiles folder's balance) and every profile's
-// folder, the personal profile's among them, each read from the host with that folder's own main
+// folder, People's among them, each read from the host with that folder's own main
 // key (services/credits.ts), since the host answers a balance to nobody else, summed. So it is read
 // only while the seed is held: in the background after every unlock (unlocked.ts), and as You and
 // Credits open with the seed held, asking nothing and restarting none of its 15 minutes. The device
@@ -14,10 +14,10 @@ import { useEffect, useState } from 'react'
 import { type MainKey, mainKey } from '@foundationforest/keys'
 
 import { type Services, config } from './config.ts'
-import { CHANGED, credits, keepCredits, passkey, personal, profiles } from './device.ts'
+import { CHANGED, credits, keepCredits, passkey, people, profiles } from './device.ts'
 import { walletKey } from './flows/profiles.ts'
 import { ifHeld, isHeldFor } from './held.ts'
-import { PERSONAL } from './markets.ts'
+import { PEOPLE } from './markets.ts'
 import { type Prices, balanceOf, pricesOf } from './services/credits.ts'
 
 /** A typical post's bytes, and a typical photo's. */
@@ -30,9 +30,9 @@ export async function heldCredits(host: string, keys: MainKey[]): Promise<number
   return all.reduce((a, b) => a + b, 0)
 }
 
-/** The main keys of the folders Credits counts, from the seed: the wallet, every profile the device lists, and the personal profile, once the device knows it. */
+/** The main keys of the folders Credits counts, from the seed: the wallet, every profile the device lists, and People, once the device knows it. */
 export async function countedKeys(seed: Uint8Array): Promise<MainKey[]> {
-  const labels = [...profiles().map((p) => p.label), ...(personal() ? [PERSONAL] : [])]
+  const labels = [...profiles().map((p) => p.label), ...(people() ? [PEOPLE] : [])]
   return [await walletKey(seed), ...(await Promise.all(labels.map((label) => mainKey(seed, label))))]
 }
 

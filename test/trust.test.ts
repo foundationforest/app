@@ -1,8 +1,8 @@
 // Keeping a person's trust showing (src/flows/trust.ts), on Node's thread, against services' own
 // verifier and host (world.ts) and services' own index, reading that host, each of its passes run
-// when the test says: the personal profile made as the reference app makes it, its reports proof on
-// the index's reports list, the market profile's trust proof once the trust list holds the personal
-// profile, and the index then counting both; when a proof is due again, and when it is not; a test
+// when the test says: People made as the reference app makes it, its reports proof on the index's
+// reports list, the market profile's trust proof once the trust list holds People, and the index then
+// counting both; when a proof is due again, and when it is not; a test
 // seed, for which none of it is done. And the index's own settings, which the app reads from its two
 // lists: how old a signing a proof may name, and the seconds between its passes.
 
@@ -20,11 +20,11 @@ import { App } from '../services/mcp/test/app.ts'
 import { type Index, startIndex } from '../services/index/src/index.ts'
 import { config } from '../src/config.ts'
 import * as device from '../src/device.ts'
-import { type CopyTrust, type ProveSlice, aged, leafOf, makePersonal, personOf, personalOf, reportsDue, reportsItem, shownOf, showProof, slicesOf, totalOf, trustDue, trustItem } from '../src/flows/trust.ts'
+import { type CopyTrust, type ProveSlice, aged, leafOf, makePeople, peopleOf, personOf, reportsDue, reportsItem, shownOf, showProof, slicesOf, totalOf, trustDue, trustItem } from '../src/flows/trust.ts'
 import { findProfiles, keepFound } from '../src/flows/found.ts'
 import { openProfiles } from '../src/flows/profiles.ts'
-import { PERSONAL, markets } from '../src/markets.ts'
-import { fitting, withVerifications } from '../src/flows/stamps.ts'
+import { PEOPLE, markets } from '../src/markets.ts'
+import { withVerifications } from '../src/flows/stamps.ts'
 import { sliceOn, trustOn } from '../src/proof/make.ts'
 import { type ReportsList, type TrustList, readReportsList, readTrustList, trustCounts } from '../src/services/index.ts'
 import { OFFERS, REQUESTS } from './labels.ts'
@@ -33,8 +33,8 @@ import { VERIFIER_NAME, type World, freePort, freshDevice, proveHere, verifiedWi
 const services = new URL('../services/', import.meta.url).pathname
 const files = (circuit: string) => ({ wasm: `${services}../standard/proofs/${circuit}/setup/${circuit}.wasm`, zkey: `${services}../standard/proofs/${circuit}/setup/${circuit}.zkey` })
 /** A slice and a trust proof made as the app's worker makes them, here on Node's thread. */
-const sliceHere: ProveSlice = (seed, labels, list) => sliceOn(seed, labels, list, PERSONAL, files('reports'))
-const trustHere: CopyTrust = (seed, list, profileLabel) => trustOn(seed, PERSONAL, list, profileLabel, files('trust'))
+const sliceHere: ProveSlice = (seed, labels, list) => sliceOn(seed, labels, list, PEOPLE, files('reports'))
+const trustHere: CopyTrust = (seed, list, profileLabel) => trustOn(seed, PEOPLE, list, profileLabel, files('trust'))
 
 const DAY = 86_400_000
 
@@ -47,7 +47,7 @@ describe('when a proof is due', () => {
   const now = 100 * DAY
   const reports: ReportsList = { ...signed, proofDays: 30, readSeconds: 30, time: now - DAY, labels: ['a/b'], leaves: [] }
   const trust: TrustList = { ...signed, proofDays: 30, readSeconds: 30, time: now - DAY, leaves: [{ profile: 'me', trust: 50, voice: 40, new: 1 }] }
-  const base = { list: reports, total: 0, trust, personal: 'me', written: now - 10 * DAY, passMs: 30_000, days: 30, now }
+  const base = { list: reports, total: 0, trust, people: 'me', written: now - 10 * DAY, passMs: 30_000, days: 30, now }
   const item = (more: Body) => ({ circuit: 'reports', index: 'IDX', time: reports.time, total: 0, ...more })
 
   test('a signing is old once it is not its list\'s newest and is past two thirds of its window', () => {
@@ -69,8 +69,8 @@ describe('when a proof is due', () => {
     expect(reportsDue(item({}), { ...base, trust: none, written: now - 60_000 }), 'two passes on, the index may not have read it yet').toBe(false)
   })
 
-  test('a trust proof: none, another index or label, not counted, other numbers either way, or old', () => {
-    const shown = { circuit: 'trust', index: 'IDX', label: PERSONAL, time: trust.time, numbers: [50, 40, 1] }
+  test('a trust proof: none, another index or label, the label People replaced among them, not counted, other numbers either way, or old', () => {
+    const shown = { circuit: 'trust', index: 'IDX', label: PEOPLE, time: trust.time, numbers: [50, 40, 1] }
     const o = { list: trust, numbers: [50, 40, 1], counts: true as boolean | null, days: 30, now }
     expect(trustDue(undefined, o)).toBe(true)
     expect(trustDue(shown, o), 'nothing changed').toBe(false)
@@ -78,29 +78,26 @@ describe('when a proof is due', () => {
     expect(trustDue(shown, { ...o, counts: false }), 'the index says it does not count').toBe(true)
     expect(trustDue({ ...shown, index: 'OTHER' }, o)).toBe(true)
     expect(trustDue({ ...shown, label: 'tutoring/tutor' }, o)).toBe(true)
+    expect(trustDue({ ...shown, label: 'personal' }, o), 'copied from the profile People replaced, which no index counts').toBe(true)
     expect(trustDue(shown, { ...o, numbers: [30, 25, 1] }), 'down').toBe(true)
     expect(trustDue(shown, { ...o, numbers: [60, 45, 1] }), 'up').toBe(true)
     expect(trustDue(shown, { ...o, numbers: [50, 40, 0] }), 'New gone').toBe(true)
     expect(trustDue({ ...shown, time: now - 21 * DAY }, o), 'old').toBe(true)
   })
 
-  test('a new verification goes beside the others, before the one other proof, four at most: past four, the newest of each verifier key first, then the newest of the rest', () => {
+  test('a new verification goes beside the others, before the one other proof, every one kept: the standard caps none', () => {
     const v = (key: string, n: number) => ({ circuit: 'verification', verifier: key, n })
     const trusted = { circuit: 'trust' }
     expect(withVerifications({ proofs: [v('face', 1), trusted] }, [v('id', 2)])).toEqual([v('face', 1), v('id', 2), trusted])
     expect(withVerifications({}, [v('face', 1)])).toEqual([v('face', 1)])
-    // Two ID stamps and a face one, and a third ID stamp: the face's only one stays, and the two newest IDs.
-    expect(withVerifications({ proofs: [v('face', 1), v('id', 2), v('id', 3), trusted] }, [v('id', 4)])).toEqual([v('face', 1), v('id', 3), v('id', 4), trusted])
-    // An older key's only one, a retired one, stays before a second under the same current key.
-    expect(fitting([v('old', 1), v('face', 2), v('face', 3), v('id', 4)], 3)).toEqual([v('old', 1), v('face', 3), v('id', 4)])
-    // More keys than room: the newest keys' newest ones.
-    expect(fitting([v('a', 1), v('b', 2), v('c', 3), v('d', 4)], 3)).toEqual([v('b', 2), v('c', 3), v('d', 4)])
-    expect(fitting([v('a', 1), v('a', 2)], 3), 'room for all: all, in their order').toEqual([v('a', 1), v('a', 2)])
+    // Two ID stamps and a face one, a retired key's, and a third ID stamp: all five, then the trust proof.
+    expect(withVerifications({ proofs: [v('old', 0), v('face', 1), v('id', 2), v('id', 3), trusted] }, [v('id', 4)])).toEqual([v('old', 0), v('face', 1), v('id', 2), v('id', 3), v('id', 4), trusted])
   })
 
-  test('every label the signing stands for, in slices of four, in its order; the markets\' every label but personal, in six', () => {
+  test('every label the signing stands for, in slices of four, in its order; the markets\' every label but people, in six', () => {
     expect(slicesOf(['a', 'b', 'c', 'd', 'e'])).toEqual([['a', 'b', 'c', 'd'], ['e']])
-    const labels = markets.labels.filter((l) => l !== PERSONAL)
+    const labels = markets.labels.filter((l) => l !== PEOPLE)
+    expect(slicesOf(labels).length).toBe(6)
     expect(slicesOf(labels).flat()).toEqual(labels)
     expect(slicesOf(labels).length).toBe(Math.ceil(labels.length / 4))
   })
@@ -133,7 +130,7 @@ describe("against services' own index", () => {
   })
   beforeEach(freshDevice)
 
-  /** The personal profile's reports proof, made on the list as it is now. */
+  /** People's reports proof, made on the list as it is now. */
   const reportsOn = async (seed: Uint8Array, list: ReportsList) => {
     const slices = []
     for (const labels of slicesOf(list.labels)) slices.push(await sliceHere(seed, labels, list))
@@ -150,55 +147,55 @@ describe("against services' own index", () => {
   })
 
   test(
-    'a new person with a market profile: the personal profile made as the reference app makes it, funded once, with its reports proof, nothing in the Profiles folder; then the trust proof; the index counts both: trust 50 and New; then nothing is due',
+    'a new person with a market profile: People made as the reference app makes it, with no pay address, funded once, with its reports proof, nothing in the Profiles folder; then the trust proof; the index counts both: trust 50 and New; then nothing is due',
     async () => {
       const p = await verifiedWith(w, OFFERS)
       const person = (await personOf(s, p.seed))!
       expect(person.markets).toEqual([OFFERS])
       await ix.pass()
       const reports = (await readReportsList(s.index))!
-      expect(reports.labels, 'every label the markets have had, but personal').toEqual(markets.labels.filter((l) => l !== PERSONAL))
+      expect(reports.labels, 'every label the markets have had, but people').toEqual(markets.labels.filter((l) => l !== PEOPLE))
       expect(await totalOf(p.seed, reports)).toBe(0)
 
       const before = await w.balance(person.folder.key)
       const entries = async () => [...(await readFolder([s.host], person.folder.key.address, Date.now())).current.keys()].sort()
       const held = await entries()
       const item = await reportsOn(p.seed, reports)
-      await makePersonal(s, p.seed, person, item, proveHere)
-      const personal = await personalOf(s, p.seed)
-      expect(personal.address).toBe((await mainKey(p.seed, PERSONAL)).address)
-      const body = personal.body!
-      expect(Object.keys(body).sort()).toEqual(['hosts', 'label', 'openKey', 'pay', 'proofs'])
-      expect(body.label).toBe(PERSONAL)
+      await makePeople(s, p.seed, person, item, proveHere)
+      const people = await peopleOf(s, p.seed)
+      expect(people.address).toBe((await mainKey(p.seed, PEOPLE)).address)
+      const body = people.body!
+      expect(Object.keys(body).sort()).toEqual(['hosts', 'label', 'openKey', 'proofs'])
+      expect(body.label).toBe(PEOPLE)
       expect(proofsOf(body).map((x) => x.circuit)).toEqual(['verification', 'reports'])
-      const r = reportsCheck(shownOf(body, 'reports'), personal.address)!
+      const r = reportsCheck(shownOf(body, 'reports'), people.address)!
       expect(await checkReports({ ...r, labels: reports.labels }), 'it checks as any reader checks it').toBe(true)
       // Funded as any new profile: one credit from the wallet, and nothing else: no entry in the Profiles folder.
       const spent = before - (await w.balance(person.folder.key))
       expect(spent).toBeCloseTo(1, 6)
       expect(await entries(), 'the Profiles folder as it was: no label/ entry').toEqual(held)
-      const main = await mainKey(p.seed, PERSONAL)
+      const main = await mainKey(p.seed, PEOPLE)
       expect(await w.balance(main)).toBeGreaterThan(0.97)
       // Made again, as a page closed halfway might: nothing more funded, nothing more written.
       const again = (await personOf(s, p.seed))!
-      await makePersonal(s, p.seed, again, item, proveHere)
+      await makePeople(s, p.seed, again, item, proveHere)
       expect(await w.balance(main)).toBeGreaterThan(0.97)
       expect(await w.balance(person.folder.key)).toBe(before - spent)
       expect(await entries()).toEqual(held)
       // The reference app, from the same seed, finds it as one of the person's profiles.
-      expect((await App.find(p.seed, [s.host], markets.labels)).labels).toEqual([OFFERS, PERSONAL].sort())
+      expect((await App.find(p.seed, [s.host], markets.labels)).labels).toEqual([OFFERS, PEOPLE].sort())
       // Not a profile the device lists.
       expect(device.profiles().map((x) => x.label)).toEqual([OFFERS])
-      // A new device finds it from the seed, the personal profile among them: listed nowhere, its address kept for Credits.
+      // A new device finds it from the seed, People among them: listed nowhere, its address kept for Credits.
       freshDevice()
       keepFound([], await findProfiles(s, p.seed, await openProfiles(p.seed, s.host)))
       expect(device.profiles().map((x) => x.label)).toEqual([OFFERS])
-      expect(device.personal()).toBe(personal.address)
+      expect(device.people()).toBe(people.address)
 
       await ix.pass()
       const trust = (await readTrustList(s.index))!
-      const leaf = leafOf(trust, personal.address)!
-      expect(leaf, 'the trust list holds the personal profile').toBeDefined()
+      const leaf = leafOf(trust, people.address)!
+      expect(leaf, 'the trust list holds People').toBeDefined()
       expect([leaf.trust, leaf.new]).toEqual([50, 1])
       const copied = await trustHere(p.seed, trust, OFFERS)
       expect(copied.numbers).toEqual([leaf.trust, leaf.voice, leaf.new])
@@ -217,8 +214,8 @@ describe("against services' own index", () => {
 
       // Nothing changed: nothing is due.
       const [reportsNow, trustNow] = [(await readReportsList(s.index))!, (await readTrustList(s.index))!]
-      const now = await personalOf(s, p.seed)
-      expect(reportsDue(shownOf(now.body, 'reports'), { list: reportsNow, total: await totalOf(p.seed, reportsNow), trust: trustNow, personal: now.address, written: now.written, passMs: 30_000, days: 30, now: Date.now() })).toBe(false)
+      const now = await peopleOf(s, p.seed)
+      expect(reportsDue(shownOf(now.body, 'reports'), { list: reportsNow, total: await totalOf(p.seed, reportsNow), trust: trustNow, people: now.address, written: now.written, passMs: 30_000, days: 30, now: Date.now() })).toBe(false)
       const l = leafOf(trustNow, now.address)!
       expect(trustDue(shownOf(shown, 'trust'), { list: trustNow, numbers: [l.trust, l.voice, l.new], counts: true, days: 30, now: Date.now() })).toBe(false)
     },

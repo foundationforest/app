@@ -1,7 +1,7 @@
 // A profile's entries, of every kind the markets define (the pieces page): a listing at
 // listing/<id>, a review at review/<id>, a vouch at vouch/<id> and a report at report/<id>, each at
 // a random id. Reading them needs nothing unlocked: a folder is public. Before the unlock, the app
-// checks what is to be posted: no vouch, which the markets take only in a personal profile; a listing
+// checks what is to be posted: no vouch, which the markets take only in People; a listing
 // holding something; no span ending before it starts, and no
 // range from more to less, each said in its own words; the body against its market (checkEntry, the
 // markets' one checker), which demands no field but a subject; and for a review, a
@@ -24,6 +24,7 @@ import { Said, entrySays, turnedSays } from '../words.ts'
 import { paid } from './paid.ts'
 import { sendPhotos } from './photos.ts'
 import { randomId, walletKey } from './profiles.ts'
+import { pairIn } from './shape.ts'
 
 /** One entry a profile posted: its path, its kind, its body and time, and the access key that signed it, when one did. */
 export type Posted = { path: string; kind: Kind; body: Body; time: number; key?: string }
@@ -75,9 +76,11 @@ export async function subjectOf(s: Services, me: Profile, address: string, mine:
   const body = view.current.get('profile')?.entry.body
   if (!body) throw new Said('No profile is at this address.', true)
   const { market, role } = pairOf(me.label)
-  if (body.market !== market) throw new Said("This profile isn't in this market.", true)
-  if (typeof body.role !== 'string' || !otherSide(market, role).includes(body.role)) throw new Said("This profile isn't on the other side of this market.", true)
-  return { address, role: body.role, listings: entriesOf(view).filter((p) => p.kind === 'listing') }
+  // Their market and role, as the label their profile entry states (shape.ts).
+  const theirs = pairIn(body)
+  if (theirs?.market !== market) throw new Said("This profile isn't in this market.", true)
+  if (!otherSide(market, role).includes(theirs.role)) throw new Said("This profile isn't on the other side of this market.", true)
+  return { address, role: theirs.role, listings: entriesOf(view).filter((p) => p.kind === 'listing') }
 }
 
 /**
@@ -89,8 +92,8 @@ export async function check(s: Services, me: Profile, kind: Kind, body: Body, mi
   const { market: name, role } = pairOf(me.label)
   const market = markets.market(name)
   if (!market) throw new Said("This profile's market isn't in the directory.", true)
-  // The markets take a vouch only in a personal profile, which has no screen yet: Review offers none.
-  if (kind === 'vouch') throw new Said('A vouch comes only from a personal profile.', true)
+  // The markets take a vouch only in People, which has no screen yet: Review offers none.
+  if (kind === 'vouch') throw new Said('A vouch comes only from People.', true)
   if (kind === 'listing' && Object.keys(body).every((name) => name === 'files')) throw new Said('Add something first.')
   if (kind !== 'listing' && typeof body.subject !== 'string') throw new Said('Add their address.')
   const subject = kind === 'listing' ? undefined : await subjectOf(s, me, body.subject as string, mine)

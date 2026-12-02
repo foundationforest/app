@@ -9,7 +9,7 @@ const ADDRESS = '2KsR6wpfN78YfGgvdmt2C1Hxzquj3DQXwsjVn4o31TDY'
 
 test('each shape, read back into what it opens', () => {
   expect(linkIn('#/tutoring/tutor')).toEqual({ to: 'profile', label: 'tutoring/tutor' })
-  expect(linkIn('#/personal'), 'the personal profile: You, until it has a screen').toEqual({ to: 'personal' })
+  expect(linkIn('#/people'), 'People: You, until it has a screen').toEqual({ to: 'people' })
   expect(linkIn('#/tutoring/tutor/'), 'a trailing slash').toEqual({ to: 'profile', label: 'tutoring/tutor' })
   expect(linkIn('#/goods-selling/seller/listing/0a1b2c')).toEqual({ to: 'listing', label: 'goods-selling/seller', id: '0a1b2c' })
   expect(linkIn(`#/tutoring/tutor/messages/${ADDRESS}`)).toEqual({ to: 'thread', label: 'tutoring/tutor', them: ADDRESS })
@@ -18,7 +18,7 @@ test('each shape, read back into what it opens', () => {
 })
 
 test('anything else is no link', () => {
-  for (const hash of ['', '#', '#/', '#/tutoring', '#market=tutoring&role=tutor', '#/Tutoring/tutor', '#/tutoring/tutor/listing', '#/tutoring/tutor/listing/a/b', '#/tutoring/tutor/messages/not-an-address', '#/tutoring/tutor/reviews', `#/give-credits/${ADDRESS}/more`, '#/give-credits/nobody', '#/tutoring/tutor/listing/%E0%A4%A'])
+  for (const hash of ['', '#', '#/', '#/tutoring', '#market=tutoring&role=tutor', '#/Tutoring/tutor', '#/tutoring/tutor/listing', '#/tutoring/tutor/listing/a/b', '#/tutoring/tutor/messages/not-an-address', '#/tutoring/tutor/reviews', `#/give-credits/${ADDRESS}/more`, '#/give-credits/nobody', '#/tutoring/tutor/listing/%E0%A4%A', '#/personal'])
     expect(linkIn(hash), hash).toBeNull()
 })
 
@@ -28,7 +28,7 @@ test('linkTo writes what linkIn reads; isLink takes back what the history kept',
     { to: 'listing', label: 'tutoring/tutor', id: 'x y' },
     { to: 'thread', label: 'tutoring/tutor', them: ADDRESS },
     { to: 'give', folder: ADDRESS },
-    { to: 'personal' },
+    { to: 'people' },
   ]
   for (const l of links) {
     expect(linkIn(linkTo(l))).toEqual(l)

@@ -65,7 +65,7 @@ test('credits from a checked person, twenty into its wallet; then a profile with
   const made = await makeProfile(t.s, t.seed, OFFERS, proveHere)
   const body = (await readFolder([w.host], made.address, Date.now())).current.get('profile')!.entry.body!
   expect(body.proofs, 'no verification').toEqual([])
-  expect([body.market, body.role]).toEqual(OFFERS.split('/'))
+  expect(body.label, 'its label in one field').toBe(OFFERS)
 
   const student = await verifiedWith(w, REQUESTS)
   expect(await send(t.s, t.seed, made.label, student.profiles[0]!.address, 'Hello')).toMatchObject({ text: 'Hello', mine: true })

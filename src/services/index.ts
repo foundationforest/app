@@ -8,8 +8,8 @@
 //
 // And its two lists, each served whole (/v1/lists/reports and /v1/lists/trust), which the person's
 // device proves its reports and copies its trust from, so the index never learns which profiles are
-// one person's: the app never asks it about one profile's place in a list, and never about the
-// personal profile at all. Each list also says the index's two settings for it, which the app's
+// one person's: the app never asks it about one profile's place in a list, and never about
+// People at all. Each list also says the index's two settings for it, which the app's
 // trust keeping follows: how many days old a signing a proof on it may name and still count when it
 // is not the newest (`proofDays`), and the seconds between the end of one of its passes and the start
 // of the next (`readSeconds`). Of a market profile, the app reads what the index made of the trust
@@ -99,7 +99,7 @@ export type Signed = { index: string; root: string; time: number; signature: str
 export type Settings = { proofDays: number; readSeconds: number }
 /** The reports list as served: its signing, its settings, the labels a proof on it walks, and each reported market profile with what its reports weigh, in hundredths. */
 export type ReportsList = Signed & Settings & { labels: string[]; leaves: Array<{ profile: string; reports: number }> }
-/** The trust list as served: its signing, its settings, and each person with numbers, by their personal profile: trust and voice, 0 to 100, and New, 1 or 0. */
+/** The trust list as served: its signing, its settings, and each person with numbers, by their People profile: trust and voice, 0 to 100, and New, 1 or 0. */
 export type TrustList = Signed & Settings & { leaves: Array<{ profile: string; trust: number; voice: number; new: number }> }
 
 const isWhole = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0

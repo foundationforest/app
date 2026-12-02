@@ -13,7 +13,7 @@ import { balanceAt } from '../services/host/client/client.ts'
 import { buys, buysText, countedKeys, creditsText, heldCredits, readHeld, twoDigits } from '../src/balance.ts'
 import * as device from '../src/device.ts'
 import { walletKey } from '../src/flows/profiles.ts'
-import { PERSONAL } from '../src/markets.ts'
+import { PEOPLE } from '../src/markets.ts'
 import { pricesOf } from '../src/services/credits.ts'
 import { OFFERS, OTHER_OFFERS } from './labels.ts'
 import { type World, freshDevice, verifiedWith, world } from './world.ts'
@@ -31,14 +31,14 @@ test('the wallet and every profile folder, summed, as the host holds them, each 
   expect(each.every((n) => n > 0), 'the gift in the wallet, a credit in each profile').toBe(true)
 })
 
-test('the folders Credits counts: the wallet, every profile the device lists, and the personal profile once the device knows it; the total kept on the device', async () => {
+test('the folders Credits counts: the wallet, every profile the device lists, and People once the device knows it; the total kept on the device', async () => {
   const p = await verifiedWith(w, OFFERS, OTHER_OFFERS)
   const addresses = async () => (await countedKeys(p.seed)).map((k) => k.address)
   const wallet = (await walletKey(p.seed)).address
   expect(await addresses()).toEqual([wallet, ...device.profiles().map((x) => x.address)])
-  const personal = await mainKey(p.seed, PERSONAL)
-  device.keepPersonal(personal.address)
-  expect(await addresses()).toEqual([wallet, ...device.profiles().map((x) => x.address), personal.address])
+  const people = await mainKey(p.seed, PEOPLE)
+  device.keepPeople(people.address)
+  expect(await addresses()).toEqual([wallet, ...device.profiles().map((x) => x.address), people.address])
   expect(device.credits(), 'none read on this device yet').toBeNull()
   const n = await readHeld(w, p.seed)
   const each = await Promise.all((await countedKeys(p.seed)).map((k) => w.balance(k)))

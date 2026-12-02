@@ -5,7 +5,7 @@
 // retired key's), a verification of it is made on the device for that profile and added beside the
 // ones the entry has; then the entry is written again, as the reference app writes one (its other
 // fields as they were), free at the host, which never refuses a later profile entry but for its
-// size. Every profile is one the seed finds (found.ts), the personal profile among them.
+// size. Every profile is one the seed finds (found.ts), People among them.
 
 import { type Body, proofsOf } from '@foundationforest/folders'
 import { mainKey } from '@foundationforest/keys'
@@ -16,37 +16,15 @@ import { counted, stamps as standard } from '../services/verifier.ts'
 import type { Prove } from './profile.ts'
 import { rewrite } from './profile-entry.ts'
 
-/** The most proofs a profile entry carries (the standard's profile entry). */
-export const MAX_PROOFS = 4
-
-/**
- * Of verifications, oldest first, the ones that fit in `room`, in their order: the newest of each
- * verifier key first, since a second under one key adds nothing to the badge and dropping the only one
- * under another lowers it; then the newest of the rest.
- */
-export function fitting<T extends { verifier?: unknown }>(list: T[], room: number): T[] {
-  if (list.length <= room) return list
-  const keys = new Set<unknown>()
-  const [firsts, rest]: [T[], T[]] = [[], []]
-  for (const v of [...list].reverse()) {
-    if (keys.has(v.verifier)) rest.push(v)
-    else firsts.push(v)
-    keys.add(v.verifier)
-  }
-  const kept = new Set([...firsts, ...rest].slice(0, Math.max(0, room)))
-  return list.filter((v) => kept.has(v))
-}
-
 /**
  * A profile entry's proofs with `added` verifications: its verifications first, then the new ones, then
- * its one other proof (a reports or a trust proof, trust.ts), at most four in all as the standard's
- * profile entry takes them: past four, the verifications that fit (`fitting`).
+ * its one other proof (a reports or a trust proof, trust.ts). As many as it has: the standard caps
+ * none, and the reference app keeps every verification (`showProofs`).
  */
 export function withVerifications(body: Body, added: Body[]): Body[] {
   const all = proofsOf(body) as Body[]
-  const verifications = [...all.filter((p) => p.circuit === 'verification'), ...added]
   const others = all.filter((p) => p.circuit !== 'verification').slice(0, 1)
-  return [...fitting(verifications, MAX_PROOFS - others.length), ...others]
+  return [...all.filter((p) => p.circuit === 'verification'), ...added, ...others]
 }
 
 /** The verifier keys a profile entry's verifications are from. */

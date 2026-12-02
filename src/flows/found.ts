@@ -1,6 +1,6 @@
 // The person's profiles, found from the seed alone, as the reference app finds them (services'
 // mcp/test/app.ts, `profiles`; the standard's folders/README.md, The Profiles folder): for each label
-// of the markets' list, every label there has ever been, `personal` among them, the seed gives that
+// of the markets' list, every label there has ever been, `people` among them, the seed gives that
 // profile's address, and a host that holds its profile entry says it is one. It asks the app's own
 // host and every host the Profiles folder's profile entry names, every label at once, and writes
 // nothing. A profile entry counts only with a body: a deleted one stays at the host as its path's
@@ -13,19 +13,19 @@
 // throws, so nothing acts on half of it.
 //
 // What the device keeps of it: the market profiles found, in place of those it listed, but for a
-// profile made or deleted here while the find ran, which stays as this device left it; and the
-// personal profile's address, for Credits, never among the profiles listed (trust.ts).
+// profile made or deleted here while the find ran, which stays as this device left it; and People's
+// address, for Credits, never among the profiles listed (trust.ts).
 
 import { type View, readFolder } from '@foundationforest/folders'
 import { mainKey } from '@foundationforest/keys'
 
 import type { Services } from '../config.ts'
-import { type Profile, keepPersonal, profiles, saveProfiles } from '../device.ts'
-import { PERSONAL, listed, markets } from '../markets.ts'
+import { type Profile, keepPeople, profiles, saveProfiles } from '../device.ts'
+import { PEOPLE, listed, markets } from '../markets.ts'
 import { Unreachable } from '../services/http.ts'
 import type { Opened } from './profiles.ts'
 
-/** The person's profiles found: their labels, in the markets' list's order, `personal` among them when it is one, each with its address and its folder as the hosts served it, so what reads them next reads them once. */
+/** The person's profiles found: their labels, in the markets' list's order, `people` among them when it is one, each with its address and its folder as the hosts served it, so what reads them next reads them once. */
 export type Found = { labels: string[]; profiles: Array<Profile & { view: View }> }
 
 /** Whether a folder holds a profile entry with a body: a profile. */
@@ -57,14 +57,14 @@ export async function findProfiles(s: Pick<Services, 'host'>, seed: Uint8Array, 
 /** The market profiles of a find, those in a market the directory lists: the ones the device lists. */
 export const marketProfiles = (found: Found): Profile[] => found.profiles.filter((p) => listed(p.label)).map(({ label, address }) => ({ label, address }))
 
-/** The personal profile of a find, if it is one. */
-export const personalOf = (found: Found): Profile | undefined => found.profiles.find((p) => p.label === PERSONAL)
+/** People, of a find, if it is one. */
+export const peopleOf = (found: Found): Profile | undefined => found.profiles.find((p) => p.label === PEOPLE)
 
 /**
  * What a find started on `before` (the device's profiles then) found, kept on the device: each market
  * profile found listed, each not found dropped, and a profile the device made or dropped while the
  * find ran left as the device has it now. Each kept profile keeps when the device knows it was made.
- * The personal profile's address, when found, kept for Credits. Gives back the profiles new to the
+ * People's address, when found, kept for Credits. Gives back the profiles new to the
  * device.
  */
 export function keepFound(before: Profile[], found: Found): Profile[] {
@@ -78,7 +78,7 @@ export function keepFound(before: Profile[], found: Found): Profile[] {
   const kept = now.filter((p) => changed(p.label) || there.has(p.label) || !markets.labels.includes(p.label))
   const added = market.filter((p) => !is.has(p.label) && !changed(p.label))
   saveProfiles([...kept, ...added])
-  const personal = personalOf(found)
-  if (personal) keepPersonal(personal.address)
+  const people = peopleOf(found)
+  if (people) keepPeople(people.address)
   return added
 }

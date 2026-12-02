@@ -154,7 +154,7 @@ describe('a listing', () => {
 })
 
 describe('a review or a report', () => {
-  test("about someone on the other side of the same market, never the profile itself nor another of the person's own; a review naming their listing; no vouch, which the markets take only in a personal profile", async () => {
+  test("about someone on the other side of the same market, never the profile itself nor another of the person's own; a review naming their listing; no vouch, which the markets take only in People", async () => {
     const tutor = await verifiedWith(w, TUTOR)
     const offer = await post(w, tutor.seed, tutor.profiles[0]!, 'listing', MATHS)
     const student = await verifiedWith(w, STUDENT, TUTOR, elsewhere.request.label)
@@ -168,7 +168,7 @@ describe('a review or a report', () => {
     expect(await refusal(review(me.address)), 'never the profile itself, which the index never counts').toEqual(["That's this profile.", true])
     expect(await refusal(review(myTutor.address)), "never one of the person's own other profiles, before the unlock").toEqual(["That's one of your profiles.", true])
     expect(await refusal(check(w, me, 'report', { subject: myTutor.address }, mine))).toEqual(["That's one of your profiles.", true])
-    expect(await refusal(check(w, me, 'vouch', { subject: tutor.profiles[0]!.address }, mine)), 'the markets take a vouch only in a personal profile').toEqual(['A vouch comes only from a personal profile.', true])
+    expect(await refusal(check(w, me, 'vouch', { subject: tutor.profiles[0]!.address }, mine)), 'the markets take a vouch only in People').toEqual(['A vouch comes only from People.', true])
     expect(await refusal(subjectOf(w, me, myBuyer.address, mine)), 'their own in another market too').toEqual(["That's one of your profiles.", true])
     expect(await refusal(review(other.profiles[1]!.address))).toEqual(["This profile isn't in this market.", true])
     expect(await refusal(review(other.profiles[0]!.address))).toEqual(["This profile isn't on the other side of this market.", true])

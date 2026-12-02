@@ -8,7 +8,7 @@
 // Once its day has come, a device that opens the folder (an unlock, Start) asks the verifier once
 // (POST /stamp). Done, or no longer said (the verifier says done for 90 days, and the entry would
 // have gone with an undo): the face badge comes off. Every profile entry, each profile the seed
-// finds (found.ts), the personal profile's among them, is written again without
+// finds (found.ts), People's among them, is written again without
 // its verification from the face key, its other fields as they were (free at the host, as stamps.ts
 // adds one); each face stamp's `stamp/<id>` entry is deleted from the Profiles folder (free), so no
 // device or app with the seed shows it or proves it again; and the `deletion` entry goes. An ID stamp

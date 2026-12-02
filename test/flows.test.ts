@@ -13,7 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 
 import { type Body, entry, liveContent, nextTime, proofsOf, readAll, readFolder, verificationCheck } from '@foundationforest/folders'
 import { lock } from '@foundationforest/folders/locked'
-import { mainKey, newSeed, openingHalf, payAddresses } from '@foundationforest/keys'
+import { mainKey, newSeed, openingHalf } from '@foundationforest/keys'
 import { checkVerification, factListOf, signStamp, stampFromJson, stampToJson } from '@foundationforest/proofs'
 
 import { App } from '../services/mcp/test/app.ts'
@@ -27,13 +27,13 @@ import { addTo, openProfiles, walletKey } from '../src/flows/profiles.ts'
 import { showStamps } from '../src/flows/stamps.ts'
 import { enter } from '../src/flows/start.ts'
 import { NotPassed, ask, choose, collect, finish, open, resume, stampNumberAt, stepOf } from '../src/flows/verify.ts'
-import { markets } from '../src/markets.ts'
+import { PEOPLE, markets } from '../src/markets.ts'
 import { NoCredits, fund } from '../src/services/credits.ts'
 import { writeAll } from '../src/services/host.ts'
 import { Unreachable } from '../src/services/http.ts'
 import { about, stampsBack } from '../src/services/verifier.ts'
 import { CHECK_FIRST, NO_MARKET } from '../src/words.ts'
-import { OFFERS, OTHER_OFFERS, OTHER_REQUESTS, REQUESTS, split } from './labels.ts'
+import { OFFERS, OTHER_OFFERS, OTHER_REQUESTS, REQUESTS } from './labels.ts'
 import { FACE_CREDITS, type World, freshDevice, proveHere, world } from './world.ts'
 
 /** What a step threw: it must refuse. */
@@ -310,7 +310,7 @@ describe('back to Get verified, a check picked again loses nothing', () => {
 })
 
 describe('a new profile', () => {
-  test('its folder funded with one credit, its profile entry as the reference app writes it, its verification checking; nothing in the Profiles folder, which holds no label/ entry, before or after a first and a second', async () => {
+  test('its folder funded with one credit, its profile entry as the reference app writes it, its label in one field and no pay address, its verification checking; nothing in the Profiles folder, which holds no label/ entry, before or after a first and a second', async () => {
     const p = await verified()
     const wallet = (await walletKey(p.seed)).address
     const before = await w.balance(await walletKey(p.seed))
@@ -326,11 +326,10 @@ describe('a new profile', () => {
     expect(held.filter((path) => path.startsWith('label/')), 'no label/ entry').toEqual([])
 
     const body = (await readFolder([w.host], main.address, Date.now())).current.get('profile')!.entry.body!
-    expect(body.market).toBe(split(OFFERS).market)
-    expect(body.role).toBe(split(OFFERS).role)
+    expect(Object.keys(body).sort(), 'its label alone: no market, role or pay').toEqual(['hosts', 'label', 'openKey', 'proofs'])
+    expect(body.label).toBe(OFFERS)
     expect(body.hosts).toEqual([w.host])
     expect(typeof body.openKey).toBe('string')
-    expect(body.pay).toEqual({ ...(await payAddresses(p.seed, OFFERS)) })
     const proof = proofsOf(body).find((x) => x.circuit === 'verification')
     const check = verificationCheck(proof, main.address)
     expect(check && (await checkVerification(check)), 'its verification checks, as any reader checks it').toBe(true)
@@ -353,7 +352,7 @@ describe('a new profile', () => {
     await ref.fund(theirs, 1)
     await ref.addProfile(OFFERS)
     const refBody = (await readFolder([w.host], theirs, Date.now())).current.get('profile')!.entry.body!
-    const shape = (b: Body) => ({ keys: Object.keys(b).sort(), pay: Object.keys(b.pay as Body).sort(), proof: Object.keys(proofsOf(b)[0]!).sort(), hosts: b.hosts, market: b.market, role: b.role })
+    const shape = (b: Body) => ({ keys: Object.keys(b).sort(), proof: Object.keys(proofsOf(b)[0]!).sort(), hosts: b.hosts, label: b.label })
     expect(shape(body)).toEqual(shape(refBody))
   })
 
@@ -436,7 +435,7 @@ describe("the person's profiles, found from the seed", () => {
     expect(device.profiles().map((x) => x.label)).toEqual([OFFERS])
   })
 
-  test("a label entry an older app wrote in the Profiles folder is ignored and never deleted; a label off the markets' list is never looked under, and no profile is made under one", async () => {
+  test("a label entry an older app wrote in the Profiles folder is ignored and never deleted; a label off the markets' list, `personal` among them since People replaced it, is never looked under, and no profile is made under one, nor under people, which the trust keeping makes", async () => {
     const p = await verified()
     const tutor = await makeProfile(w, p.seed, OFFERS, proveHere)
     const key = await walletKey(p.seed)
@@ -448,14 +447,16 @@ describe("the person's profiles, found from the seed", () => {
     expect(device.profiles(), 'only what the seed finds').toEqual([tutor])
     expect((await readFolder([w.host], key.address, Date.now())).current.get(path)?.entry.body, 'still there').not.toBeNull()
 
-    // The reference app makes one under a label no list has had: the seed never finds it.
+    // The reference app makes one under a label no list has had, and one under `personal`, which the
+    // list held before People took its place: the seed finds neither.
     const ref = new App({ seed: p.seed, hosts: [w.host], labels: markets.labels })
     const old = 'pottery/potter'
-    await ref.fund((await mainKey(p.seed, old)).address, 1)
-    await ref.addProfile(old)
+    for (const label of [old, 'personal']) {
+      await ref.fund((await mainKey(p.seed, label)).address, 1)
+      await ref.addProfile(label)
+    }
     expect((await findProfiles(w, p.seed, await openProfiles(p.seed, w.host))).labels).toEqual([OFFERS])
-    await expect(makeProfile(w, p.seed, old, proveHere)).rejects.toThrow(NO_MARKET)
-    await expect(makeProfile(w, p.seed, 'personal', proveHere)).rejects.toThrow(NO_MARKET)
+    for (const label of [old, 'personal', PEOPLE]) await expect(makeProfile(w, p.seed, label, proveHere)).rejects.toThrow(NO_MARKET)
   })
 })
 

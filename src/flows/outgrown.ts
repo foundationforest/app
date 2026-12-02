@@ -12,12 +12,13 @@ import type { Profile } from '../device.ts'
 import { markets, pairOf } from '../markets.ts'
 import { readView } from '../services/host.ts'
 import { type Posted, entriesOf } from './entries.ts'
+import { pairIn } from './shape.ts'
 
-/** The role of the profile at `address` in `market`, as its profile entry at the host says; undefined when it has none there. */
+/** The role of the profile at `address` in `market`, as the label its profile entry at the host states (shape.ts); undefined when it has none there. */
 async function roleAt(host: string, address: string, market: string): Promise<string | undefined> {
-  const body = (await readView(host, address).catch(() => null))?.current.get('profile')?.entry.body
+  const pair = pairIn((await readView(host, address).catch(() => null))?.current.get('profile')?.entry.body)
   const roles = markets.market(market)?.roles.map((r) => r.role) ?? []
-  return body?.market === market && typeof body.role === 'string' && roles.includes(body.role) ? body.role : undefined
+  return pair?.market === market && roles.includes(pair.role) ? pair.role : undefined
 }
 
 /** The entries `p` posted that its market no longer takes as they are, newest first. A profile whose market left the directory has none: there is nothing to update them to. */

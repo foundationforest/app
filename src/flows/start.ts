@@ -1,7 +1,7 @@
 // Start, once a passkey has answered: the device knows it from now, and the person's Profiles folder
 // and the profiles the seed finds say where they stand. Verified: it is the passkey in use here, the
 // device keeps their profiles' labels and addresses (those in a market the directory lists), their
-// personal profile's address, and their AI apps, all found from the seed as the reference app finds
+// People's address, and their AI apps, all found from the seed as the reference app finds
 // them (found.ts, so a new device lists them, and writes nothing while it looks), and the person is
 // in. Not yet: the verification takes up where it stopped, and the passkey is in use once it ends; a
 // seed whose Profiles folder holds no stamp, and that finds no profile at all, is `never`, so Start can ask about a passkey
