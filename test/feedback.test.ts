@@ -1,5 +1,5 @@
-// Feedback: reviews, vouches and reports, against services' own host and a stand-in index
-// (world.ts): what the index counted about a profile, newest first, with its rating, read with
+// Feedback: reviews and reports, against services' own host and a stand-in index (world.ts): what
+// the index counted about a profile, newest first, with its rating, read with
 // nothing unlocked; what is new on a profile, after the time the device keeps for it, and on a new
 // device nothing already there; and what a profile gave, from its own folder.
 
@@ -25,29 +25,37 @@ beforeEach(() => {
 
 type Said = { writer: string; id: string; body: Record<string, unknown>; time: number; counted?: boolean }
 
-/** A profile's page as services' index writes it (index/src/pages/profile.ts), holding these. */
+/** A profile's page as services' index writes it (index/src/pages/profile.ts), holding these: a vouch never counts there, saying why. */
 function page(address: string, o: { rating?: number; reviews?: Said[]; vouches?: Said[]; reports?: Said[]; listings?: Array<{ id: string; body: Record<string, unknown>; listed?: boolean }>; wrote?: { reviews?: Said[]; vouches?: Said[]; reports?: Said[] } }): IndexPage {
   const said = (kind: string, by: 'reviewer' | 'writer') => (list: Said[] = []) =>
-    list.map((s) => ({ [by]: s.writer, address: `${s.writer}/${kind}/${s.id}`, body: { subject: address, ...s.body }, counted: s.counted ?? true, ...(s.counted === false && { why: 'its writer does not count here' }), time: s.time, ...(kind === 'review' && { weight: 0.28 }) }))
+    list.map((s) => {
+      const counted = kind !== 'vouch' && (s.counted ?? true)
+      const why = kind === 'vouch' ? 'a vouch counts for nothing here: this index counts connections, two People profiles that each hold one about the other' : 'its writer does not count here'
+      return { [by]: s.writer, address: `${s.writer}/${kind}/${s.id}`, body: { subject: address, ...s.body }, time: s.time, counted, ...(!counted && { why }), weight: counted ? 0.28 : 0, market: null, role: null, checks: [] }
+    })
   return {
     index: 'StandInIndexAddress',
     address,
+    kind: 'market',
     profile: {},
     checks: [],
+    badge: 75,
     ratings: { value: o.rating ?? null, count: o.reviews?.length ?? 0 },
     trust: 38,
-    uniqueness: 75,
+    new: true,
+    voice: 28,
     listings: (o.listings ?? []).map((l) => ({ address: `${address}/listing/${l.id}`, body: l.body, listed: l.listed ?? true, time: 1 })),
     reviews: { received: said('review', 'reviewer')(o.reviews), given: said('review', 'reviewer')(o.wrote?.reviews) },
-    vouches: { received: said('vouch', 'writer')(o.vouches), given: said('vouch', 'writer')(o.wrote?.vouches) },
     reports: { received: said('report', 'writer')(o.reports), given: said('report', 'writer')(o.wrote?.reports) },
-    words: { received: [], given: [] },
+    connections: { received: [], given: [] },
+    vouches: { received: said('vouch', 'writer')(o.vouches), given: said('vouch', 'writer')(o.wrote?.vouches) },
     proofs: [],
+    message: [],
   }
 }
 
 describe('what the index says of a profile', () => {
-  test('what it counted, newest first, by kind; its rating and how many reviews; how many listings it lists; how many it wrote; a 404 is nothing yet; down, one quiet line', async () => {
+  test('what it counted, newest first, by kind, a vouch never among it; its rating and how many reviews; how many listings it lists; how many it wrote; a 404 is nothing yet; down, one quiet line', async () => {
     const seller = (await verifiedWith(w, OTHER_OFFERS)).profiles[0]!
     const buyer = (await verifiedWith(w, OTHER_REQUESTS)).profiles[0]!
     w.indexSays(
@@ -70,14 +78,13 @@ describe('what the index says of a profile', () => {
     const rated = await readRated(w.index, seller.address)
     expect(rated.rating).toBe(9.4)
     expect(rated.reviews, 'the reviews it counted').toBe(1)
-    expect(rated.received.map((r) => [r.kind, r.writer, r.body.text, r.time])).toEqual([
-      ['vouch', buyer.address, 'Real.', 300],
+    expect(rated.received.map((r) => [r.kind, r.writer, r.body.text, r.time]), 'the vouch counts for nothing at the index').toEqual([
       ['report', buyer.address, 'Late.', 200],
       ['review', buyer.address, 'As described.', 100],
     ])
     expect(rated.listed, 'the listings it lists, not one it no longer does').toBe(1)
     expect(rated.written, 'what the profile wrote: a review and a vouch').toBe(2)
-    expect(newest(rated)).toBe(300)
+    expect(newest(rated)).toBe(200)
 
     expect(await readRated(w.index, buyer.address), 'nothing yet: the index holds no profile entry for it').toEqual({ rating: null, reviews: 0, received: [], listed: 0, written: 0 })
     w.indexDown(true)
@@ -133,11 +140,11 @@ describe('what is new on a profile', () => {
     expect(seller.address in device.seen(), 'no mark on a new device').toBe(false)
     await rate(w.index, [seller])
     expect(device.seen()[seller.address], 'marked at the newest the index holds').toBe(5_000)
-    w.indexSays(seller.address, page(seller.address, { reviews: [first], vouches: [{ writer: buyer.address, id: 'b', body: { text: 'Real.' }, time: 6_000 }] }))
+    w.indexSays(seller.address, page(seller.address, { reviews: [first], reports: [{ writer: buyer.address, id: 'b', body: { text: 'Late.' }, time: 6_000 }] }))
     await rate(w.index, [seller])
     const held = ratedOf(seller.address)!
     if (!('rated' in held)) throw new Error('not read')
-    expect(newOf(held.rated, device.seen()[seller.address]!).map((r) => r.kind)).toEqual(['vouch'])
+    expect(newOf(held.rated, device.seen()[seller.address]!).map((r) => r.kind)).toEqual(['report'])
     device.forget()
     expect(device.seen(), 'Forget lets the marks go').toEqual({})
   })

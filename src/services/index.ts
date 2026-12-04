@@ -1,7 +1,9 @@
 // The index (services' index/README.md, Its API): what it says of one profile, read from its JSON
 // page, /profiles/<address>.json, open to any origin and needing nothing unlocked. The app takes its
-// rating, how many listings it lists, the reviews, vouches and reports it counted about it, each
-// with its time, and how many the profile wrote. And one listing, from its own page, /profiles/<profile>/listing/<id>.json:
+// rating, how many listings it lists, the reviews and reports it counted about it, each with its
+// time, and how many reviews, vouches and reports the profile wrote. A vouch counts for nothing
+// there: the index counts connections in its place, two People profiles that each hold one about
+// the other, and each review or report only with a handshake (flows/handshakes.ts). And one listing, from its own page, /profiles/<profile>/listing/<id>.json:
 // its body, whether it is listed, its profile's market and role, and the profile's rating, for a
 // message written from it and the About box a message or a review that names it shows. What it says
 // is its own word: another index may rate the same profile another way.
@@ -22,8 +24,8 @@ import { Unreachable } from './http.ts'
 /** The three kinds of entry about a profile. */
 export type Said = 'review' | 'vouch' | 'report'
 
-/** A review, vouch or report the index counted about a profile: its kind, its address (`<writer>/<kind>/<id>`), who wrote it, its body, and when. */
-export type Received = { kind: Said; address: string; writer: string; body: Body; time?: number }
+/** A review or report the index counted about a profile: its kind, its address (`<writer>/<kind>/<id>`), who wrote it, its body, and when. */
+export type Received = { kind: Exclude<Said, 'vouch'>; address: string; writer: string; body: Body; time?: number }
 
 /** What the index says of a profile: its rating, from 1 to 10 (null with none), how many reviews it counted, what it counted about it, newest first, how many listings it lists, and how many reviews, vouches and reports the profile wrote. */
 export type Rated = { rating: number | null; reviews: number; received: Received[]; listed: number; written: number }
@@ -35,7 +37,7 @@ const NONE: Rated = { rating: null, reviews: 0, received: [], listed: 0, written
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The counted entries of one kind, from the index's `received` list of it. */
-function counted(kind: Said, list: unknown, by: 'reviewer' | 'writer'): Received[] {
+function counted(kind: Received['kind'], list: unknown, by: 'reviewer' | 'writer'): Received[] {
   if (!Array.isArray(list)) return []
   return list
     .filter((r): r is Record<string, unknown> => isObject(r) && r.counted === true && typeof r.address === 'string' && typeof r[by] === 'string' && isObject(r.body))
@@ -55,7 +57,7 @@ export async function readRated(origin: string, address: string): Promise<Rated>
   if (!isObject(page) || page.address !== address) throw new Unreachable(SERVICE)
   const { ratings, reviews, vouches, reports } = page as any
   const value = ratings?.value
-  const received = [...counted('review', reviews?.received, 'reviewer'), ...counted('vouch', vouches?.received, 'writer'), ...counted('report', reports?.received, 'writer')]
+  const received = [...counted('review', reviews?.received, 'reviewer'), ...counted('report', reports?.received, 'writer')]
   received.sort((a, b) => (b.time ?? 0) - (a.time ?? 0))
   let listed = 0
   for (const l of Array.isArray(page.listings) ? page.listings : []) if (isObject(l) && l.listed === true) listed++

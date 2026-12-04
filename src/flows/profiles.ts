@@ -16,12 +16,12 @@ import { type Body, type View, entry, hex, liveContent } from '@foundationforest
 import { isLocked, lock, openLocked } from '@foundationforest/folders/locked'
 import { type MainKey, mainKey, openingHalf } from '@foundationforest/keys'
 
-import { keepDeletion, keepEmail, keepFolder, keepNames } from '../device.ts'
+import { keepDeletion, keepEmail, keepFolder, keepNames, keepProven } from '../device.ts'
 import { NoCredits } from '../services/credits.ts'
 import { NotWritten, readView, writeAll } from '../services/host.ts'
 import { deletionIn } from './deletion.ts'
 import { emailIn } from './email.ts'
-import { namesIn } from './names.ts'
+import { namedIn } from './names.ts'
 
 /** The Profiles folder as the host serves it, opened: its main key, its view, and its stamps, alone (`stamps`) and with the path of each one's entry (`held`). */
 export type Opened = { key: MainKey; view: View; stamps: string[]; held: Array<{ stamp: string; path: string }> }
@@ -43,14 +43,16 @@ export async function opened(view: View, kind: string, identity: string): Promis
   return out
 }
 
-/** The Profiles folder, read from the host and opened with the seed: the person's stamps. The device keeps its address, and the names, the morning email and the face deletion it holds. */
+/** The Profiles folder, read from the host and opened with the seed: the person's stamps. The device keeps its address, and the names (the person's own, and those proofs showed), the morning email and the face deletion it holds. */
 export async function openProfiles(seed: Uint8Array, host: string): Promise<Opened> {
   const key = await walletKey(seed)
   const view = await readView(host, key.address)
   const { identity } = await openingHalf(key.secret)
   const held = (await opened(view, 'stamp', identity)).flatMap((o) => (typeof o.body.stamp === 'string' ? [{ stamp: o.body.stamp, path: o.path }] : []))
   keepFolder(key.address)
-  keepNames(await namesIn(view, identity))
+  const named = await namedIn(view, identity)
+  keepNames(Object.fromEntries([...named].flatMap(([address, n]) => (n.name ? [[address, n.name]] : []))))
+  keepProven(Object.fromEntries([...named].flatMap(([address, n]) => (n.proven ? [[address, n.proven]] : []))))
   keepEmail(await emailIn(view, identity))
   keepDeletion(await deletionIn(view, identity))
   return { key, view, stamps: held.map((h) => h.stamp), held }

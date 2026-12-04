@@ -264,7 +264,7 @@
 //     old one, at its own path, fits, and the marks go. Then a review an older market shaped,
 //     with an answer to a question it asks no more: the ! on its profile's card, its rating pill and
 //     beside You wrote 1 ›, its card there Needs updating; opened, its kind kept, what still fits;
-//     posted, the marks gone. Then a review that names its listing, written to the host as another
+//     posted, it carries the handshake the two made in the clothing walk, the marks gone. Then a review that names its listing, written to the host as another
 //     app or an AI writes one: on the page of the profile it is about, among the reviews it
 //     received, under its words, About, the listing's title, its market's icon on its color,
 //     opening it on the index in a new tab; none on You wrote, whose card is its edit; named again,
@@ -476,12 +476,12 @@ import { crc32, gunzipSync } from 'node:zlib'
 import { Resvg } from '@resvg/resvg-js'
 
 import { type Browser, type BrowserContext, type CDPSession, type Locator, type Page, chromium } from 'playwright'
-import { build } from 'vite'
+import { type ViteDevServer, build, createServer } from 'vite'
 
 import { type Body, type Writer, b64u, entry, liveContent, nextTime, proofsOf, readAll, readFolder, verificationCheck, write } from '../../standard/folders/dist/index.js'
 import { isLocked, openLocked } from '../../standard/folders/dist/locked.js'
 import { exportWords, mainKey, newSeed, openingHalf, payAddresses } from '../../standard/keys/dist/index.js'
-import { checkVerification, stampFromJson } from '../../standard/proofs/dist/index.js'
+import { checkFacts, checkVerification, factsProofFromJson, stampFromJson } from '../../standard/proofs/dist/index.js'
 import { labelOf, loadMarkets, previewOf, valuesOf } from '../../markets/build/dist/index.js'
 import { balanceAt } from '../../services/host/client/client.ts'
 import { type Served, serve } from '../../services/mcp/src/server.ts'
@@ -891,6 +891,71 @@ const trusted = (address: string) => waitUntil(`the index to show trust for ${ad
   const page = await indexPage(address)
   return page && page.trust !== null ? page : null
 })
+
+/**
+ * The app's own flows, run here in Node through Vite, as Vitest loads them: what no screen does yet, a
+ * tap (handshakes.ts) and a connect message (people-connect.ts), done as the app does them, with the
+ * seed the test asks of the person's passkey, on a device of the test's own (nodeDevice).
+ */
+let flowServer: ViteDevServer | undefined
+async function flows() {
+  flowServer ??= await createServer({ root: app, configFile: `${app}vite.config.ts`, logLevel: 'warn', server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom' })
+  const load = (path: string) => flowServer!.ssrLoadModule(path)
+  return {
+    handshakes: (await load('/src/flows/handshakes.ts')) as typeof import('../../src/flows/handshakes.ts'),
+    entries: (await load('/src/flows/entries.ts')) as typeof import('../../src/flows/entries.ts'),
+    people: (await load('/src/flows/people-connect.ts')) as typeof import('../../src/flows/people-connect.ts'),
+    names: (await load('/src/flows/name-proof.ts')) as typeof import('../../src/flows/name-proof.ts'),
+    profiles: (await load('/src/flows/profiles.ts')) as typeof import('../../src/flows/profiles.ts'),
+  }
+}
+/** The services the app's flows take, these. */
+const appServices = () => ({ host: services.host, verifier: services.verifier })
+/** A device of the test's own, for the app's flows run here: its storage in memory, empty. */
+function nodeDevice() {
+  const kept = new Map<string, string>()
+  globalThis.localStorage = {
+    get length() {
+      return kept.size
+    },
+    key: (i: number) => [...kept.keys()][i] ?? null,
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, String(v)),
+    removeItem: (k: string) => void kept.delete(k),
+    clear: () => kept.clear(),
+  }
+}
+/** `seed`'s profile `label` taps the market profile at `them`, as the app's flow taps: checked as a review's subject is, then its tap left in their inbox. Where their handshake stands then. */
+async function tapAs(seed: Uint8Array, label: string, them: string) {
+  const { handshakes, entries } = await flows()
+  nodeDevice()
+  const me = { label, address: (await mainKey(seed, label)).address }
+  return handshakes.tap(appServices(), seed, me, await entries.subjectOf(appServices(), me, them, [me]))
+}
+/** Verifications and name proofs checked here, with the standard's own functions, as the app's worker checks them. */
+const checkedHere = {
+  check: async (checks: Parameters<typeof checkVerification>[0][]) => {
+    for (const c of checks) if (await checkVerification(c)) return true
+    return false
+  },
+  checkName: async (proof: Parameters<typeof factsProofFromJson>[0], expected: Omit<Parameters<typeof checkFacts>[0], 'proof'>) => checkFacts({ proof: factsProofFromJson(proof), ...expected }).catch(() => false),
+}
+/** The app's proofs' worker as the page served now has it built: the chunk that checks name proofs. */
+const proofWorker = () => `/assets/${readdirSync(join(server.root, 'assets')).find((f) => /^worker-[\w-]+\.js$/.test(f) && readFileSync(join(server.root, 'assets', f), 'utf8').includes('check-name'))!}`
+/** A name proof made in `page`, in the app's own proofs' worker, as the app makes one: its proving files fetched from the app, under its CSP. */
+const nameProofIn =
+  (page: Page) =>
+  (seed: Uint8Array, stamp: string, label: string, show: Array<{ name: string; value: string }>, to: string, time: number): Promise<any> =>
+    page.evaluate(
+      ({ url, request }) =>
+        new Promise((resolve, reject) => {
+          const worker = new Worker(url, { type: 'module' })
+          worker.onmessage = (e) => (worker.terminate(), e.data.ok ? resolve(e.data.named) : reject(new Error(e.data.error)))
+          worker.onerror = (e) => (worker.terminate(), reject(new Error(e.message || 'the worker failed')))
+          worker.postMessage({ ...request, seed: new Uint8Array(request.seed) })
+        }),
+      { url: proofWorker(), request: { kind: 'name', seed: [...seed], stamp, label, show, to, time } },
+    )
 
 /** A folder's balance at the host, read with one of its keys, as the host answers it to nobody else. */
 const balance = (key: Writer) => balanceAt(services.host, key)
@@ -1400,6 +1465,7 @@ before(async () => {
 })
 
 after(async () => {
+  await flowServer?.close()
   await browser?.close()
   await server?.close()
   await mcp?.close()
@@ -3256,7 +3322,7 @@ const COAT = 'A wool coat, worn twice.'
 /** What the buyer asks for, at an exact spot. */
 const WANTED = 'A warm winter coat, size M.'
 
-test('clothing, with the index: a coat with two photos redrawn on the device, no per, for women, size XL, picked up or shipped, near Lavapiés, $40, listed; a buyer, with no location allowed, puts an area on the map and asks for a coat at an exact spot; the buyer messages, reviews and reports, never vouches, and finds them under You wrote; their trust showing by itself, the seller sees the rating, "2 new" on its pill, the card counting the two and the conversation, the two marked in the profile\'s Reviews and seen there; Messages holds the conversation alone', async () => {
+test('clothing, with the index: a coat with two photos redrawn on the device, no per, for women, size XL, picked up or shipped, near Lavapiés, $40, listed; a buyer, with no location allowed, puts an area on the map and asks for a coat at an exact spot; the buyer messages, both tap, and the buyer reviews and reports, each carrying their handshake, never vouches, and finds them under You wrote; their trust showing by itself, the seller sees the rating, "2 new" on its pill, the card counting the two and the conversation, the two marked in the profile\'s Reviews and seen there; Messages holds the conversation alone', async () => {
   const { page, counts } = first
   // The seller's profile, and the coat.
   await button(page, 'New profile').click()
@@ -3525,6 +3591,11 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   const { identity: buyerIdentity } = await openingHalf((await mainKey(buyerSeed, BUYER_LABEL)).secret)
   const [[, sentCopy]] = await entriesOf(buyerAddress, 'sent')
   assert.deepEqual(((await openLocked(sentCopy!.entry.body!, buyerIdentity)) as { body: unknown }).body, { text: 'Is the coat still there?', listing: coatAt }, '{ text, listing }')
+  // Their handshake, each tapping the other as the app's flow taps: the buyer, then the seller, whose tap makes it. The
+  // buyer's review and report carry it, each as it is written. The buyer's tap, in the seller's inbox, shows nowhere.
+  await tapAs(buyerSeed, BUYER_LABEL, seller)
+  const shook = await tapAs(seed, SELLER_LABEL, buyerAddress)
+  assert.equal(shook.standing, 'made')
   const about = buyer.page.locator('main a.pinned')
   await about.getByText(COAT, { exact: true }).waitFor()
   assert.deepEqual(
@@ -3549,7 +3620,9 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   await button(buyer.page, 'Post').click()
   await buyer.page.getByLabel('Message').waitFor({ timeout: 60_000 })
   const [[, reviewed]] = (await entriesOf(buyerAddress, 'review')) as unknown as [[string, { entry: { body: any } }]]
-  assert.deepEqual(reviewed.entry.body, { subject: seller, text: 'Just like the photos.', score: '10' })
+  const { handshake, ...review } = reviewed.entry.body
+  assert.deepEqual(review, { subject: seller, text: 'Just like the photos.', score: '10' })
+  assert.deepEqual(handshake.map((t: { sig: string }) => t.sig).sort(), shook.taps!.map((t) => t.sig).sort(), 'carrying their handshake')
 
   // A report, from the seller's profile, opened from the thread's header, about the seller. Review offers Score and
   // Report, never Vouch: the markets take a vouch only in People.
@@ -3604,7 +3677,9 @@ test('clothing, with the index: a coat with two photos redrawn on the device, no
   assert.equal(await buyer.page.getByRole('group', { name: 'Kind' }).count(), 0, 'an edit keeps its kind')
   await button(buyer.page, 'Close').click()
   await buyer.page.getByRole('heading', { name: 'You wrote' }).waitFor()
-  assert.equal((await entriesOf(buyerAddress, 'report')).length, 1, "one report, in the buyer's folder")
+  const reports = (await entriesOf(buyerAddress, 'report')) as unknown as Array<[string, { entry: { body: any } }]>
+  assert.equal(reports.length, 1, "one report, in the buyer's folder")
+  assert.deepEqual(reports[0]![1].entry.body.handshake, handshake, 'carrying the same handshake')
   assert.equal((await entriesOf(buyerAddress, 'vouch')).length, 0, 'and no vouch')
   // Their review counts once their own profile shows its trust, which their app keeps by itself, in the background: their
   // People first, then a trust proof on this one. Until then it weighs nothing; the browser stays open for it.
@@ -3971,7 +4046,7 @@ test('a listing its market no longer fits: the yellow ! on its profile\'s card a
 
 const PAID = 'Paid on time, picked it up as agreed.'
 
-test('a review an older market shaped: the yellow ! on its profile\'s card, its rating pill and You wrote; there, its card says Needs updating; opened, what still fits is filled in; posted, it fits and the marks go', async () => {
+test('a review an older market shaped: the yellow ! on its profile\'s card, its rating pill and You wrote; there, its card says Needs updating; opened, what still fits is filled in; posted, it fits, carries the handshake the two made, and the marks go', async () => {
   const { page } = first
   // Written to the host from the seller about the buyer, as an older app might have: with an answer to
   // a question the market asks no more.
@@ -4011,7 +4086,10 @@ test('a review an older market shaped: the yellow ! on its profile\'s card, its 
   await wrote.locator('.needs').waitFor({ state: 'detached', timeout: 30_000 })
   const body = (await entriesOf(main.address, 'review')).find(([p]) => p === path)![1].entry.body as any
   assert.equal(loadMarkets().checkEntry(SHOP, S.seller, 'review', body, S.buyer), null, 'it fits the market')
-  assert.deepEqual(body, { subject: buyerAt, score: '8', text: PAID }, "what didn't fit, gone")
+  const { handshake, ...own } = body
+  assert.deepEqual(own, { subject: buyerAt, score: '8', text: PAID }, "what didn't fit, gone")
+  // Written again, it carries the handshake the seller holds with the buyer, made in the clothing walk.
+  assert.deepEqual(handshake.map((t: { from: string; to: string }) => [t.from, t.to]), [[main.address, buyerAt], [buyerAt, main.address]], 'the handshake added')
   // Back from You wrote, the Reviews and the profile: Home, opened again, the ! gone.
   for (let i = 0; i < 3; i++) await button(page, 'Back').click()
   await homeTitle(page).waitFor()
@@ -4019,7 +4097,7 @@ test('a review an older market shaped: the yellow ! on its profile\'s card, its 
   say('an old review: the ! on its card, its pill and You wrote, what fits filled in, posted in the shape today')
 })
 
-test("a review that names its listing, as another app or an AI writes one: its About box on the profile it is about, among the reviews it received, the listing's title, a tap opening it on the index; one the index holds none of: No longer listed; one of a profile in neither: no About; You wrote holds it as any review written", async () => {
+test("a review that names its listing, as another app or an AI writes one, with no handshake, which the next unlock adds: its About box on the profile it is about, among the reviews it received, the listing's title, a tap opening it on the index; one the index holds none of: No longer listed; one of a profile in neither: no About; You wrote holds it as any review written", async () => {
   const { page } = first
   // The seller's review of the buyer, written again to the host naming the buyer's request: a review's listing is the deal's.
   const main = await mainKey(seed, SELLER_LABEL)
@@ -4037,6 +4115,16 @@ test("a review that names its listing, as another app or an AI writes one: its A
     const view = await readFolder([services.host], main.address, Date.now())
     const [outcome] = await write([services.host], [entry(main, reviewPath, body, nextTime(Date.now(), view, reviewPath))])
     assert.ok(outcome?.results.length === 1 && outcome.results[0]!.ok, 'written')
+    // Written with no handshake, as an AI writes one: the seller's next unlock adds the one they hold (from the clothing walk),
+    // in the background, the review's own fields as they are.
+    await page.goto(APP)
+    await page.locator('.tabbar button', { hasText: 'Messages' }).click()
+    await page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+    const carried = await waitUntil('the handshake added to it', async () => {
+      const now = (await readFolder([services.host], main.address, Date.now())).current.get(reviewPath)?.entry.body
+      return now && 'handshake' in now ? now : null
+    })
+    assert.deepEqual({ ...carried, handshake: undefined }, { ...body, handshake: undefined }, 'its own fields as they were')
     // Counted by the index naming it (one review per writer, subject and listing).
     for (const until = Date.now() + 45_000; ; ) {
       const received = ((await (await fetch(`${services.index}/profiles/${buyerAt}.json`)).json()) as { reviews?: { received?: Array<{ address: string; counted: boolean; why?: string; body: { listing?: string } }> } }).reviews?.received ?? []
@@ -4096,7 +4184,7 @@ test("a review that names its listing, as another app or an AI writes one: its A
 const OWN = 'Patient with my own questions.'
 const REPORTED = 'Took the money for four lessons and came to one.'
 
-test("no review of one's own profiles: from their student, about their tutor, refused before the unlock in one red line; someone else's report, new: counted on the tutor's card, 1 new on its rating, first in its Reviews with its dot; opened, it is seen", async () => {
+test("no review of one's own profiles: from their student, about their tutor, refused before the unlock in one red line; someone else's report, after their handshake, new: counted on the tutor's card, 1 new on its rating, first in its Reviews with its dot; opened, it is seen", async () => {
   const { page, counts } = first
   // From the student's conversation with their own tutor: Review, who it is about known, refused under their name, in
   // one red line, before any unlock; Post does nothing.
@@ -4131,6 +4219,11 @@ test("no review of one's own profiles: from their student, about their tutor, re
   await other.page.getByLabel('Message').fill(OWN)
   await button(other.page, 'Send').click()
   await other.page.locator('.said.mine', { hasText: OWN }).waitFor({ timeout: 60_000 })
+  // Their handshake first, each tapping the other as the app's flow taps: the student, then the tutor, whose tap makes it.
+  // Each report carries it, as it is written.
+  const otherSeed = await seedOn(other.page)
+  await tapAs(otherSeed, STUDENT_LABEL, tutor)
+  assert.equal((await tapAs(seed, TUTOR_LABEL, (await mainKey(otherSeed, STUDENT_LABEL)).address)).standing, 'made')
   await button(other.page, 'Review').click()
   await badge(other.page.locator('.top .who', { hasText: TUTOR_WORDS })).waitFor()
   assert.equal(await other.page.locator('main .line').count(), 0, 'not refused')
@@ -4188,7 +4281,7 @@ test("no review of one's own profiles: from their student, about their tutor, re
   say("one's own profile: refused before the unlock; someone else's report, 1 new on the rating, first in its Reviews, seen once shown; a report alone, 1 report under the name")
 })
 
-test("trust, kept by itself: a new person's first profile and nothing else, and the index shows it at 50 and New, People in its trust list, shown nowhere; a second person's review of it then counts; an unlock with nothing changed writes nothing; one in the old shape, written in shape at the next unlock; a report on it makes the next unlock show a new reports proof, then a new trust proof; profiles and no People, made at the next unlock", async () => {
+test("trust, kept by itself: a new person's first profile and nothing else, and the index shows it at 50 and New, People in its trust list, shown nowhere; a second person's review of it, written before their handshake, counts for nothing; both tap, and it counts, the reviewer's next unlock adding the handshake; an unlock with nothing changed writes nothing; one in the old shape, written in shape at the next unlock; a report on it makes the next unlock show a new reports proof, then a new trust proof; profiles and no People, made at the next unlock", async () => {
   // A new person makes their first profile, a tutor, and does nothing else: their app makes People, its
   // reports proof on the index's reports list, then, once the trust list holds it, a trust proof on the tutor.
   const a = await phone()
@@ -4250,14 +4343,15 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   await whose.waitFor({ timeout: 60_000 })
   assert.deepEqual(await whose.getByRole('button').allTextContents(), ['All', TUTORING], "Messages' chips: All and the tutor")
 
-  // A second person, a student: their first profile, a message to the tutor, and a review from the thread, which counts at
-  // the index once their own trust shows, kept by their app by itself.
+  // A second person, a student: their first profile, a message to the tutor, and a review from the thread, written before
+  // any handshake: it counts for nothing at the index, even once their own trust shows, kept by their app by itself.
   const b = await phone()
   await newPerson(b)
   await onward(b)
   await pickFirst(b.page, STUDENT_WORDS)
   await button(b.page, 'Back').click()
-  const bStudent = (await mainKey(await seedOn(b.page), STUDENT_LABEL)).address
+  const bSeed = await seedOn(b.page)
+  const bStudent = (await mainKey(bSeed, STUDENT_LABEL)).address
   await b.page.goto(`${APP}message?to=${aTutor}`)
   await b.page.locator('.from-line', { hasText: `From your ${STUDENT_WORDS} profile` }).waitFor({ timeout: 60_000 })
   await b.page.getByLabel('Message').fill('Are Tuesdays free?')
@@ -4272,11 +4366,32 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   await b.page.locator('.said.mine', { hasText: 'Are Tuesdays free?' }).waitFor({ timeout: 60_000 })
   const bShown = await trusted(bStudent)
   assert.deepEqual([bShown.trust, bShown.new], [50, true], 'the student, 50 and New too')
+  const unshaken = await waitUntil('the index to say why the review does not count', async () => {
+    const r = (await indexPage(aTutor))?.reviews?.received?.find((x: { reviewer: string }) => x.reviewer === bStudent)
+    return r && !r.counted && /handshake/.test(r.why ?? '') ? r : null
+  })
+  say(`a review with no handshake: ${unshaken.why}`)
+  assert.equal((await indexPage(aTutor)).ratings.count, 0, 'no rating')
+
+  // Their handshake, each tapping the other as the app's flow taps: the student, then the tutor, whose tap makes it. Nobody
+  // writes the review again by hand: the student's next unlock adds the handshake to it, in the background, and it counts.
+  assert.equal((await tapAs(bSeed, STUDENT_LABEL, aTutor)).standing, 'mine')
+  const shook = await tapAs(aSeed, TUTOR_LABEL, bStudent)
+  assert.equal(shook.standing, 'made', "the tutor's tap makes it")
+  await closed(b.page)
+  await b.page.locator('.tabbar button', { hasText: 'Messages' }).click()
+  await b.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
   const rated = await waitUntil('the review to count at the index', async () => {
     const page = await indexPage(aTutor)
     return page?.ratings?.count === 1 ? page : null
   })
   assert.equal(rated.ratings.value, 10, 'rated 10 by one, at the student\'s voice')
+  const [[, carried]] = (await entriesOf(bStudent, 'review')) as unknown as [[string, { entry: { body: any } }]]
+  assert.deepEqual(carried.entry.body.handshake.map((t: { sig: string }) => t.sig).sort(), shook.taps!.map((t) => t.sig).sort(), 'the review carries the two taps')
+  assert.equal(carried.entry.body.score, '10', 'its words as they were')
+  say('a review written before its handshake: counted once the student\'s next unlock added it')
+  await b.page.locator('button.thread-row', { hasText: short(aTutor) }).click({ timeout: 60_000 })
+  await b.page.locator('.said.mine', { hasText: 'Are Tuesdays free?' }).waitFor({ timeout: 60_000 })
 
   // The tutor's page closed and opened again, and one unlock: with nothing changed and no proof near its limit, nothing is
   // written, to any of the person's folders.
@@ -5188,6 +5303,81 @@ test("the ID check, in its box, from the ID's dashed badge beside You: Get verif
   await login.client.close()
   await page.goto(APP)
   say("the ID check: paid on the verifier's page in its box, one unlock, both verifications on every profile, and its badge everywhere")
+})
+
+test("two people connect, one with the ID check: each sends one connect message, as the app's flow sends it, the ID-checked person's with a name proof made in their own browser's proofs worker; nothing public before both; the second's app writes its connection at once, the first's at its next unlock, its worker checking the name proof, the name kept beside the person's own; the index counts both, and both trusts move", async () => {
+  // The first person, with the ID check: their People's trust in the trust list, and their tutor showing it, from a trust
+  // proof made at their next unlock if the list moved since.
+  const a = first
+  const f = await flows()
+  const [aPeople, bLabel] = [(await mainKey(seed, 'people')).address, STUDENT_LABEL]
+  const leafOf = async (people: string) => ((await listOf('trust')).leaves as Array<{ profile: string; trust: number }>).find((l) => l.profile === people)?.trust
+  await closed(a.page)
+  await a.page.locator('.tabbar button', { hasText: 'Messages' }).click()
+  await a.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+  const aBefore = await waitUntil('the tutor showing its People’s trust', async () => {
+    const [leaf, shown] = [await leafOf(aPeople), (await indexPage(tutor))?.trust]
+    return leaf !== undefined && shown === leaf ? leaf : null
+  })
+  nodeDevice()
+  const named = (await f.names.nameStamp(appServices(), (await f.profiles.openProfiles(seed, services.host)).stamps))!
+  assert.deepEqual(named.show.map((x) => x.name), ['full_name'], 'their ID stamp shows their whole name, and nothing else')
+  const name = named.show[0]!.value
+  // Someone new, with the face check alone: their first profile, and their trust, 50 and New.
+  const b = await phone()
+  await newPerson(b)
+  await onward(b)
+  await pickFirst(b.page, STUDENT_WORDS)
+  await button(b.page, 'Back').click()
+  const bSeed = await seedOn(b.page)
+  const [bPeople, bStudent] = [(await mainKey(bSeed, 'people')).address, (await mainKey(bSeed, bLabel)).address]
+  assert.deepEqual([(await trusted(bStudent)).trust, (await profileEntry(bPeople))!.body!.label], [50, 'people'])
+  const connectionsOf = async (people: string) => [...liveContent(await readFolder([services.host], people, Date.now()))].filter(([path]) => path.startsWith('connection/')).map(([, c]) => c.entry.body)
+
+  // The second person's connect message first: no ID stamp, so no name proof, and the name they type, only their word.
+  nodeDevice()
+  assert.equal(await f.people.connectPeople(appServices(), bSeed, aPeople, { ...checkedHere, prove: nameProofIn(b.page), typed: 'Bea' }), 'sent')
+  assert.deepEqual([await connectionsOf(bPeople), await connectionsOf(aPeople)], [[], []], 'nothing public before both')
+  // The first person's, with their name proof, made in their own browser, in the app's proofs worker: it finds the other's
+  // waiting, and writes their connection at once.
+  nodeDevice()
+  const started = Date.now()
+  assert.equal(await f.people.connectPeople(appServices(), seed, bPeople, { ...checkedHere, prove: nameProofIn(a.page) }), 'connected')
+  say(`a name proof made in the app's proofs worker, its files fetched, in ${Math.round((Date.now() - started) / 1000)} s`)
+  assert.deepEqual(await connectionsOf(aPeople), [{ subject: bPeople }], "the first person's connection, written at once")
+  assert.deepEqual(await connectionsOf(bPeople), [], 'nothing yet in the second person’s People')
+
+  // The second person's next unlock: their app checks the name proof in its worker, writes their connection, and keeps the
+  // name beside their own names, never in place of one.
+  await closed(b.page)
+  await b.page.locator('.tabbar button', { hasText: 'Messages' }).click()
+  await b.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+  await waitUntil("the second person's connection", async () => (await connectionsOf(bPeople)).length === 1)
+  assert.deepEqual(await connectionsOf(bPeople), [{ subject: aPeople }])
+  const proven = await waitUntil('the name, checked, on their device', async () => JSON.parse((await kept(b.page))['forest.proven'] ?? '{}')[aPeople])
+  assert.equal(proven, name, 'the name on their ID, checked')
+  assert.equal(JSON.parse((await kept(b.page))['forest.names'] ?? '{}')[aPeople], undefined, 'no name of their own for them: the proven one stands beside it')
+
+  // The index counts both connections: each People's trust moves in its trust list, then, at each one's next unlock, on
+  // their market profiles. The name the second person typed reaches the first person's device as their own for them.
+  const moved = await waitUntil('both connections in the trust list', async () => {
+    const [x, y] = [await leafOf(aPeople), await leafOf(bPeople)]
+    return x !== undefined && y !== undefined && x > aBefore && y > 50 ? [x, y] : null
+  })
+  for (const p of [a.page, b.page]) {
+    await closed(p)
+    await p.locator('.tabbar button', { hasText: 'Messages' }).click()
+    await p.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+  }
+  const [aNow, bNow] = await waitUntil('both trusts to move on their market profiles', async () => {
+    const [x, y] = await Promise.all([tutor, bStudent].map(async (p) => (await indexPage(p))?.trust as number | null))
+    return x && y && x > aBefore && y > 50 ? [x, y] : null
+  })
+  assert.deepEqual((await indexPage(aPeople)).people.connected.map((c: { profile: string }) => c.profile), [bPeople], 'connected, on the index')
+  assert.equal(JSON.parse((await kept(a.page))['forest.names'] ?? '{}')[bPeople], 'Bea', 'the name they typed, the first person’s own for them now')
+  say(`two people connected: the trust list ${aBefore} and 50 to ${moved.join(' and ')}; their market profiles ${aNow} and ${bNow}; the name ${proven}, checked`)
+  await b.context.close()
+  await a.page.goto(APP)
 })
 
 test("a test seed: Give credits from its link, on a checked person's phone; its 24 words at /type-words, no passkey; links to its profiles, its listing and what it lacks; an AI app connected from a new tab, straight to its ticks, and given a profile made from a link at once; Leave this test seed", async () => {
