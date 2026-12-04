@@ -9,6 +9,7 @@
 
 import {
   type Asked,
+  type ConnectMessage,
   type DateValue,
   type Field,
   type Kind as Kinds,
@@ -18,9 +19,14 @@ import {
   type PriceValue,
   type Role,
   type Start,
+  type Tap,
   type Weekday,
+  CONNECT_BODY,
+  HANDSHAKE,
   PEOPLE,
+  TAP_BODY,
   WEEKDAYS,
+  checkConnect,
   labelOf,
   loadMarkets,
   previewOf,
@@ -29,8 +35,12 @@ import files from 'virtual:markets'
 
 export type { Asked, DateValue, Field, Market, PlaceValue, PriceValue, Start, Weekday }
 export { WEEKDAYS }
-/** People's label, `people`: one word, in no market, where a person is vouched for and reported (trust.ts). Never a market's label, so never `listed`: the device keeps it out of its profiles. */
+/** People's label, `people`: one word, in no market, where a person connects with the people they know (people-connect.ts) and their trust is proved (trust.ts). Never a market's label, so never `listed`: the device keeps it out of its profiles. */
 export { PEOPLE }
+/** A handshake, the markets' own: two taps, one each way between two market profiles that dealt, each a message whose body is TAP_BODY alone; a review or a report carries one under HANDSHAKE (handshakes.ts). */
+export { HANDSHAKE, TAP_BODY, type Tap }
+/** A connect message, the markets' own: from one People profile to another, its body CONNECT_BODY with a name or a name proof if wanted, checked by checkConnect as far as needs no signature (people-connect.ts). */
+export { CONNECT_BODY, checkConnect, type ConnectMessage }
 
 /** The kinds of entry the app writes and shows: the markets' own, but a connection, which People holds and the app has no screen for. */
 export type Kind = Exclude<Kinds, 'connection'>

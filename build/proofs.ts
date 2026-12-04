@@ -1,5 +1,5 @@
-// The proving files of the three circuits the app proves with, the verification, the reports proof
-// and the trust proof, from the standard's committed setups (standard/proofs/<circuit>/setup/),
+// The proving files of the four circuits the app proves with, the verification, the reports proof,
+// the trust proof and the facts proof (a name proof, flows/name-proof.ts), from the standard's committed setups (standard/proofs/<circuit>/setup/),
 // copied into the build under their SHA-256 and served from the app's own origin to the proofs'
 // worker (src/proof/). Each is checked against its setup.json as it
 // is copied: a file that is not the one setup.json names stops the build. Named by its hash, a
@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 
 /** The circuits the app proves with: each needs two files, its witness generator and its proving key. */
-export const CIRCUITS = ['verification', 'reports', 'trust'] as const
+export const CIRCUITS = ['verification', 'reports', 'trust', 'facts'] as const
 
 /** Each file's bytes, under the path the app fetches it at: proofs/<sha256>.<wasm|zkey>. */
 export function proofFiles(): Record<string, Buffer> {
