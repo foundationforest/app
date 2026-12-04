@@ -4378,7 +4378,7 @@ test("trust, kept by itself: a new person's first profile and nothing else, and 
   assert.equal((await tapAs(bSeed, STUDENT_LABEL, aTutor)).standing, 'mine')
   const shook = await tapAs(aSeed, TUTOR_LABEL, bStudent)
   assert.equal(shook.standing, 'made', "the tutor's tap makes it")
-  await closed(b.page)
+  await b.page.goto(APP)
   await b.page.locator('.tabbar button', { hasText: 'Messages' }).click()
   await b.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
   const rated = await waitUntil('the review to count at the index', async () => {
@@ -5305,13 +5305,23 @@ test("the ID check, in its box, from the ID's dashed badge beside You: Get verif
   say("the ID check: paid on the verifier's page in its box, one unlock, both verifications on every profile, and its badge everywhere")
 })
 
-test("two people connect, one with the ID check: each sends one connect message, as the app's flow sends it, the ID-checked person's with a name proof made in their own browser's proofs worker; nothing public before both; the second's app writes its connection at once, the first's at its next unlock, its worker checking the name proof, the name kept beside the person's own; the index counts both, and both trusts move", async () => {
+test("two people connect, one with the ID check: each sends one connect message, as the app's flow sends it, the ID-checked person's with a name proof made in their own browser's proofs worker; nothing public before both; the second's app writes its connection at once, the first's at its next unlock, its worker checking the name proof, the name kept beside the person's own; the index counts both, and both trusts move, as its own numbers say", async () => {
   // The first person, with the ID check: their People's trust in the trust list, and their tutor showing it, from a trust
   // proof made at their next unlock if the list moved since.
   const a = first
   const f = await flows()
   const [aPeople, bLabel] = [(await mainKey(seed, 'people')).address, STUDENT_LABEL]
   const leafOf = async (people: string) => ((await listOf('trust')).leaves as Array<{ profile: string; trust: number }>).find((l) => l.profile === people)?.trust
+  // A People profile's own numbers on its index page, connections and reports to two decimals, and its trust worked out
+  // from them as the index does, `good / (good + bad)`, `good = 1 + connections`, `bad = 1 + 3 × reports`: the trust
+  // before it is shown to the nearest 5, so one connection shows even where the first person's reports from the walks
+  // before keep the shown number where it was.
+  const numbersOf = async (people: string) => {
+    const n = (await indexPage(people))?.people as { connections: string; reports: string | null; connected: Array<{ profile: string }> } | undefined
+    if (!n) return null
+    const [c, r] = [Number(n.connections), Number(n.reports ?? 0)]
+    return { connections: c, reports: r, trust: (1 + c) / (2 + c + 3 * r), connected: n.connected.map((x) => x.profile) }
+  }
   await closed(a.page)
   await a.page.locator('.tabbar button', { hasText: 'Messages' }).click()
   await a.page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
@@ -5319,6 +5329,7 @@ test("two people connect, one with the ID check: each sends one connect message,
     const [leaf, shown] = [await leafOf(aPeople), (await indexPage(tutor))?.trust]
     return leaf !== undefined && shown === leaf ? leaf : null
   })
+  const aNumbers = (await numbersOf(aPeople))!
   nodeDevice()
   const named = (await f.names.nameStamp(appServices(), (await f.profiles.openProfiles(seed, services.host)).stamps))!
   assert.deepEqual(named.show.map((x) => x.name), ['full_name'], 'their ID stamp shows their whole name, and nothing else')
@@ -5358,24 +5369,36 @@ test("two people connect, one with the ID check: each sends one connect message,
   assert.equal(proven, name, 'the name on their ID, checked')
   assert.equal(JSON.parse((await kept(b.page))['forest.names'] ?? '{}')[aPeople], undefined, 'no name of their own for them: the proven one stands beside it')
 
-  // The index counts both connections: each People's trust moves in its trust list, then, at each one's next unlock, on
-  // their market profiles. The name the second person typed reaches the first person's device as their own for them.
-  const moved = await waitUntil('both connections in the trust list', async () => {
-    const [x, y] = [await leafOf(aPeople), await leafOf(bPeople)]
-    return x !== undefined && y !== undefined && x > aBefore && y > 50 ? [x, y] : null
+  // The index counts both connections: each People's own numbers move, and the second person's trust list leaf from 50;
+  // then, at each one's next unlock, their market profiles show their People's trust as the list holds it now. The name
+  // the second person typed reaches the first person's device as their own for them.
+  const counted = await waitUntil('both connections counted', async () => {
+    const [x, y] = [await numbersOf(aPeople), await numbersOf(bPeople)]
+    return x && y && x.connected.includes(bPeople) && y.connected.includes(aPeople) && x.connections > aNumbers.connections && y.connections > 0 ? [x, y] : null
+  }).catch(async (err: Error) => {
+    const why = async (people: string) => JSON.stringify((await indexPage(people))?.connections)
+    throw new Error(`${err.message}: ${await why(aPeople)} ${await why(bPeople)}`)
   })
+  const [aAfter, bAfter] = counted
+  assert.ok(aAfter.trust > aNumbers.trust, `the first person's trust moves: ${aNumbers.trust} to ${aAfter.trust}`)
+  assert.ok(bAfter.trust > 0.5, `the second person's trust moves: 0.5 to ${bAfter.trust}`)
+  const [aLeaf, bLeaf] = await waitUntil('the trust list', async () => {
+    const [x, y] = [await leafOf(aPeople), await leafOf(bPeople)]
+    return x !== undefined && y !== undefined && y > 50 ? [x, y] : null
+  })
+  assert.ok(aLeaf >= aBefore, 'the first person\'s shown trust, never lower')
   for (const p of [a.page, b.page]) {
     await closed(p)
     await p.locator('.tabbar button', { hasText: 'Messages' }).click()
     await p.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
   }
-  const [aNow, bNow] = await waitUntil('both trusts to move on their market profiles', async () => {
+  await waitUntil('both market profiles to show their People\'s trust as the list holds it now', async () => {
     const [x, y] = await Promise.all([tutor, bStudent].map(async (p) => (await indexPage(p))?.trust as number | null))
-    return x && y && x > aBefore && y > 50 ? [x, y] : null
+    return x === aLeaf && y === bLeaf
   })
-  assert.deepEqual((await indexPage(aPeople)).people.connected.map((c: { profile: string }) => c.profile), [bPeople], 'connected, on the index')
   assert.equal(JSON.parse((await kept(a.page))['forest.names'] ?? '{}')[bPeople], 'Bea', 'the name they typed, the first person’s own for them now')
-  say(`two people connected: the trust list ${aBefore} and 50 to ${moved.join(' and ')}; their market profiles ${aNow} and ${bNow}; the name ${proven}, checked`)
+  const pct = (t: number) => (t * 100).toFixed(1)
+  say(`two people connected: trust ${pct(aNumbers.trust)} to ${pct(aAfter.trust)} and 50.0 to ${pct(bAfter.trust)}; shown ${aBefore} to ${aLeaf} and 50 to ${bLeaf}, on their market profiles too; the name ${proven}, checked`)
   await b.context.close()
   await a.page.goto(APP)
 })
