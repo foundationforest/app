@@ -2797,6 +2797,8 @@ test("a second browser, the same passkey answering from the first, as a phone an
     const before = counts.asserted
     await page.locator('.tabbar button', { hasText: 'Messages' }).click()
     await page.getByRole('heading', { name: 'Messages', exact: true }).waitFor()
+    // The heading shows as the tap asks the passkey; its answer is counted a moment later.
+    await waitUntil('the passkey asked', async () => counts.asserted > before, 10_000).catch(() => undefined)
     assert.equal(counts.asserted - before, 1, 'one unlock')
     await button(page, 'Home').click()
   }
