@@ -35,7 +35,7 @@ import { join } from 'node:path'
 
 import { type Writer, b64u } from '@foundationforest/folders'
 import { newAccessKey, newSeed } from '@foundationforest/keys'
-import { checkVerification, proofBytes, proveVerification, stampFromJson } from '@foundationforest/proofs'
+import { checkFacts, checkVerification, factsProofFromJson, factsProofToJson, proofBytes, proveFacts, proveVerification, stampFromJson } from '@foundationforest/proofs'
 
 import { balanceAt } from '../services/host/client/client.ts'
 import { readConfig, startHost } from '../services/host/src/host.ts'
@@ -44,6 +44,7 @@ import { readConfig as verifierConfig, startVerifier } from '../services/verifie
 import { FACE_WORKFLOW, FakeApplication, FakeFaceCheck, FakePayments, ID_WORKFLOW, namedFaces, passed } from '../services/verifier/test/fakes.ts'
 import type { Services } from '../src/config.ts'
 import type { CheckProofs } from '../src/flows/inbox.ts'
+import type { CheckName, ProveName } from '../src/flows/name-proof.ts'
 import { type Prove, makeProfile } from '../src/flows/profile.ts'
 import { ask, finish, open, stampNumberAt } from '../src/flows/verify.ts'
 import { type Sent, standInResend } from './resend.ts'
@@ -289,4 +290,23 @@ export async function verifiedWith(w: Services, ...labels: string[]) {
 export const checkHere: CheckProofs = async (checks) => {
   for (const c of checks) if (await checkVerification(c)) return true
   return false
+}
+
+/** The facts circuit's committed proving files, in the standard at STANDARD. */
+export const FACTS_FILES = {
+  wasm: new URL('../standard/proofs/facts/setup/facts.wasm', import.meta.url).pathname,
+  zkey: new URL('../standard/proofs/facts/setup/facts.zkey', import.meta.url).pathname,
+}
+
+/** A name proof made as the app's worker makes it, here on Node's thread. */
+export const proveNameHere: ProveName = async (seed, stamp, label, show, to, time) =>
+  factsProofToJson(await proveFacts({ seed, stamp: stampFromJson(JSON.parse(stamp)), label, show, to, time, artifacts: FACTS_FILES }))
+
+/** A name proof checked as the app's worker checks it, here on Node's thread: with no file. */
+export const checkNameHere: CheckName = async (proof, expected) => {
+  try {
+    return await checkFacts({ proof: factsProofFromJson(proof), ...expected })
+  } catch {
+    return false
+  }
 }

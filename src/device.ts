@@ -13,8 +13,8 @@
 // buy, then an ID check's payment no stamp has used yet (flows/verify.ts); and, of each passkey it
 // made or added, its maker, read from the id it sent as it was made, and the name the person gave it
 // here (flows/backups.ts, Passkeys.tsx), which no entry holds; the names the person gave other
-// profiles, a copy of their Profiles folder's own (flows/names.ts), so they show with nothing
-// unlocked; the morning email, if it is on, the same way (flows/email.ts): the host's id for it, the
+// profiles, and beside them the names proofs showed, a copy of their Profiles folder's own
+// (flows/names.ts), so they show with nothing unlocked; the morning email, if it is on, the same way (flows/email.ts): the host's id for it, the
 // email address and the profiles it counts; and a face deletion asked for, the day it runs, a copy of
 // the Profiles folder's own the same way (flows/deletion.ts), so Your data counts its days with
 // nothing unlocked; and the currency a listing's price was last posted in here, which the next
@@ -85,6 +85,8 @@ const KEYS = {
   backups: 'forest.backups',
   ids: 'forest.ids',
   names: 'forest.names',
+  // The names a People profile's name proof showed, beside the person's own (flows/names.ts).
+  proven: 'forest.proven',
   email: 'forest.email',
   deletion: 'forest.deletion',
   backupAsked: 'forest.backupAsked',
@@ -330,6 +332,14 @@ export const names = (): Record<string, string> => {
 /** The names as the Profiles folder holds them now, in place of what this device kept. */
 export const keepNames = (all: Record<string, string>) => write(KEYS.names, Object.keys(all).length ? all : undefined)
 
+/** The names proofs showed of People profiles the person connected with, by address, as this device last read them from the Profiles folder: the name on each one's ID, not the person's to change. */
+export const proven = (): Record<string, string> => {
+  const kept = read<Record<string, unknown>>(KEYS.proven, {})
+  return Object.fromEntries(Object.entries(kept).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].length > 0))
+}
+/** The names proofs showed, as the Profiles folder holds them now, in place of what this device kept. */
+export const keepProven = (all: Record<string, string>) => write(KEYS.proven, Object.keys(all).length ? all : undefined)
+
 /** The morning email turned on: the id the host made for it (it changes or stops the email), the email address, and the addresses of the profiles it counts. */
 export type Email = { id: string; email: string; profiles: string[] }
 
@@ -375,9 +385,9 @@ export const under = (): Under | null => {
 export const keepUnder = (u: Under) => write(KEYS.under, u)
 export const endUnder = () => write(KEYS.under, undefined)
 
-/** Forget this device, or leave a test seed: the test seed, the profiles, People's address, the credits last read, and the Profiles folder, the names given others, the morning email, a face deletion's day, how they are verified and their ID stamps, the AI apps and the keys it knows of, what was new on each, what it knew of the passkeys it made, the theme, the last currency used, the passkey in use and any verification under way. The ids of the passkeys it knows stay, so Start asks for them and never makes a second one. */
+/** Forget this device, or leave a test seed: the test seed, the profiles, People's address, the credits last read, and the Profiles folder, the names given others and those proofs showed, the morning email, a face deletion's day, how they are verified and their ID stamps, the AI apps and the keys it knows of, what was new on each, what it knew of the passkeys it made, the theme, the last currency used, the passkey in use and any verification under way. The ids of the passkeys it knows stay, so Start asks for them and never makes a second one. */
 export function forget(): void {
-  for (const key of [KEYS.test, KEYS.passkey, KEYS.profiles, KEYS.people, KEYS.credits, KEYS.ids, KEYS.folder, KEYS.names, KEYS.email, KEYS.deletion, KEYS.checks, KEYS.connections, KEYS.known, KEYS.read, KEYS.seen, KEYS.backups, KEYS.theme, KEYS.currency, KEYS.under]) store().removeItem(key)
+  for (const key of [KEYS.test, KEYS.passkey, KEYS.profiles, KEYS.people, KEYS.credits, KEYS.ids, KEYS.folder, KEYS.names, KEYS.proven, KEYS.email, KEYS.deletion, KEYS.checks, KEYS.connections, KEYS.known, KEYS.read, KEYS.seen, KEYS.backups, KEYS.theme, KEYS.currency, KEYS.under]) store().removeItem(key)
   globalThis.dispatchEvent?.(new Event(CHANGED))
 }
 

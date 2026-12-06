@@ -85,7 +85,7 @@ async function profileEntry(host: string, address: string): Promise<Body | null>
 export type CheckProofs = (checks: VerificationCheck[]) => Promise<boolean>
 
 /** Each check whose verification in `body`, from this app's verifier, checks for `address`: the face key's, the ID key's; none with neither. */
-async function checksOf(s: Services, address: string, body: Body, check: CheckProofs): Promise<Check[]> {
+export async function checksOf(s: Services, address: string, body: Body, check: CheckProofs): Promise<Check[]> {
   const a = await about(s.verifier)
   const out: Check[] = []
   for (const [c, key] of [['face', a.face.key], ['id', a.id.key]] as const) {
@@ -116,9 +116,10 @@ export const saidIn = (body: unknown): { text: string; listing?: string } | null
 /**
  * Every profile's inbox opened with its main key, and its sent copies, into threads, newest first;
  * with the cursor after the last inbox entry each profile's inbox holds now, where the person has
- * left off once they see them.
+ * left off once they see them; and the id of every inbox entry read, those no thread shows among
+ * them: a tap (handshakes.ts), or a message whose sender does not count.
  */
-export async function openAll(s: Services, seed: Uint8Array, list: Profile[], check: CheckProofs): Promise<{ threads: Thread[]; cursors: Record<string, number> }> {
+export async function openAll(s: Services, seed: Uint8Array, list: Profile[], check: CheckProofs): Promise<{ threads: Thread[]; cursors: Record<string, number>; read: string[] }> {
   const threads = new Map<string, Thread>()
   const senders = new Map<string, Promise<{ who: Who; body: Body | null }>>()
   const sender = (address: string) => {
@@ -133,12 +134,14 @@ export async function openAll(s: Services, seed: Uint8Array, list: Profile[], ch
     if (!thread.messages.some((m) => m.id === message.id)) thread.messages.push(message)
   }
   const at: Record<string, number> = {}
+  const read: string[] = []
   for (const p of list) {
     const main = await mainKey(seed, p.label)
     const { identity } = await openingHalf(main.secret)
     const { entries, cursor } = await readAllInbox(s.host, p.address)
     at[p.address] = cursor
     for (const e of entries) {
+      read.push(e.id)
       const opened = await openInbox(e.entry, identity).catch(() => null)
       if (!opened) continue
       const { message } = opened
@@ -158,7 +161,7 @@ export async function openAll(s: Services, seed: Uint8Array, list: Profile[], ch
   const out = [...threads.values()]
   for (const t of out) t.messages.sort((a, b) => a.time - b.time)
   out.sort((a, b) => b.messages.at(-1)!.time - a.messages.at(-1)!.time)
-  return { threads: out, cursors: at }
+  return { threads: out, cursors: at, read }
 }
 
 /**

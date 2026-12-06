@@ -1,14 +1,17 @@
 // A profile's entries, of every kind the markets define (the pieces page): a listing at
 // listing/<id>, a review at review/<id>, a vouch at vouch/<id> and a report at report/<id>, each at
 // a random id. Reading them needs nothing unlocked: a folder is public. Before the unlock, the app
-// checks what is to be posted: no vouch, which the markets take only in People; a listing
+// checks what is to be posted: no vouch, which the markets take only in People; no report from
+// People, which the index counts only from a market profile that dealt with the other; a listing
 // holding something; no span ending before it starts, and no
 // range from more to less, each said in its own words; the body against its market (checkEntry, the
 // markets' one checker), which demands no field but a subject; and for a review, a
 // vouch or a report, its subject, read from the host: a profile's address, none of the person's
 // own, in the same market, on the other side (the same role where the market has one). Then the
 // main key signs it, at a new random id, or for an edit at its own path after what is there
-// (nextTime); a delete is a null body there, free at the host. Each write is paid from the
+// (nextTime); a delete is a null body there, free at the host. A review or a report carries the
+// handshake the person holds with its subject, when one is made, and written again keeps the one it
+// carries (handshakes.ts). Each write is paid from the
 // profile's folder, topped up from the wallet when the host refuses for price; then any new photo
 // it names goes to the host, paid the same way (photos.ts).
 
@@ -18,9 +21,10 @@ import { mainKey } from '@foundationforest/keys'
 import type { Services } from '../config.ts'
 import type { Profile } from '../device.ts'
 import { backwards } from '../form.ts'
-import { KINDS, type Kind, askOf, markets, otherSide, pairOf } from '../markets.ts'
+import { KINDS, type Kind, PEOPLE, askOf, markets, otherSide, pairOf } from '../markets.ts'
 import { readView, writeAll } from '../services/host.ts'
 import { Said, entrySays, turnedSays } from '../words.ts'
+import { withHandshake } from './handshakes.ts'
 import { paid } from './paid.ts'
 import { sendPhotos } from './photos.ts'
 import { randomId, walletKey } from './profiles.ts'
@@ -89,6 +93,8 @@ export async function subjectOf(s: Services, me: Profile, address: string, mine:
  * line (quiet for what is still missing, red for a field that does not fit).
  */
 export async function check(s: Services, me: Profile, kind: Kind, body: Body, mine: Profile[]): Promise<void> {
+  // The index counts a report only from the market profile that dealt with the other (its handshake).
+  if (kind === 'report' && me.label === PEOPLE) throw new Said('A report comes only from the profile that dealt with them.', true)
   const { market: name, role } = pairOf(me.label)
   const market = markets.market(name)
   if (!market) throw new Said("This profile's market isn't in the directory.", true)
@@ -121,13 +127,15 @@ export const newPath = (kind: Kind) => `${kind}/${randomId()}`
 
 /**
  * `body` posted by `me` as a `kind` entry at `path` (an edit's own, or newPath's), then the bytes of
- * each new photo it names. Posted again at the same path after its photos failed, it writes nothing
- * new beside it.
+ * each new photo it names. A review or a report carries a handshake: the one it was written with
+ * before at `path`, else the one `me` holds with its subject, when made. Posted again at the same
+ * path after its photos failed, it writes nothing new beside it.
  */
 export async function post(s: Services, seed: Uint8Array, me: Profile, kind: Kind, body: Body, path: string = newPath(kind), photos: Uint8Array[] = []): Promise<string> {
   const [main, wallet] = await Promise.all([mainKey(seed, me.label), walletKey(seed)])
   const view = await readView(s.host, main.address)
-  await paid(s.host, main.address, wallet, () => writeAll(s.host, [entry(main, path, body, nextTime(Date.now(), view, path))]))
+  const carried = await withHandshake(s, seed, me, kind, body, view.current.get(path)?.entry.body)
+  await paid(s.host, main.address, wallet, () => writeAll(s.host, [entry(main, path, carried, nextTime(Date.now(), view, path))]))
   await sendPhotos(s.host, main.address, wallet, photos)
   return path
 }

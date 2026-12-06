@@ -3,12 +3,15 @@
 // SHA-256 setup.json names, makes the proof with the standard's own function, and zeroes the seed
 // it was handed, which no one else holds: a verification (`proveVerification`), from a stamp, for one
 // label; one slice of a reports proof; a trust proof (make.ts, each built on the index's list and
-// checked). To check, it runs the standard's own `checkVerification` on each verification it is
-// given, and answers whether one checks.
+// checked); a name proof, a facts proof from People showing a stamp's name alone to one reader
+// (`proveFacts`, flows/name-proof.ts). To check, it runs the standard's own `checkVerification` on
+// each verification it is given, and answers whether one checks; or its own `checkFacts` on a name
+// proof, which needs no file: the standard carries the facts circuit's checking key.
 
 import { type VerificationCheck, b64u } from '@foundationforest/folders'
-import { checkVerification, proofBytes, proveVerification, stampFromJson } from '@foundationforest/proofs'
+import { type FactsProofJson, type ShownFact, checkFacts, checkVerification, factsProofFromJson, factsProofToJson, proofBytes, proveFacts, proveVerification, stampFromJson } from '@foundationforest/proofs'
 
+import type { NameExpected } from '../flows/name-proof.ts'
 import type { Copied, Slice } from '../flows/trust.ts'
 import type { ReportsList, TrustList } from '../services/index.ts'
 import { type Circuit, FILES, type ProofFile } from './files.ts'
@@ -19,8 +22,10 @@ export type Request =
   | { kind: 'check'; checks: VerificationCheck[] }
   | { kind: 'reports'; seed: Uint8Array; labels: string[]; list: ReportsList; profileLabel: string }
   | { kind: 'trust'; seed: Uint8Array; label: string; list: TrustList; profileLabel: string }
+  | { kind: 'name'; seed: Uint8Array; stamp: string; label: string; show: ShownFact[]; to: string; time: number }
+  | { kind: 'check-name'; proof: FactsProofJson; expected: NameExpected }
 export type Made = { verifier: string; verifierName: string; label: string; proof: string }
-export type Reply = { ok: true; made?: Made; checked?: boolean; slice?: Slice; copied?: Copied } | { ok: false; error: string }
+export type Reply = { ok: true; made?: Made; checked?: boolean; slice?: Slice; copied?: Copied; named?: FactsProofJson } | { ok: false; error: string }
 
 // snarkjs's field library starts a worker of its own per core, from a blob: URL, which the app's CSP
 // refuses (worker-src 'self', vercel.json). With no Worker here it works on this one thread: a few
@@ -53,10 +58,24 @@ async function check(checks: VerificationCheck[]): Promise<boolean> {
   return false
 }
 
+/** Whether a name proof holds for what its reader expects; anything that is not one, false. */
+async function checkName(proof: FactsProofJson, expected: NameExpected): Promise<boolean> {
+  try {
+    return await checkFacts({ proof: factsProofFromJson(proof), ...expected })
+  } catch {
+    return false
+  }
+}
+
 async function answer(r: Request): Promise<Reply> {
   if (r.kind === 'check') return { ok: true, checked: await check(r.checks) }
+  if (r.kind === 'check-name') return { ok: true, checked: await checkName(r.proof, r.expected) }
   try {
     if (r.kind === 'prove') return { ok: true, made: await prove(r.seed, r.stamp, r.label) }
+    if (r.kind === 'name') {
+      const { seed, stamp, label, show, to, time } = r
+      return { ok: true, named: factsProofToJson(await proveFacts({ seed, stamp: stampFromJson(JSON.parse(stamp)), label, show, to, time, artifacts: await artifacts('facts') })) }
+    }
     if (r.kind === 'reports') return { ok: true, slice: await sliceOn(r.seed, r.labels, r.list, r.profileLabel, await artifacts('reports')) }
     return { ok: true, copied: await trustOn(r.seed, r.label, r.list, r.profileLabel, await artifacts('trust')) }
   } finally {

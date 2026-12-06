@@ -15,6 +15,7 @@
 import type { VerificationCheck } from '@foundationforest/folders'
 
 import type { CheckProofs } from '../flows/inbox.ts'
+import type { CheckName, ProveName } from '../flows/name-proof.ts'
 import type { Prove } from '../flows/profile.ts'
 import type { CopyTrust, ProveSlice } from '../flows/trust.ts'
 import { PEOPLE } from '../markets.ts'
@@ -89,6 +90,16 @@ export const proveInWorker: Prove = (seed, stamp, label) =>
   })
 
 export const checkInWorker: CheckProofs = async (checks: VerificationCheck[]) => (await inWorker({ kind: 'check', checks }, [], true)).checked === true
+
+/** A name proof, one of the person's own: made as they connect. */
+export const proveNameInWorker: ProveName = (seed, stamp, label, show, to, time) =>
+  first(async () => {
+    const { copy, transfer } = seedCopy(seed)
+    return (await inWorker({ kind: 'name', seed: copy, stamp, label, show, to, time }, transfer, true)).named!
+  })
+
+/** A name proof checked: no file fetched. */
+export const checkNameInWorker: CheckName = async (proof, expected) => (await inWorker({ kind: 'check-name', proof, expected }, [], false)).checked === true
 
 /** A verification made in the background: People's. */
 export const proveBehind: Prove = async (seed, stamp, label) =>

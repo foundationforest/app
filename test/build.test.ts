@@ -85,16 +85,16 @@ test("every screen's path is the page; a missing chunk or proving file is a 404"
   expect(vercel.redirects).toBeUndefined()
 })
 
-test("the proving files: the standard's committed setup, each under the SHA-256 setup.json names, the verification's, the reports proof's and the trust proof's", () => {
+test("the proving files: the standard's committed setup, each under the SHA-256 setup.json names, the verification's, the reports proof's, the trust proof's and the facts proof's", () => {
   const files = proofFiles()
   const named = (circuit: string) => {
     const setup = JSON.parse(readFileSync(new URL(`../standard/proofs/${circuit}/setup/setup.json`, import.meta.url), 'utf8')) as { files: Record<string, { sha256: string }> }
     return ['wasm', 'zkey'].map((e) => `proofs/${setup.files[`${circuit}.${e}`]!.sha256}.${e}`)
   }
-  expect(Object.keys(files).sort()).toEqual(['verification', 'reports', 'trust'].flatMap(named).sort())
+  expect(Object.keys(files).sort()).toEqual(['verification', 'reports', 'trust', 'facts'].flatMap(named).sort())
   expect(Object.keys(files)).toContain('proofs/02b04c7c9dd1240689c72c88294641bccb619fa838fa67d06a7ae79b4093f86f.zkey')
   const total = Object.values(files).reduce((n, b) => n + b.length, 0)
-  expect(total / 1e6, 'about 37 MB').toBeCloseTo(36.6, 0)
+  expect(total / 1e6, 'about 55 MB, the facts proof’s 18 among it').toBeCloseTo(36.6 + 18.2, 0)
 })
 
 test("the markets: every role in the directory, in its market's words, no symbol between, one pick each", () => {

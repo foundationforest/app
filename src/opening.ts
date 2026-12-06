@@ -54,7 +54,7 @@ async function opening(seed: Uint8Array): Promise<void> {
     .flat()
     .filter((id) => !held.has(id) || before!.fresh.has(id))
   const got = await openAll(config, seed, profiles(), checkInWorker)
-  hold(got.threads, was)
+  hold(got.threads, was, got.read)
   unseen = { ...unseen, ...got.cursors }
 }
 
