@@ -1,0 +1,48 @@
+# The rebuilt app's inside (next/), on every pull request and every push to main that touches it:
+# the standards at next/STANDARD (next/standard.sh), then the type-check, the tests (node:test), the
+# test page's build, and the browser test in Chromium (Playwright). A test that does not run fails
+# its run. It runs beside the running app's checks (checks.yml), which it leaves as they are.
+#
+# In Playwright's own image, at the version next/package.json pins, as checks.yml runs: its Chromium
+# and every system package it needs come installed. --ipc=host, as Playwright asks of Docker, so
+# Chromium has the shared memory it needs.
+
+name: next
+
+on:
+  pull_request:
+    paths: ['next/**', '.github/workflows/next.yml']
+  push:
+    branches: [main]
+    paths: ['next/**', '.github/workflows/next.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      options: --ipc=host
+    defaults:
+      run:
+        working-directory: next
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install
+        run: |
+          ./standard.sh
+          npm ci --no-audit --no-fund
+      - name: Type-check
+        run: npm run check
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Browser test
+        run: npm run test:browser

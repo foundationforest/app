@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Forest inside: test page</title>
+    <style>
+      body { font: 16px/1.4 system-ui, sans-serif; margin: 16px; max-width: 640px; }
+      button { display: block; width: 100%; font: inherit; padding: 12px; margin: 16px 0 4px; }
+      input { font: inherit; padding: 8px; width: 100%; box-sizing: border-box; }
+      pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f2f2f2; padding: 8px; margin: 0; min-height: 1em; }
+    </style>
+  </head>
+  <body>
+    <h1>Forest inside: test page</h1>
+    <p>Writes to no host. Nothing here is kept: the seed is held in this page for 15 minutes, then asked for again.</p>
+    <pre id="about"></pre>
+
+    <button id="get-in">Get in with a passkey (find or make)</button>
+    <button id="make">Make a new passkey (only if you have none)</button>
+    <pre id="passkey"></pre>
+
+    <button id="word">Show the first of the 24 words</button>
+    <pre id="first-word"></pre>
+
+    <label for="label">Label</label>
+    <input id="label" value="test/next" autocomplete="off" autocapitalize="none" spellcheck="false" />
+    <button id="keys">Make the keys for this label</button>
+    <pre id="keys-out"></pre>
+
+    <button id="entries">Build and check a signed profile entry and a locked entry</button>
+    <pre id="entries-out"></pre>
+
+    <button id="host">Read GET / of the hosts</button>
+    <pre id="host-out"></pre>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
