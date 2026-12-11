@@ -2,9 +2,9 @@
 // and Stripe (test/verifier-next.ts), beside host-next (test/host-next.ts), which takes the
 // verifier's gifts. The face path and the ID path, each kept between steps as plain JSON, as across a
 // reload; a gift redeemed into the Profiles folder's balance before the folder exists, and the folder
-// then started with it; each signature kept locked there and read back by a second device; face_kept,
-// answered by what the verifier holds; deleting a face and undoing it; and the verifier's refusals,
-// each by its own code. After each test, every profile entry the inside sent goes through the
+// then started with it; each signature kept locked there, only one that checks, and read back by a
+// second device; face_kept, answered by what the verifier holds; deleting a face and undoing it; and
+// the verifier's refusals, each by its own code. After each test, every profile entry the inside sent goes through the
 // standard's own checks (test/world.ts, checkEverySent).
 
 import assert from 'node:assert/strict'
@@ -109,6 +109,7 @@ test('the face path: a gift redeemed before the Profiles folder exists starts it
   assert.equal(await redeemGift(seed, gift, reach), 0, 'redeemed before, as when the answer was lost')
   await assert.rejects(keepSignature(seed, done.signature, [host], reach), NotStarted, 'kept only once the folder is started')
   await startFolder(main, '', { hosts: [host] }, reach)
+  await assert.rejects(keepSignature(seed, { ...done.signature, number: '1' }, [host], reach), /does not check/, 'one its key did not sign is not kept')
   const path = await keepSignature(seed, done.signature, [host], reach)
   assert.match(path, /^signature\/[0-9a-f]{32}$/)
 

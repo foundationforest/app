@@ -12,7 +12,7 @@
 
 import { type Body, type Entry, folderIdOf, isDelete } from '@foundationforest/hosts'
 import { mainKey, verifierNumber } from '@foundationforest/keys'
-import { hex } from '@scure/base'
+import { type VerifierSignature, checkSignature, signaturePath } from '@foundationforest/verifiers'
 
 import * as credits from '../host-next/client.ts'
 import { openLocked, writeEntries } from './folders.ts'
@@ -59,8 +59,8 @@ export type Offer = {
   gift?: { host: string; face: number; id: number; strong: number; sponsor: string }
 }
 
-/** A verifier's signature, in the standard's JSON (verifiers/README.md, The verifier's signature), its facts list beside it when the verifier gave it. */
-export type VerifierSignature = { key: string; name: string; number: string; facts: string; signature: string; factList?: { name: string; value: string; salt: string }[] }
+/** A verifier's signature: the standard's JSON (verifiers/README.md, The verifier's signature), its facts list beside it when the verifier gave it. */
+export { type VerifierSignature } from '@foundationforest/verifiers'
 
 /** A gift's ticket, kept till it is redeemed: the host it is for, the sponsor's ticket, and the salt its reference was made with. */
 export type Ticket = { host: string; ticket: string; salt: string }
@@ -218,20 +218,18 @@ export async function redeemGift(seed: Uint8Array, gift: Ticket, reach: Reach = 
   }
 }
 
-/** Where a signature is kept in the Profiles folder: `signature/<16 random bytes in lower-case hex>` (verifiers/README.md, The verifier's signature). */
-export const SIGNATURE_PATH = 'signature'
+/** Where signatures are kept in the Profiles folder: under `signature/`, each at the path the standard's `signaturePath` makes. */
+const SIGNATURES = 'signature'
 
 /** A signature kept, and its path. */
 export type Kept = { path: string; signature: VerifierSignature }
 
-const isText = (v: unknown): v is string => typeof v === 'string'
-
-/** The signature an entry holds; null for a delete, a plain entry, one that does not open, or one that is no signature: skipped, never a crash. */
+/** The signature an entry holds; null for a delete, a plain entry, one that does not open, or one that does not check: skipped, never a crash. */
 async function keptIn(main: Awaited<ReturnType<typeof mainKey>>, e: Entry): Promise<VerifierSignature | null> {
   if (isDelete(e) || e.fields.locked === undefined) return null
   try {
     const body = await openLocked(main, e)
-    return [body.key, body.name, body.number, body.facts, body.signature].every(isText) ? (body as unknown as VerifierSignature) : null
+    return checkSignature(body) ? (body as VerifierSignature) : null
   } catch {
     return null
   }
@@ -240,11 +238,11 @@ async function keptIn(main: Awaited<ReturnType<typeof mainKey>>, e: Entry): Prom
 /** The signatures kept in the person's Profiles folder: any device holding the seed reads them. NotAnswered when no host answered. */
 export async function keptSignatures(seed: Uint8Array, hosts: readonly string[], reach: Reach = {}): Promise<Kept[]> {
   const main = await mainKey(seed, '')
-  const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [SIGNATURE_PATH])
+  const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [SIGNATURES])
   if (!read.profile && read.failed.length) throw new NotAnswered(read.failed)
   const kept: Kept[] = []
   for (const [path, e] of read.current) {
-    if (!path.startsWith(`${SIGNATURE_PATH}/`)) continue
+    if (!path.startsWith(`${SIGNATURES}/`)) continue
     const signature = await keptIn(main, e)
     if (signature) kept.push({ path, signature })
   }
@@ -253,14 +251,16 @@ export async function keptSignatures(seed: Uint8Array, hosts: readonly string[],
 
 /**
  * A signature kept in the person's Profiles folder, locked with its folder key, once the folder is
- * started (NotStarted before). One kept already, by its 64 bytes, is not written again, unless this
- * one brings the facts list that one lacks: then it takes its path. Gives the path it is kept at.
+ * started (NotStarted before), and only one that checks (the standard's `checkSignature`). One kept
+ * already, by its 64 bytes, is not written again, unless this one brings the facts list that one
+ * lacks: then it takes its path. Gives the path it is kept at.
  */
 export function keepSignature(seed: Uint8Array, signature: VerifierSignature, hosts: readonly string[], reach: Reach = {}): Promise<string> {
+  if (!checkSignature(signature)) return Promise.reject(new Error('This signature does not check: its key did not sign it as it reads, or it is not in the standard’s spelling.'))
   return oneAtATime(reach, async (reach) => {
     const same = (await keptSignatures(seed, hosts, reach)).find((k) => k.signature.signature === signature.signature)
     if (same && (same.signature.factList || !signature.factList)) return same.path
-    const path = same?.path ?? `${SIGNATURE_PATH}/${hex.encode(crypto.getRandomValues(new Uint8Array(16)))}`
+    const path = same?.path ?? signaturePath()
     await writeEntries(await mainKey(seed, ''), [{ path, body: signature as unknown as Body, locked: true }], hosts, reach)
     return path
   })

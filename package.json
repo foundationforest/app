@@ -22,6 +22,7 @@
     "@foundationforest/conversations": "file:standard/conversations",
     "@foundationforest/hosts": "file:standard/hosts",
     "@foundationforest/keys": "file:standard/keys",
+    "@foundationforest/verifiers": "file:standard/verifiers",
     "@scure/base": "2.4.0"
   },
   "devDependencies": {

@@ -271,9 +271,11 @@ passed in, and the inside names none.
   folder's first profile entry (The folders, Start), and a signature is kept only in a started folder
   (`NotStarted` before).
 - **Each signature is kept locked** in the Profiles folder, with its present folder key, by the
-  app's key (`keepSignature`), at the path the standard names: `signature/<16 random bytes in
-  lower-case hex>`. Locked, because the number is the same for all of a person's profiles; random,
-  so the path names no verifier and two devices never write to the same one. Its body is the
+  app's key (`keepSignature`), at the path the standard's `signaturePath` makes: `signature/<16
+  random bytes in lower-case hex>`. Locked, because the number is the same for all of a person's
+  profiles; random, so the path names no verifier and two devices never write to the same one. Only
+  a signature that checks is kept (the standard's `checkSignature`: its key signed it, under its
+  name, in its one spelling), so a verifier's mistake never reaches the folder. Its body is the
   signature as the verifier gave it, the standard's JSON, its facts list there when the answer that
   signed it gave one:
 
@@ -287,7 +289,8 @@ passed in, and the inside names none.
   A signature kept already, by its 64 bytes, is not written again, unless this copy brings the list
   that one lacks: then it takes its path, since the list is what shows the facts.
 - **Any device reads them back** (`keptSignatures`): each entry under `signature/` that opens with
-  the seed's folder keys and holds a signature. A plain entry, or one that does not open, is skipped.
+  the seed's folder keys and holds a signature that checks. A plain entry, one that does not open,
+  or one that does not check, is skipped.
 
 **How the app gets host-next's client.** The gift's side at the host is host-next's own client,
 `host-next/client/client.ts` in services, unchanged, at the commit in `SERVICES`: the same pin the
@@ -346,8 +349,6 @@ list kept before passkeys had kinds, of bare ids, is left out.
   name would learn the person's number there: the app trusts the address it passes in.
 - **A signature fetched from what the verifier holds has no facts list:** it backs a verification
   proof, never a facts proof. The list comes only with the answer that signed it, within its hour.
-- **A signature is kept as the verifier gave it, unchecked.** The proofs, the next part, refuse one
-  its key did not sign.
 - **For a gift's hour, whoever runs both the verifier and the host can tie the Profiles folder to a
   check** (verifier-next's Limits).
 - **host-next's client is written against services' own pin of the standards** and runs here on
@@ -385,9 +386,9 @@ runs with no worker. The pages themselves register none.
 Node 24.
 
 ```
-./standard.sh                  # the standards' keys, hosts and conversations at STANDARD, into
-                               # standard/, built; host-next's client from services at SERVICES,
-                               # into host-next/
+./standard.sh                  # the standards' keys, hosts, verifiers and conversations at
+                               # STANDARD, into standard/, built; host-next's client from services
+                               # at SERVICES, into host-next/
 ./services.sh                  # host-next and verifier-next from services at SERVICES, into
                                # services/, for the tests
 npm ci
