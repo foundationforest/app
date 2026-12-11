@@ -3,50 +3,16 @@
     "target": "es2022",
     "module": "esnext",
     "moduleResolution": "bundler",
-    "lib": [
-      "es2024",
-      "dom",
-      "dom.iterable"
-    ],
-    "types": [
-      "vite/client",
-      "node"
-    ],
-    "jsx": "react-jsx",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": ["node"],
     "strict": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
-    "resolveJsonModule": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "noEmit": true,
-    "paths": {
-      "@foundationforest/keys": [
-        "./standard/keys/dist/index.d.ts"
-      ],
-      "@foundationforest/folders": [
-        "./standard/folders/dist/index.d.ts"
-      ],
-      "@foundationforest/folders/locked": [
-        "./standard/folders/dist/locked.d.ts"
-      ],
-      "@foundationforest/proofs": [
-        "./standard/proofs/dist/index.d.ts"
-      ],
-      "@foundationforest/markets/browser": [
-        "./markets/build/dist/browser.d.ts"
-      ]
-    }
+    "noEmit": true
   },
-  "include": [
-    "src",
-    "test",
-    "build",
-    "scripts",
-    "vite.config.ts"
-  ],
-  "exclude": [
-    "test/browser"
-  ]
+  "include": ["inside", "test-page", "test", "vite.config.ts"],
+  "exclude": ["test-page/dist", "test/browser/out"]
 }

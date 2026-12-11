@@ -1,7 +1,4 @@
 node_modules/
-/dist/
 /standard/
-/markets/
-/services/
+/test-page/dist/
 /test/browser/out/
-*.local

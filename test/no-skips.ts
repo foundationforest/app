@@ -1,19 +1,15 @@
-// A test that does not run is a failure: Vitest's runs end with every test passed or failed, none
-// skipped and none left to do, or this reporter makes the run fail and names them.
+// A test that does not run is a failure: a run (node:test) ends with no test skipped and none
+// marked to do, or this reporter makes it fail and names them.
 
-import type { Reporter, TestCase } from 'vitest/node'
+type Event = { type: string; data: { name?: string; skip?: boolean | string; todo?: boolean | string } }
 
-export default class NoSkips implements Reporter {
-  private readonly skipped: string[] = []
-
-  onTestCaseResult(test: TestCase) {
-    const state = test.result().state
-    if (state === 'skipped' || state === 'pending') this.skipped.push(test.fullName)
+export default async function* noSkips(source: AsyncIterable<Event>): AsyncGenerator<string> {
+  const skipped: string[] = []
+  for await (const event of source) {
+    if ((event.type === 'test:pass' || event.type === 'test:fail') && (event.data.skip !== undefined || event.data.todo !== undefined)) skipped.push(event.data.name ?? '?')
   }
-
-  onTestRunEnd() {
-    if (!this.skipped.length) return
-    console.error(`\n${this.skipped.length} test(s) did not run, and a test that does not run fails:\n${this.skipped.map((t) => `  ${t}`).join('\n')}`)
+  if (skipped.length) {
     process.exitCode = 1
+    yield `${skipped.length} test(s) did not run, and a test that does not run fails: ${skipped.join(', ')}\n`
   }
 }

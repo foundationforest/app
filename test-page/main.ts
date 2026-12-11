@@ -1,0 +1,203 @@
+// The test page: one bare page for a phone. The standards' code was tested in Node only, so this
+// shows, on a real phone, the passkey's secret, the main key's signing and the locking working, and
+// how long each step takes. It writes to no host; it reads only GET / of the hosts in hosts.ts. It
+// keeps only the ids of the passkeys used here, which are not secret: finding asks for those, and
+// making excludes them. The seed is held in the page (inside/hold.ts), and every key is made from it
+// inside the action that needs it and kept by nothing after it. Their bytes, and the words, are
+// never wiped: they stay in memory until the browser reuses it (README.md, Limits).
+
+import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
+import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
+
+import { APP_HOST, MadeNotOpened, type Passkey, ask, createHold, exportWords, find, keyOf, listedKeys, make, passkeyName, passkeysWork, profileKeys, quietWorks, rpId } from '../inside/index.ts'
+import { HOSTS } from './hosts.ts'
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+const ms = (t: number) => `${t < 10 ? t.toFixed(1) : Math.round(t)} ms`
+
+/** Each line of a step's output, and the time it took. */
+class Steps {
+  readonly lines: string[] = []
+  async time<T>(name: string, run: () => T | Promise<T>): Promise<T> {
+    const began = performance.now()
+    const value = await run()
+    this.lines.push(`${name} took ${ms(performance.now() - began)}`)
+    return value
+  }
+  say(line: string) {
+    this.lines.push(line)
+  }
+  check(name: string, ok: boolean) {
+    this.lines.push(`${name}: ${ok ? 'ok' : 'FAILED'}`)
+  }
+}
+
+/** A button that runs `action`, its lines shown in `out`, an error shown as its name and message. */
+function button(id: string, out: string, action: (steps: Steps) => Promise<void>) {
+  $(id).addEventListener('click', async () => {
+    const steps = new Steps()
+    const shown = $(out)
+    shown.textContent = '…'
+    try {
+      await action(steps)
+    } catch (err) {
+      steps.say(`ERROR ${(err as Error).name}: ${(err as Error).message}`)
+    }
+    shown.textContent = steps.lines.join('\n')
+  })
+}
+
+/** Where this device keeps the ids of the passkeys used here. */
+const KNOWN = 'forest-test/passkeys'
+
+/** The ids of the passkeys used here. */
+function known(): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(KNOWN) ?? '[]')
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function remember(id: string) {
+  const ids = known()
+  if (!ids.includes(id)) localStorage.setItem(KNOWN, JSON.stringify([...ids, id]))
+}
+
+const hold = createHold()
+
+/** The passkey in use: its id, which asks for its seed again once the hold ends. */
+let passkey: string | null = null
+
+/** The seed for an action: the one held, or, once the hold ended, the passkey asked again. */
+function withSeed<T>(action: (seed: Uint8Array) => Promise<T>): Promise<T> {
+  if (!passkey) throw new Error('Find, ask for or make a passkey first.')
+  const id = passkey
+  return hold.withHeld(id, async () => (await ask({ allow: [id] })).seed, action)
+}
+
+async function about() {
+  $('about').textContent = [
+    `relying party: ${rpId()}`,
+    `a new passkey is named: ${passkeyName()}`,
+    `passkeys work here: ${await passkeysWork()}`,
+    `looks quietly: ${await quietWorks()}`,
+    `passkeys this device knows: ${known().length}`,
+    `browser: ${navigator.userAgent}`,
+  ].join('\n')
+}
+
+/** The passkey that answered, remembered and held from now. */
+function inWith(steps: Steps, how: string, answer: Passkey) {
+  steps.say(how)
+  if (answer.elsewhere) steps.say('it answered from another device')
+  steps.say(`passkey id: ${answer.id.slice(0, 8)}…`)
+  steps.check('its secret is 32 bytes', answer.seed.length === 32)
+  remember(answer.id)
+  passkey = answer.id
+  hold.hold(answer.id, answer.seed)
+}
+
+button('find', 'passkey', async (steps) => {
+  const ids = known()
+  steps.say(ids.length ? `asks for the ${ids.length} passkey${ids.length === 1 ? '' : 's'} this device knows` : 'knows no passkey: looks quietly')
+  const found = await steps.time('find', () => find({ known: ids }))
+  if (found) inWith(steps, 'found a passkey', found)
+  else steps.say('none here: ask for one on any device, or make one if you have none')
+})
+
+button('ask', 'passkey', async (steps) => inWith(steps, 'a passkey answered', await steps.time('ask', () => ask())))
+
+/** On the app's own host, where passkeys are the real ones, Make takes a second press within this long, so one stray tap never makes a second passkey. */
+const AGAIN_MS = 10_000
+const AGAIN = 'Tap again to make a new Forest passkey'
+const MAKE = $('make').textContent
+let again: ReturnType<typeof setTimeout> | undefined
+
+button('make', 'passkey', async (steps) => {
+  if (rpId() === APP_HOST && again === undefined) {
+    $('make').textContent = AGAIN
+    again = setTimeout(() => {
+      again = undefined
+      $('make').textContent = MAKE
+    }, AGAIN_MS)
+    return
+  }
+  clearTimeout(again)
+  again = undefined
+  $('make').textContent = MAKE
+  try {
+    inWith(steps, `made a new passkey, named ${passkeyName()}`, await steps.time('make a passkey', () => make({ exclude: known() })))
+  } catch (err) {
+    if (err instanceof MadeNotOpened) remember(err.id)
+    throw err
+  }
+})
+
+button('word', 'first-word', (steps) =>
+  withSeed(async (seed) => {
+    steps.say(`first word: ${exportWords(seed).split(' ')[0]}`)
+  }),
+)
+
+const labelOf = () => $<HTMLInputElement>('label').value
+
+button('keys', 'keys-out', (steps) =>
+  withSeed(async (seed) => {
+    const label = labelOf()
+    const start = Date.now()
+    const id = label === '' ? undefined : await steps.time('profile id', () => profileId(seed, label))
+    const main = await steps.time('main key', () => mainKey(seed, label))
+    const folder = await steps.time('folder id', () => folderIdOf(main.publicKey))
+    const app = await steps.time("the app's key", () => keyOf(main.secret, 'app', start, 1))
+    const spare = label === '' ? undefined : await steps.time('the spare key', () => keyOf(main.secret, 'handed', start, 1))
+    if (label !== '') await steps.time('knock key 1', () => knockKey(main.secret, 1))
+    await steps.time('folder key 1', () => folderKey(main.secret, 1))
+    steps.say(`label: ${label === '' ? '(empty: the Profiles folder)' : label}`)
+    steps.say(`profile id: ${id ?? 'none, for the empty label'}`)
+    steps.say(`folder id: ${folder}`)
+    steps.say(`the app's key id: ${app.id}`)
+    steps.say(`the spare's key id: ${spare?.id ?? 'none, for the empty label'}`)
+  }),
+)
+
+button('entries', 'entries-out', (steps) =>
+  withSeed(async (seed) => {
+    const label = labelOf()
+    const start = Date.now()
+    const keys = await steps.time('the keys', () => profileKeys(seed, label, start))
+    const { main, folder, app } = keys
+    const knock = label === '' ? undefined : await listKnock(main.secret, 1)
+    const body = await steps.time('the notes, locked to each key', () =>
+      giveNotes(main.secret, { hosts: [...HOSTS], ...(label !== '' && { label }), start, ...(knock && { knock }), folderKey: 1, keys: listedKeys(keys) }),
+    )
+    const profile = await steps.time('sign the profile entry (main key)', () => profileEntry(main, body, Date.now()))
+    const listedCount = keysOf(body).length
+    steps.say(`profile entry: ${profile.bytes.length} bytes, ${listedCount} key${listedCount === 1 ? '' : 's'} listed`)
+    const back = await steps.time('read it back', () => readEntry(profile.bytes))
+    steps.check('its signature checks', await steps.time('check its signature', () => checkProfileSignature(back)))
+    const listed = keysOf(back.fields.body).find((k) => k.id === app.id)!
+    const note = await steps.time("open the app's note", () => openNote(app.key, listed.note!))
+    const key = note.folderKeys.get(1)
+    const expected = await folderKey(main.secret, 1)
+    steps.check('the note holds folder key 1', key !== undefined && key.length === expected.length && key.every((b, i) => b === expected[i]))
+    const writer = { folder, id: app.id, key: app.key }
+    const text = 'locked on this device'
+    const locked = await steps.time('lock and sign an entry (app key)', () => lockedEntry(writer, 'test/locked', { text }, Date.now(), { count: 1, key: key! }))
+    steps.say(`locked entry: ${locked.bytes.length} bytes`)
+    const view = await steps.time('check the folder: both signatures', () => viewFolder(folder, [readEntry(profile.bytes), readEntry(locked.bytes)], Date.now()))
+    steps.check('both entries count', view.current.has('profile') && view.current.has('test/locked'))
+    const opened = await steps.time('open the locked entry', () => openEntry(view.current.get('test/locked')!, note.folderKeys))
+    steps.check('it opens to what was locked', opened.body.text === text)
+  }),
+)
+
+button('host', 'host-out', async (steps) => {
+  for (const host of HOSTS) {
+    const res = await steps.time(`GET ${host}/`, () => fetch(`${host}/`, { cache: 'no-store', referrerPolicy: 'no-referrer' }))
+    steps.say(`${res.status}: ${(await res.text()).trim()}`)
+  }
+})
+
+void about()
