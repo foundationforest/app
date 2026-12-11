@@ -2,12 +2,13 @@
 // a stand-in for the backup passkey: its seed and id, of kind backup. Adding writes the record, then
 // the backup's folder with the seed; any device lists the backups; a backup opens the person's seed,
 // one step; removing deletes the seed, then the record, then drops the passkey; a failed add is
-// undone; and unlocking only reports.
+// undone; and unlocking only reports. After each test, every profile entry the inside sent goes
+// through the standard's own checks (test/world.ts, checkEverySent).
 
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
+import { after, afterEach, before, test } from 'node:test'
 import { folderIdOf, isDelete, keysOf, readAll, startOf } from '@foundationforest/hosts'
-import { mainKey, newSeed } from '@foundationforest/keys'
+import { newSeed } from '@foundationforest/keys'
 
 import {
   BACKUP_PATH,
@@ -30,7 +31,7 @@ import {
   unlock,
 } from '../inside/index.ts'
 import { type Hosts, startHosts } from './host-next.ts'
-import { checked, reachOf } from './world.ts'
+import { checkEverySent, checked, newMain, reachOf } from './world.ts'
 
 let hosts: Hosts
 let h1: string, h2: string, h3: string
@@ -39,15 +40,16 @@ before(async () => {
   ;[h1, h2, h3] = hosts.origins as [string, string, string]
 })
 after(() => hosts.stop())
+afterEach(checkEverySent)
 
 const sorted = (list: readonly string[]) => [...list].sort()
 
 /** A person: their seed, and their Profiles folder started at h1 and h2, with credits there. */
 async function person() {
   const seed = newSeed()
-  const main = await mainKey(seed, '')
+  const main = await newMain('', seed)
   await hosts.gift(folderIdOf(main.publicKey))
-  await startFolder(main, '', { hosts: [h1, h2] })
+  await startFolder(main, '', { hosts: [h1, h2] }, reachOf().reach)
   return { seed, main }
 }
 
@@ -56,7 +58,7 @@ async function backupPasskey({ credits = true, kind = 'backup' as Passkey['kind'
   const seed = newSeed()
   // Kept: adding zeroes the seed it is given.
   const kept = seed.slice()
-  const main = await mainKey(seed, '')
+  const main = await newMain('', seed)
   if (credits) await hosts.gift(folderIdOf(main.publicKey))
   const id = `backup-${Math.random().toString(36).slice(2)}`
   const dropped: string[] = []
@@ -112,7 +114,7 @@ test('a backup is added: its locked record in the Profiles folder, then its own 
 test('unlock: a main passkey opens with nothing read; a backup follows its seed entry one step, and only reports', async () => {
   const { seed } = await person()
   const b = await backupPasskey()
-  await addBackup(seed, b.how)
+  await addBackup(seed, b.how, reachOf().reach)
 
   const main = reachOf()
   const own = newSeed()
@@ -173,8 +175,8 @@ test('removing while a host of the backup’s folder does not answer: nothing is
 test('a backup whose folder was closed says removed', async () => {
   const { seed } = await person()
   const b = await backupPasskey()
-  const added = await addBackup(seed, b.how)
-  await closeFolder(b.main, added.hosts)
+  const added = await addBackup(seed, b.how, reachOf().reach)
+  await closeFolder(b.main, added.hosts, reachOf().reach)
   await assert.rejects(unlock(b.passkey(), [h1], reachOf().reach), BackupRemoved)
 })
 
@@ -194,7 +196,7 @@ test('a failed add is undone: its folder has no credits to start, so the record 
 test('a passkey made for a backup that is not one is refused, and never dropped', async () => {
   const { seed } = await person()
   const b = await backupPasskey({ kind: 'main' })
-  await assert.rejects(addBackup(seed, b.how), NotABackup)
+  await assert.rejects(addBackup(seed, b.how, reachOf().reach), NotABackup)
   assert.deepEqual(b.dropped, [])
   assert.deepEqual(await listBackups(seed, [h1]), [])
 })

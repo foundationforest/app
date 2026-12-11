@@ -1,11 +1,11 @@
 // The folders (inside/folders.ts), against host-next on loopback (test/host-next.ts): starting,
 // reading, writing, ending a handed key, closing, starting again and moving; every profile entry
 // built on every copy the hosts hold; a host the folder names that does not answer stops a profile
-// entry; and one step at a time. Every profile entry the inside sends goes through the standard's own
-// checks, endKey and mergeProfiles (test/world.ts, checked).
+// entry; and one step at a time. After each test, every profile entry the inside sent goes through
+// the standard's own checks, endKey and mergeProfiles (test/world.ts, checkEverySent).
 
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
+import { after, afterEach, before, test } from 'node:test'
 import { type Entry, HostError, RIGHTS, endKey, entry, folderIdOf, folderKeyOf, giveNotes, keysOf, knockOf, listKey, openEntry, openNote, profileEntry, readAll, startOf, write } from '@foundationforest/hosts'
 import type { MainKey } from '@foundationforest/keys'
 
@@ -27,7 +27,7 @@ import {
   writeEntries,
 } from '../inside/index.ts'
 import { type Hosts, startHosts } from './host-next.ts'
-import { checked, newMain, reachOf } from './world.ts'
+import { checkEverySent, checked, newMain, reachOf } from './world.ts'
 
 let hosts: Hosts
 let h1: string, h2: string, h3: string
@@ -36,6 +36,7 @@ before(async () => {
   ;[h1, h2, h3] = hosts.origins as [string, string, string]
 })
 after(() => hosts.stop())
+afterEach(checkEverySent)
 
 const LABEL = 'tutoring/tutor'
 const sorted = (list: readonly string[]) => [...list].sort()
