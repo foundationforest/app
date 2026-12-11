@@ -93,6 +93,9 @@ export default defineConfig({
   ],
   define: { __COMMIT__: JSON.stringify(commit()) },
   resolve: { alias: [...standard, ...marketsEntry] },
+  // The dev server pre-bundles what index.html reaches, the app's one page. Left to itself it reads
+  // every .html under the repo, next/'s too, whose packages this app doesn't install.
+  optimizeDeps: { entries: ['index.html'] },
   worker: { format: 'es' },
   // Every asset a file of the app's own, never a data: URI, so the CSP (vercel.json) takes fonts and images from 'self' alone.
   build: { assetsInlineLimit: 0, chunkSizeWarningLimit: 4096 },
