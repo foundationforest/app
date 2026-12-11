@@ -1,15 +1,15 @@
 // The test page: one bare page for a phone. The standards' code was tested in Node only, so this
 // shows, on a real phone, the passkey's secret, the main key's signing and the locking working, and
-// how long each step takes. It writes to no host; it reads only GET / of the hosts in hosts.ts. It
-// keeps only the ids of the passkeys used here, which are not secret: finding asks for those, and
-// making excludes them. The seed is held in the page (inside/hold.ts), and every key is made from it
+// how long each step takes. It writes to no host; it reads GET / of the hosts in hosts.ts, and a
+// backup passkey's folder there. It keeps only the ids of the passkeys used here and their kinds,
+// which are not secret: finding asks for those, and making excludes them. The seed is held in the page (inside/hold.ts), and every key is made from it
 // inside the action that needs it and kept by nothing after it. Their bytes, and the words, are
 // never wiped: they stay in memory until the browser reuses it (README.md, Limits).
 
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
 import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
 
-import { APP_HOST, MadeNotOpened, type Passkey, ask, createHold, exportWords, find, keyOf, listedKeys, make, passkeyName, passkeysWork, profileKeys, quietWorks, rpId } from '../inside/index.ts'
+import { APP_HOST, KINDS, type Known, MadeNotOpened, type Passkey, ask, createHold, exportWords, find, keyOf, listedKeys, make, passkeyName, passkeysWork, profileKeys, quietWorks, rpId, unlock } from '../inside/index.ts'
 import { HOSTS } from './hosts.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -47,34 +47,35 @@ function button(id: string, out: string, action: (steps: Steps) => Promise<void>
   })
 }
 
-/** Where this device keeps the ids of the passkeys used here. */
+/** Where this device keeps the passkeys used here: each one's id and kind. */
 const KNOWN = 'forest-test/passkeys'
 
-/** The ids of the passkeys used here. */
-function known(): string[] {
+/** The passkeys used here. A bare id, kept before passkeys had kinds, is left out: its passkey is refused anyway. */
+function known(): Known[] {
   try {
-    const ids: unknown = JSON.parse(localStorage.getItem(KNOWN) ?? '[]')
-    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+    const list: unknown = JSON.parse(localStorage.getItem(KNOWN) ?? '[]')
+    const isKnown = (k: unknown): k is Known => typeof (k as Known)?.id === 'string' && KINDS.includes((k as Known).kind)
+    return Array.isArray(list) ? list.filter(isKnown).map(({ id, kind }) => ({ id, kind })) : []
   } catch {
     return []
   }
 }
 
-function remember(id: string) {
-  const ids = known()
-  if (!ids.includes(id)) localStorage.setItem(KNOWN, JSON.stringify([...ids, id]))
+function remember(k: Known) {
+  const list = known()
+  if (!list.some((had) => had.id === k.id)) localStorage.setItem(KNOWN, JSON.stringify([...list, { id: k.id, kind: k.kind }]))
 }
 
 const hold = createHold()
 
-/** The passkey in use: its id, which asks for its seed again once the hold ends. */
-let passkey: string | null = null
+/** The passkey in use, which asks for its seed again once the hold ends. */
+let passkey: Known | null = null
 
-/** The seed for an action: the one held, or, once the hold ended, the passkey asked again. */
+/** The seed for an action: the one held, or, once the hold ended, the passkey asked again and unlocked. */
 function withSeed<T>(action: (seed: Uint8Array) => Promise<T>): Promise<T> {
   if (!passkey) throw new Error('Find, ask for or make a passkey first.')
-  const id = passkey
-  return hold.withHeld(id, async () => (await ask({ allow: [id] })).seed, action)
+  const k = passkey
+  return hold.withHeld(k.id, async () => unlock(await ask({ allow: [k] }), HOSTS), action)
 }
 
 async function about() {
@@ -88,23 +89,25 @@ async function about() {
   ].join('\n')
 }
 
-/** The passkey that answered, remembered and held from now. */
-function inWith(steps: Steps, how: string, answer: Passkey) {
+/** The passkey that answered, remembered, unlocked and its seed held from now. A backup's is the seed its folder holds. */
+async function inWith(steps: Steps, how: string, answer: Passkey) {
   steps.say(how)
   if (answer.elsewhere) steps.say('it answered from another device')
-  steps.say(`passkey id: ${answer.id.slice(0, 8)}…`)
+  steps.say(`passkey id: ${answer.id.slice(0, 8)}…, kind: ${answer.kind}`)
   steps.check('its secret is 32 bytes', answer.seed.length === 32)
-  remember(answer.id)
-  passkey = answer.id
-  hold.hold(answer.id, answer.seed)
+  const k = { id: answer.id, kind: answer.kind }
+  remember(k)
+  const seed = await steps.time(answer.kind === 'main' ? 'unlock: nothing read' : "unlock: the backup's folder read", () => unlock(answer, HOSTS))
+  passkey = k
+  hold.hold(k.id, seed)
 }
 
 button('find', 'passkey', async (steps) => {
-  const ids = known()
-  steps.say(ids.length ? `asks for the ${ids.length} passkey${ids.length === 1 ? '' : 's'} this device knows` : 'knows no passkey: looks quietly')
-  const found = await steps.time('find', () => find({ known: ids }))
-  if (found) inWith(steps, 'found a passkey', found)
-  else steps.say('none here: ask for one on any device, or make one if you have none')
+  const list = known()
+  steps.say(list.length ? `asks for the ${list.length} passkey${list.length === 1 ? '' : 's'} this device knows` : 'knows no passkey: looks quietly')
+  const found = await steps.time('find', () => find({ known: list }))
+  if (found) await inWith(steps, 'found a passkey', found)
+  else steps.say(`${list.length ? 'none answered' : 'found none quietly'}: ask for one on any device, or make one if you have none`)
 })
 
 button('ask', 'passkey', async (steps) => inWith(steps, 'a passkey answered', await steps.time('ask', () => ask())))
@@ -128,9 +131,9 @@ button('make', 'passkey', async (steps) => {
   again = undefined
   $('make').textContent = MAKE
   try {
-    inWith(steps, `made a new passkey, named ${passkeyName()}`, await steps.time('make a passkey', () => make({ exclude: known() })))
+    await inWith(steps, `made a new passkey, named ${passkeyName()}`, await steps.time('make a passkey', () => make({ exclude: known().map((k) => k.id) })))
   } catch (err) {
-    if (err instanceof MadeNotOpened) remember(err.id)
+    if (err instanceof MadeNotOpened) remember({ id: err.id, kind: 'main' })
     throw err
   }
 })

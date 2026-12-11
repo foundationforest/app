@@ -1,0 +1,52 @@
+// Sending to hosts, one step at a time. Every step that writes (starting a folder, writing its
+// entries, closing it, moving it, a backup's add) runs whole before the next begins, on this device:
+// it reads what it builds on, then writes, and no other step of this device writes in between. So a
+// step never builds on what this device itself is changing, and each request carries one folder's
+// entries. Nothing waits between steps. The standard's `write` sends each request, as it is: it
+// halves a request a host finds too big and sends once more to a host that answers busy, and no
+// second retry is added over it.
+
+import { type Entry, type WriteOutcome, write } from '@foundationforest/hosts'
+
+/** How the inside reaches hosts: `fetch`, the global one unless given, and `now`, the clock, Date.now unless given. */
+export type Reach = { fetch?: typeof fetch; now?: () => number }
+
+/** The clock a step reads. */
+export const nowOf = (reach: Reach): number => (reach.now ?? Date.now)()
+
+let tail: Promise<unknown> = Promise.resolve()
+/** The reaches a step got while it runs: a step it runs runs within it, not after it. */
+const running = new WeakSet<Reach>()
+
+/** `step` once every step before it has ended, then the next; a step called from within one runs at once, as part of it. */
+export function oneAtATime<T>(reach: Reach, step: (reach: Reach) => Promise<T>): Promise<T> {
+  if (running.has(reach)) return step(reach)
+  const within: Reach = { ...reach }
+  running.add(within)
+  const run = tail.then(() => step(within))
+  tail = run.catch(() => undefined)
+  return run
+}
+
+/** What hosts made of one request: the hosts that took every entry in it, and the others, each with the first reason. */
+export type Sent = { took: string[]; refused: Array<{ host: string; error: string; message?: string }>; outcomes: WriteOutcome[] }
+
+/** Why a host did not take every entry, or null when it took them all, `already here` counting as taken. */
+function refusalOf(outcome: WriteOutcome, count: number): { error: string; message?: string } | null {
+  if (outcome.status !== 200) return { error: outcome.error ?? `status ${outcome.status}`, ...(outcome.message !== undefined && { message: outcome.message }) }
+  const failed = outcome.results.find((r) => !r.ok)
+  if (failed) return { error: failed.error ?? 'refused', ...(failed.message !== undefined && { message: failed.message }) }
+  return outcome.results.length === count ? null : { error: 'missing', message: `answered ${outcome.results.length} of ${count}` }
+}
+
+/** One request, one folder's `entries`, to each of `hosts`, by the standard's `write`. */
+export async function send(hosts: readonly string[], entries: Entry[], reach: Reach): Promise<Sent> {
+  const outcomes = await write([...new Set(hosts)], entries, { ...(reach.fetch && { fetch: reach.fetch }) })
+  const sent: Sent = { took: [], refused: [], outcomes }
+  for (const outcome of outcomes) {
+    const why = refusalOf(outcome, entries.length)
+    if (why) sent.refused.push({ host: outcome.host, ...why })
+    else sent.took.push(outcome.host)
+  }
+  return sent
+}

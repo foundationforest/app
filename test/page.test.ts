@@ -1,5 +1,5 @@
 // The test page's deploy settings (vercel.json): its CSP lets the page reach the hosts it reads and
-// nothing else, the build they name is the one npm run build makes, every path without a dot serves
+// nothing else, no other site's window keeps a handle on it, the build they name is the one npm run build makes, every path without a dot serves
 // the page, and sw.js is never kept stale. The browser test serves the page with these same settings
 // and checks the CSP refused nothing.
 
@@ -33,6 +33,10 @@ test('the CSP: everything from the page itself, connections to the hosts it read
   assert.deepEqual(csp.get('frame-ancestors'), ["'none'"])
   assert.deepEqual(csp.get('object-src'), ["'none'"])
   assert.equal(header('Referrer-Policy'), 'no-referrer')
+})
+
+test('a window the page opens, or that opens it, shares no handle with it unless it is the page too', () => {
+  assert.equal(header('Cross-Origin-Opener-Policy'), 'same-origin')
 })
 
 test('the deploy builds what npm run build builds, where it builds it', () => {

@@ -216,7 +216,7 @@ test('the test page at app.forest.foundation, on a device with none: nothing fou
 
   const found = await press('find', 'passkey')
   assert.ok(found.includes('knows no passkey: looks quietly'), found.join('\n'))
-  assert.ok(lineOf(found, 'none here'), found.join('\n'))
+  assert.ok(lineOf(found, 'found none quietly'), found.join('\n'))
   assert.equal(device.made, 0, 'finding made nothing')
 
   await device.page.click('#make')
@@ -226,6 +226,8 @@ test('the test page at app.forest.foundation, on a device with none: nothing fou
   assert.equal(await device.page.textContent('#make'), MAKE)
   assert.ok(made.includes('made a new passkey, named Forest'), made.join('\n'))
   assert.ok(made.includes('its secret is 32 bytes: ok'))
+  assert.match(lineOf(made, 'passkey id: ')!, /, kind: main$/)
+  assert.match(lineOf(made, 'unlock: nothing read took ')!, /ms$/, 'a main passkey opens with nothing read')
   assert.deepEqual(await passkeys(), [{ rpId: 'app.forest.foundation', name: 'Forest', shown: 'Forest' }])
 
   const asked = device.asked
@@ -288,7 +290,7 @@ test('anywhere else the page has passkeys of its own: that one is not found, and
   assert.ok(about.includes('a new passkey is named: Forest test'))
   assert.ok(about.includes('passkeys this device knows: 0'), 'what a device knows is kept per host')
   const made = device.made
-  assert.ok(lineOf(await press('find', 'passkey'), 'none here'))
+  assert.ok(lineOf(await press('find', 'passkey'), 'found none quietly'))
   assert.equal(device.made, made, 'finding made nothing')
   const there = await press('make', 'passkey')
   assert.ok(there.includes('made a new passkey, named Forest test'), there.join('\n'))
@@ -301,7 +303,7 @@ test('another browser, its passkey manager empty, as a private window is: none f
   try {
     await open('app.forest.foundation', other.page)
     const found = await press('find', 'passkey', { page: other.page })
-    assert.ok(lineOf(found, 'none here'), found.join('\n'))
+    assert.ok(lineOf(found, 'found none quietly'), found.join('\n'))
     assert.equal(other.made, 0)
     assert.deepEqual(await passkeys(other), [])
   } finally {

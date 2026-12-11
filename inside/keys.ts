@@ -91,9 +91,12 @@ export type ProfileKeys = {
 
 /** A profile's keys for the life of its folder that began at `start`: its profile id, main key and folder id, the app's own key and, but for the empty label, the spare. */
 export async function profileKeys(seed: Uint8Array, label: string, start: number): Promise<ProfileKeys> {
-  const main = await mainKey(seed, label)
+  return { ...(label !== '' && { profileId: await profileId(seed, label) }), ...(await lifeKeys(await mainKey(seed, label), label, start)) }
+}
+
+/** The keys of the life that began at `start`, from the main key alone: its folder id, the app's own key and, but for the empty label, the spare. */
+export async function lifeKeys(main: MainKey, label: string, start: number): Promise<Omit<ProfileKeys, 'profileId'>> {
   return {
-    ...(label !== '' && { profileId: await profileId(seed, label) }),
     main,
     folder: folderIdOf(main.publicKey),
     app: await keyOf(main.secret, 'app', start, 1),
