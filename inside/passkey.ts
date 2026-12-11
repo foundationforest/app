@@ -16,8 +16,7 @@ import { base64urlnopad } from '@scure/base'
 
 /**
  * The PRF salt. Its bytes never change: the same passkey must give the same seed on every device and
- * at every visit, and the passkeys made by the running app give theirs for these bytes. "v1" is part
- * of the bytes, not a version of this code.
+ * at every visit. "v1" is part of the bytes, not a version of this code.
  */
 export const SALT = new TextEncoder().encode('forest-seed-v1')
 

@@ -23,7 +23,7 @@ test('a passkey is named Forest on app.forest.foundation alone, Forest test anyw
   assert.equal(passkeyName('localhost'), 'Forest test')
 })
 
-test("the salt keeps the running app's bytes", () => {
+test('the salt never changes its bytes', () => {
   assert.deepEqual(SALT, new TextEncoder().encode('forest-seed-v1'))
 })
 

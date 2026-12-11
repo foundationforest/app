@@ -1,8 +1,8 @@
 // The inside and the test page in headless Chromium, through Playwright, with Chrome's virtual
-// passkey authenticator, which gives a PRF secret. The page is built with its own vite.config.ts,
-// the harness beside it, and both are served from loopback with the page's deploy headers
-// (vercel.json, its CSP among them); app.forest.foundation is mapped there and taken as a secure
-// origin, so passkeys are made for it.
+// passkey authenticator, which gives a PRF secret. The page is built with its own vite.config.ts and
+// served from loopback at / as Vercel serves it (vercel.json: its rewrite and its headers, the CSP
+// among them); the harness is built beside it and served at /harness/. app.forest.foundation is
+// mapped there and taken as a secure origin, so passkeys are made for it.
 //
 //   npm run test:browser
 //
@@ -10,17 +10,23 @@
 //    makes for the same seeds; a profile entry and a locked entry made on one side check and open on
 //    the other.
 // 2. The test page at app.forest.foundation, on a device with no passkey: finding finds none and
-//    makes nothing; Make makes one, named Forest; the first word; the keys for a label, each step
+//    makes nothing; one press on Make makes nothing, a second makes one, named Forest; the first
+//    word; the keys for a label, each step
 //    timed; a profile entry and a locked entry built and checked in the page; GET / of the host,
 //    answered here by a stand-in, as no request leaves this machine.
-// 3. Opened again: finding asks for the passkey this device knows, and finds it; Make is refused by
-//    the manager that keeps it.
+// 3. Opened again: finding asks for the passkey this device knows, and finds it; Make, pressed twice,
+//    is refused by the manager that keeps it.
 // 4. The empty label, the Profiles folder: no profile id, no spare.
 // 5. At localhost: its own relying party, so that passkey is not found; one made there is named
 //    Forest test and gives another seed.
 // 6. Another browser with an empty passkey manager: none found, nothing made.
-// 7. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
+// 7. An old link, at any depth, lands on the page.
+// 8. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
 //    asks the passkey again once 15 minutes pass.
+// 9. One press on Make is forgotten after 10 seconds.
+// 10. The old app's leaving: on a device whose page the old app's worker holds, sw.js takes over,
+//    deletes every cache, unregisters itself and reloads the page, which ends with no worker. The
+//    page registers none.
 // Throughout, the pages send no request but GETs, nothing leaves this machine, and the CSP refuses
 // nothing.
 
@@ -41,29 +47,48 @@ import type { Shared } from './harness.ts'
 import { entriesChecked, entriesMade, summary } from './shared.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
-const next = join(here, '..', '..')
+const root = join(here, '..', '..')
 const out = join(here, 'out')
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
 
-/** The test page's deploy headers, from vercel.json, as Vercel sends them with every file. */
-const DEPLOY: Record<string, string> = Object.fromEntries(
-  (JSON.parse(readFileSync(join(next, 'vercel.json'), 'utf8')) as { headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }> }).headers
-    .find((h) => h.source === '/(.*)')!
-    .headers.map((h) => [h.key, h.value]),
-)
+/** The page's deploy settings (vercel.json): its rewrite and its headers. */
+const DEPLOY = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8')) as {
+  rewrites: Array<{ source: string; destination: string }>
+  headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>
+}
+/** A path matches a vercel.json source. Vercel reads sources with path-to-regexp; for the plain paths and the groups vercel.json has, a RegExp reads them the same. */
+const matches = (source: string, path: string) => new RegExp(`^${source}$`).test(path)
 
-/** The built pages, under /page/ (with the deploy headers) and /harness/, as a static host serves files. */
+/** The old app's worker, as this test plays it: like vite-plugin-pwa's, it takes over at once, keeps caches of its own and answers the page's loads. */
+const OLD_WORKER = `
+self.addEventListener('install', (event) => { self.skipWaiting(); event.waitUntil(Promise.all(['shell', 'workbox-precache-v2'].map(async (name) => (await caches.open(name)).put('/kept', new Response(name))))) })
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+self.addEventListener('fetch', (event) => { if (event.request.mode === 'navigate') event.respondWith(fetch(event.request)) })
+`
+/** While true, /sw.js is the old app's worker. */
+let oldApp = false
+
+/** The built page at /, as Vercel serves it, and the harness at /harness/. */
 function serve(): Promise<Server> {
   const server = createServer((req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
-    let file = join(out, path)
+    if (oldApp && path === '/sw.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript' }).end(OLD_WORKER)
+      return
+    }
+    const harness = path.startsWith('/harness/')
+    const at = (p: string) => (harness ? join(out, p) : join(out, 'page', p))
+    let file = at(path)
     if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
+    const rewrite = harness ? undefined : DEPLOY.rewrites.find((r) => matches(r.source, path))
+    if (!existsSync(file) && rewrite) file = at(rewrite.destination)
     if (!file.startsWith(out) || !existsSync(file)) {
       res.writeHead(404).end()
       return
     }
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', ...(path.startsWith('/page/') && DEPLOY) })
+    const headers = harness ? [] : DEPLOY.headers.filter((h) => matches(h.source, path)).flatMap((h) => h.headers)
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', ...Object.fromEntries(headers.map((h) => [h.key, h.value])) })
     createReadStream(file).pipe(res)
   })
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)))
@@ -113,7 +138,7 @@ async function newDevice(): Promise<Device> {
 }
 
 before(async () => {
-  await build({ configFile: join(next, 'vite.config.ts'), logLevel: 'warn', build: { outDir: join(out, 'page'), emptyOutDir: true } })
+  await build({ configFile: join(root, 'vite.config.ts'), logLevel: 'warn', build: { outDir: join(out, 'page'), emptyOutDir: true } })
   await build({ configFile: false, root: here, base: './', logLevel: 'warn', build: { outDir: join(out, 'harness'), emptyOutDir: true, target: 'es2022', rollupOptions: { input: join(here, 'harness.html') } } })
   server = await serve()
   port = (server.address() as AddressInfo).port
@@ -146,12 +171,16 @@ async function press(button: string, output: string, { failing = false, page = d
 
 const lineOf = (lines: string[], start: string) => lines.find((l) => l.startsWith(start))?.slice(start.length)
 
-/** The test page at `host`, opened afresh: what it says of the browser. */
-async function open(host: string, page: Page = device.page): Promise<string[]> {
-  await page.goto(at(host, '/page/'))
+/** The test page at `host`, opened afresh at `path`: what it says of the browser. */
+async function open(host: string, page: Page = device.page, path = '/'): Promise<string[]> {
+  await page.goto(at(host, path))
   await page.waitForFunction(() => document.getElementById('about')!.textContent !== '')
   return (await page.textContent('#about'))!.split('\n')
 }
+
+/** What Make says after one press on the app's own host. */
+const AGAIN = 'Tap again to make a new Forest passkey'
+const MAKE = 'Make a new passkey (only if you have none)'
 
 test('the key functions in Chromium make what Node makes, and entries made on one side check on the other', async () => {
   const { page } = device
@@ -180,8 +209,9 @@ test('the key functions in Chromium make what Node makes, and entries made on on
 /** What the first passkey gave, to compare with later visits. */
 let first: { word: string; folder: string }
 
-test('the test page at app.forest.foundation, on a device with none: nothing found, nothing made; Make makes one, named Forest', async () => {
+test('the test page at app.forest.foundation, on a device with none: nothing found, nothing made; Make, pressed twice, makes one, named Forest', async () => {
   const about = await open('app.forest.foundation')
+  assert.equal(await device.page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
   for (const line of ['relying party: app.forest.foundation', 'a new passkey is named: Forest', 'looks quietly: true', 'passkeys work here: true', 'passkeys this device knows: 0']) assert.ok(about.includes(line), `${line}\n${about.join('\n')}`)
 
   const found = await press('find', 'passkey')
@@ -189,7 +219,11 @@ test('the test page at app.forest.foundation, on a device with none: nothing fou
   assert.ok(lineOf(found, 'none here'), found.join('\n'))
   assert.equal(device.made, 0, 'finding made nothing')
 
+  await device.page.click('#make')
+  assert.equal(await device.page.textContent('#make'), AGAIN)
+  assert.equal(device.made, 0, 'one press made nothing')
   const made = await press('make', 'passkey')
+  assert.equal(await device.page.textContent('#make'), MAKE)
   assert.ok(made.includes('made a new passkey, named Forest'), made.join('\n'))
   assert.ok(made.includes('its secret is 32 bytes: ok'))
   assert.deepEqual(await passkeys(), [{ rpId: 'app.forest.foundation', name: 'Forest', shown: 'Forest' }])
@@ -229,6 +263,7 @@ test('opened again, the page asks for the passkey it knows and finds it; Make is
   assert.equal(lineOf(await press('word', 'first-word'), 'first word: '), first.word)
   assert.equal(lineOf(await press('keys', 'keys-out'), 'folder id: '), first.folder)
 
+  await device.page.click('#make')
   const again = await press('make', 'passkey', { failing: true })
   assert.ok(again.some((l) => l.startsWith('ERROR SameManager')), again.join('\n'))
   assert.equal(device.made, made)
@@ -274,6 +309,13 @@ test('another browser, its passkey manager empty, as a private window is: none f
   }
 })
 
+test('an old link, at any depth, lands on the page', async () => {
+  for (const path of ['/message?to=someone', '/id', '/ai-apps/connect']) {
+    const about = await open('app.forest.foundation', device.page, path)
+    assert.ok(about.includes('relying party: app.forest.foundation'), path)
+  }
+})
+
 test('the seed is held 15 minutes, then the passkey is asked again', async () => {
   const { page } = device
   await page.clock.install()
@@ -287,6 +329,51 @@ test('the seed is held 15 minutes, then the passkey is asked again', async () =>
   await page.clock.runFor(HOLD_MS + 1000)
   assert.equal(lineOf(await press('word', 'first-word'), 'first word: '), first.word)
   assert.equal(device.asked, asked + 1, 'dropped: the passkey asked again')
+})
+
+test('one press on Make is forgotten after 10 seconds, and nothing is made', async () => {
+  const { page } = device
+  const made = device.made
+  await page.click('#make')
+  assert.equal(await page.textContent('#make'), AGAIN)
+  await page.clock.runFor(9_000)
+  assert.equal(await page.textContent('#make'), AGAIN)
+  await page.clock.runFor(1_000)
+  assert.equal(await page.textContent('#make'), MAKE)
+  assert.equal(device.made, made)
+})
+
+test('the old app leaves: a page its worker holds is reloaded with no worker, no cache and no registration', async () => {
+  const d = await newDevice()
+  const { page } = d
+  const state = () =>
+    page.evaluate(async () => ({
+      held: navigator.serviceWorker.controller !== null,
+      registrations: (await navigator.serviceWorker.getRegistrations()).length,
+      caches: (await caches.keys()).sort(),
+    }))
+  const gone = { held: false, registrations: 0, caches: [] }
+  try {
+    await open('app.forest.foundation', page)
+    assert.deepEqual(await state(), gone, 'the page registers no worker')
+    oldApp = true
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register('/sw.js')
+      if (!navigator.serviceWorker.controller) await new Promise((held) => navigator.serviceWorker.addEventListener('controllerchange', held, { once: true }))
+    })
+    assert.deepEqual(await state(), { held: true, registrations: 1, caches: ['shell', 'workbox-precache-v2'] }, 'the old worker holds the page')
+    oldApp = false
+    await page.evaluate(() => void ((globalThis as { before?: true }).before = true))
+    const reloaded = page.waitForEvent('load')
+    await page.evaluate(() => void navigator.serviceWorker.getRegistration().then((r) => r?.update()))
+    await reloaded
+    await page.waitForFunction(() => document.getElementById('about')!.textContent !== '')
+    assert.equal(await page.evaluate(() => (globalThis as { before?: true }).before), undefined, 'the page was loaded again')
+    assert.deepEqual(await state(), gone)
+  } finally {
+    oldApp = false
+    await d.context.close()
+  }
 })
 
 test('nothing was written or refused: every request a GET, none leaving this machine but the stand-in host’s, none refused by the CSP', () => {

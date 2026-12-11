@@ -1,20 +1,20 @@
-# The Forest app, rebuilt: its inside
+# The Forest app
 
-The Forest app and its connector, rebuilt as one product on one inside. The connector is the MCP
-server through which an AI app acts in a person's profiles, with an access key the person handed it.
-This folder holds the inside, a TypeScript library that runs in a browser and in Node, on the
-standards' [keys](https://github.com/foundationforest/standards/blob/65e8c15fe8a9cee05f8cc8e4db67a8061d6f6afe/keys/README.md)
+The Forest app and its connector, being rebuilt as one product on one inside. The connector is the
+MCP server through which an AI app acts in a person's profiles, with an access key the person handed
+it. The inside is a TypeScript library that runs in a browser and in Node, on the standards'
+[keys](https://github.com/foundationforest/standards/blob/65e8c15fe8a9cee05f8cc8e4db67a8061d6f6afe/keys/README.md)
 and [hosts](https://github.com/foundationforest/standards/blob/65e8c15fe8a9cee05f8cc8e4db67a8061d6f6afe/hosts/README.md)
-packages, unchanged, at the commit in `STANDARD`. The app at this repo's root keeps running,
-untouched, until a later switch.
+packages, unchanged, at the commit in `STANDARD`. For now app.forest.foundation serves only a test
+page.
 
 This part builds getting in, the hold, and the keys of a profile. Later parts add the folders, the
 backup, checks, credits, conversations and the connector.
 
 ## Getting in
 
-- **The seed is a passkey's secret:** its PRF output for the salt `forest-seed-v1`, the running
-  app's own, never stored. The password manager gives it only after the device's unlock.
+- **The seed is a passkey's secret:** its PRF output for the salt `forest-seed-v1`, never stored.
+  The salt never changes. The password manager gives the seed only after the device's unlock.
 - **Passkeys belong to the page's own host.** On `app.forest.foundation` that gives the passkeys
   people already have. Anywhere else a passkey is made for that host and named "Forest test", so it
   is never taken for the real one.
@@ -30,7 +30,7 @@ backup, checks, credits, conversations and the connector.
   password manager, and a browser that says it has no PRF. One that says nothing is let try: a
   passkey that gives no secret is refused then, and one just made is dropped.
 - **The 24 words:** the seed's 32 bytes in BIP39's English words, the standard's `exportWords` and
-  `importWords`, the same words the running app shows.
+  `importWords`.
 
 ## The hold
 
@@ -83,14 +83,23 @@ secret, so finding asks for those and making excludes them.
 
 ## The test page
 
-`test-page/` is one bare page for a phone, no design. It finds, asks for or makes a passkey, shows
-the first of the 24 words, makes the keys for a label and times each step, builds and checks a
-signed profile entry and a locked entry in the page, and reads `GET /` of the hosts in
+`test-page/` is one bare page for a phone, no design, served at app.forest.foundation. Its first
+line says that Forest is being rebuilt and that this is a test page. It finds, asks for or makes a
+passkey, shows the first of the 24 words, makes the keys for a label and times each step, builds and
+checks a signed profile entry and a locked entry in the page, and reads `GET /` of the hosts in
 `test-page/hosts.ts`. It writes to no host.
 
-Its deploy settings are in `vercel.json`: the build, and headers with a strict
-Content-Security-Policy that lets the page reach only those hosts. A Vercel project needs only its
-root directory, `next`, and Node 24.
+On app.forest.foundation, where the passkeys are the real ones, making one takes a second tap within
+10 seconds, so one stray tap never makes a second passkey.
+
+Its deploy settings are in `vercel.json`: the build; a rewrite that serves the page at every path
+without a dot, so old links land on it; and headers, among them a strict Content-Security-Policy
+that lets the page reach only those hosts. The Vercel project builds this repo's root, on Node 24.
+
+**The old app's leaving.** The app served here before the rebuild left a service worker on every
+device that opened it. `test-page/public/sw.js` takes its place: when such a device opens the page,
+it takes over at once, deletes every cache, unregisters itself and reloads the page, which then runs
+with no worker. The page itself registers none.
 
 ## Run it
 

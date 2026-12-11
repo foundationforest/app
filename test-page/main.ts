@@ -9,7 +9,7 @@
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
 import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
 
-import { MadeNotOpened, type Passkey, ask, createHold, exportWords, find, keyOf, listedKeys, make, passkeyName, passkeysWork, profileKeys, quietWorks, rpId } from '../inside/index.ts'
+import { APP_HOST, MadeNotOpened, type Passkey, ask, createHold, exportWords, find, keyOf, listedKeys, make, passkeyName, passkeysWork, profileKeys, quietWorks, rpId } from '../inside/index.ts'
 import { HOSTS } from './hosts.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -109,7 +109,24 @@ button('find', 'passkey', async (steps) => {
 
 button('ask', 'passkey', async (steps) => inWith(steps, 'a passkey answered', await steps.time('ask', () => ask())))
 
+/** On the app's own host, where passkeys are the real ones, Make takes a second press within this long, so one stray tap never makes a second passkey. */
+const AGAIN_MS = 10_000
+const AGAIN = 'Tap again to make a new Forest passkey'
+const MAKE = $('make').textContent
+let again: ReturnType<typeof setTimeout> | undefined
+
 button('make', 'passkey', async (steps) => {
+  if (rpId() === APP_HOST && again === undefined) {
+    $('make').textContent = AGAIN
+    again = setTimeout(() => {
+      again = undefined
+      $('make').textContent = MAKE
+    }, AGAIN_MS)
+    return
+  }
+  clearTimeout(again)
+  again = undefined
+  $('make').textContent = MAKE
   try {
     inWith(steps, `made a new passkey, named ${passkeyName()}`, await steps.time('make a passkey', () => make({ exclude: known() })))
   } catch (err) {

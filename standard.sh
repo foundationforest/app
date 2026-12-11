@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetches foundationforest/standards at the commit in STANDARD into standard/ (not committed), then
-# installs and builds there only the two packages next/ uses, keys and hosts (the standards' root is
+# installs and builds there only the two packages the app uses, keys and hosts (the standards' root is
 # an npm workspace). The inside depends on @foundationforest/keys and @foundationforest/hosts by
 # those names, through file: links into standard/ (package.json), as services' host-next does, so run
 # `npm ci` here after this. Moving the pin is a one-line change to STANDARD. Needs git, Node and the
