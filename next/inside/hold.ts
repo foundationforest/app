@@ -1,8 +1,10 @@
 // The seed, held in the page's memory after an unlock, so the actions that follow ask nothing: for 15
 // minutes since the last action, each action restarting them as it starts and as it ends, or until
 // the page closes; it is never stored. Hidden is not closed: a page another window covers, or one in
-// another tab, keeps it, as a locked phone does, until the 15 minutes run out. One seed is held at a
-// time, under the id of what gave it: a passkey's id, or any name the caller gives the 24 words.
+// another tab, keeps it, as a locked phone does, until the 15 minutes run out. They are the clock's
+// minutes, time asleep included: a timer may count only the time the device is awake, so a seed
+// is also dropped when it is next looked at after they end. One seed is held at a time, under the id
+// of what gave it: a passkey's id, or any name the caller gives the 24 words.
 //
 // The hold owns the bytes it is given and zeroes them when it drops them. An action must never
 // change the seed's bytes: every later action reads the same ones. An action already running when the
@@ -63,6 +65,8 @@ export function createHold({ ms = HOLD_MS, page = globalThis as { addEventListen
   // Moves with every hold and drop: an unlock that began before one of them holds nothing.
   let epoch = 0
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** When the 15 minutes end, by the clock: a device asleep fires no timer, but its clock moves on. */
+  let until = 0
   const listeners = new Set<() => void>()
 
   function tell(): void {
@@ -78,8 +82,14 @@ export function createHold({ ms = HOLD_MS, page = globalThis as { addEventListen
   /** The 15 minutes started again. In Node the timer keeps no process alive. */
   function restart(): void {
     clearTimeout(timer)
+    until = Date.now() + ms
     timer = setTimeout(drop, ms)
     if (typeof timer === 'object') timer.unref?.()
+  }
+
+  /** The seed dropped if its 15 minutes ended while its timer could not fire, the device asleep. */
+  function expire(): void {
+    if (held && Date.now() >= until) drop()
   }
 
   function drop(): void {
@@ -114,10 +124,13 @@ export function createHold({ ms = HOLD_MS, page = globalThis as { addEventListen
     return h
   }
 
-  /** One unlock for `id`, shared by every call waiting on it. */
+  /** One unlock for `id`, under way from now and shared by every call waiting on it. */
   function unlockFor(id: string, unlock: () => Promise<Uint8Array>): Unlocking {
     const began = epoch
     const u: Unlocking = { id, waiters: 0, done: Promise.resolve(null as unknown as Held) }
+    // Under way before `unlock` is called: one that throws at once, before giving a promise, ends it
+    // there and then, and the next action asks again instead of finding this failure still under way.
+    unlocking = u
     u.done = (async () => {
       let seed: Uint8Array
       try {
@@ -141,6 +154,7 @@ export function createHold({ ms = HOLD_MS, page = globalThis as { addEventListen
       return await action(h.seed)
     } finally {
       h.using--
+      if (held === h) expire()
       if (held !== h) {
         if (h.using === 0) h.seed.fill(0)
       } else if (!quiet) restart()
@@ -148,6 +162,7 @@ export function createHold({ ms = HOLD_MS, page = globalThis as { addEventListen
   }
 
   async function withHeld<T>(id: string, unlock: () => Promise<Uint8Array>, action: (seed: Uint8Array) => Promise<T>): Promise<T> {
+    expire()
     let h: Held
     if (held?.id === id) {
       h = held
@@ -155,7 +170,7 @@ export function createHold({ ms = HOLD_MS, page = globalThis as { addEventListen
       restart()
     } else {
       if (held || (unlocking && unlocking.id !== id)) drop()
-      const u = (unlocking ??= unlockFor(id, unlock))
+      const u = unlocking ?? unlockFor(id, unlock)
       u.waiters++
       h = await u.done
     }
@@ -163,6 +178,7 @@ export function createHold({ ms = HOLD_MS, page = globalThis as { addEventListen
   }
 
   async function ifHeld<T>(id: string, action: (seed: Uint8Array) => Promise<T>): Promise<T | undefined> {
+    expire()
     if (held?.id !== id) return undefined
     held.using++
     return run(held, action, true)
@@ -172,8 +188,14 @@ export function createHold({ ms = HOLD_MS, page = globalThis as { addEventListen
   page.addEventListener?.('pagehide', drop)
 
   return {
-    isHeld: () => held !== null,
-    isHeldFor: (id) => held?.id === id,
+    isHeld: () => {
+      expire()
+      return held !== null
+    },
+    isHeldFor: (id) => {
+      expire()
+      return held?.id === id
+    },
     hold: (id, seed) => void take(id, seed, 0),
     drop,
     withHeld,

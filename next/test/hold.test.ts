@@ -1,7 +1,8 @@
 // The hold (inside/hold.ts), on a mock clock: the seed is held 15 minutes since the last action, each
 // action restarting them as it starts and as it ends; then dropped and zeroed, unless an action is
-// still using it, which finishes with it intact. Calls that overlap share one unlock, and a seed
-// dropped during the unlock is not held. What the page does by itself restarts nothing.
+// still using it, which finishes with it intact. The minutes are the clock's, time asleep included.
+// Calls that overlap share one unlock, and a seed dropped during the unlock is not held. What the
+// page does by itself restarts nothing.
 
 import assert from 'node:assert/strict'
 import { beforeEach, mock, test } from 'node:test'
@@ -66,6 +67,26 @@ test('a slow action restarts the 15 minutes as it ends', async () => {
   assert.ok(!hold.isHeld())
 })
 
+test('the 15 minutes are the clock’s: a device asleep fires no timer, and the seed is still dropped when next looked at', async () => {
+  mock.timers.reset()
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1765400000000 })
+  const hold = createHold()
+  const seed = seedOf(7)
+  hold.hold('a', seed)
+  // Asleep an hour: the clock moves on, and the timer, which counts only time awake, has not fired.
+  mock.timers.setTime(Date.now() + 4 * HOLD_MS)
+  assert.equal(await hold.ifHeld('a', async (s) => s[0]), undefined, 'what the page does by itself finds nothing held')
+  assert.ok(!hold.isHeld())
+  assert.ok(zeroed(seed))
+  let asked = 0
+  const unlock = async () => {
+    asked++
+    return seedOf(2)
+  }
+  assert.equal(await hold.withHeld('a', unlock, async (s) => s[0]), 2)
+  assert.equal(asked, 1, 'the passkey asked again')
+})
+
 test('two actions that overlap share one unlock', async () => {
   const hold = createHold()
   const unlocked = later<Uint8Array>()
@@ -80,6 +101,21 @@ test('two actions that overlap share one unlock', async () => {
   assert.deepEqual(await Promise.all([first, second]), [4, 4])
   assert.equal(asked, 1)
   assert.ok(hold.isHeldFor('a'))
+})
+
+test('an unlock that throws at once, before giving a promise, ends there: the next action asks again', async () => {
+  const hold = createHold()
+  const refused = (() => {
+    throw new Error('refused at once')
+  }) as unknown as () => Promise<Uint8Array>
+  await assert.rejects(hold.withHeld('a', refused, async () => 1), /refused at once/)
+  let asked = 0
+  const unlock = async () => {
+    asked++
+    return seedOf(2)
+  }
+  assert.equal(await hold.withHeld('a', unlock, async (s) => s[0]), 2)
+  assert.equal(asked, 1, 'asked, not handed the old failure')
 })
 
 test('a page closed during the unlock ends up holding nothing, and the seed that came is zeroed', async () => {

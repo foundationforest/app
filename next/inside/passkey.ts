@@ -83,13 +83,14 @@ export class NoAnswer extends Error {
 }
 
 /**
- * A passkey was made, and the ask for its secret that follows on some managers was closed. The passkey
- * stays: the caller keeps its id, and finding asks for it next time. Never a reason to make another.
+ * A passkey was made, and the ask for its secret that follows on some managers was closed or failed
+ * (`cause`, what it failed with). The passkey stays: the caller keeps its id, and finding asks for it
+ * next time. Never a reason to make another.
  */
 export class MadeNotOpened extends Error {
   readonly id: string
-  constructor(id: string) {
-    super('A passkey was made, but its secret was not given. Find it to open it.')
+  constructor(id: string, cause?: unknown) {
+    super('A passkey was made, but its secret was not given. Find it to open it.', { cause })
     this.name = 'MadeNotOpened'
     this.id = id
   }
@@ -265,13 +266,13 @@ export async function make({ exclude = [] }: { exclude?: readonly string[] } = {
   try {
     return await ask({ allow: [id] })
   } catch (err) {
-    // Closed: the passkey stays, and is found next time by its id. Not dropped, and never made again.
-    if (err instanceof NoAnswer) throw new MadeNotOpened(id)
     if (err instanceof NoPrf) {
       await dropPasskey(id)
       throw new NoPrf(true)
     }
-    throw err
+    // Closed, or failed any other way: the passkey stays, and is found next time by its id. Not
+    // dropped, and never made again, so its id is given back whatever stopped the ask.
+    throw new MadeNotOpened(id, err)
   }
 }
 

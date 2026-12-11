@@ -27,14 +27,16 @@ backup, checks, credits, conversations and the connector.
   - `make` excludes every passkey the device knows, so a manager that keeps one refuses. A manager
     that gives no secret has its new passkey dropped.
 - **Refused at once:** an app's own browser (Instagram's, TikTok's and the like), which reaches no
-  password manager, and a browser without PRF.
+  password manager, and a browser that says it has no PRF. One that says nothing is let try: a
+  passkey that gives no secret is refused then, and one just made is dropped.
 - **The 24 words:** the seed's 32 bytes in BIP39's English words, the standard's `exportWords` and
   `importWords`, the same words the running app shows.
 
 ## The hold
 
 After an unlock the seed stays in the page's memory for 15 minutes since the last action, or until
-the page closes. Then the passkey is asked again. Actions that start together share one unlock.
+the page closes. Then the passkey is asked again. The minutes are the clock's: a device asleep counts
+them too, though no timer fires while it sleeps. Actions that start together share one unlock.
 
 ## The keys of a profile
 

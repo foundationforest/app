@@ -234,6 +234,13 @@ test('make: the ask that follows, closed, leaves the passkey, its id given back 
   assert.equal(made(), 1)
 })
 
+test('make: the ask that follows failing any other way still gives back the passkey’s id, so it is never lost', async () => {
+  answers = [async () => credential(4), refused('AbortError')]
+  await assert.rejects(make(), (err: unknown) => err instanceof MadeNotOpened && err.id === 'BAQE' && (err.cause as DOMException).name === 'AbortError')
+  assert.deepEqual(dropped, [], 'not dropped')
+  assert.equal(made(), 1)
+})
+
 test('make: the ask that follows gives no secret either: the passkey is dropped', async () => {
   answers = [async () => credential(4), async () => credential(4)]
   await assert.rejects(make(), (err: unknown) => err instanceof NoPrf && err.made)

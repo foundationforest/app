@@ -3,7 +3,8 @@
 // how long each step takes. It writes to no host; it reads only GET / of the hosts in hosts.ts. It
 // keeps only the ids of the passkeys used here, which are not secret: finding asks for those, and
 // making excludes them. The seed is held in the page (inside/hold.ts), and every key is made from it
-// inside the action that needs it, so nothing secret outlives the hold.
+// inside the action that needs it and kept by nothing after it. Their bytes, and the words, are
+// never wiped: they stay in memory until the browser reuses it (README.md, Limits).
 
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
 import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
