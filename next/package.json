@@ -12,7 +12,7 @@
     "check": "tsc --noEmit",
     "test": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./test/no-skips.ts --test-reporter-destination=stderr test/*.test.ts",
     "build": "vite build",
-    "test:browser": "node --test --test-force-exit --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./test/no-skips.ts --test-reporter-destination=stderr test/browser/run.ts"
+    "test:browser": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./test/no-skips.ts --test-reporter-destination=stderr test/browser/run.ts"
   },
   "dependencies": {
     "@foundationforest/hosts": "file:standard/hosts",

@@ -5,26 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <title>Forest inside: test page</title>
-    <style>
-      body { font: 16px/1.4 system-ui, sans-serif; margin: 16px; max-width: 640px; }
-      button { display: block; width: 100%; font: inherit; padding: 12px; margin: 16px 0 4px; }
-      input { font: inherit; padding: 8px; width: 100%; box-sizing: border-box; }
-      pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f2f2f2; padding: 8px; margin: 0; min-height: 1em; }
-    </style>
+    <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <h1>Forest inside: test page</h1>
-    <p>Writes to no host. Nothing here is kept: the seed is held in this page for 15 minutes, then asked for again.</p>
+    <p>Writes to no host. It keeps only the ids of the passkeys used here, which are not secret. The seed is held in this page for 15 minutes, then asked for again.</p>
     <pre id="about"></pre>
 
-    <button id="get-in">Get in with a passkey (find or make)</button>
+    <button id="find">Find a passkey on this device</button>
+    <button id="ask">Ask for a passkey on any device</button>
     <button id="make">Make a new passkey (only if you have none)</button>
     <pre id="passkey"></pre>
 
     <button id="word">Show the first of the 24 words</button>
     <pre id="first-word"></pre>
 
-    <label for="label">Label</label>
+    <label for="label">Label (empty: the Profiles folder)</label>
     <input id="label" value="test/next" autocomplete="off" autocapitalize="none" spellcheck="false" />
     <button id="keys">Make the keys for this label</button>
     <pre id="keys-out"></pre>

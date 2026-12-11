@@ -2,11 +2,11 @@
 // compared: a profile's keys and words for a seed, and entries made on one side and checked on the
 // other. Values that hold a secret are compared by their SHA-256, never printed.
 
-import { RIGHTS, checkProfileSignature, giveNotes, keysOf, listKey, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
+import { checkProfileSignature, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
+import { exportWords, folderKey, importWords, knockKey } from '@foundationforest/keys'
 import { base64, hex } from '@scure/base'
 
-import { profileKeys, whose } from '../../inside/keys.ts'
-import { seedOfWords, wordsOf } from '../../inside/words.ts'
+import { listedKeys, profileKeys, whose } from '../../inside/keys.ts'
 
 const sha256 = async (bytes: Uint8Array) => hex.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))))
 
@@ -14,18 +14,19 @@ const sha256 = async (bytes: Uint8Array) => hex.encode(new Uint8Array(await cryp
 export async function summary(seedHex: string, label: string, start: number) {
   const seed = hex.decode(seedHex)
   const k = await profileKeys(seed, label, start)
-  const words = wordsOf(seed)
+  const words = exportWords(seed)
+  const knock = await knockKey(k.main.secret, 1)
   return {
-    words: await sha256(new TextEncoder().encode(words.join(' '))),
-    wordsBack: hex.encode(seedOfWords(words.join(' '))) === seedHex,
+    words: await sha256(new TextEncoder().encode(words)),
+    wordsBack: hex.encode(importWords(words)) === seedHex,
     profileId: k.profileId ?? null,
     folder: k.folder,
     main: { publicKey: hex.encode(k.main.publicKey), secret: await sha256(k.main.secret) },
     app: { id: k.app.id, signing: hex.encode(k.app.key.signing), encryption: await sha256(k.app.key.encryption), secret: await sha256(k.app.key.secret) },
-    spare: { id: k.spare.id, signing: hex.encode(k.spare.key.signing), encryption: await sha256(k.spare.key.encryption) },
-    knock: { count: k.knock.count, encryption: await sha256(k.knock.encryption), secret: await sha256(k.knock.secret) },
-    folderKey: { count: k.folderKey.count, key: await sha256(k.folderKey.key) },
-    whose: Object.fromEntries(await whose(k.main.secret, start, [k.spare.id, k.app.id])),
+    spare: k.spare ? { id: k.spare.id, signing: hex.encode(k.spare.key.signing), encryption: await sha256(k.spare.key.encryption) } : null,
+    knock: { encryption: await sha256(knock.encryption), secret: await sha256(knock.secret) },
+    folderKey: await sha256(await folderKey(k.main.secret, 1)),
+    whose: Object.fromEntries(await whose(k.main.secret, start, listedKeys(k))),
   }
 }
 
@@ -34,10 +35,9 @@ const TEXT = 'locked on one side, opened on the other'
 /** A first profile entry listing the app's key and the spare, and an entry the app's key locked: their bytes in base64. */
 export async function entriesMade(seedHex: string, label: string, start: number) {
   const k = await profileKeys(hex.decode(seedHex), label, start)
-  const all = [...RIGHTS]
-  const body = await giveNotes(k.main.secret, { hosts: ['https://host.example'], label, start, knock: await listKnock(k.main.secret, 1), folderKey: 1, keys: [listKey(k.app.key, k.app.id, all), listKey(k.spare.key, k.spare.id, all)] })
+  const body = await giveNotes(k.main.secret, { hosts: ['https://host.example'], label, start, knock: await listKnock(k.main.secret, 1), folderKey: 1, keys: listedKeys(k) })
   const profile = profileEntry(k.main, body, start)
-  const locked = await lockedEntry({ folder: k.folder, id: k.app.id, key: k.app.key }, 'test/locked', { text: TEXT }, start + 1, k.folderKey)
+  const locked = await lockedEntry({ folder: k.folder, id: k.app.id, key: k.app.key }, 'test/locked', { text: TEXT }, start + 1, { count: 1, key: await folderKey(k.main.secret, 1) })
   return { profile: base64.encode(profile.bytes), locked: base64.encode(locked.bytes) }
 }
 

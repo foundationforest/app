@@ -1,21 +1,26 @@
-// Getting in (inside/passkey.ts), against a stand-in for the browser's WebAuthn: the relying party
-// rule, the salt, and each way getIn goes. The browser test runs the same against Chromium's own
-// virtual passkey (test/browser/run.ts).
+// Getting in (inside/passkey.ts), against a stand-in for the browser's WebAuthn: the relying party,
+// the salt, what every ask and every make requires, the browsers refused, and every way a second
+// passkey could be made without the person choosing it. The browser test runs the same against
+// Chromium's own virtual passkey (test/browser/run.ts).
 
 import assert from 'node:assert/strict'
-import { afterEach, beforeEach, mock, test } from 'node:test'
+import { afterEach, beforeEach, test } from 'node:test'
 
-import { NoAnswer, NoPrf, OldBrowser, SALT, SameManager, getIn, inAppBrowser, make, rpId } from '../inside/passkey.ts'
+import { CannotLookQuietly, InAppBrowser, MadeNotOpened, NoAnswer, NoPrf, OldBrowser, SALT, SameManager, ask, askQuietly, find, inAppBrowser, make, passkeyName, rpId } from '../inside/passkey.ts'
 
-test('the relying party: app.forest.foundation on it and under it, else the page’s own host', () => {
+test('the relying party is the page’s own host, without a trailing dot', () => {
   assert.equal(rpId('app.forest.foundation'), 'app.forest.foundation')
-  assert.equal(rpId('test.app.forest.foundation'), 'app.forest.foundation')
-  assert.equal(rpId('a.b.app.forest.foundation'), 'app.forest.foundation')
-  assert.equal(rpId('xapp.forest.foundation'), 'xapp.forest.foundation')
-  assert.equal(rpId('forest.foundation'), 'forest.foundation')
-  assert.equal(rpId('app.forest.foundation.example.com'), 'app.forest.foundation.example.com')
+  assert.equal(rpId('app.forest.foundation.'), 'app.forest.foundation')
+  assert.equal(rpId('test.app.forest.foundation'), 'test.app.forest.foundation')
   assert.equal(rpId('my-preview.vercel.app'), 'my-preview.vercel.app')
   assert.equal(rpId('localhost'), 'localhost')
+})
+
+test('a passkey is named Forest on app.forest.foundation alone, Forest test anywhere else', () => {
+  assert.equal(passkeyName('app.forest.foundation'), 'Forest')
+  assert.equal(passkeyName('app.forest.foundation.'), 'Forest')
+  assert.equal(passkeyName('test.app.forest.foundation'), 'Forest test')
+  assert.equal(passkeyName('localhost'), 'Forest test')
 })
 
 test("the salt keeps the running app's bytes", () => {
@@ -25,6 +30,7 @@ test("the salt keeps the running app's bytes", () => {
 test('the browsers apps open links in are told apart', () => {
   assert.ok(inAppBrowser('Mozilla/5.0 (iPhone) Instagram 300.0'))
   assert.ok(inAppBrowser('Mozilla/5.0 [FBAN/FBIOS;FBAV/400.0]'))
+  assert.ok(inAppBrowser('Mozilla/5.0 (Linux; Android 14) TikTok 33.0 BytedanceWebview'))
   assert.ok(!inAppBrowser('Mozilla/5.0 (iPhone) Version/18.0 Mobile Safari/604.1'))
 })
 
@@ -35,28 +41,37 @@ let calls: Array<{ kind: 'get' | 'create'; options: Options }>
 let answers: Answer[]
 let capabilities: Record<string, boolean>
 let dropped: Array<{ rpId: string; credentialId: string }>
+let agent: string
 
-const secret = (byte: number) => new Uint8Array(32).fill(byte)
-const credential = (id: number, prf?: Uint8Array, attachment = 'platform') => ({
+const secret = (byte: number, length = 32) => new Uint8Array(length).fill(byte)
+/** A passkey's answer: its id bytes, the PRF secret if it gives one, where it is, and what create says of PRF. */
+const credential = (id: number, prf?: Uint8Array, { attachment = 'platform', enabled }: { attachment?: string; enabled?: boolean } = {}) => ({
   rawId: new Uint8Array([id, id, id]).buffer,
   authenticatorAttachment: attachment,
-  getClientExtensionResults: () => (prf ? { prf: { results: { first: prf } } } : {}),
+  getClientExtensionResults: () => ({ prf: { ...(enabled !== undefined && { enabled }), ...(prf && { results: { first: prf } }) } }),
 })
 const refused = (name: string) => () => Promise.reject(new DOMException('no', name))
+const closedAfter = (ms: number) => () => new Promise((_, reject) => setTimeout(() => reject(new DOMException('closed', 'NotAllowedError')), ms))
+const host = (hostname: string) => Object.defineProperty(globalThis, 'location', { value: { hostname }, configurable: true })
+const made = () => calls.filter((c) => c.kind === 'create').length
+const prfSalt = (options: Options) => (options.publicKey!.extensions as { prf: { eval: { first: Uint8Array } } }).prf.eval.first
+const ids = (list: unknown) => (list as Array<{ id: Uint8Array }>).map((c) => [...c.id])
 
 beforeEach(() => {
   calls = []
   answers = []
   capabilities = {}
   dropped = []
+  agent = 'Mozilla/5.0 Chrome/140.0'
   const next = (kind: 'get' | 'create') => (options: Options) => {
     calls.push({ kind, options })
     const answer = answers.shift()
     if (!answer) throw new Error(`no answer left for ${kind}`)
     return answer(options)
   }
-  Object.defineProperty(globalThis, 'location', { value: { hostname: 'test.app.forest.foundation' }, configurable: true })
+  host('app.forest.foundation')
   Object.defineProperty(globalThis.navigator, 'credentials', { value: { get: next('get'), create: next('create') }, configurable: true })
+  Object.defineProperty(globalThis.navigator, 'userAgent', { get: () => agent, configurable: true })
   Object.defineProperty(globalThis, 'PublicKeyCredential', {
     value: {
       getClientCapabilities: async () => capabilities,
@@ -67,77 +82,167 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  mock.restoreAll()
   for (const name of ['location', 'PublicKeyCredential']) Reflect.deleteProperty(globalThis, name)
-  Reflect.deleteProperty(globalThis.navigator, 'credentials')
+  for (const name of ['credentials', 'userAgent']) Reflect.deleteProperty(globalThis.navigator, name)
 })
 
-test('a browser that looks quietly: a passkey this device holds answers, and nothing is made', async () => {
+test('every passkey function refuses an app’s own browser and a browser without PRF, before asking anything', async () => {
+  const all = { find: () => find(), findKnown: () => find({ known: ['AQEB'] }), ask: () => ask(), askQuietly: () => askQuietly(), make: () => make() }
+  agent = 'Mozilla/5.0 (iPhone) Instagram 300.0'
+  for (const [name, run] of Object.entries(all)) await assert.rejects(run(), InAppBrowser, name)
+  agent = 'Mozilla/5.0 Chrome/140.0'
+  capabilities = { 'extension:prf': false }
+  for (const [name, run] of Object.entries(all)) await assert.rejects(run(), OldBrowser, name)
+  assert.equal(calls.length, 0)
+})
+
+test('find, knowing no passkey, looks quietly: one this device holds answers, after the device’s unlock', async () => {
   capabilities = { immediateGet: true }
   answers = [async () => credential(1, secret(5))]
-  const got = await getIn()
-  assert.deepEqual(got.seed, secret(5))
-  assert.equal(got.made, undefined)
+  const got = await find()
+  assert.deepEqual(got!.seed, secret(5))
+  assert.equal(got!.id, 'AQEB')
   assert.equal(calls.length, 1)
   const { options } = calls[0]!
   assert.equal(options.uiMode, 'immediate')
   assert.equal(options.publicKey!.rpId, 'app.forest.foundation')
+  assert.equal(options.publicKey!.userVerification, 'required')
   assert.equal(options.publicKey!.allowCredentials, undefined, 'a quiet ask names no passkey')
-  assert.deepEqual((options.publicKey!.extensions as { prf: { eval: { first: Uint8Array } } }).prf.eval.first, SALT)
+  assert.deepEqual(prfSalt(options), SALT)
 })
 
-test('a browser that looks quietly and finds none at once: a passkey is made, for app.forest.foundation', async () => {
+test('find, knowing passkeys, asks for those only, in the browser’s own window; closed, it finds none', async () => {
   capabilities = { immediateGet: true }
-  answers = [refused('NotAllowedError'), async () => credential(2, secret(6))]
-  const got = await getIn()
-  assert.equal(got.made, true)
-  assert.deepEqual(got.seed, secret(6))
-  assert.equal(calls[1]!.kind, 'create')
-  assert.deepEqual(calls[1]!.options.publicKey!.rp, { id: 'app.forest.foundation', name: 'Forest' })
+  answers = [async () => credential(1, secret(5))]
+  assert.deepEqual((await find({ known: ['AQEB', 'AgIC'] }))!.seed, secret(5))
+  const { options } = calls[0]!
+  assert.equal(options.uiMode, undefined, 'not quiet: a quiet ask takes no list')
+  assert.deepEqual(ids(options.publicKey!.allowCredentials), [
+    [1, 1, 1],
+    [2, 2, 2],
+  ])
+  assert.equal(options.publicKey!.userVerification, 'required')
+  answers = [refused('NotAllowedError')]
+  assert.equal(await find({ known: ['AQEB'] }), null)
+  assert.equal(made(), 0)
 })
 
-test('a sign-in window the person closed makes nothing', async () => {
+test('no second passkey from finding: a private window finds none, and nothing is made', async () => {
   capabilities = { immediateGet: true }
-  let now = 0
-  mock.method(performance, 'now', () => now)
-  answers = [
-    () => {
-      now += 1500
-      return Promise.reject(new DOMException('closed', 'NotAllowedError'))
-    },
-  ]
-  await assert.rejects(getIn(), NoAnswer)
-  assert.equal(calls.length, 1)
+  answers = [refused('NotAllowedError')]
+  assert.equal(await find(), null)
+  assert.equal(made(), 0)
 })
 
-test('a browser that cannot look quietly shows its sheet for any passkey; none answering says so', async () => {
-  answers = [async () => credential(3, secret(7), 'cross-platform')]
-  const got = await getIn()
+test('no second passkey from finding: a passkey on another device is not found here, and asking finds it there', async () => {
+  capabilities = { immediateGet: true }
+  answers = [refused('NotAllowedError'), async () => credential(3, secret(7), { attachment: 'cross-platform' })]
+  assert.equal(await find(), null)
+  const got = await ask()
   assert.deepEqual(got.seed, secret(7))
   assert.equal(got.elsewhere, true)
-  assert.equal(calls[0]!.options.uiMode, undefined)
+  assert.equal(calls[1]!.options.uiMode, undefined)
+  assert.equal(calls[1]!.options.publicKey!.allowCredentials, undefined, 'any Forest passkey may answer')
+  assert.equal(made(), 0)
+})
+
+test('no second passkey from finding: a sign-in window closed fast, or slowly, finds none, and nothing is made', async () => {
+  capabilities = { immediateGet: true }
+  answers = [closedAfter(5)]
+  assert.equal(await find(), null)
+  answers = [closedAfter(50)]
+  assert.equal(await find(), null)
+  answers = [closedAfter(5)]
+  assert.equal(await find({ known: ['AQEB'] }), null)
+  assert.equal(made(), 0)
+})
+
+test('find where the browser cannot look quietly, knowing no passkey: it says so, asks nothing and makes nothing', async () => {
+  await assert.rejects(find(), CannotLookQuietly)
+  assert.equal(calls.length, 0)
+})
+
+test('ask: the sheet, for any Forest passkey or the ones named, after the device’s unlock; closed, no answer', async () => {
+  answers = [async () => credential(4, secret(8))]
+  assert.deepEqual((await ask()).seed, secret(8))
+  assert.equal(calls[0]!.options.publicKey!.userVerification, 'required')
+  assert.deepEqual(prfSalt(calls[0]!.options), SALT)
   answers = [refused('NotAllowedError')]
-  await assert.rejects(getIn(), NoAnswer)
+  await assert.rejects(ask(), NoAnswer)
+  answers = [async () => null]
+  await assert.rejects(ask(), NoAnswer)
 })
 
-test('a manager that gives the secret only when asked: one ask follows, naming the passkey made', async () => {
-  answers = [async () => credential(4), async () => credential(4, secret(8))]
-  const got = await make()
-  assert.deepEqual(got.seed, secret(8))
+test('a secret that is not 32 bytes is no seed', async () => {
+  capabilities = { immediateGet: true }
+  answers = [async () => credential(1, secret(5, 16))]
+  await assert.rejects(find(), (err: unknown) => err instanceof NoPrf && !err.made)
+  answers = [async () => credential(1, secret(5, 64))]
+  await assert.rejects(ask(), NoPrf)
+  answers = [async () => credential(1)]
+  await assert.rejects(ask(), NoPrf)
+})
+
+test('make: named for its host, a resident key, the device’s unlock, the passkeys known excluded, the salt', async () => {
+  answers = [async () => credential(2, secret(6))]
+  assert.deepEqual((await make({ exclude: ['AQEB'] })).seed, secret(6))
+  const options = calls[0]!.options.publicKey!
+  assert.deepEqual(options.rp, { id: 'app.forest.foundation', name: 'Forest' })
+  const user = options.user as { name: string; displayName: string }
+  assert.deepEqual([user.name, user.displayName], ['Forest', 'Forest'])
+  assert.deepEqual(options.authenticatorSelection, { residentKey: 'required', requireResidentKey: true, userVerification: 'required' })
+  assert.deepEqual(ids(options.excludeCredentials), [[1, 1, 1]])
+  assert.deepEqual(prfSalt(calls[0]!.options), SALT)
+
+  host('localhost')
+  answers = [async () => credential(3, secret(7))]
+  await make()
+  const there = calls[1]!.options.publicKey!
+  assert.deepEqual(there.rp, { id: 'localhost', name: 'Forest test' })
+  const thereUser = there.user as { name: string; displayName: string }
+  assert.deepEqual([thereUser.name, thereUser.displayName], ['Forest test', 'Forest test'])
+  assert.equal(there.excludeCredentials, undefined)
+})
+
+test('make: a different user id every time', async () => {
+  answers = [async () => credential(2, secret(6)), async () => credential(3, secret(7))]
+  await make()
+  await make()
+  const [a, b] = calls.map((c) => (c.options.publicKey!.user as { id: Uint8Array }).id)
+  assert.equal(a!.length, 16)
+  assert.notDeepEqual([...a!], [...b!])
+})
+
+test('make: a manager that gives the secret only when asked gets one ask, naming the passkey made', async () => {
+  answers = [async () => credential(4, undefined, { enabled: true }), async () => credential(4, secret(8))]
+  assert.deepEqual((await make()).seed, secret(8))
   assert.equal(calls[1]!.kind, 'get')
-  assert.equal((calls[1]!.options.publicKey!.allowCredentials as unknown[]).length, 1)
+  assert.deepEqual(ids(calls[1]!.options.publicKey!.allowCredentials), [[4, 4, 4]])
 })
 
-test('a manager that never gives it: the passkey is dropped, and the person told', async () => {
+test('make: a manager that says it gives no secret has the passkey dropped at once, with no second prompt', async () => {
+  answers = [async () => credential(4, undefined, { enabled: false })]
+  await assert.rejects(make(), (err: unknown) => err instanceof NoPrf && err.made)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(dropped, [{ rpId: 'app.forest.foundation', credentialId: 'BAQE' }])
+})
+
+test('make: the ask that follows, closed, leaves the passkey, its id given back to be found later', async () => {
+  answers = [async () => credential(4), refused('NotAllowedError')]
+  await assert.rejects(make(), (err: unknown) => err instanceof MadeNotOpened && err.id === 'BAQE')
+  assert.deepEqual(dropped, [], 'not dropped')
+  assert.equal(made(), 1)
+})
+
+test('make: the ask that follows gives no secret either: the passkey is dropped', async () => {
   answers = [async () => credential(4), async () => credential(4)]
   await assert.rejects(make(), (err: unknown) => err instanceof NoPrf && err.made)
   assert.deepEqual(dropped, [{ rpId: 'app.forest.foundation', credentialId: 'BAQE' }])
 })
 
-test('a manager that keeps one already refuses another; an old browser is told', async () => {
+test('make: a manager that keeps one of the passkeys excluded refuses another; one closed is no answer', async () => {
   answers = [refused('InvalidStateError')]
   await assert.rejects(make({ exclude: ['BAQE'] }), SameManager)
-  assert.equal((calls[0]!.options.publicKey!.excludeCredentials as unknown[]).length, 1)
-  capabilities = { 'extension:prf': false }
-  await assert.rejects(getIn(), OldBrowser)
+  answers = [refused('NotAllowedError')]
+  await assert.rejects(make(), NoAnswer)
 })

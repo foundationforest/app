@@ -1,19 +1,16 @@
 // Getting in: the seed is a passkey's PRF secret (the WebAuthn PRF extension) for one fixed salt,
 // which the person's password manager gives only after their device's unlock: the same 32 bytes
 // every time for the same passkey, on every device it syncs to. No server checks these passkeys: the
-// challenge is random and nobody reads the signature; only the PRF secret is used. The seed is then
-// held in the page's memory (hold.ts), never stored.
+// challenge is random and nobody reads the signature; only the PRF secret is used.
 //
-// The relying party is app.forest.foundation on that host and on any host under it, so a passkey
-// made for the running app gives the same seed on a test address under it; anywhere else (a
-// preview, localhost) it is the page's own host, whose passkeys are its own. So any page served from
-// a host under app.forest.foundation can ask for the seed: that name holds our own deploys only.
+// The relying party is the page's own host. On app.forest.foundation that gives the passkeys people
+// already have; anywhere else, passkeys of that host's own, named "Forest test".
 //
-// Finding one or making one (`getIn`): where the browser can look quietly (Chrome's immediate
-// mediation), a passkey this device's managers hold answers, and none answers at once with nothing
-// shown, so a new one is made in the same gesture. Where it cannot, `ask` shows the browser's sheet,
-// which also offers a passkey on another device through its QR code; a browser can't tell a closed
-// sheet from no passkey, so making one is then the person's own choice (`make`).
+// One person, one seed, so nothing here makes a second passkey on its own. `find` only finds: the
+// passkeys this device knows, by their ids, or, knowing none, one this device's managers hold,
+// looked for quietly. Finding none, it says so and stops. What comes next is the caller's choice:
+// `ask`, whose sheet also reaches a passkey on another device, or `make`, which every passkey this
+// device knows refuses.
 
 import { base64urlnopad } from '@scure/base'
 
@@ -24,12 +21,23 @@ import { base64urlnopad } from '@scure/base'
  */
 export const SALT = new TextEncoder().encode('forest-seed-v1')
 
-/** The app's own host, and the relying party of every page on it or under it. */
+/** The app's own host: the only one whose passkeys are named Forest. */
 export const APP_HOST = 'app.forest.foundation'
 
-/** The relying party for a page on `hostname`: app.forest.foundation on that host and any under it, else the host itself. */
+/** The relying party for a page on `hostname`: that host, without a trailing dot. */
 export function rpId(hostname: string = globalThis.location?.hostname ?? ''): string {
-  return hostname === APP_HOST || hostname.endsWith(`.${APP_HOST}`) ? APP_HOST : hostname
+  return hostname.replace(/\.$/, '')
+}
+
+/** The name a new passkey gets on `host`: Forest on the app's own host, else Forest test, so nobody takes one for the other. */
+export const passkeyName = (host: string = rpId()): string => (rpId(host) === APP_HOST ? 'Forest' : 'Forest test')
+
+/** This page is open in an app's own browser, which reaches no password manager. */
+export class InAppBrowser extends Error {
+  constructor() {
+    super('Passkeys cannot work in an app’s own browser. Open this page in your browser.')
+    this.name = 'InAppBrowser'
+  }
 }
 
 /** This browser cannot ask a passkey for its PRF secret at all. */
@@ -40,7 +48,15 @@ export class OldBrowser extends Error {
   }
 }
 
-/** The passkey's manager gives no PRF secret: the passkey made there was dropped (`made`), or one asked for gave none. */
+/** The browser cannot look for a passkey quietly, and this device knows none: only asking can find one. */
+export class CannotLookQuietly extends Error {
+  constructor() {
+    super('This browser cannot look for a passkey quietly. Ask for one instead.')
+    this.name = 'CannotLookQuietly'
+  }
+}
+
+/** The passkey's manager gives no 32-byte PRF secret: the passkey made there was dropped (`made`), or one asked for gave none. */
 export class NoPrf extends Error {
   readonly made: boolean
   constructor(made: boolean) {
@@ -66,13 +82,26 @@ export class NoAnswer extends Error {
   }
 }
 
+/**
+ * A passkey was made, and the ask for its secret that follows on some managers was closed. The passkey
+ * stays: the caller keeps its id, and finding asks for it next time. Never a reason to make another.
+ */
+export class MadeNotOpened extends Error {
+  readonly id: string
+  constructor(id: string) {
+    super('A passkey was made, but its secret was not given. Find it to open it.')
+    this.name = 'MadeNotOpened'
+    this.id = id
+  }
+}
+
 /** A passkey's answer: the seed it gave, its id as a device keeps it, and, when the browser says so, that it answered from another device (a phone through the sheet's QR code, or a security key). */
 export type Passkey = { seed: Uint8Array; id: string; elsewhere?: true }
 
-/** A passkey's id as a device keeps it and a manager is told it: base64url, no padding. */
+/** A passkey's id as a device keeps it and a manager is told it: base64url, no padding. Not secret. */
 export const idText = (id: Uint8Array): string => base64urlnopad.encode(id)
 const idBytes = (text: string): Uint8Array<ArrayBuffer> => new Uint8Array(base64urlnopad.decode(text))
-const descriptors = (ids: string[]) => ids.map((id) => ({ type: 'public-key' as const, id: idBytes(id) }))
+const descriptors = (ids: readonly string[]) => ids.map((id) => ({ type: 'public-key' as const, id: idBytes(id) }))
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n))
 
 type Capabilities = Record<string, boolean>
@@ -95,22 +124,29 @@ const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|BytedanceWebview|musical_ly|Tik
 /** Whether `agent` is one of those apps' own browsers. */
 export const inAppBrowser = (agent: string = globalThis.navigator?.userAgent ?? ''): boolean => IN_APP.test(agent)
 
-/** Whether a Forest passkey can work in this browser: WebAuthn with PRF, not inside another app. */
+/** Whether a Forest passkey can work in this browser: not inside another app, and WebAuthn with PRF. */
 export async function passkeysWork(): Promise<boolean> {
   return !inAppBrowser() && !(await oldBrowser())
 }
 
-/** The seed from a PRF secret: its 32 bytes, not copied, so zeroing the seed zeroes them. */
+/** What every passkey function does first: refuse an app's own browser and a browser without PRF. */
+async function refuseBrowsersThatCannot(): Promise<void> {
+  if (inAppBrowser()) throw new InAppBrowser()
+  if (await oldBrowser()) throw new OldBrowser()
+}
+
+/** The seed from a PRF secret: its 32 bytes, not copied, so zeroing the seed zeroes them. Any other length is no seed. */
 function seedOf(secret: BufferSource): Uint8Array {
   const seed = ArrayBuffer.isView(secret) ? new Uint8Array(secret.buffer, secret.byteOffset, secret.byteLength) : new Uint8Array(secret)
   if (seed.length !== 32) throw new NoPrf(false)
   return seed
 }
 
-const prfOf = (credential: Credential | null) => (credential as PublicKeyCredential | null)?.getClientExtensionResults().prf?.results?.first
+type PrfOutput = { enabled?: boolean; results?: { first?: BufferSource } }
+const prfOf = (credential: Credential): PrfOutput | undefined => (credential as PublicKeyCredential).getClientExtensionResults().prf as PrfOutput | undefined
 
 /** What a Forest passkey is asked: its PRF secret for the salt, after the device's unlock; `allow`, the passkeys that may answer, else any. */
-const asking = (allow?: string[]): PublicKeyCredentialRequestOptions => ({
+const asking = (allow?: readonly string[]): PublicKeyCredentialRequestOptions => ({
   rpId: rpId(),
   challenge: random(32),
   ...(allow?.length && { allowCredentials: descriptors(allow) }),
@@ -121,20 +157,26 @@ const asking = (allow?: string[]): PublicKeyCredentialRequestOptions => ({
 /** Whether a passkey answered from another device: its authenticatorAttachment is cross-platform, so it isn't on this one. */
 const elsewhere = (credential: Credential): boolean => (credential as PublicKeyCredential).authenticatorAttachment === 'cross-platform'
 
-/** A passkey's answer: its seed, its id, and whether it answered from another device. None, or no PRF secret, says so. */
-function answerOf(credential: Credential | null): Passkey {
-  if (!credential) throw new NoAnswer()
-  const first = prfOf(credential)
+/** A passkey's answer: its seed, its id, and whether it answered from another device. No PRF secret says so. */
+function answerOf(credential: Credential): Passkey {
+  const first = prfOf(credential)?.results?.first
   if (!first) throw new NoPrf(false)
   return { seed: seedOf(first), id: idText(new Uint8Array((credential as PublicKeyCredential).rawId)), ...(elsewhere(credential) && { elsewhere: true as const }) }
 }
 
-/** The seed, from a Forest passkey, after the device's unlock. `allow` names the passkeys that may answer; left out, any Forest passkey the person holds may. */
-export async function ask({ allow }: { allow?: string[] } = {}): Promise<Passkey> {
-  if (await oldBrowser()) throw new OldBrowser()
+const notAllowed = (err: unknown): boolean => err instanceof DOMException && err.name === 'NotAllowedError'
+
+/**
+ * The seed, from a Forest passkey, after the device's unlock, through the browser's sheet, which also
+ * offers a passkey on another device (a phone through its QR code, or a security key). `allow` names
+ * the passkeys that may answer; left out, any Forest passkey of this relying party may.
+ */
+export async function ask({ allow }: { allow?: readonly string[] } = {}): Promise<Passkey> {
+  await refuseBrowsersThatCannot()
   const credential = await navigator.credentials.get({ publicKey: asking(allow) }).catch((err: unknown) => {
-    throw err instanceof DOMException && err.name === 'NotAllowedError' ? new NoAnswer() : err
+    throw notAllowed(err) ? new NoAnswer() : err
   })
+  if (!credential) throw new NoAnswer()
   return answerOf(credential)
 }
 
@@ -144,46 +186,58 @@ export async function quietWorks(): Promise<boolean> {
 }
 
 /**
- * How long the browser may take to say it holds none and still mean none was there: past about a
- * second, it showed its own sign-in window, and the person closed it.
- */
-export const CLOSED_AFTER_MS = 1000
-
-/**
  * A Forest passkey this device's managers hold, asked quietly (`uiMode: 'immediate'`, beside
  * `publicKey`, where the browser reads it): with one, the browser's own sign-in window offers it;
- * with none, NotAllowedError at once and nothing shown, as a private window always answers. No list
- * of passkeys, which makes it fail. It uses up none of the person's gesture, so a passkey can be made
- * in the same one. Gives back the passkey, or, for none, how long the browser took to say so.
+ * with none, it answers at once and shows nothing, as a private window always does. It takes no list
+ * of passkeys (Chromium refuses one). None, or a sign-in window the person closed, is null: a browser
+ * can't tell them apart, so neither is a reason to make one.
  */
-export async function askQuietly(): Promise<Passkey | { none: number }> {
-  const began = performance.now()
+export async function askQuietly(): Promise<Passkey | null> {
+  await refuseBrowsersThatCannot()
   const options = { publicKey: asking(), uiMode: 'immediate' } as CredentialRequestOptions
   let credential: Credential | null
   try {
     credential = await navigator.credentials.get(options)
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'NotAllowedError') return { none: performance.now() - began }
+    if (notAllowed(err)) return null
     throw err
   }
-  if (!credential) return { none: performance.now() - began }
-  return answerOf(credential)
+  return credential ? answerOf(credential) : null
 }
 
 /**
- * A new passkey, named Forest, and its seed. Some managers give the PRF secret as the passkey is
- * made; the others (Safari's) only when it is asked for, so one ask follows, naming it. Where neither
- * gives it, the manager is asked to drop it. `exclude`, the passkeys this device knows, makes a
- * manager that keeps one of them refuse.
+ * Finding a passkey, never making one. With `known`, the ids of the passkeys this device used, only
+ * those are asked for, through the browser's own window: a quiet ask can't name them. Knowing none, a
+ * passkey this device's managers hold is looked for quietly, where the browser can; where it can't,
+ * `CannotLookQuietly`. Null is none here, or a window the person closed.
  */
-export async function make({ exclude = [] }: { exclude?: string[] } = {}): Promise<Passkey> {
-  if (await oldBrowser()) throw new OldBrowser()
+export async function find({ known = [] }: { known?: readonly string[] } = {}): Promise<Passkey | null> {
+  await refuseBrowsersThatCannot()
+  if (known.length) {
+    return ask({ allow: known }).catch((err: unknown) => {
+      if (err instanceof NoAnswer) return null
+      throw err
+    })
+  }
+  if (!(await quietWorks())) throw new CannotLookQuietly()
+  return askQuietly()
+}
+
+/**
+ * A new passkey and its seed, made only when the person chose to. `exclude`, every passkey this
+ * device knows, makes a manager that keeps one of them refuse (`SameManager`). Some managers give the
+ * PRF secret as the passkey is made; the others (Safari's) only when it is asked for, so one ask
+ * follows, naming it. A manager that says it gives none has the passkey dropped at once.
+ */
+export async function make({ exclude = [] }: { exclude?: readonly string[] } = {}): Promise<Passkey> {
+  await refuseBrowsersThatCannot()
+  const name = passkeyName()
   const credential = await navigator.credentials
     .create({
       publicKey: {
-        rp: { id: rpId(), name: 'Forest' },
-        // A user id of its own, at random: a manager replaces a passkey made again with the same one.
-        user: { id: random(16), name: 'Forest', displayName: 'Forest' },
+        rp: { id: rpId(), name },
+        // A user id of its own, at random, every time: a manager replaces a passkey made again with the same one.
+        user: { id: random(16), name, displayName: name },
         challenge: random(32),
         pubKeyCredParams: [
           { type: 'public-key', alg: -7 },
@@ -196,20 +250,28 @@ export async function make({ exclude = [] }: { exclude?: string[] } = {}): Promi
       },
     })
     .catch((err: unknown) => {
-      if (err instanceof DOMException && err.name === 'NotAllowedError') throw new NoAnswer()
+      if (notAllowed(err)) throw new NoAnswer()
       if (err instanceof DOMException && err.name === 'InvalidStateError') throw new SameManager()
       throw err
     })
   if (!credential) throw new NoAnswer()
   const id = idText(new Uint8Array((credential as PublicKeyCredential).rawId))
-  const first = prfOf(credential)
-  if (first) return { seed: seedOf(first), id, ...(elsewhere(credential) && { elsewhere: true as const }) }
+  const prf = prfOf(credential)
+  if (prf?.enabled === false) {
+    await dropPasskey(id)
+    throw new NoPrf(true)
+  }
+  if (prf?.results?.first) return { seed: seedOf(prf.results.first), id, ...(elsewhere(credential) && { elsewhere: true as const }) }
   try {
     return await ask({ allow: [id] })
   } catch (err) {
-    if (!(err instanceof NoPrf)) throw err
-    await dropPasskey(id)
-    throw new NoPrf(true)
+    // Closed: the passkey stays, and is found next time by its id. Not dropped, and never made again.
+    if (err instanceof NoAnswer) throw new MadeNotOpened(id)
+    if (err instanceof NoPrf) {
+      await dropPasskey(id)
+      throw new NoPrf(true)
+    }
+    throw err
   }
 }
 
@@ -217,18 +279,4 @@ export async function make({ exclude = [] }: { exclude?: string[] } = {}): Promi
 export async function dropPasskey(id: string): Promise<void> {
   const signals = globalThis.PublicKeyCredential as { signalUnknownCredential?: (o: { rpId: string; credentialId: string }) => Promise<void> } | undefined
   await signals?.signalUnknownCredential?.({ rpId: rpId(), credentialId: id }).catch(() => undefined)
-}
-
-/**
- * Getting in: a Forest passkey found, or made now (`made`). Where the browser looks quietly, one this
- * device's managers hold answers, and with none a new one is made at once; a sign-in window the
- * person closed (the quiet ask answering after `CLOSED_AFTER_MS`) makes none. Where it cannot look
- * quietly, the browser's sheet asks for any Forest passkey, and none answering is `NoAnswer`.
- */
-export async function getIn(): Promise<Passkey & { made?: true }> {
-  if (!(await quietWorks())) return ask()
-  const found = await askQuietly()
-  if (!('none' in found)) return found
-  if (found.none > CLOSED_AFTER_MS) throw new NoAnswer()
-  return { ...(await make()), made: true }
 }

@@ -8,13 +8,18 @@
 # Chromium and every system package it needs come installed, so no run waits on Ubuntu's package
 # servers, which once failed every install for over half an hour. --ipc=host, as Playwright asks of
 # Docker, so Chromium has the shared memory it needs.
+#
+# A change that touches only the rebuild (next/, its workflow next.yml) or .claude/ runs none of
+# this: nothing of the running app changed. next.yml checks next/.
 
 name: checks
 
 on:
   pull_request:
+    paths-ignore: ['next/**', '.github/workflows/next.yml', '.claude/**']
   push:
     branches: [main]
+    paths-ignore: ['next/**', '.github/workflows/next.yml', '.claude/**']
   workflow_call:
     inputs:
       ref:
