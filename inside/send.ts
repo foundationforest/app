@@ -1,5 +1,5 @@
 // Sending to hosts, one step at a time. Every step that writes (starting a folder, writing its
-// entries, closing it, moving it, a backup's add) runs whole before the next begins, on this device:
+// entries, ending a key, closing it, a backup's add and remove) runs whole before the next begins:
 // it reads what it builds on, then writes, and no other step of this device writes in between. So a
 // step never builds on what this device itself is changing, and each request carries one folder's
 // entries. Nothing waits between steps. The standard's `write` sends each request, as it is: it

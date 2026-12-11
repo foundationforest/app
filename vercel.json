@@ -3,7 +3,11 @@
   "installCommand": "./standard.sh && npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "test-page/dist",
-  "rewrites": [{ "source": "/([^.]*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/test", "destination": "/test/index.html" },
+    { "source": "/test/", "destination": "/test/index.html" },
+    { "source": "/([^.]*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

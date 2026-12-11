@@ -1,4 +1,4 @@
-// Getting in: the seed is a passkey's PRF secret (the WebAuthn PRF extension) for one fixed salt,
+// Getting in: a passkey's secret is its PRF output (the WebAuthn PRF extension) for one fixed salt,
 // which the person's password manager gives only after their device's unlock: the same 32 bytes
 // every time for the same passkey, on every device it syncs to. No server checks these passkeys: the
 // challenge is random and nobody reads the signature; only the PRF secret is used.
@@ -13,14 +13,16 @@
 // device knows refuses.
 //
 // A passkey is of one of two kinds, and says which in its user handle, which every sign-in gives
-// back: a main passkey, whose seed is the person's seed, or a backup, whose seed opens only a folder
-// that holds the person's seed (backup.ts). Where a manager gives no handle, the kind this device
-// kept beside the passkey's id is used; with neither, the passkey is refused, never guessed.
+// back: a main passkey, whose secret is the person's seed, or a backup, whose secret opens only a
+// folder that holds the person's seed (backup.ts). So a passkey gives a secret, and only unlocking
+// (unlock.ts) gives the seed. A handle in no form this code makes is refused; only where a manager
+// gives no handle at all is the kind this device kept beside the passkey's id used. With neither,
+// the passkey is refused, never guessed.
 
 import { base64urlnopad } from '@scure/base'
 
 /**
- * The PRF salt. Its bytes never change: the same passkey must give the same seed on every device and
+ * The PRF salt. Its bytes never change: the same passkey must give the same secret on every device and
  * at every visit. "v1" is part of the bytes, not a version of this code.
  */
 export const SALT = new TextEncoder().encode('forest-seed-v1')
@@ -33,7 +35,7 @@ export function rpId(hostname: string = globalThis.location?.hostname ?? ''): st
   return hostname.replace(/\.$/, '')
 }
 
-/** What a passkey is for: `main`, the person's seed; `backup`, a seed that opens only a folder holding the person's seed. */
+/** What a passkey is for: `main`, its secret the person's seed; `backup`, its secret opening only a folder that holds the person's seed. */
 export const KINDS = ['main', 'backup'] as const
 export type Kind = (typeof KINDS)[number]
 
@@ -70,13 +72,18 @@ const two = (n: number) => String(n).padStart(2, '0')
 export const dayOf = (d: Date): string => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
 
 /**
- * The name a new passkey gets on `host`: Forest on the app's own host, else Forest test, so nobody
- * takes one for the other; a backup's adds "backup" and the day it was made, so a person tells their
- * backups apart in their password manager.
+ * The name of the relying party on `host`: Forest on the app's own host, else Forest test, so nobody
+ * takes one for the other. Always one of the two, so a manager files every Forest passkey together.
+ */
+export const rpName = (host: string = rpId()): string => (rpId(host) === APP_HOST ? 'Forest' : 'Forest test')
+
+/**
+ * The user's name a new passkey gets on `host`: the relying party's name for a main passkey; for a
+ * backup, that name, "backup" and the day it was made, so a person tells their backups apart in
+ * their password manager.
  */
 export function passkeyName(host: string = rpId(), kind: Kind = 'main', now: Date = new Date()): string {
-  const name = rpId(host) === APP_HOST ? 'Forest' : 'Forest test'
-  return kind === 'main' ? name : `${name} backup ${dayOf(now)}`
+  return kind === 'main' ? rpName(host) : `${rpName(host)} backup ${dayOf(now)}`
 }
 
 /** This page is open in an app's own browser, which reaches no password manager. */
@@ -124,16 +131,18 @@ export class SameManager extends Error {
 /**
  * A passkey made before the rebuild, by the old app or by this test page before kinds: its handle is
  * the old form, so it cannot say what it is. Refused, and not dropped: the person removes it at their
- * manager.
+ * manager, by its id, then makes a new one.
  */
 export class MadeBeforeRebuild extends Error {
-  constructor() {
-    super('This passkey was made before the rebuild. Use one made since, or make one.')
+  readonly id: string
+  constructor(id: string) {
+    super('This passkey was made before the rebuild. Remove it at your password manager, then make a new one.')
     this.name = 'MadeBeforeRebuild'
+    this.id = id
   }
 }
 
-/** A passkey whose kind neither its handle nor this device's list says: refused, never guessed. */
+/** A passkey whose handle is in no form this code makes, or, with no handle, whose kind this device did not keep: refused, never guessed. */
 export class NoKind extends Error {
   constructor() {
     super('This passkey does not say whether it is a main passkey or a backup.')
@@ -156,15 +165,21 @@ export class NoAnswer extends Error {
  */
 export class MadeNotOpened extends Error {
   readonly id: string
-  constructor(id: string, cause?: unknown) {
+  readonly kind: Kind
+  constructor(id: string, kind: Kind, cause?: unknown) {
     super('A passkey was made, but its secret was not given. Find it to open it.', { cause })
     this.name = 'MadeNotOpened'
     this.id = id
+    this.kind = kind
   }
 }
 
-/** A passkey's answer: the seed it gave, its id as a device keeps it, its kind, and, when the browser says so, that it answered from another device (a phone through the sheet's QR code, or a security key). */
-export type Passkey = { seed: Uint8Array; id: string; kind: Kind; elsewhere?: true }
+/**
+ * A passkey's answer: the secret it gave (a main passkey's is the seed; unlock.ts gives the seed for
+ * either kind), its id as a device keeps it, its kind, and, when the browser says so, that it
+ * answered from another device (a phone through the sheet's QR code, or a security key).
+ */
+export type Passkey = { secret: Uint8Array; id: string; kind: Kind; elsewhere?: true }
 
 /** A passkey's id as a device keeps it and a manager is told it: base64url, no padding. Not secret. */
 export const idText = (id: Uint8Array): string => base64urlnopad.encode(id)
@@ -203,11 +218,10 @@ async function refuseBrowsersThatCannot(): Promise<void> {
   if (await oldBrowser()) throw new OldBrowser()
 }
 
-/** The seed from a PRF secret: its 32 bytes, not copied, so zeroing the seed zeroes them. Any other length is no seed. */
-function seedOf(secret: BufferSource): Uint8Array {
-  const seed = ArrayBuffer.isView(secret) ? new Uint8Array(secret.buffer, secret.byteOffset, secret.byteLength) : new Uint8Array(secret)
-  if (seed.length !== 32) throw new NoPrf(false)
-  return seed
+/** A PRF secret's 32 bytes, not copied, so zeroing them zeroes the manager's answer too; null for any other length. */
+function secretOf(prf: BufferSource): Uint8Array | null {
+  const secret = ArrayBuffer.isView(prf) ? new Uint8Array(prf.buffer, prf.byteOffset, prf.byteLength) : new Uint8Array(prf)
+  return secret.length === 32 ? secret : null
 }
 
 type PrfOutput = { enabled?: boolean; results?: { first?: BufferSource } }
@@ -225,37 +239,47 @@ const asking = (allow?: readonly string[]): PublicKeyCredentialRequestOptions =>
 /** Whether a passkey answered from another device: its authenticatorAttachment is cross-platform, so it isn't on this one. */
 const elsewhere = (credential: Credential): boolean => (credential as PublicKeyCredential).authenticatorAttachment === 'cross-platform'
 
-/** A passkey's kind: what its user handle says, else what `known` kept for its id. The old form, or neither, refuses it. */
+/**
+ * A passkey's kind: what its user handle says. The old form refuses it, and so does a handle in any
+ * other form: only where the manager gave no handle at all is what `known` kept for its id used.
+ */
 function kindOf(credential: Credential, id: string, known: readonly Known[]): Kind {
   const handle = ((credential as PublicKeyCredential).response as AuthenticatorAssertionResponse).userHandle
-  const said = kindOfHandle(handle ? new Uint8Array(handle) : null)
-  if (said === 'old') throw new MadeBeforeRebuild()
-  if (said) return said
+  if (handle?.byteLength) {
+    const said = kindOfHandle(new Uint8Array(handle))
+    if (said === 'old') throw new MadeBeforeRebuild(id)
+    if (said) return said
+    throw new NoKind()
+  }
   const kept = known.find((k) => k.id === id)
   if (kept) return kept.kind
   throw new NoKind()
 }
 
-/** A passkey's answer: its seed, its id, its kind, and whether it answered from another device. No PRF secret, or no kind, says so, and its secret is zeroed. */
+/**
+ * A passkey's answer: its secret, its id, its kind, and whether it answered from another device. Its
+ * kind is settled first, so a passkey made before the rebuild says so whatever its manager gives.
+ * No kind, or no 32-byte PRF secret, says so, and the secret is zeroed.
+ */
 function answerOf(credential: Credential, known: readonly Known[]): Passkey {
   const first = prfOf(credential)?.results?.first
-  if (!first) throw new NoPrf(false)
-  const seed = seedOf(first)
+  const secret = first ? secretOf(first) : null
   const id = idText(new Uint8Array((credential as PublicKeyCredential).rawId))
   let kind: Kind
   try {
     kind = kindOf(credential, id, known)
   } catch (err) {
-    seed.fill(0)
+    secret?.fill(0)
     throw err
   }
-  return { seed, id, kind, ...(elsewhere(credential) && { elsewhere: true as const }) }
+  if (!secret) throw new NoPrf(false)
+  return { secret, id, kind, ...(elsewhere(credential) && { elsewhere: true as const }) }
 }
 
 const notAllowed = (err: unknown): boolean => err instanceof DOMException && err.name === 'NotAllowedError'
 
 /**
- * The seed, from a Forest passkey, after the device's unlock, through the browser's sheet, which also
+ * A Forest passkey's secret, after the device's unlock, through the browser's sheet, which also
  * offers a passkey on another device (a phone through its QR code, or a security key). `allow` names
  * the passkeys that may answer, with the kinds this device kept for them; left out, any Forest
  * passkey of this relying party may.
@@ -313,11 +337,11 @@ export async function find({ known = [] }: { known?: readonly Known[] } = {}): P
 }
 
 /**
- * A new passkey of `kind` and its seed, made only when the person chose to. `exclude`, the ids of
+ * A new passkey of `kind` and its secret, made only when the person chose to. `exclude`, the ids of
  * every passkey this device knows, makes a manager that keeps one of them refuse (`SameManager`).
  * Some managers give the PRF secret as the passkey is made; the others (Safari's) only when it is
  * asked for, so one ask follows, naming it. A manager that says it gives none has the passkey dropped
- * at once.
+ * at once, and so does one whose secret is not 32 bytes.
  */
 export async function make({ kind = 'main', exclude = [] }: { kind?: Kind; exclude?: readonly string[] } = {}): Promise<Passkey> {
   await refuseBrowsersThatCannot()
@@ -325,7 +349,7 @@ export async function make({ kind = 'main', exclude = [] }: { kind?: Kind; exclu
   const credential = await navigator.credentials
     .create({
       publicKey: {
-        rp: { id: rpId(), name },
+        rp: { id: rpId(), name: rpName() },
         // Its kind, then random bytes, every time: a manager replaces a passkey made again with the same user id.
         user: { id: handleOf(kind), name, displayName: name },
         challenge: random(32),
@@ -351,7 +375,12 @@ export async function make({ kind = 'main', exclude = [] }: { kind?: Kind; exclu
     await dropPasskey(id)
     throw new NoPrf(true)
   }
-  if (prf?.results?.first) return { seed: seedOf(prf.results.first), id, kind, ...(elsewhere(credential) && { elsewhere: true as const }) }
+  if (prf?.results?.first) {
+    const secret = secretOf(prf.results.first)
+    if (secret) return { secret, id, kind, ...(elsewhere(credential) && { elsewhere: true as const }) }
+    await dropPasskey(id)
+    throw new NoPrf(true)
+  }
   try {
     // The kind it was made with, for a manager that gives no handle back.
     return await ask({ allow: [{ id, kind }] })
@@ -362,11 +391,11 @@ export async function make({ kind = 'main', exclude = [] }: { kind?: Kind; exclu
     }
     // Closed, or failed any other way: the passkey stays, and is found next time by its id. Not
     // dropped, and never made again, so its id is given back whatever stopped the ask.
-    throw new MadeNotOpened(id, err)
+    throw new MadeNotOpened(id, kind, err)
   }
 }
 
-/** Asks the manager to drop a passkey that will never give a seed. Some managers do; the rest ignore it. */
+/** Asks the manager to drop a passkey that will never give a secret. Some managers do; the rest ignore it. */
 export async function dropPasskey(id: string): Promise<void> {
   const signals = globalThis.PublicKeyCredential as { signalUnknownCredential?: (o: { rpId: string; credentialId: string }) => Promise<void> } | undefined
   await signals?.signalUnknownCredential?.({ rpId: rpId(), credentialId: id }).catch(() => undefined)

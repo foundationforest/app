@@ -1,10 +1,11 @@
-// The test page: one bare page for a phone. The standards' code was tested in Node only, so this
-// shows, on a real phone, the passkey's secret, the main key's signing and the locking working, and
-// how long each step takes. It writes to no host; it reads GET / of the hosts in hosts.ts, and a
-// backup passkey's folder there. It keeps only the ids of the passkeys used here and their kinds,
-// which are not secret: finding asks for those, and making excludes them. The seed is held in the page (inside/hold.ts), and every key is made from it
-// inside the action that needs it and kept by nothing after it. Their bytes, and the words, are
-// never wiped: they stay in memory until the browser reuses it (README.md, Limits).
+// The test page, at /test: one bare page for a phone. The standards' code was tested in Node only,
+// so this shows, on a real phone, the passkey's secret, the main key's signing and the locking
+// working, and how long each step takes. It writes to no host; it reads GET / of the hosts in
+// hosts.ts, and a backup passkey's folder there. It keeps only the ids of the passkeys used here and
+// their kinds, which are not secret: finding asks for those, and making excludes them. The seed is
+// held in the page (inside/hold.ts), and every key is made from it inside the action that needs it
+// and kept by nothing after it. Their bytes, and the words, are never wiped: they stay in memory
+// until the browser reuses it (README.md, Limits).
 
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
 import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
@@ -94,7 +95,7 @@ async function inWith(steps: Steps, how: string, answer: Passkey) {
   steps.say(how)
   if (answer.elsewhere) steps.say('it answered from another device')
   steps.say(`passkey id: ${answer.id.slice(0, 8)}…, kind: ${answer.kind}`)
-  steps.check('its secret is 32 bytes', answer.seed.length === 32)
+  steps.check('its secret is 32 bytes', answer.secret.length === 32)
   const k = { id: answer.id, kind: answer.kind }
   remember(k)
   const seed = await steps.time(answer.kind === 'main' ? 'unlock: nothing read' : "unlock: the backup's folder read", () => unlock(answer, HOSTS))
@@ -133,7 +134,7 @@ button('make', 'passkey', async (steps) => {
   try {
     await inWith(steps, `made a new passkey, named ${passkeyName()}`, await steps.time('make a passkey', () => make({ exclude: known().map((k) => k.id) })))
   } catch (err) {
-    if (err instanceof MadeNotOpened) remember({ id: err.id, kind: 'main' })
+    if (err instanceof MadeNotOpened) remember({ id: err.id, kind: err.kind })
     throw err
   }
 })

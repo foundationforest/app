@@ -1,7 +1,7 @@
 // The inside and the test page in headless Chromium, through Playwright, with Chrome's virtual
-// passkey authenticator, which gives a PRF secret. The page is built with its own vite.config.ts and
-// served from loopback at / as Vercel serves it (vercel.json: its rewrite and its headers, the CSP
-// among them); the harness is built beside it and served at /harness/. app.forest.foundation is
+// passkey authenticator, which gives a PRF secret. The pages are built with their own vite.config.ts
+// and served from loopback as Vercel serves them (vercel.json: its rewrites and its headers, the CSP
+// among them), the test page at /test; the harness is built beside them and served at /harness/. app.forest.foundation is
 // mapped there and taken as a secure origin, so passkeys are made for it.
 //
 //   npm run test:browser
@@ -9,7 +9,7 @@
 // 1. The key functions: a profile's keys and words made in Chromium are, byte for byte, those Node
 //    makes for the same seeds; a profile entry and a locked entry made on one side check and open on
 //    the other.
-// 2. The test page at app.forest.foundation, on a device with no passkey: finding finds none and
+// 2. The test page at app.forest.foundation/test, on a device with no passkey: finding finds none and
 //    makes nothing; one press on Make makes nothing, a second makes one, named Forest; the first
 //    word; the keys for a label, each step
 //    timed; a profile entry and a locked entry built and checked in the page; GET / of the host,
@@ -20,17 +20,21 @@
 // 5. At localhost: its own relying party, so that passkey is not found; one made there is named
 //    Forest test and gives another seed.
 // 6. Another browser with an empty passkey manager: none found, nothing made.
-// 7. An old link, at any depth, lands on the page.
+// 7. The root, and an old link at any depth, show one line and a link to forest.foundation.
 // 8. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
 //    asks the passkey again once 15 minutes pass.
 // 9. One press on Make is forgotten after 10 seconds.
-// 10. The old app's leaving: on a device whose page the old app's worker holds, sw.js takes over,
+// 10. The old app's leaving: on a device whose root the old app's worker holds, sw.js takes over,
 //    deletes every cache, unregisters itself and reloads the page, which ends with no worker. The
 //    page registers none.
+// 11. A passkey made before the rebuild, its handle 16 bytes, on a device that kept the list #62
+//    kept, of bare ids: the list is left out, and finding says to remove the passkey at the password
+//    manager and make a new one. Nothing is made, nothing dropped.
 // Throughout, the pages send no request but GETs, nothing leaves this machine, and the CSP refuses
 // nothing.
 
 import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -69,7 +73,7 @@ self.addEventListener('fetch', (event) => { if (event.request.mode === 'navigate
 /** While true, /sw.js is the old app's worker. */
 let oldApp = false
 
-/** The built page at /, as Vercel serves it, and the harness at /harness/. */
+/** The built pages, as Vercel serves them, and the harness at /harness/. */
 function serve(): Promise<Server> {
   const server = createServer((req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '')
@@ -172,7 +176,7 @@ async function press(button: string, output: string, { failing = false, page = d
 const lineOf = (lines: string[], start: string) => lines.find((l) => l.startsWith(start))?.slice(start.length)
 
 /** The test page at `host`, opened afresh at `path`: what it says of the browser. */
-async function open(host: string, page: Page = device.page, path = '/'): Promise<string[]> {
+async function open(host: string, page: Page = device.page, path = '/test'): Promise<string[]> {
   await page.goto(at(host, path))
   await page.waitForFunction(() => document.getElementById('about')!.textContent !== '')
   return (await page.textContent('#about'))!.split('\n')
@@ -311,10 +315,36 @@ test('another browser, its passkey manager empty, as a private window is: none f
   }
 })
 
-test('an old link, at any depth, lands on the page', async () => {
-  for (const path of ['/message?to=someone', '/id', '/ai-apps/connect']) {
-    const about = await open('app.forest.foundation', device.page, path)
-    assert.ok(about.includes('relying party: app.forest.foundation'), path)
+/** The root at `path`, opened afresh: its one line, where its link goes, and how many scripts it runs. */
+async function openRoot(page: Page, path = '/') {
+  await page.goto(at('app.forest.foundation', path))
+  return { line: await page.textContent('p'), link: await page.getAttribute('a', 'href'), scripts: await page.locator('script').count() }
+}
+const ROOT = { line: 'Forest is being rebuilt for launch. forest.foundation', link: 'https://forest.foundation', scripts: 0 }
+
+test('the root, and an old link at any depth, shows one line and a link to forest.foundation', async () => {
+  for (const path of ['/', '/message?to=someone', '/id', '/ai-apps/connect', '/test/more']) assert.deepEqual(await openRoot(device.page, path), ROOT, path)
+})
+
+test('a passkey made before the rebuild, on a device that kept the list #62 kept: the list is left out, and finding says to remove the passkey and make a new one', async () => {
+  const d = await newDevice()
+  try {
+    const id = crypto.getRandomValues(new Uint8Array(16))
+    const privateKey = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'der', type: 'pkcs8' })
+    await d.cdp.send('WebAuthn.addCredential', {
+      authenticatorId: d.authenticator,
+      credential: { credentialId: Buffer.from(id).toString('base64'), isResidentCredential: true, rpId: 'app.forest.foundation', privateKey: privateKey.toString('base64'), userHandle: Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64'), signCount: 0 },
+    })
+    await open('app.forest.foundation', d.page)
+    await d.page.evaluate((id) => localStorage.setItem('forest-test/passkeys', JSON.stringify([id])), Buffer.from(id).toString('base64url'))
+    const about = await open('app.forest.foundation', d.page)
+    assert.ok(about.includes('passkeys this device knows: 0'), about.join('\n'))
+    const found = await press('find', 'passkey', { failing: true, page: d.page })
+    assert.ok(found.includes('ERROR MadeBeforeRebuild: This passkey was made before the rebuild. Remove it at your password manager, then make a new one.'), found.join('\n'))
+    assert.equal(d.made, 0, 'nothing made')
+    assert.equal((await passkeys(d)).length, 1, 'nothing dropped')
+  } finally {
+    await d.context.close()
   }
 })
 
@@ -345,7 +375,7 @@ test('one press on Make is forgotten after 10 seconds, and nothing is made', asy
   assert.equal(device.made, made)
 })
 
-test('the old app leaves: a page its worker holds is reloaded with no worker, no cache and no registration', async () => {
+test('the old app leaves: a root its worker holds is reloaded with no worker, no cache and no registration', async () => {
   const d = await newDevice()
   const { page } = d
   const state = () =>
@@ -356,7 +386,7 @@ test('the old app leaves: a page its worker holds is reloaded with no worker, no
     }))
   const gone = { held: false, registrations: 0, caches: [] }
   try {
-    await open('app.forest.foundation', page)
+    assert.deepEqual(await openRoot(page), ROOT)
     assert.deepEqual(await state(), gone, 'the page registers no worker')
     oldApp = true
     await page.evaluate(async () => {
@@ -369,7 +399,7 @@ test('the old app leaves: a page its worker holds is reloaded with no worker, no
     const reloaded = page.waitForEvent('load')
     await page.evaluate(() => void navigator.serviceWorker.getRegistration().then((r) => r?.update()))
     await reloaded
-    await page.waitForFunction(() => document.getElementById('about')!.textContent !== '')
+    await page.waitForFunction(() => document.querySelector('p') !== null)
     assert.equal(await page.evaluate(() => (globalThis as { before?: true }).before), undefined, 'the page was loaded again')
     assert.deepEqual(await state(), gone)
   } finally {

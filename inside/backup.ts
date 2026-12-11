@@ -1,31 +1,35 @@
 // A backup: a second passkey, of kind backup, kept in another password manager or on another
 // device, that opens the person's Forest when their main passkey is lost. It never opens a Forest of
-// its own. Its seed is the label-less main key of a folder of its own, the backup's folder, which
+// its own. Its secret is the label-less main key of a folder of its own, the backup's folder, which
 // holds one locked entry, `seed`: the person's seed. Unlocking with it reads that entry, one step
 // (unlock.ts).
 //
 // The person's Profiles folder keeps a locked record of each backup at `backup/<id>`, so any of
 // their devices lists them and can remove one without the backup passkey: the record holds the
 // secret of the backup folder's one access key, which has `write` alone and is what deletes the
-// seed. No main key is kept anywhere: the record holds an access key, and the seed entry the seed.
+// seed. No main key is stored: the record holds an access key, and the seed entry the seed.
 //
-// Adding writes the record first, then starts the backup's folder at the hosts the Profiles folder
-// names, its profile entry and its seed entry in one request. A failed add is undone: the seed
-// deleted where it may have been written, the record deleted, and the new passkey dropped at its
-// manager. Its handle says backup, so even a backup left unfinished opens nothing on its own.
+// The caller makes the backup passkey in the person's tap, before anything is read, so the browser
+// still counts the tap. Adding then checks that every host the Profiles folder names answers, writes
+// the record, and starts the backup's folder at those hosts, its profile entry and its seed entry in
+// one request. A failed add is undone the way a backup is removed: the seed deleted at every host
+// that holds it, then the record, then the passkey dropped at its manager. Its handle says backup,
+// so even a backup left unfinished opens nothing on its own.
 //
-// Removing deletes the seed with that key, at every host the backup's folder names, then the record,
-// then drops the passkey; while the first step fails, the record stays, to try again. Removing does
-// not close the backup's folder: it stays at its hosts, without the seed (README.md, Limits).
+// Removing, and undoing, delete the seed with the record's key, at each host of the backup's folder
+// that holds it. Every host the folder names must answer, and each holding the seed take the delete:
+// otherwise the record stays, since it holds the only key that deletes the seed, and the passkey
+// stays. Removing does not close the backup's folder: it stays at its hosts, without the seed.
 
 import { type Body, type Entry, type Writer, entry, folderIdOf, isDelete, lockedEntry } from '@foundationforest/hosts'
 import { type MainKey, accessKeyFrom, mainKey } from '@foundationforest/keys'
 import { base64urlnopad as b64u, hex } from '@scure/base'
 
-import { type Change, NotStarted, NotTaken, openLocked, readFolderAt, startFolder, writeEntries } from './folders.ts'
+import { type Change, NotStarted, NotTaken, openLocked, startFolder, writeEntries } from './folders.ts'
 import { keyOf } from './keys.ts'
 import { type Passkey, dropPasskey } from './passkey.ts'
-import { type Reach, type Sent, nowOf, oneAtATime, send } from './send.ts'
+import { type Failed, NotAnswered, readFolderAt } from './read.ts'
+import { type Reach, nowOf, oneAtATime, send } from './send.ts'
 
 /** Where a backup's record lives in the person's Profiles folder: `backup/<id>`. */
 export const BACKUP_PATH = 'backup'
@@ -40,10 +44,10 @@ export const SEED_PATH = 'seed'
  */
 export type Backup = { id: string; key: string; secret: string; folder: string; hosts: string[]; passkey: string; made: number }
 
-/** The passkey asked to be a backup is not one. */
+/** The passkey given to be a backup is not one. */
 export class NotABackup extends Error {
   constructor() {
-    super('The passkey made is not a backup.')
+    super('This passkey is not a backup.')
     this.name = 'NotABackup'
   }
 }
@@ -56,13 +60,28 @@ export class NoSuchBackup extends Error {
   }
 }
 
-/** The seed was not deleted at every host the backup's folder names: the record stays, to try again. */
+/** The seed may still be at a host of the backup's folder: `left`, each with why. The record stays, to try again. */
 export class NotRemoved extends Error {
-  readonly failed: Array<{ host: string; error: string }>
-  constructor(failed: Array<{ host: string; error: string }>) {
-    super(`The backup's seed is not yet deleted at ${failed.map((f) => f.host).join(', ')}. Try again.`)
+  readonly left: Failed[]
+  constructor(left: Failed[]) {
+    super(`The backup's seed may still be at ${left.map((f) => `${f.host} (${f.error})`).join(', ')}. It stays listed: try again once they answer.`)
     this.name = 'NotRemoved'
-    this.failed = failed
+    this.left = left
+  }
+}
+
+/** A failed add (`cause`) could not be undone: the seed may still be at `left`, or, with none left, its record was not deleted. It stays listed, to remove. */
+export class NotUndone extends Error {
+  readonly left: Failed[]
+  constructor(cause: unknown, left: Failed[]) {
+    super(
+      left.length
+        ? `The backup was not added, and its seed may still be at ${left.map((f) => `${f.host} (${f.error})`).join(', ')}. It stays listed: remove it once they answer.`
+        : 'The backup was not added, and its record could not be deleted. It stays listed: remove it.',
+      { cause },
+    )
+    this.name = 'NotUndone'
+    this.left = left
   }
 }
 
@@ -75,91 +94,134 @@ function backupOf(id: string, body: Body): Backup | null {
   return { id, key, secret, folder, hosts: hosts as string[], passkey, made: made as number }
 }
 
+/** The backup a record entry holds; null for a plain entry, one that does not open, or one that is no record: skipped, never a crash. */
+async function recordOf(main: MainKey, id: string, e: Entry): Promise<Backup | null> {
+  if (isDelete(e) || e.fields.locked === undefined) return null
+  try {
+    return backupOf(id, await openLocked(main, e))
+  } catch {
+    return null
+  }
+}
+
 /** The backups the person's Profiles folder records, oldest first: any device holding the seed reads them. */
 export async function listBackups(seed: Uint8Array, hosts: readonly string[], reach: Reach = {}): Promise<Backup[]> {
   const main = await mainKey(seed, '')
   const view = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [BACKUP_PATH])
   const backups: Backup[] = []
   for (const [path, e] of view.current) {
-    if (!path.startsWith(`${BACKUP_PATH}/`) || isDelete(e)) continue
-    const backup = backupOf(path.slice(BACKUP_PATH.length + 1), await openLocked(main, e))
+    if (!path.startsWith(`${BACKUP_PATH}/`)) continue
+    const backup = await recordOf(main, path.slice(BACKUP_PATH.length + 1), e)
     if (backup) backups.push(backup)
   }
   return backups.sort((a, b) => a.made - b.made)
 }
 
-/** The delete of the seed in the backup's folder, with its key, dated after `after`. */
-async function seedDelete(backup: Pick<Backup, 'key' | 'secret' | 'folder'>, after: number, reach: Reach): Promise<Entry> {
-  const key = await accessKeyFrom(b64u.decode(backup.secret))
-  return entry({ folder: backup.folder, id: backup.key, key }, SEED_PATH, null, Math.max(nowOf(reach), after + 1))
+/**
+ * The seed deleted with the record's key at each host of the backup's folder that holds a live seed
+ * entry; a host that answers holding none is done already. Gives each host that may still hold it,
+ * with why: one that did not answer, or did not take the delete. None left means it is gone.
+ */
+async function deleteSeed(backup: Backup, reach: Reach): Promise<Failed[]> {
+  const read = await readFolderAt(backup.folder, backup.hosts, reach, [SEED_PATH])
+  const holding = [...read.copies].flatMap(([host, view]) => {
+    const e = view.current.get(SEED_PATH)
+    return e && !isDelete(e) ? [{ host, time: e.fields.time }] : []
+  })
+  const left = [...read.failed]
+  if (holding.length) {
+    const key = await accessKeyFrom(b64u.decode(backup.secret))
+    const time = Math.max(nowOf(reach), ...holding.map((h) => h.time + 1))
+    const sent = await send(
+      holding.map((h) => h.host),
+      [entry({ folder: backup.folder, id: backup.key, key }, SEED_PATH, null, time)],
+      reach,
+    )
+    left.push(...sent.refused.map((r) => ({ host: r.host, error: r.error })))
+  }
+  return left
 }
 
 export type AddHow = {
   /** Where to find the person's Profiles folder. The backup's folder goes to the hosts it names. */
   hosts: readonly string[]
-  /** Makes the backup passkey: in a browser, passkey.ts's make, of kind backup, every passkey this device knows excluded. */
-  make: () => Promise<Passkey>
   /** Drops a passkey at its manager: passkey.ts's dropPasskey unless told. */
   drop?: (id: string) => Promise<void>
 }
 
 /**
- * A backup added for `seed`, the person's own: a backup passkey made, its record written, then its
- * folder started with the seed in it. Done when at least one host took both the folder's entries;
- * otherwise undone, and the error thrown again.
+ * A backup added for `seed`, the person's own, with `passkey`, of kind backup, just made in the
+ * person's tap: its record written, then its folder started with the seed in it. Done when at least
+ * one host took both the folder's entries; otherwise undone, and the error thrown again, or
+ * NotUndone where undoing could not finish. A passkey that is not a backup is refused, and never
+ * dropped: it may be the person's main passkey.
  */
-export function addBackup(seed: Uint8Array, how: AddHow, reach: Reach = {}): Promise<Backup> {
+export function addBackup(seed: Uint8Array, passkey: Passkey, how: AddHow, reach: Reach = {}): Promise<Backup> {
   return oneAtATime(reach, async (reach) => {
-    const main = await mainKey(seed, '')
-    const profiles = await readFolderAt(folderIdOf(main.publicKey), how.hosts, reach, [BACKUP_PATH])
-    if (!profiles.profile || isDelete(profiles.profile)) throw new NotStarted()
-    const hosts = profiles.hosts
-    const passkey = await how.make()
     if (passkey.kind !== 'backup') {
-      // Never dropped: it may be the person's main passkey.
-      passkey.seed.fill(0)
+      passkey.secret.fill(0)
       throw new NotABackup()
     }
-    const drop = how.drop ?? dropPasskey
+    const main = await mainKey(seed, '')
     const id = hex.encode(crypto.getRandomValues(new Uint8Array(16)))
     const path = `${BACKUP_PATH}/${id}`
+    let hosts: string[] = []
     let recorded = false
     // Set as the folder's start is sent: from then on, the seed may be at a host whose answer was lost.
     let sending: Backup | null = null
     try {
-      const backupMain = await mainKey(passkey.seed, '')
+      const profiles = await readFolderAt(folderIdOf(main.publicKey), how.hosts, reach, [BACKUP_PATH])
+      if (!profiles.profile && profiles.failed.length) throw new NotAnswered(profiles.failed)
+      if (!profiles.profile || isDelete(profiles.profile)) throw new NotStarted()
+      hosts = profiles.hosts
+      const unread = profiles.failed.filter((f) => hosts.includes(f.host))
+      if (unread.length) throw new NotAnswered(unread)
+      const backupMain = await mainKey(passkey.secret, '')
       const start = nowOf(reach)
       const key = await keyOf(backupMain.secret, 'app', start, 1)
       const backup: Backup = { id, key: key.id, secret: b64u.encode(key.key.secret), folder: folderIdOf(backupMain.publicKey), hosts, passkey: passkey.id, made: start }
       const { id: _, ...record } = backup
       const change: Change = { path, body: record, locked: true }
-      const written = await writeEntries(main, [change], hosts, reach)
-      if (!written.sent.took.length) throw new NotTaken(written.sent)
+      await writeEntries(main, [change], hosts, reach)
       recorded = true
       sending = backup
       const withSeed = async (app: Writer, lock: { count: number; key: Uint8Array }, time: number) => [await lockedEntry(app, SEED_PATH, { seed: b64u.encode(seed) }, time, lock)]
-      await startFolder(backupMain, '', { hosts, knocks: false, rights: ['write'], start, with: withSeed }, reach)
+      const started = await startFolder(backupMain, '', { hosts, rights: ['write'], start, with: withSeed }, reach)
+      if (!started.sent.took.length) throw new NotTaken(started.sent)
       return backup
     } catch (err) {
-      await undo(main, hosts, path, recorded, sending, passkey.id, drop, reach)
+      await undo(main, hosts, path, recorded, sending, passkey.id, how.drop ?? dropPasskey, err, reach)
       throw err
     } finally {
-      passkey.seed.fill(0)
+      passkey.secret.fill(0)
     }
   })
 }
 
-/** A failed add undone, each step tried whatever the others did: the seed deleted at every host it may have reached, the record deleted, the passkey dropped. */
-async function undo(main: MainKey, hosts: string[], path: string, recorded: boolean, sending: Backup | null, passkey: string, drop: (id: string) => Promise<void>, reach: Reach): Promise<void> {
-  if (sending) await send(hosts, [await seedDelete(sending, sending.made, reach)], reach).catch(() => undefined)
-  if (recorded) await writeEntries(main, [{ path, body: null }], hosts, reach).catch(() => undefined)
+/**
+ * A failed add undone in removing's order, each step only once the one before it finished: the seed
+ * deleted wherever it may be, the record deleted, the passkey dropped. NotUndone where a step could
+ * not finish: the record then stays, and so does the passkey.
+ */
+async function undo(main: MainKey, hosts: string[], path: string, recorded: boolean, sending: Backup | null, passkey: string, drop: (id: string) => Promise<void>, cause: unknown, reach: Reach): Promise<void> {
+  if (sending) {
+    const left = await deleteSeed(sending, reach).catch((err: unknown) => [{ host: sending!.hosts.join(', '), error: (err as Error).message }])
+    if (left.length) throw new NotUndone(cause, left)
+  }
+  if (recorded) {
+    try {
+      await writeEntries(main, [{ path, body: null }], hosts, reach)
+    } catch {
+      throw new NotUndone(cause, [])
+    }
+  }
   await drop(passkey).catch(() => undefined)
 }
 
 /**
- * A backup removed: its seed deleted with its key at every host its folder names, then its record,
- * then its passkey dropped at its manager. Throws NotRemoved, the record kept, unless every one of
- * those hosts answered and took the delete.
+ * A backup removed: its seed deleted with its key at each host of its folder that holds it, then its
+ * record, then its passkey dropped at its manager. Throws NotRemoved, the record and the passkey
+ * kept, unless every host the folder names answered and each that held the seed took the delete.
  */
 export function removeBackup(seed: Uint8Array, id: string, hosts: readonly string[], reach: Reach = {}, drop: (id: string) => Promise<void> = dropPasskey): Promise<void> {
   return oneAtATime(reach, async (reach) => {
@@ -167,20 +229,12 @@ export function removeBackup(seed: Uint8Array, id: string, hosts: readonly strin
     const path = `${BACKUP_PATH}/${id}`
     const profiles = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [path])
     const held = profiles.current.get(path)
-    const backup = held && !isDelete(held) ? backupOf(id, await openLocked(main, held)) : null
+    const backup = held ? await recordOf(main, id, held) : null
+    if (!backup && profiles.failed.length) throw new NotAnswered(profiles.failed)
     if (!backup) throw new NoSuchBackup()
-    const folder = await readFolderAt(backup.folder, backup.hosts, reach, [SEED_PATH])
-    const named = [...new Set([...backup.hosts, ...folder.hosts])]
-    const unread = folder.failed.filter((f) => named.includes(f.host))
-    if (unread.length) throw new NotRemoved(unread)
-    const current = folder.current.get(SEED_PATH)
-    if (current) {
-      // A delete already current is sent again as it is, to each host that may have missed it.
-      const sent: Sent = await send(folder.hosts, [isDelete(current) ? current : await seedDelete(backup, current.fields.time, reach)], reach)
-      if (sent.refused.length) throw new NotRemoved(sent.refused)
-    }
-    const removed = await writeEntries(main, [{ path, body: null }], hosts, reach)
-    if (!removed.sent.took.length) throw new NotTaken(removed.sent)
+    const left = await deleteSeed(backup, reach)
+    if (left.length) throw new NotRemoved(left)
+    await writeEntries(main, [{ path, body: null }], hosts, reach)
     await drop(backup.passkey)
   })
 }
