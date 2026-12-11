@@ -19,7 +19,7 @@ Read `README.md`, then the standards at the commit in `STANDARD`: `README.md`, `
   what.
 - Small modules, one job each.
 - Keep `README.md` true; each pull request lists the README lines not yet true.
-- Tests, after `./standard.sh` and `npm ci`, on Node 24: `npm run check`, `npm test` and `npm run
+- Tests, after `./standard.sh`, `./services.sh` and `npm ci`, on Node 24: `npm run check`, `npm test` and `npm run
   test:browser`. CI runs them (`.github/workflows/checks.yml`); a skipped test fails.
 - The app's design lives in Forest's design system in Claude, outside this repo; each task brings
   the part it needs.
@@ -30,9 +30,10 @@ Read `README.md`, then the standards at the commit in `STANDARD`: `README.md`, `
 ## Words
 
 - Use: seed, label, main key, folder id, access key, folder key, knock key, right, note, start time,
-  profile id, entry, folder, Profiles folder, host, credits, piece, category.
-- Never: market, stamp, wallet, inbox, tap, badge, address for a profile, account. "Tap" only as the
-  gesture: "Tap again to make a new Forest passkey".
+  profile id, entry, folder, Profiles folder, host, credits, piece, market (the word people see),
+  shape (the format, and its repo).
+- Never: category, stamp, wallet, inbox, tap, badge, address for a profile, account. "Tap" only as
+  the gesture: "Tap again to make a new Forest passkey".
 - No em-dashes.
 - A profile is never created or deleted: its folder is started, closed and started again.
 - A string baked into a recipe keeps its bytes even when its words grow old (the passkey's salt,

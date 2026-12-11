@@ -1,7 +1,8 @@
-// The test page's deploy settings (vercel.json): its CSP lets the page reach the hosts it reads and
-// nothing else, the build they name is the one npm run build makes, every path without a dot serves
-// the page, and sw.js is never kept stale. The browser test serves the page with these same settings
-// and checks the CSP refused nothing.
+// The site's deploy settings (vercel.json): its CSP lets the pages reach the hosts the test page reads
+// and nothing else, no other site's window keeps a handle on them, the build they name is the one npm
+// run build makes, /test serves the test page and every other path without a dot the root's one
+// line, and sw.js is never kept stale. The browser test serves the pages with these same settings and
+// checks the CSP refused nothing.
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -35,16 +36,30 @@ test('the CSP: everything from the page itself, connections to the hosts it read
   assert.equal(header('Referrer-Policy'), 'no-referrer')
 })
 
+test('a window the page opens, or that opens it, shares no handle with it unless it is the page too', () => {
+  assert.equal(header('Cross-Origin-Opener-Policy'), 'same-origin')
+})
+
 test('the deploy builds what npm run build builds, where it builds it', () => {
   assert.equal(vercel.installCommand, './standard.sh && npm ci')
   assert.equal(vercel.buildCommand, 'npm run build')
   assert.equal(vercel.outputDirectory, 'test-page/dist')
 })
 
-test('every path without a dot serves the page, so old links land on it; sw.js is checked at every load', () => {
-  assert.deepEqual(vercel.rewrites, [{ source: '/([^.]*)', destination: '/index.html' }])
-  const rewritten = new RegExp(`^${vercel.rewrites[0]!.source}$`)
-  for (const path of ['/', '/message', '/id', '/you', '/ai-apps/connect']) assert.ok(rewritten.test(path), path)
-  for (const path of ['/sw.js', '/assets/index-0a1b2c3d.js', '/style.css']) assert.ok(!rewritten.test(path), path)
+/** The page a path serves: the first rewrite whose source it matches, as Vercel takes them. */
+const served = (path: string) => vercel.rewrites.find((r) => new RegExp(`^${r.source}$`).test(path))?.destination
+
+test('/test serves the test page, and every other path without a dot the root, so old links land on its one line; sw.js is checked at every load', () => {
+  for (const path of ['/test', '/test/']) assert.equal(served(path), '/test/index.html', path)
+  for (const path of ['/', '/message', '/id', '/you', '/ai-apps/connect', '/test/more', '/tests']) assert.equal(served(path), '/index.html', path)
+  for (const path of ['/sw.js', '/assets/index-0a1b2c3d.js', '/style.css']) assert.equal(served(path), undefined, path)
   assert.equal(header('Cache-Control', '/sw.js'), 'no-cache')
+})
+
+test('the root is one line and a link to forest.foundation; the test page asks not to be indexed', () => {
+  const root = readFileSync(new URL('../test-page/index.html', import.meta.url), 'utf8')
+  assert.match(root, /<p>Forest is being rebuilt for launch\. <a href="https:\/\/forest\.foundation">forest\.foundation<\/a><\/p>/)
+  assert.doesNotMatch(root, /<script|<link|style=/)
+  const page = readFileSync(new URL('../test-page/test/index.html', import.meta.url), 'utf8')
+  assert.match(page, /<meta name="robots" content="noindex" \/>/)
 })

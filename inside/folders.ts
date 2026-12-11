@@ -1,0 +1,384 @@
+// A profile's folder at its hosts, on the standard's own functions, unchanged: its profile entry
+// (profileEntry, giveNotes, listKey, listKnock), ending a key (endKey), merging copies made apart
+// (mergeProfiles, copies.ts), reading (viewFolder, read.ts) and writing (write, send.ts).
+//
+// A profile is never created or deleted: its folder is started, closed and started again. Each step
+// that writes a profile entry builds it on the newest one every host the folder names or named holds
+// (copies.ts), dates it after every copy, and sends it to every host it names. Another device may
+// write between the read and the send: a host that answers `older` or `backward` holds what it
+// wrote. Then the step reads again, merges, and applies itself again if it still applies, until
+// every host that answered holds the same profile entry; or it stops with HostsDiffer, which says
+// what each holds. Never success while they differ. Every step runs whole, one at a time (send.ts).
+// Hosts are passed in: the inside names none.
+
+import {
+  type Body,
+  type Entry,
+  RIGHTS,
+  type Right,
+  type View,
+  type Writer,
+  endKey,
+  entry,
+  folderIdOf,
+  folderKeyOf,
+  giveNotes,
+  hostsOf,
+  isDelete,
+  keysOf,
+  knockOf,
+  listKey,
+  listKnock,
+  lockedEntry,
+  openEntry,
+  profileEntry,
+  startOf,
+} from '@foundationforest/hosts'
+import { type MainKey, folderKey } from '@foundationforest/keys'
+
+import { type Newest, mustHaveAnswered, newest } from './copies.ts'
+import { type Keyed, keyOf, lifeKeys, listedKeys, whose } from './keys.ts'
+import { type Failed, NotAnswered, readFolderAt } from './read.ts'
+import { type Reach, type Sent, nowOf, oneAtATime, send } from './send.ts'
+
+/** Some host already holds a profile entry for this folder, a delete among them: it is started, or closed and started again by `startAgain`. */
+export class AlreadyStarted extends Error {
+  constructor() {
+    super('This folder was started already.')
+    this.name = 'AlreadyStarted'
+  }
+}
+
+/** No host asked holds this folder, or it was deleted. */
+export class NotStarted extends Error {
+  constructor() {
+    super('No host asked holds this folder.')
+    this.name = 'NotStarted'
+  }
+}
+
+/** The folder is closed: every key ended. It writes nothing until it is started again. */
+export class Closed extends Error {
+  constructor() {
+    super('This folder is closed. Start it again first.')
+    this.name = 'Closed'
+  }
+}
+
+/** Only a closed folder is started again. */
+export class NotClosed extends Error {
+  constructor() {
+    super('This folder is not closed.')
+    this.name = 'NotClosed'
+  }
+}
+
+/** No host took it: nothing changed. */
+export class NotTaken extends Error {
+  readonly sent: Sent
+  constructor(sent: Sent) {
+    super(`No host took it: ${sent.refused.map((r) => `${r.host} ${r.error}`).join(', ')}.`)
+    this.name = 'NotTaken'
+    this.sent = sent
+  }
+}
+
+/** Only a handed key of the folder's present life is ended this way: the app's own key ends when the folder closes. */
+export class NotHanded extends Error {
+  constructor() {
+    super('Only a key handed out, and not yet ended, is ended this way.')
+    this.name = 'NotHanded'
+  }
+}
+
+/** What one host holds of a folder's profile entry: its id and time, none, or, where it did not answer, why. */
+export type Holds = { host: string; profile: { id: string; time: number } | null } | { host: string; error: string }
+
+/** The hosts that answered do not hold the same profile entry, and this device could not bring them together: what each holds. */
+export class HostsDiffer extends Error {
+  readonly holds: Holds[]
+  constructor(holds: Holds[]) {
+    const said = holds.map((h) => ('error' in h ? `${h.host} did not answer (${h.error})` : `${h.host} holds ${h.profile ? `the one dated ${h.profile.time}` : 'none'}`))
+    super(`The hosts hold different profile entries: ${said.join('; ')}.`)
+    this.name = 'HostsDiffer'
+    this.holds = holds
+  }
+}
+
+/** What each host of `hosts`, and each host a copy names, holds of `folder`'s profile entry now. */
+async function differ(folder: string, hosts: readonly string[], reach: Reach): Promise<HostsDiffer> {
+  const read = await readFolderAt(folder, hosts, reach, [])
+  return new HostsDiffer(
+    [...read.asked].sort().map((host): Holds => {
+      const view = read.copies.get(host)
+      if (!view) return { host, error: read.failed.find((f) => f.host === host)!.error }
+      return { host, profile: view.profile && { id: view.profile.id, time: view.profile.fields.time } }
+    }),
+  )
+}
+
+/** Whether a profile entry's body leaves the folder closed: no key listed that has not ended, so nothing it signs counts from now on. */
+export const isClosed = (body: Body | undefined): boolean => keysOf(body).every((k) => k.end !== undefined)
+
+/** A folder key and its count, from the main key: what a locked entry is locked with. */
+const lockOf = async (main: MainKey, count: number) => ({ count, key: await folderKey(main.secret, count) })
+
+/** The body a step builds on: refused, NotStarted, when there is none or the folder was deleted. */
+function ground(n: Newest): Body {
+  if (!n.body) throw new NotStarted()
+  return n.body
+}
+
+/** What each host that answered made of a request whose first entry is a profile entry. */
+function answersOf(sent: Sent): { took: string[]; stale: string[]; refused: string[] } {
+  const answers = { took: [] as string[], stale: [] as string[], refused: [] as string[] }
+  for (const outcome of sent.outcomes) {
+    if (outcome.status === 0) continue // It did not answer: a later read finds what it holds.
+    const first = outcome.status === 200 ? outcome.results[0] : undefined
+    if (first?.ok) answers.took.push(outcome.host)
+    else if (first?.error === 'older' || first?.error === 'backward') answers.stale.push(outcome.host)
+    else answers.refused.push(outcome.host)
+  }
+  return answers
+}
+
+/** How many times a step reads again after another device's write, before it stops with HostsDiffer. */
+const ROUNDS = 3
+
+/** One step's change to the profile entry. */
+type Step = {
+  /** When the first round's profile entry is dated, if not now: no earlier than every copy all the same. */
+  at?: number
+  /** The new body, built on `n` and dated `time`; throws when the step does not apply to `n`. */
+  apply(n: Newest, time: number): Promise<Body>
+  /** After the first round: whether `n`, merged from what the hosts hold, has this step's change already, from this device's own earlier send. */
+  done(n: Newest): boolean
+  /** Entries sent after the profile entry, in the same request: a start's. */
+  also?(time: number): Promise<Entry[]>
+}
+
+/**
+ * The hosts that answered left holding the same profile entry, the merge of what they hold, when a
+ * step stops after the first round; HostsDiffer where they will not take it.
+ */
+async function agree(main: MainKey, n: Newest, time: number, reach: Reach): Promise<void> {
+  if (!n.body) return
+  const profile = n.base ?? profileEntry(main, n.body, time)
+  const lacking = n.hosts.filter((host) => n.read.copies.get(host)?.profile?.id !== profile.id)
+  if (!lacking.length) return
+  const answers = answersOf(await send(lacking, [profile], reach))
+  if (answers.stale.length || answers.refused.length) throw await differ(n.folder, n.hosts, reach)
+}
+
+/**
+ * A step's profile entry, read for at `hosts`, written to every host it names: read again, merged and
+ * applied again where a host answers `older` or `backward`, until every host that answered took it.
+ * Every host of `named`, those the newest copy names unless told, must answer each read.
+ */
+async function settle(main: MainKey, hosts: readonly string[], step: Step, reach: Reach, named?: readonly string[]): Promise<{ profile: Entry; sent: Sent; also: Entry[] }> {
+  let also: Entry[] = []
+  for (let round = 1; ; round++) {
+    const n = await newest(main, hosts, reach)
+    mustHaveAnswered(n, named ?? n.hosts)
+    const time = Math.max(round === 1 && step.at !== undefined ? step.at : nowOf(reach), n.after)
+    let profile: Entry
+    if (round > 1 && step.done(n)) profile = n.base ?? profileEntry(main, n.body!, time)
+    else {
+      let body: Body
+      try {
+        body = await step.apply(n, time)
+      } catch (err) {
+        if (round > 1) await agree(main, n, time, reach)
+        throw err
+      }
+      profile = profileEntry(main, body, time)
+      also = step.also ? await step.also(time) : []
+    }
+    const targets = hostsOf(profile.fields.body)
+    const sent = await send(targets, [profile, ...also], reach)
+    const answers = answersOf(sent)
+    if (answers.stale.length && round < ROUNDS) continue
+    if (answers.stale.length || (answers.refused.length && answers.took.length)) throw await differ(n.folder, targets, reach)
+    if (!answers.took.length) throw new NotTaken(sent)
+    return { profile, sent, also }
+  }
+}
+
+export type StartOptions = {
+  /** Where the folder lives: 1 to 8 origins. */
+  hosts: readonly string[]
+  /** The rights of the keys it lists: all four unless told. */
+  rights?: readonly Right[]
+  /** Its start, which makes its keys' ids: now unless told, so a caller can name a key before the folder starts. */
+  start?: number
+  /** Entries sent in the same request, after the profile entry, each signed with the app's key: given it, folder key 1, and the profile entry's time. */
+  with?: (app: Writer, lock: { count: number; key: Uint8Array }, time: number) => Promise<Entry[]>
+}
+
+/** A folder started: its first profile entry, the app's key as a writer, what hosts made of the request, and the entries sent with it. */
+export type Started = { profile: Entry; app: Writer; sent: Sent; also: Entry[] }
+
+/**
+ * A folder's first profile entry, at `hosts`, dated its start: its label and its knock key, but on
+ * the Profiles folder, which has neither; folder key 1; its start, which every first profile entry
+ * carries; and its keys, the app's own and, but on the Profiles folder, one spare (listedKeys). Each
+ * host is read first: one that holds a profile entry for the folder, or does not answer, stops it.
+ */
+export function startFolder(main: MainKey, label: string, options: StartOptions, reach: Reach = {}): Promise<Started> {
+  return oneAtATime(reach, async (reach) => {
+    const hosts = [...new Set(options.hosts)]
+    const start = options.start ?? nowOf(reach)
+    const keys = await lifeKeys(main, label, start)
+    const app: Writer = { folder: keys.folder, id: keys.app.id, key: keys.app.key }
+    const step: Step = {
+      at: start,
+      async apply(n) {
+        if (n.newest) throw new AlreadyStarted()
+        return giveNotes(main.secret, { hosts, ...(label !== '' && { label, knock: await listKnock(main.secret, 1) }), folderKey: 1, start, keys: listedKeys(keys, options.rights) })
+      },
+      done: (n) => keysOf(n.body).some((k) => k.id === app.id),
+      ...(options.with && { also: async (time: number) => options.with!(app, await lockOf(main, 1), time) }),
+    }
+    return { ...(await settle(main, hosts, step, reach, hosts)), app }
+  })
+}
+
+/** A locked entry of `main`'s folder opened, with the folder key of its count, made from the main key. A plain entry is no locked one. */
+export async function openLocked(main: MainKey, e: Entry): Promise<Body> {
+  const count = e.fields.locked
+  if (count === undefined) throw new Error('This entry is not locked.')
+  return (await openEntry(e, new Map([[count, await folderKey(main.secret, count)]]))).body
+}
+
+/** One change to a folder's entries: a body at `path`, locked when asked, or null to delete it. */
+export type Change = { path: string; body: Body | null; locked?: boolean }
+
+/** The app's key of the folder's present life, as a writer: refused, Closed, unless the profile entry lists it with `write` and it has not ended. */
+async function appWriter(main: MainKey, view: View): Promise<Writer> {
+  const app = await keyOf(main.secret, 'app', startOf(view.profile!.fields.body), 1)
+  const listed = view.keys.find((k) => k.id === app.id)
+  if (!listed || listed.end !== undefined || !listed.rights.includes('write')) throw new Closed()
+  return { folder: view.folder, id: app.id, key: app.key }
+}
+
+/**
+ * Entries written, replaced or deleted with the app's own key, in one request, to every host the
+ * folder names: plain, or locked with the present folder key. Each is dated later than what it
+ * replaces, so a slow clock never makes it lose, and no earlier than the folder's start, so it counts.
+ * Gives back the hosts it could not read: an entry one of them holds at the same path, dated later,
+ * still wins there and wherever it is copied. No host taking them throws NotTaken.
+ */
+export function writeEntries(main: MainKey, changes: readonly Change[], hosts: readonly string[], reach: Reach = {}): Promise<{ entries: Entry[]; sent: Sent; unread: Failed[] }> {
+  return oneAtATime(reach, async (reach) => {
+    const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, changes.map((c) => c.path))
+    if (!read.profile && read.failed.length) throw new NotAnswered(read.failed)
+    if (!read.profile || isDelete(read.profile)) throw new NotStarted()
+    const writer = await appWriter(main, read)
+    const body = read.profile.fields.body
+    const time = Math.max(nowOf(reach), startOf(body), ...changes.map((c) => (read.current.get(c.path)?.fields.time ?? -1) + 1))
+    const count = folderKeyOf(body)
+    const entries: Entry[] = []
+    for (const c of changes) {
+      if (c.body !== null && c.locked) {
+        if (!count) throw new Error('This folder has no folder key to lock with.')
+        entries.push(await lockedEntry(writer, c.path, c.body, time, await lockOf(main, count)))
+      } else entries.push(entry(writer, c.path, c.body, time))
+    }
+    const sent = await send(read.hosts, entries, reach)
+    if (!sent.took.length) throw new NotTaken(sent)
+    return { entries, sent, unread: read.failed }
+  })
+}
+
+/**
+ * A handed key ended, and the next spare listed, in one profile entry: handed out keys go one at a
+ * time, and a spare is listed when a profile entry is written anyway, so connecting an AI app
+ * writes nothing. The ended key's end is the entry's own time. Ending is the standard's endKey: a
+ * key that held the present folder key or knock secret moves them on, and every key still listed
+ * gets its note again. The Profiles folder hands out no key, so none ends this way there.
+ */
+export function endHandedKey(main: MainKey, id: string, hosts: readonly string[], reach: Reach = {}): Promise<{ profile: Entry; sent: Sent; spare: Keyed }> {
+  return oneAtATime(reach, async (reach) => {
+    let spare: Keyed | undefined
+    const step: Step = {
+      async apply(n, time) {
+        const body = ground(n)
+        const start = startOf(body)
+        const keys = keysOf(body)
+        const ours = await whose(main.secret, start, keys)
+        if (ours.get(id)?.family !== 'handed' || keys.find((k) => k.id === id)?.end !== undefined) throw new NotHanded()
+        const counts = [...ours.values()].filter((w) => w.family === 'handed').map((w) => w.count)
+        spare = await keyOf(main.secret, 'handed', start, Math.max(...counts) + 1)
+        return endKey(main.secret, { ...body, keys: [...keys, listKey(spare.key, spare.id, [...RIGHTS])] }, id, time)
+      },
+      done(n) {
+        const keys = keysOf(n.body)
+        return spare !== undefined && keys.some((k) => k.id === spare!.id) && keys.find((k) => k.id === id)?.end !== undefined
+      },
+    }
+    return { ...(await settle(main, hosts, step, reach)), spare: spare! }
+  })
+}
+
+/** Whether a body is closed as closing leaves it: every key ended, no label, and knocks stopped. */
+const closedAsLeft = (body: Body | undefined): boolean => isClosed(body) && body?.label === undefined && knockOf(body)?.key === undefined
+
+/**
+ * A folder closed: one profile entry that ends every key not yet ended, stops knocks (its knock key
+ * listed without a key), drops the label and moves the start. Its time and start are later than
+ * every profile entry read, and each key ends one millisecond before: no entry counts any more,
+ * whatever its date, since one dated before the start does not count, and one dated at or after it
+ * was signed by a key already ended. Each key is ended by the standard's endKey, so each that held
+ * the present folder key or knock secret moves them on.
+ */
+export function closeFolder(main: MainKey, hosts: readonly string[], reach: Reach = {}): Promise<{ profile: Entry; sent: Sent }> {
+  return oneAtATime(reach, (reach) =>
+    settle(
+      main,
+      hosts,
+      {
+        async apply(n, time) {
+          let body = ground(n)
+          if (closedAsLeft(body)) throw new Closed()
+          for (const key of keysOf(body)) if (key.end === undefined) body = await endKey(main.secret, body, key.id, time - 1)
+          const { label: _, ...closed } = body
+          const knock = knockOf(closed)
+          return { ...closed, ...(knock && { knock: { count: knock.count } }), start: time }
+        },
+        done: (n) => closedAsLeft(n.body),
+      },
+      reach,
+    ),
+  )
+}
+
+/**
+ * A closed folder started again, at the hosts it names: a start later than every copy, so nothing
+ * from its earlier lives counts; new keys, whose ids that start makes new; its label back; and the
+ * folder key and the knock key one count on, so no key of an earlier life holds them.
+ */
+export function startAgain(main: MainKey, label: string, hosts: readonly string[], reach: Reach = {}): Promise<{ profile: Entry; sent: Sent; app: Writer }> {
+  return oneAtATime(reach, async (reach) => {
+    let app: Keyed | undefined
+    const step: Step = {
+      async apply(n, time) {
+        const body = ground(n)
+        if (!isClosed(body)) throw new NotClosed()
+        const keys = await lifeKeys(main, label, time)
+        app = keys.app
+        const knock = knockOf(body)
+        return giveNotes(main.secret, {
+          ...body,
+          ...(label !== '' && { label }),
+          ...(knock && { knock: await listKnock(main.secret, knock.count + 1) }),
+          folderKey: folderKeyOf(body) + 1,
+          start: time,
+          keys: [...keysOf(body), ...listedKeys(keys)],
+        })
+      },
+      done: (n) => app !== undefined && keysOf(n.body).some((k) => k.id === app!.id && k.end === undefined),
+    }
+    const written = await settle(main, hosts, step, reach)
+    return { ...written, app: { folder: folderIdOf(main.publicKey), id: app!.id, key: app!.key } }
+  })
+}
