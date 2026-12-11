@@ -3,13 +3,14 @@
 The Forest app and its connector, being rebuilt as one product on one inside. The connector is the
 MCP server through which an AI app acts in a person's profiles, with an access key the person handed
 it. The inside is a TypeScript library that runs in a browser and in Node, on the standards'
-[keys](https://github.com/foundationforest/standards/blob/65e8c15fe8a9cee05f8cc8e4db67a8061d6f6afe/keys/README.md)
-and [hosts](https://github.com/foundationforest/standards/blob/65e8c15fe8a9cee05f8cc8e4db67a8061d6f6afe/hosts/README.md)
+[keys](https://github.com/foundationforest/standards/blob/65e8c15fe8a9cee05f8cc8e4db67a8061d6f6afe/keys/README.md),
+[hosts](https://github.com/foundationforest/standards/blob/65e8c15fe8a9cee05f8cc8e4db67a8061d6f6afe/hosts/README.md)
+and [conversations](https://github.com/foundationforest/standards/blob/65e8c15fe8a9cee05f8cc8e4db67a8061d6f6afe/conversations/README.md)
 packages, unchanged, at the commit in `STANDARD`. For now app.forest.foundation shows one line,
 "Forest is being rebuilt for launch.", and a test page at `/test` (The test page).
 
-So far it builds getting in, the hold, the keys of a profile, the folders and the backup. Later
-parts add checks, credits, conversations, the connector and the screens.
+So far it builds getting in, the hold, the keys of a profile, the folders, the backup and
+conversations. Later parts add checks, credits, the connector and the screens.
 
 ## Getting in
 
@@ -216,6 +217,78 @@ without padding.
 No main key is stored. The only secret that gives main keys is the seed, locked in the backup's
 folder, which only the backup passkey opens.
 
+## Conversations
+
+Two profiles write to each other: a conversation of two members, its items at one host, on the
+standard's conversations package, unchanged (`startItem`, `messageItem`, `addItems`, `knock`,
+`leaveKnocks`, `flagMembers`, `listKnocks`, `unlockKnock`, `openKnock`, `profileAt`,
+`removeRequest`, `removeKnock`). A message carries any body, the main way `{ "text": … }`, and no
+files yet.
+
+- **Every function takes an access key of the profile, never the seed or the main key:** its folder
+  id, its id and the key, with the hosts the folder is read at (`Speaker`). What it may do is its
+  rights, and what it opens is its note's knock secrets. So the app passes its own key, and an AI
+  app's connector, later, the key it was handed, through the same functions.
+- **Start** (`startConversation`), with one other profile: at a host that profile's entry names, so
+  its app does not have to follow a knock elsewhere; one both profiles name where there is one,
+  since the other's app looks for the starter's profile entry where it reads the conversation. The
+  start and the first message go in one request, then each member is knocked at every host its
+  folder names, its own included, so every one of its devices finds it at any of them.
+- **Write** (`writeMessage`), into a conversation the profile is in. Then every member's flag rises
+  at every host its profile entry named at the last read, the writer's own too, so the person's
+  other devices hear of it.
+- **Read** (`readConversations`): the profile's knocks listed at every host its profile entry names,
+  each opened with the key's note, and the conversation it leads to read at its host with only the
+  items that count (the standard's `viewConversation`). Each member's profile entry is read again
+  at each read, at the conversation's host, the profile's own hosts and every host it names, so a key
+  ended since stops counting from its end. Each message comes with the profile entry it was checked
+  against, for the caller to keep: the owner's signed word that the key was live then.
+- **A knock that names a host the profile's folder is not at is held back,** reported with its host,
+  until the caller names it in `follow`: opening it tells a host the sender chose the reader's
+  network address and when it read, so the person decides.
+- **News** (`news`): which conversations have something new since the cursor the caller gives, by the
+  profile's knock id for each, and the cursor for next time, one place a host. Each device keeps its
+  own. It only lists, at the hosts given, and a host gives a knock whole once, then only its id and
+  flag time, 89 bytes, so asking often is cheap.
+- **Removing a knock** (`removeKnock`) is how a person blocks: its id is closed at every host the
+  profile entry names, for good, so the conversation stops showing and no knock or flag under that id
+  is taken there again.
+- **The inside keeps nothing:** the caller keeps each conversation it reads (`Conversation`, its host
+  and key among it), the profile entries, its cursors and the knocks it follows.
+
+**Pieces.** Our host, host-next, charges for both halves of a conversation: a knock with one piece,
+an item from its conversation's balance, which pieces fill. The caller passes pieces in by host, as
+a piece spends only where it was sold. A piece leaves its list only once a host took what it paid
+for, so whatever a step ends with, an error among them, what stays is the caller's. Making pieces is
+the credits part.
+
+- A start needs one piece at the conversation's host, for its balance, and one for each knock, all
+  counted before anything is sent; short of them, `NeedsPieces` says how many more each host needs.
+  At host-next's prices one piece pays the start, the first message and about 34 short ones more.
+- A message its conversation's balance cannot pay for takes one of the pieces given at its host and
+  is sent once more; with none given, `NeedsPieces`.
+
+Its limits:
+
+- **Every host is taken to charge as host-next does:** a knock's piece in its header, and the
+  balance filled at its own route, `/credits/spend`.
+- **A member is checked only where the reader finds its profile entry:** the conversation's host and
+  the reader's own. Where neither holds the starter's folder, nothing in the conversation counts for
+  that reader; start avoids it where the two profiles share a host. Finding folders through an index
+  is a later part.
+- **The profile entries given back are never read back:** a member whose folder is gone stops
+  counting for this reader.
+- **A conversation is read whole, and every knock opened, at each read.**
+- **Of knocks under one id, the first listed is the one opened:** one that a holder of the
+  conversation's key left first at a host, naming another host, hides the real one there.
+- **A knock or a flag a host did not take is not sent again:** the start and the write say which.
+- **A piece sent to a host that did not answer stays in its list,** though the host may have spent
+  it.
+- **News lists at the hosts given:** a host the folder moved to is missed until the caller gives it.
+- **News is asked for:** host-next's pushes, which wake an app, are a later part.
+- **A followed host is not checked to lead to a public address,** as the standard asks of a server:
+  the connector, when it is built, has to.
+
 ## What a device keeps
 
 The inside keeps nothing. The test page keeps each passkey used on it, its id and its kind, neither
@@ -290,13 +363,14 @@ runs with no worker. The pages themselves register none.
 Node 24.
 
 ```
-./standard.sh                  # the standards' keys and hosts at STANDARD, into standard/, built
+./standard.sh                  # the standards' keys, hosts and conversations at STANDARD, built
 ./services.sh                  # host-next from services at SERVICES, into services/, for the tests
 npm ci
 npx playwright install chromium
 npm run check                  # the types
 npm test                       # node:test: getting in, the hold, the keys, the deploy settings, and
-                               # the folders and the backup against host-next on loopback
+                               # the folders, the backup and conversations against host-next on
+                               # loopback, with its pieces
 npm run build                  # the root and the test page, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret
 ```

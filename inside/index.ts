@@ -2,10 +2,12 @@
 // runs in a browser and in Node, on the standards' packages unchanged (STANDARD). See README.md.
 
 export * from './backup.ts'
+export * from './conversations.ts'
 export * from './folders.ts'
 export * from './hold.ts'
 export * from './keys.ts'
 export * from './passkey.ts'
+export * from './pieces.ts'
 export * from './read.ts'
 export { type Reach, type Sent } from './send.ts'
 export * from './unlock.ts'
