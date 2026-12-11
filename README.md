@@ -8,7 +8,8 @@ and [hosts](https://github.com/foundationforest/standards/blob/65e8c15fe8a9cee05
 packages, unchanged, at the commit in `STANDARD`. For now app.forest.foundation shows one line,
 "Forest is being rebuilt for launch.", and a test page at `/test` (The test page).
 
-So far it builds getting in, the hold, the keys of a profile, the folders and the backup. Later
+So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
+folders and the backup. Later
 parts add checks, credits, conversations, the connector and the screens.
 
 ## Getting in
@@ -17,11 +18,10 @@ parts add checks, credits, conversations, the connector and the screens.
   salt never changes. The password manager gives it only after the device's unlock. Only `unlock`
   turns a secret into the person's seed: a main passkey's secret is the seed, a backup's opens the
   folder that holds it (The backup).
-- **Passkeys belong to the page's own host.** On `app.forest.foundation` that gives the passkeys
-  people already have, and the relying party is named "Forest". Anywhere else a passkey is made for
-  that host and the relying party is named "Forest test", so it is never taken for the real one. Only
-  a backup's user name adds "backup" and the day.
-- **One person, one passkey.** Nothing makes a passkey on its own:
+- **Passkeys belong to the page's own host.** On `app.forest.foundation` the relying party is named
+  "Forest". Anywhere else a passkey is made for that host and the relying party is named "Forest
+  test", so it is never taken for the real one. Only a backup's user name adds "backup" and the day.
+- **One person, one main passkey.** Nothing makes a passkey on its own:
   - `find` only finds. A device that knows its passkeys asks for those, in the browser's own window.
     A device that knows none looks quietly, where the browser can, at the passkeys its password
     managers hold. Finding none, it says so and stops.
@@ -140,6 +140,36 @@ writes, closes and starts it again with the standards' own functions, unchanged:
   itself is changing. A request carries one folder's entries: two folders in one would tell the
   host they are one person's. The standard's `write` sends it as it is, halving a request a host
   finds too big and sending once more to one that answers busy; no second retry is added.
+- **The list of started folders is written at a later opening, never in the one that started the
+  folder.** A write to the Profiles folder right beside a new folder's first entry would tie the two
+  in the host's feed.
+
+## The list of started folders
+
+A new device has only the seed. It finds the Profiles folder from it, but not which other folders
+the person started, nor where they live. So the Profiles folder holds one locked entry, `folders`,
+that lists each folder the person started, its label and its hosts (`inside/started.ts`):
+
+```
+{ "folders": [ { "hosts": ["<each host of the folder>"], "label": "<its label>" }, … ],
+  "pad": "<spaces>" }
+```
+
+- **Sorted by label.** The Profiles folder itself is not listed; each folder listed has 1 to 8 hosts.
+- **Padded:** a locked entry shows its size, so the body's canonical text is filled with spaces, in
+  `pad`, to 16,384 bytes, or to the next multiple of it once the list outgrows that. A list of one
+  folder and one of about a hundred are the same size.
+- **Read** from the hosts given and every host the Profiles folder names. Nothing listed yet is an
+  empty list. "Not found" only when every host asked answered and none holds the Profiles folder;
+  "Cannot reach", naming the hosts, when any host the Profiles folder names did not answer, since
+  it could hold a newer list.
+- **Written** after the same read: what the caller gives is added, or its hosts changed where its
+  label is listed, and the list is written only if that changed it, in one request to the Profiles
+  folder. Nothing is taken off: a closed folder is still started.
+- **A list in a form this app does not read,** perhaps from a newer version, is neither used nor
+  written over.
+- **Nothing scans labels.** A folder missing from the list is found when the app tries to start it
+  (Limits).
 
 ## The backup
 
@@ -235,17 +265,17 @@ list kept before passkeys had kinds, of bare ids, is left out.
 - **No wiping of memory:** JavaScript cannot promise the seed's bytes are erased.
 - **The standards' code was tested in Node only.** The test page is where it is seen working on
   phones.
-- **A folder at hosts the device was not given looks unstarted there.** Telling which of a person's
-  folders exist, on a new device, is a later part; until then, starting one there would start a
-  second at those hosts.
+- **A folder started but not yet listed is found only when the app tries to start it,** at a host
+  that holds it: `startFolder` reads first and says `AlreadyStarted`. So is one whose listing was
+  lost to another device writing the list at the same time, as the later write wins.
 - **Changing a folder's hosts is not built.** Doing it right needs credits at the hosts joining
   before a host being left drops the folder, so it comes after the credits part. A device follows a
   change of hosts another app made all the same: it reads every host any copy names and writes where
-  the newest names. With the change come the backups following the Profiles folder, and writing
-  again what ended keys wrote, which a host joining takes from no ended key.
-- **A folder whose profile entry was deleted cannot be started here.** After a delete no host holds
-  the counts, so a start at folder key 1 and knock key 1 would be open to keys of an earlier life
-  that held them (the hosts README, Limits). Starting past the highest count is a later part.
+  the newest names. With the change come the backups and the list of started folders following it,
+  and writing again what ended keys wrote, which a host joining takes from no ended key.
+- **A folder whose profile entry another app deleted cannot be started here.** After a delete no
+  host holds the counts, so a start at folder key 1 and knock key 1 would be open to keys of an
+  earlier life that held them (the hosts README, Limits). No app deletes one today.
 - **A write can lose to a copy on a host it could not read.** A write goes on when some host the
   folder names does not answer, and says which: an entry that host holds at the same path, dated
   later, still wins there and wherever it is copied.
@@ -296,7 +326,7 @@ npm ci
 npx playwright install chromium
 npm run check                  # the types
 npm test                       # node:test: getting in, the hold, the keys, the deploy settings, and
-                               # the folders and the backup against host-next on loopback
+                               # the folders, the list and the backup against host-next on loopback
 npm run build                  # the root and the test page, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret
 ```

@@ -8,6 +8,7 @@ export * from './keys.ts'
 export * from './passkey.ts'
 export * from './read.ts'
 export { type Reach, type Sent } from './send.ts'
+export * from './started.ts'
 export * from './unlock.ts'
 // The 24 words: the seed's 32 bytes in BIP39's English words, the standard's own functions.
 export { exportWords, importWords } from '@foundationforest/keys'
