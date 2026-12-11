@@ -243,7 +243,7 @@ passed in, and the inside names none.
   |---|---|---|
   | Open a face check | `openFaceCheck`: the page to go to | `{ sessionId, salt }` |
   | Finish it | `finishFaceCheck`: the face signature, with its facts list, and the gift | the same, till the signature is kept |
-  | Pay for an ID check | `payIdCheck`: Stripe's page with a `returnUrl`, else the verifier's payment page, framed in the app | `{ payment, salt }`, before the page opens: the payment comes back nowhere else |
+  | Pay for an ID check | `payIdCheck`: Stripe's page with a `returnUrl`, else the verifier's own payment page, made to be framed (verifier-next's The payment) | `{ payment, salt }`, before the page opens: the payment comes back nowhere else |
   | Open it | `openIdCheck`: the way, the document's country and, when the person picks one, its type | `{ payment, salt, sessionId }` |
   | Finish it | `finishIdCheck`: each signature, with its list, or null, and the gift | the same, till the signatures are kept |
   | Cancel it | `cancelIdCheck`, until its price is taken | nothing |
@@ -340,7 +340,6 @@ list kept before passkeys had kinds, of bare ids, is left out.
   unlocking must ask one of those.
 - **Removing a backup leaves its folder at its hosts,** without the seed. And it cannot help against
   someone who read the seed before: it stops later reads only.
-
 - **A check's gift pays at one host,** the verifier's: a Profiles folder at other hosts too cannot
   start on it alone, since they take no start without credits.
 - **The number is made from the name the verifier's `GET /` gives.** A verifier that gave another's
