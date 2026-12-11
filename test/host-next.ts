@@ -35,15 +35,15 @@ function sponsorOf() {
 /** Hosts that charge, on loopback, taking one sponsor's tickets: their origins, credits into a folder's balance at each, and stopping them. */
 export type Hosts = { origins: string[]; gift(folder: string, credits?: number, at?: readonly string[]): Promise<void>; stop(): Promise<void> }
 
-/** `count` host-next hosts, each in a scratch directory of its own. */
-export async function startHosts(count: number): Promise<Hosts> {
+/** `count` host-next hosts, each in a scratch directory of its own, taking the tickets of `sponsors` too, each its public key in base58: a verifier's gifts. */
+export async function startHosts(count: number, sponsors: readonly string[] = []): Promise<Hosts> {
   const sponsor = sponsorOf()
   const dirs: string[] = []
   const hosts: HostNext[] = []
   for (let i = 0; i < count; i++) {
     const dataDir = mkdtempSync(join(tmpdir(), 'forest-app-host-'))
     dirs.push(dataDir)
-    const host = new Host({ dataDir, money: { sponsors: [sponsor.id] } })
+    const host = new Host({ dataDir, money: { sponsors: [sponsor.id, ...sponsors] } })
     await host.listen()
     hosts.push(host)
   }
