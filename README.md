@@ -157,9 +157,10 @@ that lists each folder the person started, its label and its hosts (`inside/star
   "pad": "<spaces>" }
 ```
 
-- **Sorted by label,** each folder's hosts sorted. A label is `<market>/<role>`, each part neither
-  empty nor holding a space or a slash. Each folder has 1 to 8 hosts, each an origin as the
-  standard's `normalizeOrigin` leaves it, none twice. The Profiles folder itself is not listed.
+- **Sorted by label,** each folder's hosts sorted. A label is any text, not empty and well formed,
+  in no set pattern: folders of every kind have labels of their own forms. Each folder has 1 to 8
+  hosts, each an origin as the standard's `normalizeOrigin` leaves it, none twice. The Profiles
+  folder itself is not listed.
 - **Padded:** a locked entry shows its size, so the body's canonical text is filled with spaces, in
   `pad`, to 16,384 bytes, or to the next multiple of it once the list outgrows that. A list of one
   folder and one of about a hundred are the same size.

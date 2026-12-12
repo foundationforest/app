@@ -45,15 +45,9 @@ export class UnknownList extends Error {
   }
 }
 
-/**
- * A label as a listed folder takes it: `<market>/<role>`, two parts, neither empty, with no space,
- * control character or slash. The standard takes any text; this keeps a mistyped one off the list.
- */
-const LABEL = /^[^\s\p{C}/]+\/[^\s\p{C}/]+$/u
-
-/** Why `f` is not a folder as the list holds it, or null: a well-formed label and 1 to 8 hosts, each an origin as the standard's normalizeOrigin leaves it, none twice. */
+/** Why `f` is not a folder as the list holds it, or null: a label, any text, not empty and well formed (no lone half of a surrogate pair), as folders of every kind have labels of their own forms; and 1 to 8 hosts, each an origin as the standard's normalizeOrigin leaves it, none twice. */
 function wrongIn(f: Listed): string | null {
-  if (typeof f.label !== 'string' || !LABEL.test(f.label)) return 'its label is <market>/<role>'
+  if (typeof f.label !== 'string' || !f.label || !f.label.isWellFormed()) return 'its label is text, not empty and well formed'
   if (!Array.isArray(f.hosts) || f.hosts.length < 1 || f.hosts.length > MAX_HOSTS) return `it has 1 to ${MAX_HOSTS} hosts`
   if (!f.hosts.every((h) => typeof h === 'string' && normalizeOrigin(h) === h)) return 'each host is an origin, as normalizeOrigin leaves it'
   if (new Set(f.hosts).size !== f.hosts.length) return 'no host is named twice'

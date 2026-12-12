@@ -188,15 +188,13 @@ test('not started only when every host asked answered and none holds the Profile
   await assert.rejects(writeStarted(seed, [tutor], [], reachOf().reach), NoHosts)
 })
 
-test('a folder is listed only as the list holds it: a <market>/<role> label, given once, and 1 to 8 hosts, each an origin, none twice; refused before anything is read', async () => {
+test('a folder is listed only as the list holds it: a label of any form, not empty and well formed, given once, and 1 to 8 hosts, each an origin, none twice; refused before anything is read', async () => {
   const { seed } = await person()
   const { reach, sent } = reachOf()
   const one = 'https://one.example'
   const wrong: Listed[] = [
     { label: '', hosts: [one] },
-    { label: 'tutoring', hosts: [one] },
-    { label: 'tutoring/tutor/again', hosts: [one] },
-    { label: 'tutoring/ tutor', hosts: [one] },
+    { label: 'tutoring/\uD800tutor', hosts: [one] },
     { label: 'tutoring/tutor', hosts: [] },
     { label: 'tutoring/tutor', hosts: Array.from({ length: 9 }, (_, i) => `https://h${i}.example`) },
     { label: 'tutoring/tutor', hosts: ['https://one.example/'] },
@@ -207,6 +205,10 @@ test('a folder is listed only as the list holds it: a <market>/<role> label, giv
   for (const f of wrong) await assert.rejects(writeStarted(seed, [f], [h1], reach), /A folder is listed only when/, JSON.stringify(f))
   await assert.rejects(writeStarted(seed, [tutor, { label: tutor.label, hosts: ['https://two.example'] }], [h1], reach), /Each label is given once/)
   assert.deepEqual(sent, [], 'refused before anything is read')
+
+  const others: Listed[] = [{ label: 'People', hosts: [one] }, { label: 'Ana María, tutora de piano', hosts: [one] }]
+  await writeStarted(seed, others, [h1], reach)
+  assert.deepEqual((await readStarted(seed, [h1])).folders.map((f) => f.label), ['Ana María, tutora de piano', 'People'], 'labels of other forms are taken')
 })
 
 test('a list with fields this app does not know, perhaps from a newer version, is read for its labels and hosts and never written over', async () => {
@@ -224,6 +226,6 @@ test('a list with fields this app does not know, perhaps from a newer version, i
   await assert.rejects(readStarted(plain.seed, [h1]), UnknownList, 'a plain entry is not a list')
 
   const bad = await person()
-  await writeEntries(bad.main, [{ path: LIST_PATH, body: { folders: [{ label: 'tutoring', hosts: ['https://one.example'] }], pad: '' }, locked: true }], [h1], reachOf().reach)
+  await writeEntries(bad.main, [{ path: LIST_PATH, body: { folders: [{ label: '', hosts: ['https://one.example'] }], pad: '' }, locked: true }], [h1], reachOf().reach)
   await assert.rejects(readStarted(bad.seed, [h1]), UnknownList, 'nor one whose folder is not as the list holds it')
 })
