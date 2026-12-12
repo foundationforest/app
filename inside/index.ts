@@ -3,11 +3,13 @@
 
 export * from './backup.ts'
 export * from './checks.ts'
+export * from './conversations.ts'
 export * from './folders.ts'
 export * from './hold.ts'
 export * from './keys.ts'
 export * from './one-thread.ts'
 export * from './passkey.ts'
+export { NeedsPieces, type Pieces } from './pieces.ts'
 export * from './read.ts'
 export { type Reach, type Sent } from './send.ts'
 export * from './setups.ts'

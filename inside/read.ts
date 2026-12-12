@@ -30,8 +30,12 @@ async function readHost(folder: string, host: string, paths: readonly string[] |
   return { entries: page.entries, view }
 }
 
-/** `folder` from `hosts` and every host a copy names, each copy checked: all of it, or only `paths` and the profile entry ([] for the profile entry alone). */
-export async function readFolderAt(folder: string, hosts: readonly string[], reach: Reach, paths?: readonly string[]): Promise<Read> {
+/**
+ * `folder` from `hosts` and every host a copy names, each copy checked: all of it, or only `paths` and
+ * the profile entry ([] for the profile entry alone). With `within`, a host a copy names is asked only
+ * when `within` lists it.
+ */
+export async function readFolderAt(folder: string, hosts: readonly string[], reach: Reach, paths?: readonly string[], within?: readonly string[]): Promise<Read> {
   const copies = new Map<string, View>()
   const failed: Failed[] = []
   const entries: Entry[] = []
@@ -49,7 +53,7 @@ export async function readFolderAt(folder: string, hosts: readonly string[], rea
         }
       }),
     )
-    next = [...new Set([...copies.values()].flatMap((v) => v.hosts))].filter((h) => !asked.has(h))
+    next = [...new Set([...copies.values()].flatMap((v) => v.hosts))].filter((h) => !asked.has(h) && (!within || within.includes(h)))
   }
   failed.sort((a, b) => (a.host < b.host ? -1 : 1))
   return { ...viewFolder(folder, entries, nowOf(reach)), copies, failed, asked: [...asked] }
