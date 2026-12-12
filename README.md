@@ -561,6 +561,9 @@ for up to a year, as long as it chooses to (The proofs page).
   start on it alone, since they take no start without credits.
 - **A finished check lives on the device alone until it is kept:** a page closed the moment its
   answer arrives, and not opened again within the hour, loses the facts list and the gift.
+- **The first run's finished check is locked to the seed, not to the page** (What a device keeps):
+  what reads the browser's storage cannot open it, but a script running in the page while the seed
+  is held could, as it could use the seed.
 - **A gift asked of a verifier whose gift host is not the person's is spent:** the face gift comes
   once per number, and the inside redeems none at a host the caller does not name.
 - **A signature fetched from what the verifier holds has no facts list:** it backs a verification
