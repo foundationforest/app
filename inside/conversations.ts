@@ -8,15 +8,19 @@
 // same way. The inside keeps nothing: the caller keeps each conversation (its host and key), the
 // profile entries messages were checked against, and its cursors.
 //
-// A knock leads to a host its sender chose, and opening it reads there. One that names a host the
-// profile's folder is not at is reported and not followed until the caller names it in `follow`: the
-// sender could learn the reader's network address and when it read.
+// Reading goes only to hosts the person agreed to: the profile's own, a conversation's host, and
+// hosts the caller follows. A knock leads to a host its sender chose, and a member's profile entry
+// names hosts its owner chose; reading there tells that host the reader's network address and when
+// it read, and the address could be a private one. So a knock to another host is held back, and a
+// host a member's entry names is not asked, each reported until the caller follows that host.
 
 import {
   type Item,
+  type ItemRow,
   type Knock,
   type MessageFields,
   type ProfileOf,
+  type StartFields,
   addItems,
   addressOf,
   flagMembers,
@@ -25,20 +29,21 @@ import {
   leaveKnocks,
   listKnocks,
   messageItem,
-  openKnock,
-  profileAt,
+  openItem,
+  readItems,
   removeRequest,
   removeKnock as removeAt,
   startItem,
   unlockKnock,
+  viewConversation,
 } from '@foundationforest/conversations'
-import { type Body, type Entry, type ListedKey, type Right, type WriteOutcome, type Writer, hostsOf, isDelete, keysOf, knockOf, openNote } from '@foundationforest/hosts'
+import { type Body, type Entry, type ListedKey, type Right, type WriteOutcome, type Writer, hostsOf, isDelete, isNewer, keysOf, knockOf, openNote } from '@foundationforest/hosts'
 import { newKey } from '@foundationforest/keys'
 
 import { NotStarted, NotTaken } from './folders.ts'
-import { NeedsPieces, type Pieces, enough, fillConversation, knockPayment, withPiece } from './pieces.ts'
+import { NeedsPieces, type Pieces, enough, fillConversation, knockPayment, pieceRefused, withPiece } from './pieces.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
-import { type Reach, nowOf } from './send.ts'
+import { type Reach, nowOf, oneAtATime } from './send.ts'
 
 /** A profile as one of its access keys acts in it: the key, as the standard's writer (its folder, its id and the key), and the hosts its folder is read at. */
 export type Speaker = Writer & { hosts: readonly string[] }
@@ -53,7 +58,7 @@ export type Conversation = {
   address: string
   /** This profile's knock id for it: what news names it by, and what removing it takes. */
   knock: string
-  /** Its members by folder id, as its start lists them, the starter first. */
+  /** Its two members by folder id, as its start lists them, the starter first. */
   members: string[]
   /** Each member's profile entry as last read, or null where none was found: where flags go. */
   profiles: Map<string, Entry | null>
@@ -74,8 +79,15 @@ export type Message = {
   profile: Entry
 }
 
-/** A conversation read: who started it, and its messages that count, in its host's order. */
-export type Opened = Conversation & { starter: string; messages: Message[] }
+/** A conversation read: who started it, its messages that count, in its host's order, and what reading its members' profile entries came to. */
+export type Opened = Conversation & {
+  starter: string
+  messages: Message[]
+  /** Hosts a member's profile entry names that were not asked, as they are not this profile's, the conversation's, or followed: following one reads there too. */
+  held: string[]
+  /** Hosts that did not answer for a member's profile entry, or answered with a copy that cannot be used. */
+  failed: Failed[]
+}
 
 /** What leaving a knock, or raising a flag, at one host came to. */
 export type Knocked = { folder: string; host: string; ok: boolean; error?: string; message?: string }
@@ -98,18 +110,33 @@ export class TakesNoKnocks extends Error {
   }
 }
 
-/** This profile is not a member of the conversation. */
+/** That profile is not a member of the conversation. */
 export class NotMember extends Error {
   constructor() {
-    super('This profile is not in that conversation.')
+    super('That profile is not in this conversation.')
     this.name = 'NotMember'
+  }
+}
+
+/**
+ * Starting went part way: a piece went into the new conversation's balance, then a step failed
+ * (`cause`). The caller goes on with `conversation`: reads it to see what its host took, writes the
+ * first message again if it is not there, and knocks a member again.
+ */
+export class Unfinished extends Error {
+  readonly conversation: Conversation
+  constructor(conversation: Conversation, cause: unknown) {
+    super(`The conversation was started part way: ${(cause as Error).message}`, { cause })
+    this.name = 'Unfinished'
+    this.conversation = conversation
   }
 }
 
 const how = (reach: Reach) => (reach.fetch ? { fetch: reach.fetch } : {})
 const listedWith = (profile: Entry | null | undefined, id: string, right: Right): ListedKey | undefined =>
   keysOf(profile?.fields.body).find((k) => k.id === id && k.end === undefined && k.rights.includes(right))
-const takesKnocks = (profile: Entry): boolean => knockOf(profile.fields.body)?.key !== undefined
+const takesKnocks = (profile: Entry): boolean => !isDelete(profile) && knockOf(profile.fields.body)?.key !== undefined
+const byHost = (failed: Failed[]): Failed[] => [...new Map(failed.map((f) => [f.host, f])).values()].sort((a, b) => (a.host < b.host ? -1 : 1))
 
 /** The profile entry of `folder`, from `hosts` and every host a copy names. Throws NotStarted where there is none, or it was deleted. */
 async function profileOf(folder: string, hosts: readonly string[], reach: Reach): Promise<Entry> {
@@ -136,6 +163,19 @@ function knockedOf(folder: string, outcome: WriteOutcome): Knocked {
   return { folder, host: outcome.host, ok, ...(error !== undefined && { error }), ...(message !== undefined && { message }) }
 }
 
+/**
+ * The time a key signs its next item at: the clock's, or one past the last it signed in this
+ * process, whichever is later. A message whose signed text already counts counts for nothing (the
+ * standard's rule against replays), so two with the same words must differ in time.
+ */
+const lastTime = new Map<string, number>()
+function timeFor(me: Writer, reach: Reach): number {
+  const at = `${me.folder} ${me.id}`
+  const time = Math.max(nowOf(reach), (lastTime.get(at) ?? -1) + 1)
+  lastTime.set(at, time)
+  return time
+}
+
 /** Items added at `host`, in one request: the number of the last. Throws NotTaken where any is refused. */
 async function add(host: string, items: Item[], reach: Reach): Promise<number> {
   const outcome = await addItems(host, items, how(reach))
@@ -145,85 +185,217 @@ async function add(host: string, items: Item[], reach: Reach): Promise<number> {
   throw new NotTaken({ took: [], refused: [{ host, error: refused?.error ?? outcome.error ?? `status ${outcome.status}`, ...(message !== undefined && { message }) }], outcomes: [outcome] })
 }
 
+/** Whether host-next refused an item as its conversation's balance does not hold its price. */
+const short = (err: unknown): boolean => err instanceof NotTaken && err.sent.refused[0]?.error === 'refused' && /^costs /.test(err.sent.refused[0]?.message ?? '')
+
+/**
+ * Items added at a conversation's host, one of the pieces given there going into its balance each
+ * time the host refuses one for it, until `keep` are left: the number of the last. An item the host
+ * took already, sent again, it takes as already here, at no cost.
+ */
+async function addPaying(c: { host: string; address: string }, items: Item[], pieces: Pieces, keep: number, reach: Reach): Promise<number> {
+  for (;;) {
+    try {
+      return await add(c.host, items, reach)
+    } catch (err) {
+      if (!short(err)) throw err
+      if ((pieces[c.host]?.length ?? 0) <= keep) throw new NeedsPieces({ [c.host]: 1 })
+      await fillConversation(pieces, c.host, c.address, reach)
+    }
+  }
+}
+
+/**
+ * One knock for the member whose profile entry is `profile`, left at every host that entry names,
+ * each host paid with one of its own pieces: what each made of it. A host short of pieces, as some
+ * given were refused, is reported so.
+ */
+async function knockAt(key: Uint8Array, host: string, profile: Entry, pieces: Pieces, reach: Reach): Promise<Knocked[]> {
+  const k = await knock(key, host, profile)
+  const folder = profile.fields.folder
+  return Promise.all(
+    hostsOf(profile.fields.body).map(async (at): Promise<Knocked> => {
+      try {
+        return await withPiece(pieces, at, async (piece) => {
+          const knocked = knockedOf(folder, (await leaveKnocks([at], [k], { ...how(reach), payment: () => knockPayment(piece) }))[0]!)
+          // A knock refused, or one the host held already, spends nothing; a piece refused as one never spends.
+          const paid = knocked.ok ? (knocked.message === 'already here' ? 'kept' : 'taken') : pieceRefused(knocked.message) ? 'refused' : 'kept'
+          return { piece: paid, value: knocked }
+        })
+      } catch (err) {
+        if (!(err instanceof NeedsPieces)) throw err
+        return { folder, host: at, ok: false, error: 'pieces', message: err.message }
+      }
+    }),
+  )
+}
+
 /**
  * A conversation started with one other profile, with a first message, and both members knocked at
  * every host each folder names. Its host is one the other profile's entry names, so its app does not
  * have to follow it; one both use where there is one, so the other's app finds this profile's entry
- * where it reads the conversation. It costs pieces, all given before anything is sent, or
- * NeedsPieces says how many more each host needs: one at the conversation's host for its balance,
- * which pays the start, the first message and about 34 more short ones; one for each knock.
+ * where it reads the conversation. It costs pieces, one for each knock and at least one at the
+ * conversation's host for its balance, which pays the start, the first message and about 34 more
+ * short ones; a longer first message takes more there. Too few to begin with, NeedsPieces says how
+ * many more each host needs, and nothing is sent. Once a piece went into the balance, any error
+ * comes as Unfinished, with the conversation to go on with.
  */
-export async function startConversation(me: Speaker, other: { folder: string; hosts: readonly string[] }, body: Body, pieces: Pieces, reach: Reach = {}): Promise<{ conversation: Conversation; number: number; knocks: Knocked[] }> {
-  if (other.folder === me.folder) throw new Error('A conversation is with another profile.')
-  const mine = await own(me, 'write-conversations', reach)
-  const theirs = await profileOf(other.folder, other.hosts, reach)
-  if (!takesKnocks(theirs)) throw new TakesNoKnocks()
-  const theirHosts = hostsOf(theirs.fields.body)
-  const host = theirHosts.find((h) => mine.hosts.includes(h)) ?? theirHosts[0]!
-  const knocking = [mine.profile, theirs].filter(takesKnocks).flatMap((profile) => hostsOf(profile.fields.body).map((at) => ({ profile, at })))
-  enough(pieces, [host, ...knocking.map((k) => k.at)])
+export function startConversation(me: Speaker, other: { folder: string; hosts: readonly string[] }, body: Body, pieces: Pieces, reach: Reach = {}): Promise<{ conversation: Conversation; number: number; knocks: Knocked[] }> {
+  return oneAtATime(reach, async (reach) => {
+    if (other.folder === me.folder) throw new Error('A conversation is with another profile.')
+    const mine = await own(me, 'write-conversations', reach)
+    const theirs = await profileOf(other.folder, other.hosts, reach)
+    if (!takesKnocks(theirs)) throw new TakesNoKnocks()
+    const theirHosts = hostsOf(theirs.fields.body)
+    const host = theirHosts.find((h) => mine.hosts.includes(h)) ?? theirHosts[0]!
+    const knocked = [mine.profile, theirs].filter(takesKnocks)
+    const knocking = knocked.flatMap((p) => hostsOf(p.fields.body))
+    enough(pieces, [host, ...knocking])
 
-  const key = newKey()
-  const address = await addressOf(key)
-  await fillConversation(pieces, host, address, reach)
-  const time = nowOf(reach)
-  const members = [me.folder, other.folder]
-  const number = await add(host, [await startItem(me, key, host, members, time), await messageItem(me, key, body, time)], reach)
-  const knocks = await Promise.all(
-    knocking.map(async ({ profile, at }) => {
-      const k = await knock(key, host, profile)
-      return withPiece(pieces, at, async (piece) => {
-        const knocked = knockedOf(profile.fields.folder, (await leaveKnocks([at], [k], { ...how(reach), payment: () => knockPayment(piece) }))[0]!)
-        // A knock refused, or one the host held already, spends nothing.
-        return { took: knocked.ok && knocked.message !== 'already here', value: knocked }
-      })
-    }),
-  )
-  const profiles = new Map<string, Entry | null>([
-    [me.folder, mine.profile],
-    [other.folder, theirs],
-  ])
-  return { conversation: { host, key, address, knock: await knockIdOf(key, me.folder), members, profiles }, number, knocks }
+    const key = newKey()
+    const members = [me.folder, other.folder]
+    const items = [await startItem(me, key, host, members, timeFor(me, reach)), await messageItem(me, key, body, timeFor(me, reach))]
+    const profiles = new Map<string, Entry | null>([
+      [me.folder, mine.profile],
+      [other.folder, theirs],
+    ])
+    const conversation: Conversation = { host, key, address: await addressOf(key), knock: await knockIdOf(key, me.folder), members, profiles }
+    await fillConversation(pieces, host, conversation.address, reach)
+    try {
+      const number = await addPaying(conversation, items, pieces, knocking.filter((h) => h === host).length, reach)
+      const knocks = (await Promise.all(knocked.map((p) => knockAt(key, host, p, pieces, reach)))).flat()
+      return { conversation, number, knocks }
+    } catch (err) {
+      throw new Unfinished(conversation, err)
+    }
+  })
 }
 
 /**
  * A message written into a conversation this profile is in: any body, the main way `{ text }`. Then
  * every member's flag rises at every host its profile entry named when last read, this profile's own
- * too, so each member's devices hear of it. When the conversation's balance cannot pay for it, one of
- * the pieces given at its host goes into that balance and the message is sent once more; with none
- * given, NeedsPieces.
+ * too, so each member's devices hear of it. While the conversation's balance cannot pay for it, one
+ * of the pieces given at its host goes into that balance and the message is sent again; with none
+ * left, NeedsPieces.
  */
-export async function writeMessage(me: Speaker, conversation: Conversation, body: Body, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
-  if (!conversation.members.includes(me.folder)) throw new NotMember()
-  if (!listedWith(conversation.profiles.get(me.folder), me.id, 'write-conversations')) throw new NoRight('write-conversations')
-  const { host } = conversation
-  const item = await messageItem(me, conversation.key, body, nowOf(reach))
-  let number: number
-  try {
-    number = await add(host, [item], reach)
-  } catch (err) {
-    // host-next refuses an item its conversation's balance cannot pay for, by its own choice.
-    if (!(err instanceof NotTaken) || err.sent.refused[0]?.error !== 'refused') throw err
-    if (!pieces[host]?.length) throw new NeedsPieces({ [host]: 1 })
-    await fillConversation(pieces, host, conversation.address, reach)
-    number = await add(host, [item], reach)
-  }
-  const profiles = [...conversation.profiles.values()].filter((p): p is Entry => p !== null && !isDelete(p))
-  const flags = (await flagMembers(conversation.key, profiles, how(reach))).flatMap((m) => m.outcomes.map((o) => knockedOf(m.folder, o)))
-  return { number, flags }
+export function writeMessage(me: Speaker, conversation: Conversation, body: Body, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
+  return oneAtATime(reach, async (reach) => {
+    if (!conversation.members.includes(me.folder)) throw new NotMember()
+    if (!listedWith(conversation.profiles.get(me.folder), me.id, 'write-conversations')) throw new NoRight('write-conversations')
+    const item = await messageItem(me, conversation.key, body, timeFor(me, reach))
+    const number = await addPaying(conversation, [item], pieces, 0, reach)
+    const profiles = [...conversation.profiles.values()].filter((p): p is Entry => p !== null && !isDelete(p))
+    const flags = (await flagMembers(conversation.key, profiles, how(reach))).flatMap((m) => m.outcomes.map((o) => knockedOf(m.folder, o)))
+    return { number, flags }
+  })
 }
 
-/** A knock held back: it names a host the profile's folder is not at. */
+/**
+ * A member of a conversation the caller holds knocked again, as at its start, for a knock a host did
+ * not take: the member's profile entry read again, from the hosts it named when last read, and one
+ * knock left at every host it names now, each paid with one of that host's pieces.
+ */
+export function knockMember(conversation: Conversation, folder: string, pieces: Pieces, reach: Reach = {}): Promise<Knocked[]> {
+  return oneAtATime(reach, async (reach) => {
+    if (!conversation.members.includes(folder)) throw new NotMember()
+    const last = conversation.profiles.get(folder)
+    const profile = await profileOf(folder, last && !isDelete(last) ? hostsOf(last.fields.body) : [conversation.host], reach)
+    if (!takesKnocks(profile)) throw new TakesNoKnocks()
+    enough(pieces, hostsOf(profile.fields.body))
+    return knockAt(conversation.key, conversation.host, profile, pieces, reach)
+  })
+}
+
+/** A knock held back: it leads to a host the profile's folder is not at, and the caller does not follow. */
 export type Held = { knock: string; host: string }
 /** A knock that does not open, or leads to no conversation that counts with this profile in it, and why. */
 export type Unopened = { knock: string; error: string }
 
+/** A member's profile entry as read for one conversation: what was found, the hosts that failed, and the hosts it names that were not asked. */
+type MemberRead = { profile: Entry | null; failed: Failed[]; held: string[] }
+
+/**
+ * How a reader reads members' profile entries: for a conversation at `host`, at that host and this
+ * profile's hosts, and at a host a copy names only when it is one of those or followed. This
+ * profile's own is the one already read. Each folder is read once a host.
+ */
+function membersAt(me: Speaker, mine: { profile: Entry; hosts: string[] }, follow: readonly string[], reach: Reach): (host: string, folder: string) => Promise<MemberRead> {
+  const reads = new Map<string, Promise<MemberRead>>()
+  return (host, folder) => {
+    if (folder === me.folder) return Promise.resolve({ profile: mine.profile, failed: [], held: [] })
+    const at = `${host} ${folder}`
+    if (!reads.has(at)) {
+      const asked = [...new Set([host, ...mine.hosts])]
+      const read = readFolderAt(folder, asked, reach, [], [...asked, ...follow]).then((r) => ({
+        profile: r.profile,
+        failed: r.failed,
+        held: [...new Set([...r.copies.values()].flatMap((v) => v.hosts))].filter((h) => !r.asked.includes(h)),
+      }))
+      reads.set(at, read)
+    }
+    return reads.get(at)!
+  }
+}
+
+/** The members a conversation's start names, from its first item that opens and is a start: null when none does. */
+async function membersOf(rows: ItemRow[], key: Uint8Array): Promise<string[] | null> {
+  for (const row of [...rows].sort((a, b) => a.number - b.number)) {
+    const opened = await openItem(row.item, key).catch(() => null)
+    if (opened?.kind === 'start') return (opened.fields as StartFields).members
+  }
+  return null
+}
+
+/**
+ * The conversation at `host` under `key`, read whole, with only the items that count. Its start must
+ * name two members, this profile one of them, before any member's profile entry is read. A member
+ * whose entry is not found, or is a delete, is checked against the one in `kept`; one older than the
+ * one kept is too. Throws, with why, where it counts for nothing with this profile in it.
+ */
+async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folder: string) => Promise<MemberRead>, kept: Map<string, Entry>, reach: Reach): Promise<Opened> {
+  const address = await addressOf(key)
+  const { rows } = await readItems(host, address, how(reach))
+  const members = await membersOf(rows, key)
+  if (!members) throw new Error('the conversation it leads to has no start')
+  if (members.length !== 2 || members[0] === members[1]) throw new Error('its start does not name two members: a conversation here is between two')
+  if (!members.includes(me.folder)) throw new NotMember()
+
+  const reads: MemberRead[] = []
+  const profileOf: ProfileOf = async (folder) => {
+    const read = await member(folder)
+    reads.push(read)
+    const found = read.profile
+    const keptOne = kept.get(folder)
+    if (!keptOne) return found
+    return !found || isDelete(found) || isNewer(keptOne, found) ? keptOne : found
+  }
+  const view = await viewConversation(host, rows, key, profileOf)
+  if (!view.start) throw new Error('its start does not count at the host it names')
+  const messages = view.items.flatMap((row): Message[] => {
+    if (row.opened.kind !== 'message') return []
+    const f = row.opened.fields as MessageFields
+    return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, body: f.body, profile: view.profiles.get(f.folder)! }]
+  })
+  const profiles = new Map(await Promise.all(members.map(async (m): Promise<[string, Entry | null]> => [m, view.profiles.get(m) ?? (await profileOf(m)) ?? null])))
+  return {
+    host,
+    key,
+    address,
+    knock: await knockIdOf(key, me.folder),
+    members,
+    profiles,
+    starter: view.start.opened.fields.folder,
+    messages,
+    held: [...new Set(reads.flatMap((r) => r.held))].sort(),
+    failed: byHost(reads.flatMap((r) => r.failed)),
+  }
+}
+
 /**
  * The profile's conversations: its knocks listed at every host its profile entry names, each opened
  * with the knock secrets the key's note holds, and the conversation it leads to read whole at the
- * host it names, with only the items that count. Each member's profile entry is read at that host
- * and at this profile's hosts, and every host it names. A knock to a host the profile's folder is
- * not at is held back unless `follow` names it. A host that does not list is in `failed`.
+ * host it names, with only the items that count. A knock to a host the profile's folder is not at is
+ * held back unless `follow` names that host. A host that does not list is in `failed`.
  */
 export async function readConversations(me: Speaker, options: { follow?: readonly string[] } = {}, reach: Reach = {}): Promise<{ conversations: Opened[]; held: Held[]; unopened: Unopened[]; failed: Failed[] }> {
   const mine = await own(me, 'read-conversations', reach)
@@ -241,34 +413,19 @@ export async function readConversations(me: Speaker, options: { follow?: readonl
       }
     }),
   )
-  failed.sort((a, b) => (a.host < b.host ? -1 : 1))
   // A knock id is one conversation: its knock at the first of the profile's hosts that holds one.
   const knocks = new Map<string, Knock>()
   for (const k of pages.flat()) if (!knocks.has(k.fields.knock)) knocks.set(k.fields.knock, k)
 
-  const read = new Map<string, Promise<Entry | null | undefined>>()
-  const profileIn = (host: string): ProfileOf => (folder) => {
-    if (folder === me.folder) return Promise.resolve(mine.profile)
-    const at = `${host} ${folder}`
-    if (!read.has(at)) read.set(at, profileAt([...new Set([host, ...mine.hosts])], now, how(reach))(folder))
-    return read.get(at)!
-  }
-
+  const follow = options.follow ?? []
+  const member = membersAt(me, mine, follow, reach)
   type Outcome = { conversation: Opened } | { held: Held } | { unopened: Unopened }
   const outcomes = await Promise.all(
     [...knocks].map(async ([id, k]): Promise<Outcome> => {
       try {
-        const { fields } = await unlockKnock(k, knockKeys)
-        if (!mine.hosts.includes(fields.host) && !options.follow?.includes(id)) return { held: { knock: id, host: fields.host } }
-        const profileOf = profileIn(fields.host)
-        const { view, conversationKey, address } = await openKnock({ knock: k }, knockKeys, { ...how(reach), profileOf })
-        const messages = view.items.flatMap((row): Message[] => {
-          if (row.opened.kind !== 'message') return []
-          const f = row.opened.fields as MessageFields
-          return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, body: f.body, profile: view.profiles.get(f.folder)! }]
-        })
-        const profiles = new Map(await Promise.all(view.members.map(async (m): Promise<[string, Entry | null]> => [m, view.profiles.get(m) ?? (await profileOf(m)) ?? null])))
-        return { conversation: { host: fields.host, key: conversationKey, address, knock: id, members: view.members, profiles, starter: view.start!.opened.fields.folder, messages } }
+        const { fields, conversationKey } = await unlockKnock(k, knockKeys)
+        if (!mine.hosts.includes(fields.host) && !follow.includes(fields.host)) return { held: { knock: id, host: fields.host } }
+        return { conversation: await openAt(me, fields.host, conversationKey, (folder) => member(fields.host, folder), new Map(), reach) }
       } catch (err) {
         return { unopened: { knock: id, error: (err as Error).message } }
       }
@@ -278,7 +435,24 @@ export async function readConversations(me: Speaker, options: { follow?: readonl
   const conversations = outcomes.flatMap((o) => ('conversation' in o ? [o.conversation] : []))
   const held = outcomes.flatMap((o) => ('held' in o ? [o.held] : []))
   const unopened = outcomes.flatMap((o) => ('unopened' in o ? [o.unopened] : []))
-  return { conversations, held, unopened, failed }
+  return { conversations, held, unopened, failed: byHost(failed) }
+}
+
+/**
+ * One conversation the caller holds, by its host and key, read as readConversations reads each, with
+ * no knock listed or opened: what a screen reads again when news names it. `kept`, the members'
+ * profile entries the caller kept, the latest of each folder's counting: one is used where its
+ * member's entry is no longer found, or is a delete, so a folder gone does not erase what it wrote.
+ */
+export async function readConversation(me: Speaker, conversation: { host: string; key: Uint8Array }, options: { follow?: readonly string[]; kept?: readonly Entry[] } = {}, reach: Reach = {}): Promise<Opened> {
+  const mine = await own(me, 'read-conversations', reach)
+  const kept = new Map<string, Entry>()
+  for (const e of options.kept ?? []) {
+    const before = kept.get(e.fields.folder)
+    if (!before || isNewer(e, before)) kept.set(e.fields.folder, e)
+  }
+  const member = membersAt(me, mine, options.follow ?? [], reach)
+  return openAt(me, conversation.host, conversation.key, (folder) => member(conversation.host, folder), kept, reach)
 }
 
 /** Where a profile's knocks were last listed, at each host: the caller keeps one for each device. */
@@ -306,7 +480,7 @@ export async function news(me: Speaker, cursor: Cursor = {}, reach: Reach = {}):
       }
     }),
   )
-  return { knocks: [...new Set(pages.flat())], cursor: next, failed }
+  return { knocks: [...new Set(pages.flat())], cursor: next, failed: byHost(failed) }
 }
 
 /**

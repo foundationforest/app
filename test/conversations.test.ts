@@ -1,14 +1,17 @@
 // The conversations (inside/conversations.ts), against host-next on loopback (test/host-next.ts),
 // with pieces from host-next's own client: two profiles talking both ways, each acting through an
-// access key and its note alone; a message from a key ended since stops counting; a knock to a host
-// the profile does not use is held back, nothing read there, until followed; a removed knock stays
-// removed; news and cursors across two devices of one person; and a message the conversation's
-// balance cannot pay for. What another app would do is done with the standard's own functions.
+// access key and its note alone; a message from a key ended since stops counting; reading goes only
+// to hosts the person agreed to, a knock's or a member's entry's other hosts held until followed; a
+// start that does not name two members is not opened; a removed knock stays removed; news and
+// cursors across two devices of one person; paying: a piece refused as one dropped, a message one
+// piece cannot pay for, a start that went part way given back to go on with, a knock knocked again;
+// one conversation read with the entries kept; two messages in one millisecond. What another app
+// would do is done with the standard's own functions.
 
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
-import { addItems, addressOf, knock, knockIdOf, leaveKnocks, messageItem, startItem } from '@foundationforest/conversations'
-import { folderIdOf, keysOf, startOf } from '@foundationforest/hosts'
+import { addItems, addressOf, knock, knockIdOf, leaveKnocks, messageItem, openItem, readItems, startItem } from '@foundationforest/conversations'
+import { folderIdOf, keysOf, profileEntry, startOf, write } from '@foundationforest/hosts'
 import { type MainKey, newKey } from '@foundationforest/keys'
 
 import {
@@ -16,11 +19,15 @@ import {
   NoRight,
   type Opened,
   type Pieces,
+  type Reach,
   type Speaker,
   type Started,
+  Unfinished,
   endHandedKey,
   keyOf,
+  knockMember,
   news,
+  readConversation,
   readConversations,
   removeKnock,
   startConversation,
@@ -129,7 +136,7 @@ test('a message from a key ended since stops counting; what it wrote before its 
   assert.ok(ended?.end !== undefined && seen!.messages[1]!.time <= ended.end, 'checked against the profile entry that ended the key, taken before its end')
 })
 
-test('a knock that names a host the profile does not use is held back, nothing read there, until the caller follows it', async () => {
+test('a knock that names a host the profile does not use is held back, nothing read there, until the caller follows that host', async () => {
   const { reach, sent } = reachOf()
   const tutor = await profile('tutoring/tutor', [h1])
   const other = await profile('tutoring/student', [h3])
@@ -147,10 +154,10 @@ test('a knock that names a host the profile does not use is held back, nothing r
   const before = sent.length
   const unfollowed = await readConversations(tutor.me, {}, reach)
   assert.deepEqual(unfollowed.held, [{ knock: id, host: h3 }])
-  assert.deepEqual(unfollowed.conversations, [])
+  assert.deepEqual(unfollowed.conversations.map((c) => c.knock), [])
   assert.ok(!sent.slice(before).some((r) => r.host === h3), 'nothing asked of h3')
 
-  const followed = await readConversations(tutor.me, { follow: [id] }, reach)
+  const followed = await readConversations(tutor.me, { follow: [h3] }, reach)
   assert.deepEqual(followed.held, [])
   assert.deepEqual(texts(followed.conversations[0]), ['Hello from elsewhere.'])
   assert.equal(followed.conversations[0]!.starter, other.me.folder, "the starter's profile entry found at the host it names")
@@ -165,7 +172,7 @@ test('a removed knock stays removed: its conversation no longer shows, and no kn
 
   const removed = await removeKnock(tutor.me, c!.knock, reach)
   assert.deepEqual([sorted(removed.removed), removed.failed], [sorted([h1, h2]), []])
-  assert.deepEqual((await readConversations(tutor.me, {}, reach)).conversations, [])
+  assert.deepEqual((await readConversations(tutor.me, {}, reach)).conversations.map((c) => c.knock), [])
 
   const written = await writeMessage(student.me, conversation, { text: 'Are you there?' }, {}, reach)
   const toTutor = written.flags.filter((f) => f.folder === tutor.me.folder)
@@ -177,7 +184,7 @@ test('a removed knock stays removed: its conversation no longer shows, and no kn
   assert.equal(again!.results[0]!.error, 'closed')
   await hosts.spend(h1, conversation.address, [piece!])
 
-  assert.deepEqual((await readConversations(tutor.me, {}, reach)).conversations, [])
+  assert.deepEqual((await readConversations(tutor.me, {}, reach)).conversations.map((c) => c.knock), [])
   assert.ok(!(await news(tutor.me, {}, reach)).knocks.includes(c!.knock))
 })
 
@@ -228,4 +235,136 @@ test("a message the conversation's balance cannot pay for asks for a piece, and 
   assert.equal(pieces[h1]!.length, 1, 'one piece went into the balance')
   const [c] = (await readConversations(tutor.me, {}, reach)).conversations
   assert.equal(c!.messages.at(-1)!.body.text, notes.text)
+})
+
+test("a stranger's conversation at the person's own host: a host the stranger's profile entry names is not asked until followed", async () => {
+  const { reach, sent } = reachOf()
+  const tutor = await profile('tutoring/tutor', [h1])
+  const stranger = await profile('tutoring/student', [h1, h3])
+  await startConversation(stranger.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'A question about Thursday.' }, await piecesOf({ [h1]: 3, [h3]: 1 }), reach)
+
+  const before = sent.length
+  const read = await readConversations(tutor.me, {}, reach)
+  const [c] = read.conversations
+  assert.deepEqual([texts(c), c!.held, c!.failed, read.held], [['A question about Thursday.'], [h3], [], []])
+  assert.ok(!sent.slice(before).some((r) => r.host === h3), 'nothing asked of h3')
+
+  const followed = await readConversations(tutor.me, { follow: [h3] }, reach)
+  assert.deepEqual(followed.conversations[0]!.held, [])
+  assert.ok(sent.slice(before).some((r) => r.host === h3 && r.path === '/v1/folder'), "the stranger's entry read at h3 once followed")
+})
+
+test("a start that does not name two members is not opened, and no member's profile entry is read", async () => {
+  const { reach } = reachOf()
+  const tutor = await profile('tutoring/tutor', [h1])
+  const other = await profile('tutoring/student', [h1])
+  const third = folderIdOf((await newMain('tutoring/third')).publicKey)
+  // Another app starts a conversation with three members, with the standard's own functions, and knocks the tutor.
+  const key = newKey()
+  await hosts.spend(h1, await addressOf(key), await hosts.pieces(h1, 1))
+  const time = Date.now()
+  const added = await addItems(h1, [await startItem(other.me, key, h1, [other.me.folder, tutor.me.folder, third], time), await messageItem(other.me, key, { text: 'Hello, both.' }, time)])
+  assert.ok(added.results.every((r) => r.ok))
+  const [piece] = await hosts.pieces(h1, 1)
+  const [left] = await leaveKnocks([h1], [await knock(key, h1, tutor.started.profile)], { payment: () => `piece ${piece}` })
+  assert.ok(left!.results[0]!.ok)
+
+  const folders: string[] = []
+  const watched: Reach = {
+    fetch: (input, init) => {
+      if (String(input).endsWith('/v1/folder')) folders.push((JSON.parse(String(init!.body)) as { folder: string }).folder)
+      return reach.fetch!(input, init)
+    },
+  }
+  const read = await readConversations(tutor.me, {}, watched)
+  assert.deepEqual(read.conversations.map((c) => c.knock), [])
+  assert.deepEqual(read.unopened.map((u) => u.knock), [await knockIdOf(key, tutor.me.folder)])
+  assert.match(read.unopened[0]!.error, /two members/)
+  assert.deepEqual([...new Set(folders)], [tutor.me.folder], "only the person's own profile entry read")
+})
+
+test('a piece a host refuses as a piece is dropped and the next one goes; a knock no piece paid for is knocked again', async () => {
+  const { reach } = reachOf()
+  const student = await profile('tutoring/student', [h1])
+  const tutor = await profile('tutoring/tutor', [h1, h2])
+  // At h1, first a piece no host sold, then three; at h2, only one spent before.
+  const [spent] = await hosts.pieces(h2, 1)
+  await hosts.spend(h2, await addressOf(newKey()), [spent!])
+  const pieces: Pieces = { [h1]: ['AAAAAAAAAAAA', ...(await hosts.pieces(h1, 3))], [h2]: [spent!] }
+
+  const { conversation, knocks } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, pieces, reach)
+  assert.deepEqual(sorted(knocks.map((k) => `${k.host} ${k.ok} ${k.error}`)), sorted([`${h1} true undefined`, `${h1} true undefined`, `${h2} false pieces`]))
+  assert.deepEqual([pieces[h1]!.length, pieces[h2]!.length], [0, 0], 'the pieces refused dropped, the others spent')
+
+  const more = await piecesOf({ [h1]: 1, [h2]: 1 })
+  const again = await knockMember(conversation, tutor.me.folder, more, reach)
+  assert.deepEqual(sorted(again.map((k) => `${k.host} ${k.ok}`)), sorted([`${h1} true`, `${h2} true`]))
+  assert.deepEqual([more[h1]!.length, more[h2]!.length], [1, 0], 'the knock h1 held already spent nothing')
+  const id = await knockIdOf(conversation.key, tutor.me.folder)
+  assert.deepEqual((await news({ ...tutor.me, hosts: [h2] }, {}, reach)).knocks, [id], 'h2 lists it now')
+})
+
+test('a first message larger than one piece pays for takes two; given too few, the start comes back unfinished, to go on with', async () => {
+  const { reach } = reachOf()
+  const student = await profile('tutoring/student', [h1])
+  const tutor = await profile('tutoring/tutor', [h1])
+  // About 15 kB: with the start, more than one piece pays for.
+  const notes = { text: 'x'.repeat(15_000) }
+  const pieces = await piecesOf({ [h1]: 4 })
+  const started = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, notes, pieces, reach)
+  assert.equal(started.number, 2)
+  assert.equal(pieces[h1]!.length, 0, 'two into the balance, one for each knock')
+  assert.deepEqual(texts((await readConversations(tutor.me, {}, reach)).conversations[0]), [notes.text])
+
+  // Three: one goes into the balance, two are kept for the knocks, and the first message is not taken.
+  const few = await piecesOf({ [h1]: 3 })
+  const err = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, notes, few, reach).then(
+    () => assert.fail('started whole'),
+    (e: unknown) => e,
+  )
+  assert.ok(err instanceof Unfinished && err.cause instanceof NeedsPieces)
+  assert.equal(few[h1]!.length, 2)
+  const { conversation } = err
+  // The caller goes on: the start is there and no message, so it writes it again, then knocks both.
+  assert.deepEqual(texts(await readConversation(student.me, conversation, {}, reach)), [])
+  few[h1]!.push(...(await hosts.pieces(h1, 1)))
+  await writeMessage(student.me, conversation, notes, few, reach)
+  const knocks = [...(await knockMember(conversation, student.me.folder, few, reach)), ...(await knockMember(conversation, tutor.me.folder, few, reach))]
+  assert.ok(knocks.length === 2 && knocks.every((k) => k.ok))
+  assert.equal(few[h1]!.length, 0)
+  const id = await knockIdOf(conversation.key, tutor.me.folder)
+  const found = (await readConversations(tutor.me, {}, reach)).conversations.find((c) => c.knock === id)
+  assert.deepEqual(texts(found), [notes.text])
+})
+
+test('one conversation read again by its host and key; a member whose folder is gone is checked against the entry kept', async () => {
+  const { reach } = reachOf()
+  const student = await profile('tutoring/student', [h1])
+  const tutor = await profile('tutoring/tutor', [h1])
+  const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf({ [h1]: 3 }), reach)
+  const [atTutor] = (await readConversations(tutor.me, {}, reach)).conversations
+  await writeMessage(tutor.me, atTutor!, { text: 'Yes, see you then.' }, {}, reach)
+  const read = await readConversation(student.me, conversation, {}, reach)
+  assert.deepEqual([texts(read), read.held, read.failed], [['Thursday at 5?', 'Yes, see you then.'], [], []])
+  const kept = read.messages.map((m) => m.profile)
+
+  // The tutor's folder leaves h1, its only host: a delete at profile, which h1 keeps.
+  const [left] = await write([h1], [profileEntry(tutor.main, null, Date.now())])
+  assert.ok(left!.results[0]?.ok)
+  assert.deepEqual(texts(await readConversation(student.me, conversation, {}, reach)), ['Thursday at 5?'], 'without it, the reply counts for nothing')
+  assert.deepEqual(texts(await readConversation(student.me, conversation, { kept }, reach)), ['Thursday at 5?', 'Yes, see you then.'])
+})
+
+test('two messages from one key in the same millisecond both count: each is signed at a later time than the last', async () => {
+  const at = Date.now()
+  const { reach } = reachOf(() => at)
+  const student = await profile('tutoring/student', [h1])
+  const tutor = await profile('tutoring/tutor', [h1])
+  const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf({ [h1]: 3 }), reach)
+  await writeMessage(student.me, conversation, { text: 'ok' }, {}, reach)
+  await writeMessage(student.me, conversation, { text: 'ok' }, {}, reach)
+  assert.deepEqual(texts(await readConversation(tutor.me, conversation, {}, reach)), ['Thursday at 5?', 'ok', 'ok'])
+  const { rows } = await readItems(h1, conversation.address)
+  const times = await Promise.all(rows.map(async (r) => (await openItem(r.item, conversation.key)).fields.time))
+  assert.deepEqual(times, [at, at + 1, at + 2, at + 3], 'the start, then each message a millisecond on')
 })
