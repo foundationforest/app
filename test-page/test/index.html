@@ -35,11 +35,17 @@
     <p><a href="/test/proofs">The proofs, made and timed on this device</a></p>
 
     <h2>First run</h2>
-    <p>One real face check at verifier.forest.foundation, and what it brings, one step at a time.</p>
+    <p>One real face check at verifier.forest.foundation, and what it brings, one step at a time. It opens only from app.forest.foundation.</p>
     <p id="run-next"></p>
+    <p id="run-passkey"></p>
 
     <button id="run-read">1. Read the verifier</button>
     <pre id="run-read-out"></pre>
+    <div id="run-face" hidden>
+      <p id="run-consent"></p>
+      <p id="run-deletion"></p>
+      <label><input type="checkbox" id="run-agree" /> <span id="run-agree-text"></span></label>
+    </div>
 
     <button id="run-open">2. Open a face check and go to its page</button>
     <pre id="run-open-out"></pre>
@@ -58,6 +64,9 @@
 
     <button id="run-show">7. Show the balance and what the verifier holds</button>
     <pre id="run-show-out"></pre>
+
+    <button id="run-forget">Forget this run</button>
+    <pre id="run-forget-out"></pre>
 
     <script type="module" src="/main.ts"></script>
   </body>

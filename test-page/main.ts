@@ -5,7 +5,7 @@
 // real face check at the verifier in hosts.ts and starts the Profiles folder at those hosts with its
 // gift. The page keeps the ids of the passkeys used here and their kinds, which are not secret:
 // finding asks for those, and making excludes them; and, for the first run, what it keeps between
-// its steps (kept.ts). The seed is held in the page (inside/hold.ts), and every key is made from it
+// its steps (kept.ts), what a finished check gave back locked. The seed is held in the page (inside/hold.ts), and every key is made from it
 // inside the action that needs it and kept by nothing after it. Their bytes, and the words, are never
 // wiped: they stay in memory until the browser reuses it (README.md, Limits).
 
@@ -70,6 +70,7 @@ async function inWith(steps: Steps, how: string, answer: Passkey) {
   const seed = await steps.time(answer.kind === 'main' ? 'unlock: nothing read' : "unlock: the backup's folder read", () => unlock(answer, HOSTS))
   passkey = k
   hold.hold(k.id, seed)
+  run.shown()
 }
 
 button('find', 'passkey', async (steps) => {
@@ -173,6 +174,7 @@ button('host', 'host-out', async (steps) => {
   }
 })
 
-firstRun({ current: () => passkey, withSeed: (k, action) => withSeed(action, k) })
+/** The first run, told when the passkey in use changes, so it says whether it uses another. */
+const run = firstRun({ current: () => passkey, withSeed: (k, action) => withSeed(action, k) })
 
 void about()
