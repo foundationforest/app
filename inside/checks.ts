@@ -48,8 +48,8 @@ export { type VerifierSignature } from '@foundationforest/verifiers'
 
 /**
  * The standard's verifiers package, loaded when a signature is first checked or kept. It compiles
- * WebAssembly as it loads (snarkjs's blake2b, for its proofs), which the page's CSP refuses, so a
- * page that checks nothing loads none of it.
+ * WebAssembly as it loads (snarkjs's blake2b, for its proofs), so a page that checks nothing loads
+ * none of it and compiles nothing.
  */
 const verifiers = () => import('@foundationforest/verifiers')
 
@@ -180,8 +180,8 @@ export async function readVerifier(address: string, expect: { name?: string } = 
   })
 }
 
-/** The person's number at the verifier, from the seed and the verifier's name (the standard's verifierNumber), as the decimal text the verifier takes. */
-export async function numberAt(seed: Uint8Array, offer: Pick<Offer, 'name'>): Promise<string> {
+/** The person's number at the verifier, from the seed and the verifier's name (the standard's verifierNumber), as the decimal text the verifier takes. Not exported: only the checks send it. */
+async function numberAt(seed: Uint8Array, offer: Pick<Offer, 'name'>): Promise<string> {
   return (await verifierNumber(seed, offer.name)).toString()
 }
 

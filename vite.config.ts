@@ -6,7 +6,7 @@
 // The browser test builds with this same file. No module preload polyfill: the page has one script
 // and imports nothing later but the standard's verifiers package, when the checks first check a
 // signature (inside/checks.ts), and the polyfill would fetch, which the CSP's connect-src
-// (vercel.json) keeps to the hosts alone.
+// (vercel.json) keeps to the hosts and the verifier alone.
 import { fileURLToPath } from 'node:url'
 
 import { defineConfig } from 'vite'

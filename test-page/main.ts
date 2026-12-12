@@ -1,52 +1,22 @@
 // The test page, at /test: one bare page for a phone. The standards' code was tested in Node only,
 // so this shows, on a real phone, the passkey's secret, the main key's signing and the locking
-// working, and how long each step takes. It writes to no host; it reads GET / of the hosts in
-// hosts.ts, and a backup passkey's folder there. It keeps only the ids of the passkeys used here and
-// their kinds, which are not secret: finding asks for those, and making excludes them. The seed is
-// held in the page (inside/hold.ts), and every key is made from it inside the action that needs it
-// and kept by nothing after it. Their bytes, and the words, are never wiped: they stay in memory
-// until the browser reuses it (README.md, Limits).
+// working, and how long each step takes. Above the first run, it writes to no host; it reads GET / of
+// the hosts in hosts.ts, and a backup passkey's folder there. The first run (first-run.ts) takes one
+// real face check at the verifier in hosts.ts and starts the Profiles folder at those hosts with its
+// gift. The page keeps the ids of the passkeys used here and their kinds, which are not secret:
+// finding asks for those, and making excludes them; and, for the first run, what it keeps between
+// its steps (kept.ts). The seed is held in the page (inside/hold.ts), and every key is made from it
+// inside the action that needs it and kept by nothing after it. Their bytes, and the words, are never
+// wiped: they stay in memory until the browser reuses it (README.md, Limits).
 
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
 import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
 
 import { APP_HOST, KINDS, type Known, MadeNotOpened, type Passkey, ask, createHold, exportWords, find, keyOf, listedKeys, make, passkeyName, passkeysWork, profileKeys, quietWorks, rpId, unlock } from '../inside/index.ts'
+import { firstRun } from './first-run.ts'
 import { HOSTS } from './hosts.ts'
-
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-const ms = (t: number) => `${t < 10 ? t.toFixed(1) : Math.round(t)} ms`
-
-/** Each line of a step's output, and the time it took. */
-class Steps {
-  readonly lines: string[] = []
-  async time<T>(name: string, run: () => T | Promise<T>): Promise<T> {
-    const began = performance.now()
-    const value = await run()
-    this.lines.push(`${name} took ${ms(performance.now() - began)}`)
-    return value
-  }
-  say(line: string) {
-    this.lines.push(line)
-  }
-  check(name: string, ok: boolean) {
-    this.lines.push(`${name}: ${ok ? 'ok' : 'FAILED'}`)
-  }
-}
-
-/** A button that runs `action`, its lines shown in `out`, an error shown as its name and message. */
-function button(id: string, out: string, action: (steps: Steps) => Promise<void>) {
-  $(id).addEventListener('click', async () => {
-    const steps = new Steps()
-    const shown = $(out)
-    shown.textContent = '…'
-    try {
-      await action(steps)
-    } catch (err) {
-      steps.say(`ERROR ${(err as Error).name}: ${(err as Error).message}`)
-    }
-    shown.textContent = steps.lines.join('\n')
-  })
-}
+import { kept } from './kept.ts'
+import { $, type Steps, button } from './steps.ts'
 
 /** Where this device keeps the passkeys used here: each one's id and kind. */
 const KNOWN = 'forest-test/passkeys'
@@ -69,13 +39,12 @@ function remember(k: Known) {
 
 const hold = createHold()
 
-/** The passkey in use, which asks for its seed again once the hold ends. */
-let passkey: Known | null = null
+/** The passkey in use, which asks for its seed again once the hold ends: on a fresh page, the one a first run under way began with. */
+let passkey: Known | null = kept('passkey')
 
-/** The seed for an action: the one held, or, once the hold ended, the passkey asked again and unlocked. */
-function withSeed<T>(action: (seed: Uint8Array) => Promise<T>): Promise<T> {
-  if (!passkey) throw new Error('Find, ask for or make a passkey first.')
-  const k = passkey
+/** The seed for an action, of the passkey in use unless told: the one held, or, once the hold ended, the passkey asked again and unlocked. */
+function withSeed<T>(action: (seed: Uint8Array) => Promise<T>, k: Known | null = passkey): Promise<T> {
+  if (!k) throw new Error('Find, ask for or make a passkey first.')
   return hold.withHeld(k.id, async () => unlock(await ask({ allow: [k] }), HOSTS), action)
 }
 
@@ -203,5 +172,7 @@ button('host', 'host-out', async (steps) => {
     steps.say(`${res.status}: ${(await res.text()).trim()}`)
   }
 })
+
+firstRun({ current: () => passkey, withSeed: (k, action) => withSeed(action, k) })
 
 void about()

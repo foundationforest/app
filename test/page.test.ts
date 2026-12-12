@@ -1,14 +1,16 @@
 // The site's deploy settings (vercel.json): its CSP lets the pages reach the hosts the test page reads
-// and nothing else, no other site's window keeps a handle on them, the build they name is the one npm
-// run build makes, /test serves the test page and every other path without a dot the root's one
-// line, and sw.js is never kept stale. The browser test serves the pages with these same settings and
-// checks the CSP refused nothing.
+// and the verifier its first run checks at, and nothing else, and run their own scripts alone, which
+// may compile WebAssembly (the verifiers package's snarkjs does as it loads) but never evaluate text;
+// no other site's window keeps a handle on them; the build they name is the one npm run build makes;
+// /test serves the test page and every other path without a dot the root's one line; and sw.js is
+// never kept stale. The browser test serves the pages with these same settings and checks the CSP
+// refused nothing.
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import { HOSTS } from '../test-page/hosts.ts'
+import { HOSTS, VERIFIER } from '../test-page/hosts.ts'
 
 type Vercel = {
   installCommand: string
@@ -26,11 +28,11 @@ const csp = new Map(
     .map(([name, ...values]) => [name!, values]),
 )
 
-test('the CSP: everything from the page itself, connections to the hosts it reads alone, never framed', () => {
+test('the CSP: everything from the page itself, its scripts compiling WebAssembly but never evaluating text, connections to the hosts it reads and the verifier alone, never framed', () => {
   assert.deepEqual(csp.get('default-src'), ["'self'"])
-  assert.deepEqual(csp.get('script-src'), ["'self'"])
+  assert.deepEqual(csp.get('script-src'), ["'self'", "'wasm-unsafe-eval'"])
   assert.deepEqual(csp.get('style-src'), ["'self'"])
-  assert.deepEqual(csp.get('connect-src'), HOSTS.map((h) => new URL(h).origin))
+  assert.deepEqual(csp.get('connect-src'), [...HOSTS, VERIFIER].map((h) => new URL(h).origin))
   assert.deepEqual(csp.get('frame-ancestors'), ["'none'"])
   assert.deepEqual(csp.get('object-src'), ["'none'"])
   assert.equal(header('Referrer-Policy'), 'no-referrer')

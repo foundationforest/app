@@ -117,6 +117,10 @@ writes, closes and starts it again with the standards' own functions, unchanged:
 - **Start again:** only a closed folder: a start later than the one before, new keys (the start
   makes new ids), the label back, and the folder key and the knock key one count on, so no key of an
   earlier life opens what the new one locks or reads its knocks.
+- **Its balance** at one of its hosts (`balanceOf`), in millionths of a credit: the host answers it
+  only to a key the profile entry lists with `write`, so it is read with the app's key of the
+  folder's present life, found from the profile entry that host holds (the host's client's
+  `balanceAt`).
 
 ## Writing rules
 
@@ -238,9 +242,9 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   (`verifier.forest.foundation` at https://verifier.forest.foundation), or the name the caller says
   it expects. A verifier answering another's name would learn the person's number there, and
   whoever holds a number can use its free face check and ask to delete its face.
-- **The number at a verifier** is the standard's `verifierNumber` of the seed and the verifier's name
-  (`numberAt`), sent as decimal text. Each call that names the person takes the seed and makes the
-  number again, so only the number leaves the device.
+- **The number at a verifier** is the standard's `verifierNumber` of the seed and the verifier's name,
+  sent as decimal text. Each call that names the person takes the seed and makes the number again,
+  so only the number leaves the device, and the inside gives no way to make it apart from a call.
 - **Each step is its own call,** since the person leaves the app for the check's page and comes
   back, maybe after a reload. What must survive between steps is given back as plain JSON for the
   caller to keep; the inside keeps nothing. Every page the person is sent to is https.
@@ -307,8 +311,9 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
 - **Any device reads them back** (`keptSignatures`): each entry under `signature/` that opens with
   the seed's folder keys and holds a signature taken as above. Any other is skipped.
 - **The standard's verifiers package is loaded when a signature is first checked,** not with the
-  page: it compiles WebAssembly as it loads (snarkjs's blake2b, for its proofs), which the page's CSP
-  refuses, so a page that checks nothing loads none of it.
+  page: it compiles WebAssembly as it loads (snarkjs's blake2b, for its proofs), so a page that
+  checks nothing loads none of it and compiles nothing. The page's CSP lets its own scripts compile
+  WebAssembly (`'wasm-unsafe-eval'`), never evaluate text.
 
 **How the app gets the host's client.** The gift's side at the host, and paying in conversations, is
 the host's own client, `host/client/client.ts` in services, unchanged, at the commit in `SERVICES`:
@@ -437,6 +442,16 @@ secret: finding asks for those, making excludes them, and a manager that gives n
 has a kind. A passkey made whose secret did not come back is kept with the kind it was made with. A
 list kept before passkeys had kinds, of bare ids, is left out.
 
+Its first run keeps, in the browser's local storage, what must survive the trip to the check's page
+(`test-page/kept.ts`), each removed once it is no longer needed:
+
+| Kept | From | Removed |
+|---|---|---|
+| The check under way, `{ sessionId, salt }` | Before its page opens | Once the check is finished |
+| The face signature, with its facts list | The finish, the moment it arrives; or what the verifier holds, with no list | Once it is kept in the Profiles folder |
+| The gift, `{ host, ticket, salt }` | The finish, the moment it arrives | Once it is redeemed |
+| The run's passkey, its id and kind | With the check, or the signature fetched | With the last of the others |
+
 ## Limits
 
 - **A device that knows its passkey shows the browser's window for it.** Chromium refuses a quiet
@@ -476,6 +491,9 @@ list kept before passkeys had kinds, of bare ids, is left out.
   start on it alone, since they take no start without credits.
 - **A finished check lives on the device alone until it is kept:** a page closed the moment its
   answer arrives, and not opened again within the hour, loses the facts list and the gift.
+- **The test page keeps a finished check's signature in the clear** in the browser's local storage
+  until it is kept: its facts list holds the face's numbers (`embedding`), readable by any script
+  the page runs.
 - **A gift asked of a verifier whose gift host is not the person's is spent:** the face gift comes
   once per number, and the inside redeems none at a host the caller does not name.
 - **A signature fetched from what the verifier holds has no facts list:** it backs a verification
@@ -484,9 +502,6 @@ list kept before passkeys had kinds, of bare ids, is left out.
   check** (the verifier's Limits).
 - **The host's client is written against services' own pin of the standards** and runs here on
   `STANDARD`'s: the tests run it so, and a move of either pin is checked there.
-- **A page that checks a signature loads the standard's verifiers package, which compiles
-  WebAssembly as it loads:** the page's CSP refuses that today, and the proofs, which run on it,
-  need the CSP to allow it.
 
 ## The test page
 
@@ -499,16 +514,35 @@ indexed. Its first line says that Forest is being rebuilt and that this is a tes
 asks for or makes a passkey and says its kind, unlocks it, shows the first of the 24 words, makes
 the keys for a label and times each step, builds and checks a signed profile entry and a locked
 entry in the page, and reads `GET /` of the hosts in `test-page/hosts.ts`, and a backup's folder
-there when one unlocks. It writes to no host.
+there when one unlocks. Above its first run, it writes to no host.
+
+**The first run** takes one real face check from the page, by hand, against the Forest Foundation's
+verifier and host (`test-page/first-run.ts`). One button for each step, each showing its result and
+its time, and where it stopped when it failed:
+
+1. Read the verifier at https://verifier.forest.foundation, expecting that name.
+2. Open a face check, with https://app.forest.foundation/test to come back to, and go to its page.
+3. Back on the page, finish the check.
+4. Redeem the gift at https://host.forest.foundation.
+5. Start the Profiles folder there.
+6. Keep the signature.
+7. Show the Profiles folder's balance there and what the verifier holds for this person.
+
+What must survive the trip is kept on the device (What a device keeps). Coming back to a fresh page,
+a line above the buttons says which step is next, and the step asks for the run's passkey on the tap.
+Where the verifier opens no face check, as it has one for this person already, the face signature it
+holds is fetched and the run goes on from there: on `face_kept`, and on `face_tries_used`, which it
+answers first, so it is the one a second run meets. Every refusal shows its own code, as the inside
+gives it: the verifier's and the host's, and the inside's own errors by name.
 
 On app.forest.foundation, where the passkeys are the real ones, making one takes a second tap within
 10 seconds, so one stray tap never makes a second passkey.
 
 Their deploy settings are in `vercel.json`: the build; rewrites that serve the test page at `/test`
 and the root at every other path without a dot, so old links land on its one line; and headers,
-among them a strict Content-Security-Policy that lets the pages reach only those hosts, and a
-Cross-Origin-Opener-Policy of `same-origin`, so no other site's window keeps a handle on them. The
-Vercel project builds this repo's root, on Node 24.
+among them a strict Content-Security-Policy that lets the pages reach only those hosts and the
+verifier, and run only their own scripts, which may compile WebAssembly (The checks); and a
+Cross-Origin-Opener-Policy of `same-origin`, so no other site's window keeps a handle on them. The Vercel project builds this repo's root, on Node 24.
 
 **The old app's leaving.** The app served here before the rebuild left a service worker on every
 device that opened it. `test-page/public/sw.js` takes its place: when such a device opens any page
@@ -533,6 +567,7 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # loopback, with its pieces, and the checks against the verifier,
                                # with its own stand-ins, beside it
 npm run build                  # the root and the test page, into test-page/dist/
-npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, and the
-                               # host's client against the host on loopback
+npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
+                               # host's client against the host on loopback, and the first run
+                               # against the verifier and the host there
 ```

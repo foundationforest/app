@@ -34,8 +34,18 @@
 //    made, the same as Node makes, and its ticket redeemed at the test host on loopback
 //    (test/host.ts), and one piece request built from that host's directory, so Privacy Pass and
 //    its sjcl are seen to run in a browser.
-// Throughout, the pages send no request but GETs, nothing leaves this machine, and the CSP refuses
-// nothing; the client's own context, 12, posts to the test host on loopback alone.
+// 13. The first run, on a device of its own, against the test verifier and host (test/verifier.ts,
+//    test/host.ts) standing in for https://verifier.forest.foundation and
+//    https://host.forest.foundation: the verifier read under its name; a face check opened, the check
+//    kept on the device and its page gone to; back on a fresh page, the next step named and the
+//    passkey asked on the tap; the check refused until it is done, with its code; finished, the
+//    signature and the gift kept and the check removed; across another fresh page, the gift redeemed
+//    and removed, the Profiles folder started with it, the signature kept there and removed; the
+//    balance and what the verifier holds shown. A second check is refused, face_tries_used, and the
+//    signature the verifier holds is fetched and kept instead.
+// Throughout, the pages send no request but GETs, but the first run's to the verifier and the host,
+// nothing leaves this machine, and the CSP refuses nothing; the client's own context, 12, posts to
+// the test host on loopback alone.
 
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
@@ -52,8 +62,9 @@ import { build } from 'vite'
 
 import * as client from '../../host/client.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
-import { HOSTS } from '../../test-page/hosts.ts'
+import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { startHosts } from '../host.ts'
+import { startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Shared } from './harness.ts'
 import { entriesChecked, entriesMade, summary } from './shared.ts'
 
@@ -119,6 +130,10 @@ const sent: string[] = []
 const refused: string[] = []
 const HOST = HOSTS[0]!
 const ABOUT = 'A Forest host: a stand-in for GET / in the browser test.'
+/** Origins a service on loopback stands in for, while a test runs it: each answered from there, so nothing leaves this machine. */
+const standIns = new Map<string, string>()
+/** The test verifier's check page, which the first run goes to, answered here. */
+const CHECK_PAGE = 'https://verify.example'
 
 async function newDevice(): Promise<Device> {
   const context = await browser.newContext()
@@ -126,10 +141,13 @@ async function newDevice(): Promise<Device> {
   await context.addInitScript(() =>
     document.addEventListener('securitypolicyviolation', (e) => void (globalThis as unknown as { refusedByCsp: (w: string) => void }).refusedByCsp(`${e.violatedDirective} ${e.blockedURI}`)),
   )
-  await context.route('**/*', (route) => {
+  await context.route('**/*', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
     sent.push(`${request.method()} ${url.origin}${url.pathname}`)
+    const standIn = standIns.get(url.origin)
+    if (standIn) return route.fulfill({ response: await route.fetch({ url: `${standIn}${url.pathname}${url.search}` }) })
+    if (url.origin === CHECK_PAGE) return route.fulfill({ status: 200, headers: { 'content-type': 'text/html' }, body: "<p>The check's page.</p>" })
     if (url.origin === HOST && url.pathname === '/' && request.method() === 'GET') {
       return route.fulfill({ status: 200, headers: { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }, body: `${ABOUT}\n` })
     }
@@ -153,7 +171,10 @@ before(async () => {
   await build({ configFile: false, root: here, base: './', logLevel: 'warn', build: { outDir: join(out, 'harness'), emptyOutDir: true, target: 'es2022', rollupOptions: { input: join(here, 'harness.html') } } })
   server = await serve()
   port = (server.address() as AddressInfo).port
-  browser = await chromium.launch({ channel: 'chromium', args: ['--host-resolver-rules=MAP app.forest.foundation 127.0.0.1', `--unsafely-treat-insecure-origin-as-secure=http://app.forest.foundation:${port}`] })
+  // No proxy, and no name resolved but the page's own, so the browser reaches nothing off this
+  // machine, not even by connecting ahead to a page it is sent to, which no route sees.
+  const resolved = '--host-resolver-rules=MAP app.forest.foundation 127.0.0.1, MAP localhost 127.0.0.1, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND'
+  browser = await chromium.launch({ channel: 'chromium', args: ['--no-proxy-server', resolved, `--unsafely-treat-insecure-origin-as-secure=http://app.forest.foundation:${port}`] })
   device = await newDevice()
 })
 
@@ -441,12 +462,105 @@ test('the host’s client runs in Chromium: a gift’s reference made and its ti
   }
 })
 
-test('nothing was written or refused: every request a GET, none leaving this machine but the stand-in host’s, none refused by the CSP', () => {
+/** The first run's steps on `page`: a button pressed and its lines, as `press` gives them; the line naming the next step. */
+const runStep = (page: Page, id: string, failing = false) => press(id, `${id}-out`, { page, failing })
+const nextStep = async (page: Page) => (await page.textContent('#run-next'))!.replace(/^Next: /, '')
+/** What the first run keeps on the device, by name, as it is kept. */
+const keptOn = (page: Page) =>
+  page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('forest-test/run/')).map((k) => [k.slice('forest-test/run/'.length), JSON.parse(localStorage.getItem(k)!)])))
+
+test('the first run: the check, its gift, the Profiles folder started with it, the signature kept, each step timed, what must survive kept on the device and removed once done', async () => {
+  const secret = await verifierSecret()
+  const hosts = await startHosts(1, [secret.sponsor], [HOST])
+  const verifier = await startVerifier(secret, HOST, { VERIFIER_NAME: new URL(VERIFIER).host })
+  standIns.set(HOST, hosts.urls[0]!)
+  standIns.set(VERIFIER, verifier.address)
+  const d = await newDevice()
+  const { page } = d
+  try {
+    await open('app.forest.foundation', page)
+    await page.click('#make')
+    await press('make', 'passkey', { page })
+    assert.equal(await nextStep(page), '1, read the verifier: nothing is kept from a run')
+
+    const read = await runStep(page, 'run-read')
+    assert.match(lineOf(read, 'read the verifier took ')!, /ms$/)
+    assert.equal(lineOf(read, 'name: '), 'verifier.forest.foundation')
+    assert.equal(lineOf(read, 'gift: '), `10 credits for a first face check, at ${HOST}`)
+
+    await Promise.all([page.waitForURL(`${CHECK_PAGE}/**`), page.click('#run-open')])
+    const sessionId = new URL(page.url()).pathname.split('/').at(-1)!
+    verifier.face(sessionId, 'ada', 'In Progress')
+
+    // Back from the check's page: a fresh page, the seed not held.
+    await open('app.forest.foundation', page)
+    assert.equal(await nextStep(page), '3, finish the check')
+    assert.deepEqual(Object.keys(await keptOn(page)).sort(), ['check', 'passkey'])
+    assert.equal((await keptOn(page)).check.sessionId, sessionId)
+    const asked = d.asked
+    const early = await runStep(page, 'run-finish', true)
+    assert.equal(d.asked, asked + 1, 'the passkey asked on the tap')
+    assert.match(lineOf(early, 'finish the check stopped after ')!, /ms$/, 'where it stopped, and when')
+    assert.ok(early.includes('ERROR VerifierSaid not_approved: The verifier answered not_approved.'), early.join('\n'))
+    assert.equal(await nextStep(page), '3, finish the check', 'the check still kept')
+
+    verifier.face(sessionId, 'ada')
+    const finished = await runStep(page, 'run-finish')
+    assert.match(lineOf(finished, 'finish the check took ')!, /ms$/)
+    assert.equal(lineOf(finished, 'signature: '), "by the face key, for this person's number, with 2 facts")
+    assert.equal(lineOf(finished, 'gift: '), `a ticket for ${HOST}`)
+    assert.deepEqual(Object.keys(await keptOn(page)).sort(), ['gift', 'passkey', 'signature'], 'the check removed')
+
+    await open('app.forest.foundation', page)
+    assert.equal(await nextStep(page), '4, redeem the gift')
+    const redeemed = await runStep(page, 'run-redeem')
+    assert.match(lineOf(redeemed, 'redeem the gift took ')!, /ms$/)
+    assert.equal(lineOf(redeemed, 'added: '), '10 credits')
+    assert.deepEqual(Object.keys(await keptOn(page)).sort(), ['passkey', 'signature'], 'the gift removed')
+    assert.equal(await nextStep(page), '5, start the Profiles folder (if it is not started), then 6, keep the signature')
+
+    const started = await runStep(page, 'run-start')
+    assert.match(lineOf(started, 'start the Profiles folder took ')!, /ms$/)
+    assert.equal(lineOf(started, 'taken by: '), HOST)
+    const again = await runStep(page, 'run-start', true)
+    assert.ok(again.includes('ERROR AlreadyStarted: This folder was started already.'), again.join('\n'))
+
+    const kept = await runStep(page, 'run-keep')
+    assert.match(lineOf(kept, 'keep the signature took ')!, /ms$/)
+    const path = lineOf(kept, 'kept in the Profiles folder at: ')!
+    assert.match(path, /^signature\/[0-9a-f]{32}$/)
+    assert.deepEqual(await keptOn(page), {}, 'nothing kept once the signature is')
+    assert.equal(await nextStep(page), '1, read the verifier: nothing is kept from a run')
+
+    const shown = await runStep(page, 'run-show')
+    const balance = Number(lineOf(shown, `the Profiles folder's balance at ${HOST}: `)!.replace(/ credits$/, ''))
+    assert.ok(balance > 9.5 && balance < 10, `the gift, less the folder's start and the signature: ${balance}`)
+    assert.equal(lineOf(shown, 'the verifier holds: '), 'a face signature yes, ID signatures 0, strong ones 0')
+    assert.equal(lineOf(shown, 'free face tries left: '), '0; a face deletion: none')
+
+    // A second check: the verifier has one for this person, and the signature it holds goes on from there.
+    const second = await runStep(page, 'run-open')
+    assert.ok(second.includes('the verifier refused: VerifierSaid face_tries_used, as it has a face check for this person already'), second.join('\n'))
+    assert.ok(second.includes('kept on this device: the face signature it holds, with no facts list and no gift'), second.join('\n'))
+    assert.equal(await nextStep(page), '5, start the Profiles folder (if it is not started), then 6, keep the signature')
+    assert.equal(lineOf(await runStep(page, 'run-keep'), 'kept in the Profiles folder at: '), path, 'the same signature, kept once')
+    assert.deepEqual(await keptOn(page), {})
+  } finally {
+    standIns.clear()
+    await d.context.close()
+    await verifier.stop()
+    await hosts.stop()
+  }
+})
+
+test('nothing was written but by the first run, nothing left this machine, nothing was refused: every request a GET but its to the verifier and the host, all answered here, none refused by the CSP', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
-    assert.match(request, /^GET /, request)
-    const url = new URL(request.slice(4))
-    assert.ok(url.port === String(port) || url.origin === HOST, request)
+    const [method, address] = request.split(' ') as [string, string]
+    const url = new URL(address)
+    if (method !== 'GET') assert.ok(method === 'POST' && [VERIFIER, HOST].includes(url.origin), request)
+    assert.ok(url.port === String(port) || [HOST, VERIFIER, CHECK_PAGE].includes(url.origin), request)
   }
+  assert.ok(sent.some((r) => r.startsWith(`POST ${VERIFIER}/`)) && sent.some((r) => r.startsWith(`POST ${HOST}/`)), 'the first run wrote')
   assert.deepEqual(refused, [])
 })

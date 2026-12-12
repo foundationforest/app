@@ -6,9 +6,9 @@
 // write, their standard fields alone, and read back by a second device; face_kept, answered by what
 // the verifier holds; deleting a face and undoing it; the gift's refusals; and every answer the
 // inside cannot use refused: another name, a page that is not https, a missing field, a valid
-// signature for another number, under another name or by another key. After each test, every
-// profile entry the inside sent goes through the standard's own checks (test/world.ts,
-// checkEverySent).
+// signature for another number, under another name or by another key. The Profiles folder's balance
+// is read once it starts (inside/balance.ts). After each test, every profile entry the inside sent
+// goes through the standard's own checks (test/world.ts, checkEverySent).
 
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
@@ -25,13 +25,13 @@ import {
   type Reach,
   VerifierSaid,
   type VerifierSignature,
+  balanceOf,
   cancelIdCheck,
   deleteFace,
   finishFaceCheck,
   finishIdCheck,
   keepSignatures,
   keptSignatures,
-  numberAt,
   openFaceCheck,
   openIdCheck,
   payIdCheck,
@@ -45,6 +45,9 @@ import {
 import { type Hosts, startHosts } from './host.ts'
 import { APP_ORIGIN, VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from './verifier.ts'
 import { type Log, checkEverySent, entriesSent, newMain, reachOf } from './world.ts'
+
+/** The person's number at a verifier as the verifier takes it: the standard's verifierNumber of the seed and its name, in decimal. */
+const numberAt = async (seed: Uint8Array, at: { name: string }) => (await verifierNumber(seed, at.name)).toString()
 
 let hosts: Hosts
 let verifier: Verifier
@@ -133,10 +136,18 @@ test('a verifier is taken only under its address’s host or the name the caller
   await assert.rejects(readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', (s) => ({ ...s, name: 'verifier.forest.foundation' }))), said(BAD_ANSWER), 'another verifier’s name')
 })
 
-test('the number at a verifier is the standard’s, from the seed and the verifier’s name, in decimal', async () => {
+test('the number sent to a verifier is the standard’s, from the seed and the verifier’s name, in decimal; the index does not export how it is made', async () => {
   const seed = newSeed()
-  assert.equal(await numberAt(seed, offer), (await verifierNumber(seed, offer.name)).toString())
-  assert.notEqual(await numberAt(seed, offer), await numberAt(seed, { name: 'another.verifier.example' }))
+  const bodies: unknown[] = []
+  const reach: Reach = {
+    fetch: (input, init) => {
+      if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body))
+      return fetch(input, init)
+    },
+  }
+  await verifierHolds(seed, offer, reach)
+  assert.deepEqual(bodies, [{ number: (await verifierNumber(seed, offer.name)).toString() }])
+  assert.equal('numberAt' in (await import('../inside/index.ts')), false)
 })
 
 test('the face path: a gift redeemed before the Profiles folder exists starts it, and the signature kept there is read back by a second device', async () => {
@@ -164,7 +175,10 @@ test('the face path: a gift redeemed before the Profiles folder exists starts it
   assert.equal(await redeemGift(seed, gift, [host], reach), 10 * CREDIT, 'into the balance of a folder not yet started')
   assert.equal(await redeemGift(seed, gift, [host], reach), 0, 'redeemed before, as when the answer was lost')
   await assert.rejects(keepSignatures(seed, offer, [done.signature], [host], reach), NotStarted, 'kept only once the folder is started')
+  await assert.rejects(balanceOf(main, host, reach), NotStarted, 'no balance read before the folder starts')
   await startFolder(main, '', { hosts: [host] }, reach)
+  const balance = await balanceOf(main, host, reach)
+  assert.ok(balance > 9.9 * CREDIT && balance < 10 * CREDIT, `the gift, less the folder's first profile entry: ${balance}`)
 
   for (const [how, signature] of Object.entries(await forged(seed, done.signature))) {
     await assert.rejects(keepSignatures(seed, offer, [done.signature, signature], [host], reach), /^Error: Not kept/, `${how}: refused, and nothing of the check kept`)

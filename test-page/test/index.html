@@ -10,7 +10,7 @@
   </head>
   <body>
     <h1>Forest is being rebuilt. This is a test page.</h1>
-    <p>Writes to no host. It keeps only the ids and kinds of the passkeys used here, which are not secret. The seed is held in this page for 15 minutes, then asked for again.</p>
+    <p>Above the first run, it writes to no host. It keeps the ids and kinds of the passkeys used here, which are not secret, and what the first run needs between its steps. The seed is held in this page for 15 minutes, then asked for again.</p>
     <pre id="about"></pre>
 
     <button id="find">Find a passkey on this device</button>
@@ -31,6 +31,31 @@
 
     <button id="host">Read GET / of the hosts</button>
     <pre id="host-out"></pre>
+
+    <h2>First run</h2>
+    <p>One real face check at verifier.forest.foundation, and what it brings, one step at a time.</p>
+    <p id="run-next"></p>
+
+    <button id="run-read">1. Read the verifier</button>
+    <pre id="run-read-out"></pre>
+
+    <button id="run-open">2. Open a face check and go to its page</button>
+    <pre id="run-open-out"></pre>
+
+    <button id="run-finish">3. Finish the check</button>
+    <pre id="run-finish-out"></pre>
+
+    <button id="run-redeem">4. Redeem the gift at host.forest.foundation</button>
+    <pre id="run-redeem-out"></pre>
+
+    <button id="run-start">5. Start the Profiles folder there</button>
+    <pre id="run-start-out"></pre>
+
+    <button id="run-keep">6. Keep the signature</button>
+    <pre id="run-keep-out"></pre>
+
+    <button id="run-show">7. Show the balance and what the verifier holds</button>
+    <pre id="run-show-out"></pre>
 
     <script type="module" src="/main.ts"></script>
   </body>
