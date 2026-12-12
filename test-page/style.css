@@ -1,5 +1,7 @@
+[hidden] { display: none; }
 body { font: 16px/1.4 system-ui, sans-serif; margin: 16px; max-width: 640px; }
 button { display: block; width: 100%; font: inherit; padding: 12px; margin: 16px 0 4px; }
 input { font: inherit; padding: 8px; width: 100%; box-sizing: border-box; }
+fieldset label { display: block; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f2f2f2; padding: 8px; margin: 0; min-height: 1em; }
 input[type='checkbox'] { width: auto; margin: 0 8px 0 0; }

@@ -20,7 +20,15 @@
 // 5. At localhost: its own relying party, so that passkey is not found; one made there is named
 //    Forest test and gives another seed.
 // 6. Another browser with an empty passkey manager: none found, nothing made.
-// 7. The root, and an old link at any depth, show one line and a link to forest.foundation.
+// 7. The root, and an old link at any depth, show one line and a link to forest.foundation. The
+//    connect page goes on only for a connector it lists, asking nothing of any other.
+// 7b. Connecting, end to end, in a browser of its own with no route, so its preflights are really
+//    sent: the connector (connector/) and the test host behind a TLS front on loopback, standing in
+//    for https://mcp.forest.foundation and https://host.forest.foundation, the page at localhost,
+//    and a stand-in AI app on loopback. A made-up link shows nothing and writes nothing; No goes
+//    back to the AI app with access_denied; unlock, tick, Connect, and back at the AI app with a
+//    code, which it redeems; End, on the page, and the AI app's next call answers 401. The
+//    preflights for /connect and /end reach the connector, each before its POST.
 // 8. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
 //    asks the passkey again once 15 minutes pass.
 // 9. One press on Make is forgotten after 10 seconds.
@@ -60,28 +68,38 @@
 //    why, keeping nothing.
 // Throughout, the pages send no request but GETs, but the first run's to the verifier and the host,
 // nothing leaves this machine, and the CSP refuses nothing, in the proofs' worker either; the
-// client's own context, 12, posts to the test host on loopback alone.
+// client's own context, 12, posts to the test host on loopback alone, and 7b's browser reaches
+// loopback alone. Chromium is started without the proxy the environment may name.
 
 import assert from 'node:assert/strict'
-import { generateKeyPairSync } from 'node:crypto'
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
-import { type Server, createServer } from 'node:http'
+import { execFileSync } from 'node:child_process'
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
+import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { type Server, createServer, request as httpRequest } from 'node:http'
+import { createServer as createHttpsServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { folderIdOf } from '@foundationforest/hosts'
+import { mainKey } from '@foundationforest/keys'
 import { base58, base64urlnopad as b64u } from '@scure/base'
-import { type Browser, type BrowserContext, type CDPSession, type Page, chromium } from 'playwright'
+import { type Browser, type BrowserContext, type BrowserContextOptions, type CDPSession, type Page, chromium } from 'playwright'
 import { build } from 'vite'
 
+import { serve as serveConnector } from '../../connector/http.ts'
+import { type Connector, createConnector } from '../../connector/server.ts'
+import { keysOf, signRequest } from '../../connector/tokens.ts'
 import * as client from '../../host/client.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
-import type { VerifierSignature } from '../../inside/index.ts'
+import { type VerifierSignature, startFolder, writeStarted } from '../../inside/index.ts'
+import { CONNECTORS } from '../../test-page/connectors.ts'
 import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { startHosts } from '../host.ts'
 import { startVerifier, verifierSecret } from '../verifier.ts'
-import type { Credits, Shared } from './harness.ts'
+import type { Credits, Person, Shared } from './harness.ts'
 import { entriesChecked, entriesMade, summary } from './shared.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -153,13 +171,14 @@ const CHECK_PAGE = 'https://verify.example'
 /** What the stand-in verifier answered to each POST, by its path. */
 const answered: { path: string; body: string }[] = []
 
-async function newDevice(): Promise<Device> {
-  const context = await browser.newContext()
+/** A device in `on`, its every request answered by the routes below unless `routed` is false, as a browser of its own with no route needs. */
+async function newDevice(on: Browser = browser, routed = true, options: BrowserContextOptions = {}): Promise<Device> {
+  const context = await on.newContext(options)
   await context.exposeBinding('refusedByCsp', (_source, what: string) => void refused.push(what))
   await context.addInitScript(() =>
     document.addEventListener('securitypolicyviolation', (e) => void (globalThis as unknown as { refusedByCsp: (w: string) => void }).refusedByCsp(`${e.violatedDirective} ${e.blockedURI}`)),
   )
-  await context.route('**/*', async (route) => {
+  if (routed) await context.route('**/*', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
     sent.push(`${request.method()} ${url.origin}${url.pathname}`)
@@ -189,6 +208,15 @@ async function newDevice(): Promise<Device> {
   return d
 }
 
+/** The environment without its proxy: Chromium takes one from it, whatever its flags say. */
+const NO_PROXY_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(https?|all|no)_proxy$/i.test(k))) as Record<string, string>
+
+/** Chromium with no proxy, resolving the names `rules` map and loopback, and no other. */
+function launch(rules: string[], args: string[] = []): Promise<Browser> {
+  const resolved = `--host-resolver-rules=${[...rules, 'MAP localhost 127.0.0.1', 'EXCLUDE 127.0.0.1', 'MAP * ~NOTFOUND'].join(', ')}`
+  return chromium.launch({ channel: 'chromium', args: ['--no-proxy-server', resolved, ...args], env: NO_PROXY_ENV })
+}
+
 before(async () => {
   await build({ configFile: join(root, 'vite.config.ts'), logLevel: 'warn', build: { outDir: join(out, 'page'), emptyOutDir: true } })
   await build({ configFile: false, root: here, base: './', logLevel: 'warn', build: { outDir: join(out, 'harness'), emptyOutDir: true, target: 'es2022', rollupOptions: { input: join(here, 'harness.html') } } })
@@ -196,11 +224,7 @@ before(async () => {
   port = (server.address() as AddressInfo).port
   // No proxy, and no name resolved but the page's own, so the browser reaches nothing off this
   // machine, not even by connecting ahead to a page it is sent to, which no route sees.
-  const resolved = '--host-resolver-rules=MAP app.forest.foundation 127.0.0.1, MAP localhost 127.0.0.1, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND'
-  browser = await chromium.launch({
-    channel: 'chromium',
-    args: ['--no-proxy-server', resolved, `--unsafely-treat-insecure-origin-as-secure=http://app.forest.foundation:${port}`],
-  })
+  browser = await launch(['MAP app.forest.foundation 127.0.0.1'], [`--unsafely-treat-insecure-origin-as-secure=http://app.forest.foundation:${port}`])
   device = await newDevice()
 })
 
@@ -378,6 +402,207 @@ const ROOT = { line: 'Forest is being rebuilt for launch. forest.foundation', li
 
 test('the root, and an old link at any depth, shows one line and a link to forest.foundation', async () => {
   for (const path of ['/', '/message?to=someone', '/id', '/ai-apps/connect', '/test/more']) assert.deepEqual(await openRoot(device.page, path), ROOT, path)
+})
+
+const FIND = 'Find a passkey on this device'
+const ASK = 'Ask for a passkey on any device'
+
+/** The connect page at `host`, opened afresh with `query`: what it says of the request, and the buttons it shows. */
+async function openConnect(page: Page, host: string, query = '') {
+  await page.goto(at(host, `/test/connect${query}`))
+  await page.waitForFunction(() => document.getElementById('asks')!.textContent !== '')
+  return { asks: (await page.textContent('#asks'))!.split('\n'), shown: await page.locator('button:visible').allTextContents() }
+}
+
+test('the connect page goes on only for a connector it lists, asking nothing of any other', async () => {
+  const { page } = device
+  assert.deepEqual(await openConnect(page, 'app.forest.foundation'), { asks: ['An AI app sends you here when you connect it to Forest. Unlock to see your connections.'], shown: [FIND, ASK] })
+  const elsewhere = 'https://elsewhere.example'
+  const request = signRequest(await keysOf(crypto.getRandomValues(new Uint8Array(32)), elsewhere), { connector: elsewhere, name: 'Stand-in AI', client: `${elsewhere}/client.json`, redirect: `${elsewhere}/callback`, challenge: 'c'.repeat(43), until: Date.now() + 600_000 })
+  const before = sent.length
+  assert.deepEqual(await openConnect(page, 'app.forest.foundation', `?request=${encodeURIComponent(request)}`), {
+    asks: [`This sign-in goes through ${elsewhere}, which this app does not hand keys to.`],
+    shown: [FIND, ASK],
+  })
+  assert.deepEqual(
+    sent.slice(before).filter((r) => !new URL(r.split(' ')[1]!).port),
+    [],
+    'nothing asked of it, or of any connector',
+  )
+})
+
+/** A TLS front on loopback for `targets`, each name passed on to the server on loopback given for it; every request it took, as its method, name, path and Origin. Its certificate is made here, for those names alone. */
+async function tlsFront(targets: Record<string, string>) {
+  const dir = mkdtempSync(join(tmpdir(), 'forest-tls-'))
+  const key = join(dir, 'key.pem')
+  const cert = join(dir, 'cert.pem')
+  const names = Object.keys(targets).map((n) => `DNS:${n}`).join(',')
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1', '-subj', '/CN=forest-test', '-addext', `subjectAltName=${names}`, '-keyout', key, '-out', cert], { stdio: 'ignore' })
+  const tls = { key: readFileSync(key), cert: readFileSync(cert) }
+  rmSync(dir, { recursive: true, force: true })
+  const seen: Array<{ method: string; name: string; path: string; origin: string }> = []
+  const server = createHttpsServer(tls, (req, res) => {
+    const name = (req.headers.host ?? '').replace(/:\d+$/, '')
+    seen.push({ method: req.method!, name, path: new URL(req.url!, 'https://x').pathname, origin: req.headers.origin ?? '' })
+    const target = targets[name]
+    if (!target) return void res.writeHead(404).end()
+    const passed = httpRequest(`${target}${req.url}`, { method: req.method, headers: req.headers }, (answer) => {
+      res.writeHead(answer.statusCode!, answer.headers)
+      answer.pipe(res)
+    })
+    passed.on('error', () => res.writeHead(502).end())
+    req.pipe(passed)
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  return {
+    port: (server.address() as AddressInfo).port,
+    seen,
+    stop: async () => {
+      server.closeAllConnections()
+      await new Promise((done) => server.close(done))
+    },
+  }
+}
+
+/** A stand-in AI app on loopback: its client document, and /callback, where the browser comes back. */
+async function standInAiApp() {
+  let origin = ''
+  const server = createServer((req, res) => {
+    const path = new URL(req.url!, 'http://x').pathname
+    if (path === '/client.json') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ client_id: `${origin}/client.json`, client_name: 'Stand-in AI', redirect_uris: [`${origin}/callback`], token_endpoint_auth_method: 'none' }))
+    } else if (path === '/callback') res.writeHead(200, { 'content-type': 'text/html' }).end('<p>Back at the AI app.</p>')
+    else res.writeHead(404).end()
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const verifier = b64u.encode(randomBytes(32))
+  return {
+    origin,
+    id: `${origin}/client.json`,
+    redirect: `${origin}/callback`,
+    verifier,
+    /** Where the AI app sends the browser to sign in, with its PKCE challenge. */
+    authorize: (connector: string) => {
+      const u = new URL(`${connector}/authorize`)
+      const params = { response_type: 'code', client_id: `${origin}/client.json`, redirect_uri: `${origin}/callback`, code_challenge: b64u.encode(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256', state: 'state-1', resource: `${connector}/` }
+      for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v)
+      return u.href
+    },
+    stop: async () => {
+      server.closeAllConnections()
+      await new Promise((done) => server.close(done))
+    },
+  }
+}
+
+test('connecting in the browser, end to end: a made-up link shows and writes nothing, No goes back, then unlock, tick, Connect, back at the AI app, its preflights really sent; End, and the AI app’s next call answers 401', async () => {
+  const CONNECTOR = CONNECTORS[0]!
+  const app = at('localhost', '')
+  const hosts = await startHosts(1, [], [HOST])
+  const dataDir = mkdtempSync(join(tmpdir(), 'forest-connector-'))
+  let connector: Connector | undefined
+  const listening = await serveConnector(0, '127.0.0.1', () => connector!.origin, (req) => connector!.handle(req))
+  connector = await createConnector({ dataDir, publicUrl: CONNECTOR, appUrl: `${app}/test/connect`, loopback: true })
+  const ai = await standInAiApp()
+  const front = await tlsFront({ [new URL(CONNECTOR).hostname]: listening.address, [new URL(HOST).hostname]: hosts.urls[0]! })
+  const other = await launch([`MAP ${new URL(CONNECTOR).hostname}:443 127.0.0.1:${front.port}`, `MAP ${new URL(HOST).hostname}:443 127.0.0.1:${front.port}`])
+  // Node reaches the test host at its loopback address, the host's own origin in its entries: nothing leaves this machine.
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (input, init) => {
+    const address = input instanceof Request ? input.url : String(input)
+    return realFetch(address.startsWith(`${HOST}/`) ? `${hosts.urls[0]}${address.slice(HOST.length)}` : input, init)
+  }
+  try {
+    const d = await newDevice(other, false, { ignoreHTTPSErrors: true })
+    const { page } = d
+    await open('localhost', page)
+    await press('make', 'passkey', { page })
+
+    // The person's Profiles folder and one profile, started from Node with the seed the passkey gives, as the first run would.
+    await page.goto(at('localhost', '/harness/harness.html'))
+    await page.waitForFunction(() => document.title === 'ready')
+    const seed = b64u.decode(await page.evaluate(() => (globalThis as unknown as { person: Person }).person.seed()))
+    for (const label of ['', 'tutoring/tutor']) {
+      const main = await mainKey(seed, label)
+      await hosts.gift(folderIdOf(main.publicKey), 100, [HOST])
+      await startFolder(main, label, { hosts: [HOST] })
+    }
+    await writeStarted(seed, [{ label: 'tutoring/tutor', hosts: [HOST] }], [HOST])
+    const atConnector = () => front.seen.filter((r) => r.name === new URL(CONNECTOR).hostname).map((r) => `${r.method} ${r.path} ${r.origin}`)
+    const backAtAiApp = () => page.waitForURL((u) => u.origin === ai.origin && u.pathname === '/callback')
+
+    // A made-up link naming the connector: it answers that the request is not its own; nothing shown to connect, nothing else asked.
+    const madeUp = signRequest(await keysOf(crypto.getRandomValues(new Uint8Array(32)), CONNECTOR), { connector: CONNECTOR, name: 'Made up', client: ai.id, redirect: 'https://elsewhere.example/callback', challenge: 'c'.repeat(43), until: Date.now() + 600_000 })
+    const before = front.seen.length
+    assert.deepEqual(await openConnect(page, 'localhost', `?request=${encodeURIComponent(madeUp)}`), {
+      asks: ['The connector does not answer for this sign-in (not_ours). Start it again from the AI app.'],
+      shown: [FIND, ASK],
+    })
+    assert.deepEqual(
+      front.seen.slice(before).map((r) => `${r.method} ${r.name}${r.path}`),
+      [`GET ${new URL(CONNECTOR).hostname}/request`],
+    )
+
+    // The AI app sends the browser to sign in; the page shows what the connector answered. No goes back through the connector.
+    await page.goto(ai.authorize(CONNECTOR))
+    await page.waitForURL((u) => u.origin === app && u.pathname === '/test/connect')
+    const asked = await openConnect(page, 'localhost', new URL(page.url()).search)
+    assert.deepEqual(asked.asks.slice(0, 3), ['AI app: Stand-in AI', `goes back to: ${ai.origin}`, `connector: ${CONNECTOR}`])
+    assert.match(asked.asks[3]!, /^good until: .*\d{4}.*\d{1,2}:\d{2}/, 'the date with the time')
+    assert.deepEqual(asked.shown, [FIND, ASK, 'Connect', 'No'])
+    assert.ok(await page.isDisabled('#connect'), 'nothing to connect before a passkey unlocks')
+    await Promise.all([backAtAiApp(), page.click('#no')])
+    assert.equal(new URL(page.url()).searchParams.get('error'), 'access_denied')
+
+    // Again, and this time: unlock, tick, Connect, and back at the AI app with a code, which it redeems.
+    await page.goto(ai.authorize(CONNECTOR))
+    await page.waitForURL((u) => u.origin === app && u.pathname === '/test/connect')
+    await page.waitForFunction(() => document.getElementById('asks')!.textContent!.startsWith('AI app'))
+    const unlocked = await press('find', 'passkey', { page })
+    assert.ok(unlocked.includes('1 started profile') && unlocked.includes('no connection'), unlocked.join('\n'))
+    await page.check('#profile-0')
+    await Promise.all([backAtAiApp(), page.click('#connect')])
+    const back = new URL(page.url())
+    assert.equal(back.searchParams.get('iss'), CONNECTOR)
+    const form = { grant_type: 'authorization_code', code: back.searchParams.get('code')!, redirect_uri: ai.redirect, client_id: ai.id, code_verifier: ai.verifier, resource: `${CONNECTOR}/` }
+    const tokenAnswer = await realFetch(`${listening.address}/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form) })
+    assert.equal(tokenAnswer.status, 200)
+    const { access_token: token } = (await tokenAnswer.json()) as { access_token: string }
+    const call = () =>
+      realFetch(`${listening.address}/`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+      })
+    assert.equal((await call()).status, 200)
+
+    // End, on the connect page, opened with no request.
+    await openConnect(page, 'localhost')
+    await press('find', 'passkey', { page })
+    assert.match((await page.textContent('#connections'))!, /^Stand-in AI through https:\/\/mcp\.forest\.foundation: tutoring\/tutor, since /)
+    const ended = await press('end-0', 'ending', { page })
+    for (const line of ['connector: ended', 'tutoring/tutor: ended', 'ended', 'no connection']) assert.ok(ended.includes(line), ended.join('\n'))
+    assert.equal((await call()).status, 401)
+
+    // The preflights reached the connector, from the page's origin, each before its POST; the one POST /connect is Connect's.
+    const seen = atConnector()
+    for (const path of ['/connect', '/end']) {
+      const preflight = seen.indexOf(`OPTIONS ${path} ${app}`)
+      assert.ok(preflight >= 0 && preflight < seen.indexOf(`POST ${path} ${app}`), seen.join('\n'))
+    }
+    assert.equal(seen.filter((r) => r.startsWith('POST /connect')).length, 1)
+  } finally {
+    globalThis.fetch = realFetch
+    await other.close()
+    await front.stop()
+    await ai.stop()
+    listening.server.closeAllConnections()
+    await new Promise((done) => listening.server.close(done))
+    await connector.close()
+    rmSync(dataDir, { recursive: true, force: true })
+    await hosts.stop()
+  }
 })
 
 test('a passkey made before the rebuild, on a device that kept the list #62 kept: the list is left out, and finding says to remove the passkey and make a new one', async () => {
