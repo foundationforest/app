@@ -87,10 +87,9 @@ let dropped: Array<{ rpId: string; credentialId: string }>
 let agent: string
 
 const secret = (byte: number, length = 32) => new Uint8Array(length).fill(byte)
-/** A passkey's answer: its id bytes, the PRF secret if it gives one, where it is, what create says of PRF, and its user handle, a main passkey's unless told. */
-const credential = (id: number, prf?: Uint8Array, { attachment = 'platform', enabled, handle = handleOf('main') }: { attachment?: string; enabled?: boolean; handle?: Uint8Array | null } = {}) => ({
+/** A passkey's answer: its id bytes, the PRF secret if it gives one, what create says of PRF, and its user handle, a main passkey's unless told. */
+const credential = (id: number, prf?: Uint8Array, { enabled, handle = handleOf('main') }: { enabled?: boolean; handle?: Uint8Array | null } = {}) => ({
   rawId: new Uint8Array([id, id, id]).buffer,
-  authenticatorAttachment: attachment,
   response: { userHandle: handle && handle.slice().buffer },
   getClientExtensionResults: () => ({ prf: { ...(enabled !== undefined && { enabled }), ...(prf && { results: { first: prf } }) } }),
 })
@@ -168,19 +167,10 @@ test('no second passkey from asking: none there, or a window closed fast or slow
   assert.equal(made(), 0)
 })
 
-test('asking, knowing no passkey, reaches a passkey on another device: any Forest passkey may answer, and nothing is made', async () => {
-  answers = [async () => credential(3, secret(7), { attachment: 'cross-platform' })]
-  const got = await ask()
-  assert.deepEqual(got.secret, secret(7))
-  assert.equal(got.elsewhere, true)
-  assert.equal(calls[0]!.options.uiMode, undefined)
-  assert.equal(calls[0]!.options.publicKey!.allowCredentials, undefined, 'any Forest passkey may answer')
-  assert.equal(made(), 0)
-})
-
 test('ask: the sheet, for any Forest passkey or the ones named, after the device’s unlock; closed, no answer', async () => {
   answers = [async () => credential(4, secret(8))]
   assert.deepEqual((await ask()).secret, secret(8))
+  assert.equal(calls[0]!.options.publicKey!.allowCredentials, undefined, 'any Forest passkey may answer')
   assert.equal(calls[0]!.options.publicKey!.userVerification, 'required')
   assert.deepEqual(prfSalt(calls[0]!.options), SALT)
   answers = [refused('NotAllowedError')]
@@ -210,21 +200,26 @@ test('the kind: the handle says it, else what this device kept; neither, or the 
   }
 })
 
-test('a passkey made before the rebuild is refused with its own error, which names it and says what to do, and is not dropped', async () => {
+test('a passkey made before the rebuild is refused with its own error, which names it, and is dropped where the browser can, saying which', async () => {
   const given = secret(5)
   answers = [async () => credential(1, given, { handle: new Uint8Array(16).fill(9) })]
-  await assert.rejects(ask(), (err: unknown) => err instanceof MadeBeforeRebuild && err.id === 'AQEB' && /Remove it at your password manager, then make a new one\./.test(err.message))
+  await assert.rejects(ask(), (err: unknown) => err instanceof MadeBeforeRebuild && err.id === 'AQEB' && err.dropped)
   assert.deepEqual(given, secret(0), 'zeroed')
+  assert.deepEqual(dropped, [{ rpId: 'app.forest.foundation', credentialId: 'AQEB' }])
   answers = [async () => credential(1, secret(5), { handle: new Uint8Array(16).fill(9) })]
   await assert.rejects(ask({ allow: [{ id: 'AQEB', kind: 'main' }] }), MadeBeforeRebuild, 'whatever this device kept')
   answers = [async () => credential(1, undefined, { handle: new Uint8Array(16).fill(9) })]
   await assert.rejects(ask(), MadeBeforeRebuild, 'even when it gives no secret')
-  assert.deepEqual(dropped, [])
+  assert.equal(dropped.length, 3)
+
+  Reflect.deleteProperty(globalThis.PublicKeyCredential, 'signalUnknownCredential')
+  answers = [async () => credential(1, secret(5), { handle: new Uint8Array(16).fill(9) })]
+  await assert.rejects(ask(), (err: unknown) => err instanceof MadeBeforeRebuild && !err.dropped, 'a browser that cannot drop it says so')
 })
 
 test('a secret that is not 32 bytes is refused', async () => {
   answers = [async () => credential(1, secret(5, 16))]
-  await assert.rejects(ask(), (err: unknown) => err instanceof NoPrf && !err.made)
+  await assert.rejects(ask(), (err: unknown) => err instanceof NoPrf && !err.made && err.id === 'AQEB', 'it names the passkey, for a device to forget it')
   answers = [async () => credential(1, secret(5, 64))]
   await assert.rejects(ask(), NoPrf)
   answers = [async () => credential(1)]

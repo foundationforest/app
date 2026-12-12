@@ -21,7 +21,9 @@
 // 4. The empty label, the Profiles folder: no profile id, no spare.
 // 5. At localhost: its own relying party, so that passkey does not answer; one made there is named
 //    Forest test and gives another seed.
-// 6. Another browser with an empty passkey manager: none answers, nothing made.
+// 6. Another browser with an empty passkey manager: none answers, nothing made. A passkey this
+//    device knows, gone from its manager: the first tap on I already use Forest says it did not
+//    answer, and the next opens the window for any Forest passkey, which gets in with another.
 // 7. The root, and an old link at any depth, show one line and a link to forest.foundation. The
 //    connect page goes on only for a connector it lists, asking nothing of any other.
 // 7b. Connecting, end to end, in a browser of its own with no route, so its preflights are really
@@ -268,10 +270,13 @@ async function open(host: string, page: Page = device.page, path = '/test'): Pro
 const stood = async (page: Page = device.page) => [await page.textContent('#stand'), await page.textContent('#stand-detail')]
 
 /** The line with no passkey in use; a step pressed then shows it, pointing at the buttons. */
-const NONE = "No passkey in use yet. Tap I already use Forest if you have a Forest passkey, or I'm new here to make one."
-const NONE_STEP = `${NONE} Both are at the top of this page.`
-const NOTHING = "Nothing happened: the window closed with no passkey. Try again, or tap I'm new here if you have no Forest passkey yet."
-const inUse = (lines: string[]) => `Your main passkey is in use (${lineOf(lines, 'passkey id: ')!.split(',')[0]}).`
+const NONE = "No passkey in use yet. Tap I already use Forest if you have a Forest passkey. If not, tap I'm new here."
+const NONE_STEP = `${NONE} Both buttons are at the top of this page.`
+const NOTHING = "Nothing happened: the window closed with no passkey. Try again. If you have no Forest passkey yet, tap I'm new here."
+const ANY = "the browser's own window, for any Forest passkey"
+/** The passkey a try's lines name, as the line under the buttons names it. */
+const named = (lines: string[]) => `Your main passkey (${lineOf(lines, 'passkey id: ')!.split(',')[0]})`
+const inUse = (lines: string[]) => `${named(lines)} is in use.`
 
 test('the key functions in Chromium make what Node makes, and entries made on one side check on the other', async () => {
   const { page } = device
@@ -308,7 +313,7 @@ test("the test page at app.forest.foundation, on a device with none: the line sa
   assert.deepEqual(await stood(), [NONE, ''])
 
   const none = await press('in-use', 'passkey')
-  assert.ok(none.includes("knows no passkey: the browser's own window"), none.join('\n'))
+  assert.ok(none.includes(ANY), none.join('\n'))
   assert.match(lineOf(none, 'ask stopped after ')!, /ms$/)
   assert.deepEqual(await stood(), [NOTHING, 'NoAnswer'])
   assert.equal(device.made, 0, 'asking made nothing')
@@ -360,7 +365,7 @@ test("opened again, I already use Forest asks for the passkey this device knows 
   assert.equal(lineOf(await press('keys', 'keys-out'), 'folder id: '), first.folder)
 
   await press('new-here', 'passkey')
-  assert.deepEqual(await stood(), ['This password manager already keeps your Forest passkey. Tap I already use Forest to use it.', 'SameManager'])
+  assert.deepEqual(await stood(), [`This password manager already keeps your Forest passkey. Tap I already use Forest to use it. ${named(found)} is still in use.`, 'SameManager'])
   assert.equal(device.made, made)
   assert.equal((await passkeys()).length, 1)
 })
@@ -383,7 +388,7 @@ test('anywhere else the page has passkeys of its own: that one does not answer, 
   assert.ok(about.includes('a new passkey is named: Forest test'))
   assert.ok(about.includes('passkeys this device knows: 0'), 'what a device knows is kept per host')
   const made = device.made
-  assert.ok((await press('in-use', 'passkey')).includes("knows no passkey: the browser's own window"))
+  assert.ok((await press('in-use', 'passkey')).includes(ANY))
   assert.deepEqual(await stood(), [NOTHING, 'NoAnswer'])
   assert.equal(device.made, made, 'asking made nothing')
   const there = await press('new-here', 'passkey')
@@ -405,6 +410,37 @@ test('another browser, its passkey manager empty, as a private window is: none a
   }
 })
 
+test('a passkey this device knows, gone from its password manager: the first tap says it did not answer; the next asks for any Forest passkey, and another gets in', async () => {
+  const d = await newDevice()
+  try {
+    await open('app.forest.foundation', d.page)
+    const gone = await press('new-here', 'passkey', { page: d.page })
+    // Another passkey in the same manager, made while the device kept no list; then the list holds the first alone, and the first is removed.
+    const list = await d.page.evaluate(() => localStorage.getItem('forest-test/passkeys'))
+    await d.page.evaluate(() => localStorage.removeItem('forest-test/passkeys'))
+    await open('app.forest.foundation', d.page)
+    const other = await press('new-here', 'passkey', { page: d.page })
+    await d.page.evaluate((list) => localStorage.setItem('forest-test/passkeys', list!), list)
+    const prefix = lineOf(gone, 'passkey id: ')!.split('…')[0]!
+    const { credentials } = await d.cdp.send('WebAuthn.getCredentials', { authenticatorId: d.authenticator })
+    const removed = credentials.filter((c) => Buffer.from(c.credentialId, 'base64').toString('base64url').startsWith(prefix))
+    assert.equal(removed.length, 1)
+    await d.cdp.send('WebAuthn.removeCredential', { authenticatorId: d.authenticator, credentialId: removed[0]!.credentialId })
+
+    await open('app.forest.foundation', d.page)
+    const first = await press('in-use', 'passkey', { page: d.page })
+    assert.ok(first.includes('asks for the 1 passkey this device knows'), first.join('\n'))
+    assert.deepEqual(await stood(d.page), ['Your passkey did not answer. Tap I already use Forest again to pick any Forest passkey, backups included.', 'NoAnswer'])
+    const next = await press('in-use', 'passkey', { page: d.page })
+    assert.ok(next.includes(`${ANY}: the ones this device knows did not answer`), next.join('\n'))
+    assert.equal(lineOf(next, 'passkey id: '), lineOf(other, 'passkey id: '))
+    assert.deepEqual(await stood(d.page), [inUse(other), ''])
+    assert.equal(d.made, 2)
+  } finally {
+    await d.context.close()
+  }
+})
+
 /** The root at `path`, opened afresh: its one line, where its link goes, and how many scripts it runs. */
 async function openRoot(page: Page, path = '/') {
   await page.goto(at('app.forest.foundation', path))
@@ -416,8 +452,7 @@ test('the root, and an old link at any depth, shows one line and a link to fores
   for (const path of ['/', '/message?to=someone', '/id', '/ai-apps/connect', '/test/more']) assert.deepEqual(await openRoot(device.page, path), ROOT, path)
 })
 
-const FIND = 'Find a passkey on this device'
-const ASK = 'Ask for a passkey on any device'
+const USE = 'I already use Forest'
 
 /** The connect page at `host`, opened afresh with `query`: what it says of the request, and the buttons it shows. */
 async function openConnect(page: Page, host: string, query = '') {
@@ -428,13 +463,13 @@ async function openConnect(page: Page, host: string, query = '') {
 
 test('the connect page goes on only for a connector it lists, asking nothing of any other', async () => {
   const { page } = device
-  assert.deepEqual(await openConnect(page, 'app.forest.foundation'), { asks: ['An AI app sends you here when you connect it to Forest. Unlock to see your connections.'], shown: [FIND, ASK] })
+  assert.deepEqual(await openConnect(page, 'app.forest.foundation'), { asks: ['An AI app sends you here when you connect it to Forest. Unlock to see your connections.'], shown: [USE] })
   const elsewhere = 'https://elsewhere.example'
   const request = signRequest(await keysOf(crypto.getRandomValues(new Uint8Array(32)), elsewhere), { connector: elsewhere, name: 'Stand-in AI', client: `${elsewhere}/client.json`, redirect: `${elsewhere}/callback`, challenge: 'c'.repeat(43), until: Date.now() + 600_000 })
   const before = sent.length
   assert.deepEqual(await openConnect(page, 'app.forest.foundation', `?request=${encodeURIComponent(request)}`), {
     asks: [`This sign-in goes through ${elsewhere}, which this app does not hand keys to.`],
-    shown: [FIND, ASK],
+    shown: [USE],
   })
   assert.deepEqual(
     sent.slice(before).filter((r) => !new URL(r.split(' ')[1]!).port),
@@ -529,7 +564,7 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
     const d = await newDevice(other, false, { ignoreHTTPSErrors: true })
     const { page } = d
     await open('localhost', page)
-    await press('make', 'passkey', { page })
+    await press('new-here', 'passkey', { page })
 
     // The person's Profiles folder and one profile, started from Node with the seed the passkey gives, as the first run would.
     await page.goto(at('localhost', '/harness/harness.html'))
@@ -549,7 +584,7 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
     const before = front.seen.length
     assert.deepEqual(await openConnect(page, 'localhost', `?request=${encodeURIComponent(madeUp)}`), {
       asks: ['The connector does not answer for this sign-in (not_ours). Start it again from the AI app.'],
-      shown: [FIND, ASK],
+      shown: [USE],
     })
     assert.deepEqual(
       front.seen.slice(before).map((r) => `${r.method} ${r.name}${r.path}`),
@@ -562,7 +597,7 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
     const asked = await openConnect(page, 'localhost', new URL(page.url()).search)
     assert.deepEqual(asked.asks.slice(0, 3), ['AI app: Stand-in AI', `goes back to: ${ai.origin}`, `connector: ${CONNECTOR}`])
     assert.match(asked.asks[3]!, /^good until: .*\d{4}.*\d{1,2}:\d{2}/, 'the date with the time')
-    assert.deepEqual(asked.shown, [FIND, ASK, 'Connect', 'No'])
+    assert.deepEqual(asked.shown, [USE, 'Connect', 'No'])
     assert.ok(await page.isDisabled('#connect'), 'nothing to connect before a passkey unlocks')
     await Promise.all([backAtAiApp(), page.click('#no')])
     assert.equal(new URL(page.url()).searchParams.get('error'), 'access_denied')
@@ -571,7 +606,7 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
     await page.goto(ai.authorize(CONNECTOR))
     await page.waitForURL((u) => u.origin === app && u.pathname === '/test/connect')
     await page.waitForFunction(() => document.getElementById('asks')!.textContent!.startsWith('AI app'))
-    const unlocked = await press('find', 'passkey', { page })
+    const unlocked = await press('in-use', 'passkey', { page })
     assert.ok(unlocked.includes('1 started profile') && unlocked.includes('no connection'), unlocked.join('\n'))
     await page.check('#profile-0')
     await Promise.all([backAtAiApp(), page.click('#connect')])
@@ -591,7 +626,7 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
 
     // End, on the connect page, opened with no request.
     await openConnect(page, 'localhost')
-    await press('find', 'passkey', { page })
+    await press('in-use', 'passkey', { page })
     assert.match((await page.textContent('#connections'))!, /^Stand-in AI through https:\/\/mcp\.forest\.foundation: tutoring\/tutor, since /)
     const ended = await press('end-0', 'ending', { page })
     for (const line of ['connector: ended', 'tutoring/tutor: ended', 'ended', 'no connection']) assert.ok(ended.includes(line), ended.join('\n'))
@@ -617,7 +652,7 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
   }
 })
 
-test("a passkey made before the rebuild, on a device that kept the list #62 kept: the list is left out; the line says it is from the old app and to tap I'm new here, which then makes one", async () => {
+test("a passkey made before the rebuild, on a device that kept the list #62 kept: the list is left out; picked, it is dropped, the line says so and what to tap, and I'm new here then makes one", async () => {
   const d = await newDevice()
   try {
     const id = crypto.getRandomValues(new Uint8Array(16))
@@ -631,16 +666,18 @@ test("a passkey made before the rebuild, on a device that kept the list #62 kept
     const about = await open('app.forest.foundation', d.page)
     assert.ok(about.includes('passkeys this device knows: 0'), about.join('\n'))
     const old = await press('in-use', 'passkey', { page: d.page })
-    assert.ok(old.includes("knows no passkey: the browser's own window"), old.join('\n'))
-    assert.deepEqual(await stood(d.page), ["This passkey is from the old app and no longer works. Tap I'm new here to make a new one.", 'MadeBeforeRebuild'])
+    assert.ok(old.includes(ANY), old.join('\n'))
+    assert.deepEqual(await stood(d.page), [
+      "This passkey is from the old app and no longer works. This browser told your password manager to remove it. If you already made a new Forest passkey, tap I already use Forest and pick the other one. If not, tap I'm new here.",
+      'MadeBeforeRebuild',
+    ])
     assert.equal(d.made, 0, 'nothing made')
-    assert.equal((await passkeys(d)).length, 1, 'nothing dropped')
+    assert.deepEqual(await passkeys(d), [], 'dropped')
 
     const made = await press('new-here', 'passkey', { page: d.page })
     assert.equal(d.made, 1, 'one tap made one')
     assert.deepEqual(await stood(d.page), [inUse(made), ''])
     assert.match(lineOf(await press('word', 'first-word', { page: d.page }), 'first word: ')!, /^[a-z]+$/)
-    assert.equal((await passkeys(d)).length, 2, 'the old one is not dropped')
   } finally {
     await d.context.close()
   }
@@ -913,6 +950,19 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     const twice = await runStep(page, 'run-open', true)
     assert.ok(twice.includes('ERROR Error: This device keeps a check under way: next is 3, finish the check. To start again, forget this run first.'), twice.join('\n'))
     assert.equal(sent.filter((r) => r === `POST ${VERIFIER}/face/session`).length, opened, 'no check opened')
+
+    // The window closed as step 3 asks for the run's passkey again, as a browser says it: NotAllowedError. The plain line, there and under the buttons, and no ERROR.
+    await page.evaluate(() => {
+      const get = navigator.credentials.get.bind(navigator.credentials)
+      navigator.credentials.get = async () => {
+        navigator.credentials.get = get
+        throw new DOMException('closed', 'NotAllowedError')
+      }
+    })
+    const closed = await runStep(page, 'run-finish')
+    const still = `Your main passkey (${(await keptOn(page)).passkey.id.slice(0, 8)}…) is still in use.`
+    assert.deepEqual(closed, [`Nothing happened: your passkey did not answer. Tap that button again to try again. ${still}`, 'NoAnswer'])
+    assert.deepEqual(await stood(page), closed)
     const asked = d.asked
     const early = await runStep(page, 'run-finish', true)
     assert.equal(d.asked, asked + 1, 'the passkey asked on the tap')

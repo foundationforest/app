@@ -102,13 +102,18 @@ export class OldBrowser extends Error {
   }
 }
 
-/** The passkey's manager gives no 32-byte PRF secret: the passkey made there was dropped (`made`), or one asked for gave none. */
+/**
+ * The passkey's browser or manager gives no 32-byte PRF secret: the passkey made there was dropped
+ * (`made`), or the one asked for, `id`, gave none.
+ */
 export class NoPrf extends Error {
   readonly made: boolean
-  constructor(made: boolean) {
-    super(made ? 'This password manager cannot keep a Forest passkey.' : 'This passkey gives no PRF secret.')
+  readonly id: string | undefined
+  constructor(made: boolean, id?: string) {
+    super(made ? 'This browser or password manager cannot keep a Forest passkey.' : 'This passkey gives no PRF secret.')
     this.name = 'NoPrf'
     this.made = made
+    this.id = id
   }
 }
 
@@ -122,13 +127,15 @@ export class SameManager extends Error {
 
 /**
  * A passkey made before the rebuild, by the old app or by this test page before kinds: its handle is
- * the old form, so it cannot say what it is. Refused, and not dropped: the person removes it at their
- * manager, by its id, then makes a new one.
+ * the old form, so it cannot say what it is. Nothing opens with its secret any more, so it is
+ * refused, and asking drops it where the browser can (`dropped`).
  */
 export class MadeBeforeRebuild extends Error {
   readonly id: string
+  /** Whether the browser told the passkey's manager to drop it. A manager may still ignore that. */
+  dropped = false
   constructor(id: string) {
-    super('This passkey was made before the rebuild. Remove it at your password manager, then make a new one.')
+    super('This passkey was made before the rebuild and no longer works.')
     this.name = 'MadeBeforeRebuild'
     this.id = id
   }
@@ -168,26 +175,15 @@ export class MadeNotOpened extends Error {
 
 /**
  * A passkey's answer: the secret it gave (a main passkey's is the seed; unlock.ts gives the seed for
- * either kind), its id as a device keeps it, its kind, and, when the browser says so, that it
- * answered from another device (a phone through the sheet's QR code, or a security key).
+ * either kind), its id as a device keeps it, and its kind.
  */
-export type Passkey = { secret: Uint8Array; id: string; kind: Kind; elsewhere?: true }
+export type Passkey = { secret: Uint8Array; id: string; kind: Kind }
 
 /** A passkey's id as a device keeps it and a manager is told it: base64url, no padding. Not secret. */
 export const idText = (id: Uint8Array): string => base64urlnopad.encode(id)
 const idBytes = (text: string): Uint8Array<ArrayBuffer> => new Uint8Array(base64urlnopad.decode(text))
 const descriptors = (ids: readonly string[]) => ids.map((id) => ({ type: 'public-key' as const, id: idBytes(id) }))
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n))
-
-type Capabilities = Record<string, boolean>
-const capabilities = async (): Promise<Capabilities> =>
-  (await (globalThis.PublicKeyCredential as { getClientCapabilities?: () => Promise<Capabilities> } | undefined)?.getClientCapabilities?.().catch(() => undefined)) ?? {}
-
-/** Whether this browser cannot ask a passkey for a PRF secret. One that does not say is let try. */
-export async function oldBrowser(): Promise<boolean> {
-  if (typeof PublicKeyCredential === 'undefined' || !globalThis.navigator?.credentials) return true
-  return (await capabilities())['extension:prf'] === false
-}
 
 /**
  * The browsers an app opens a link in, inside itself, by their user agent: Instagram's, Facebook's
@@ -199,15 +195,22 @@ const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|BytedanceWebview|musical_ly|Tik
 /** Whether `agent` is one of those apps' own browsers. */
 export const inAppBrowser = (agent: string = globalThis.navigator?.userAgent ?? ''): boolean => IN_APP.test(agent)
 
-/** Whether a Forest passkey can work in this browser: not inside another app, and WebAuthn with PRF. */
-export async function passkeysWork(): Promise<boolean> {
-  return !inAppBrowser() && !(await oldBrowser())
+/**
+ * Why a Forest passkey cannot work in this browser: it is an app's own browser, or it cannot ask a
+ * passkey for a PRF secret. Null where it can, and where a browser does not say whether it gives PRF:
+ * it is let try.
+ */
+export async function browserRefusal(): Promise<InAppBrowser | OldBrowser | null> {
+  if (inAppBrowser()) return new InAppBrowser()
+  if (typeof PublicKeyCredential === 'undefined' || !globalThis.navigator?.credentials) return new OldBrowser()
+  const said = await (PublicKeyCredential as { getClientCapabilities?: () => Promise<Record<string, boolean>> }).getClientCapabilities?.().catch(() => undefined)
+  return said?.['extension:prf'] === false ? new OldBrowser() : null
 }
 
 /** What every passkey function does first: refuse an app's own browser and a browser without PRF. */
 async function refuseBrowsersThatCannot(): Promise<void> {
-  if (inAppBrowser()) throw new InAppBrowser()
-  if (await oldBrowser()) throw new OldBrowser()
+  const refusal = await browserRefusal()
+  if (refusal) throw refusal
 }
 
 /** A PRF secret's 32 bytes, not copied, so zeroing them zeroes the manager's answer too; null for any other length. */
@@ -228,9 +231,6 @@ const asking = (allow?: readonly string[]): PublicKeyCredentialRequestOptions =>
   extensions: { prf: { eval: { first: SALT } } },
 })
 
-/** Whether a passkey answered from another device: its authenticatorAttachment is cross-platform, so it isn't on this one. */
-const elsewhere = (credential: Credential): boolean => (credential as PublicKeyCredential).authenticatorAttachment === 'cross-platform'
-
 /**
  * A passkey's kind: what its user handle says. The old form refuses it, and so does a handle in any
  * other form: only where the manager gave no handle at all is what `known` kept for its id used.
@@ -249,9 +249,9 @@ function kindOf(credential: Credential, id: string, known: readonly Known[]): Ki
 }
 
 /**
- * A passkey's answer: its secret, its id, its kind, and whether it answered from another device. Its
- * kind is settled first, so a passkey made before the rebuild says so whatever its manager gives.
- * No kind, or no 32-byte PRF secret, says so, and the secret is zeroed.
+ * A passkey's answer: its secret, its id and its kind. Its kind is settled first, so a passkey made
+ * before the rebuild says so whatever its manager gives. No kind, or no 32-byte PRF secret, says so,
+ * and the secret is zeroed.
  */
 function answerOf(credential: Credential, known: readonly Known[]): Passkey {
   const first = prfOf(credential)?.results?.first
@@ -264,8 +264,8 @@ function answerOf(credential: Credential, known: readonly Known[]): Passkey {
     secret?.fill(0)
     throw err
   }
-  if (!secret) throw new NoPrf(false)
-  return { secret, id, kind, ...(elsewhere(credential) && { elsewhere: true as const }) }
+  if (!secret) throw new NoPrf(false, id)
+  return { secret, id, kind }
 }
 
 const notAllowed = (err: unknown): boolean => err instanceof DOMException && err.name === 'NotAllowedError'
@@ -282,7 +282,12 @@ export async function ask({ allow = [] }: { allow?: readonly Known[] } = {}): Pr
     throw notAllowed(err) ? new NoAnswer() : err
   })
   if (!credential) throw new NoAnswer()
-  return answerOf(credential, allow)
+  try {
+    return answerOf(credential, allow)
+  } catch (err) {
+    if (err instanceof MadeBeforeRebuild) err.dropped = await dropPasskey(err.id)
+    throw err
+  }
 }
 
 /**
@@ -326,7 +331,7 @@ export async function make({ kind = 'main', exclude = [] }: { kind?: Kind; exclu
   }
   if (prf?.results?.first) {
     const secret = secretOf(prf.results.first)
-    if (secret) return { secret, id, kind, ...(elsewhere(credential) && { elsewhere: true as const }) }
+    if (secret) return { secret, id, kind }
     await dropPasskey(id)
     throw new NoPrf(true)
   }
@@ -344,8 +349,15 @@ export async function make({ kind = 'main', exclude = [] }: { kind?: Kind; exclu
   }
 }
 
-/** Asks the manager to drop a passkey that will never give a secret. Some managers do; the rest ignore it. */
-export async function dropPasskey(id: string): Promise<void> {
+/**
+ * Asks the manager to drop a passkey that will never give a secret: whether the browser could tell it
+ * (signalUnknownCredential). Some managers then drop it; the rest ignore it.
+ */
+export async function dropPasskey(id: string): Promise<boolean> {
   const signals = globalThis.PublicKeyCredential as { signalUnknownCredential?: (o: { rpId: string; credentialId: string }) => Promise<void> } | undefined
-  await signals?.signalUnknownCredential?.({ rpId: rpId(), credentialId: id }).catch(() => undefined)
+  if (!signals?.signalUnknownCredential) return false
+  return signals.signalUnknownCredential({ rpId: rpId(), credentialId: id }).then(
+    () => true,
+    () => false,
+  )
 }

@@ -15,80 +15,27 @@
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
 import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
 
-import { InAppBrowser, type Known, MadeNotOpened, OldBrowser, type Passkey, ask, createHold, exportWords, inAppBrowser, keyOf, listedKeys, make, oldBrowser, passkeyName, passkeysWork, profileKeys, rpId, unlock } from '../inside/index.ts'
+import { browserRefusal, exportWords, keyOf, listedKeys, passkeyName, profileKeys, rpId } from '../inside/index.ts'
 import { firstRun } from './first-run.ts'
-import { NoPasskeyYet, failed, standing } from './getting-in.ts'
+import { gettingIn } from './getting-in.ts'
 import { HOSTS } from './hosts.ts'
 import { kept } from './kept.ts'
-import { known, remember } from './known.ts'
-import { $, type Steps, button } from './steps.ts'
+import { known } from './known.ts'
+import { $, button } from './steps.ts'
 
-const hold = createHold()
-
-/** The passkey in use, which asks for its seed again once the hold ends: on a fresh page, the one a first run under way began with. */
-let passkey: Known | null = kept('passkey')
-
-/** The seed for an action, of the passkey in use unless told: the one held, or, once the hold ended, the passkey asked again and unlocked. */
-function withSeed<T>(action: (seed: Uint8Array) => Promise<T>, k: Known | null = passkey): Promise<T> {
-  if (!k) throw new NoPasskeyYet()
-  return hold.withHeld(k.id, async () => unlock(await ask({ allow: [k] }), HOSTS), action)
-}
+/** Getting in: the passkey in use, which asks for its seed again once the hold ends; on a fresh page, the one a first run under way began with. */
+const way = gettingIn({ makes: true, inUse: kept('passkey'), unlocked: () => run.shown() })
+const withSeed = way.withSeed
 
 async function about() {
   $('about').textContent = [
     `relying party: ${rpId()}`,
     `a new passkey is named: ${passkeyName()}`,
-    `passkeys work here: ${await passkeysWork()}`,
+    `passkeys work here: ${(await browserRefusal()) === null}`,
     `passkeys this device knows: ${known().length}`,
     `browser: ${navigator.userAgent}`,
   ].join('\n')
 }
-
-/** The passkey that answered, remembered, unlocked and its seed held from now. A backup's is the seed its folder holds. */
-async function inWith(steps: Steps, how: string, answer: Passkey) {
-  steps.say(how)
-  if (answer.elsewhere) steps.say('it answered from another device')
-  steps.say(`passkey id: ${answer.id.slice(0, 8)}…, kind: ${answer.kind}`)
-  steps.check('its secret is 32 bytes', answer.secret.length === 32)
-  const k = { id: answer.id, kind: answer.kind }
-  remember(k)
-  const seed = await steps.time(answer.kind === 'main' ? 'unlock: nothing read' : "unlock: the backup's folder read", () => unlock(answer, HOSTS))
-  passkey = k
-  hold.hold(k.id, seed)
-  run.shown()
-}
-
-/** The two lines under the two buttons: where the person stands, and, after a failed try, the inside's error name and code. */
-function stand({ line, detail = '' }: { line: string; detail?: string }) {
-  $('stand').textContent = line
-  $('stand-detail').textContent = detail
-}
-
-/** One of the two ways in: its steps, each timed, then where the person stands, or why the try failed, as the two lines say it. */
-const wayIn = (id: string, action: (steps: Steps) => Promise<void>) =>
-  button(id, 'passkey', async (steps) => {
-    try {
-      await action(steps)
-      stand({ line: standing(passkey) })
-    } catch (err) {
-      stand(failed(err))
-    }
-  })
-
-wayIn('in-use', async (steps) => {
-  const list = known()
-  steps.say(list.length ? `asks for the ${list.length} passkey${list.length === 1 ? '' : 's'} this device knows` : "knows no passkey: the browser's own window")
-  await inWith(steps, 'a passkey answered', await steps.time('ask', () => ask({ allow: list })))
-})
-
-wayIn('new-here', async (steps) => {
-  try {
-    await inWith(steps, `made a new passkey, named ${passkeyName()}`, await steps.time('make a passkey', () => make({ exclude: known().map((k) => k.id) })))
-  } catch (err) {
-    if (err instanceof MadeNotOpened) remember({ id: err.id, kind: err.kind })
-    throw err
-  }
-})
 
 button('word', 'first-word', (steps) =>
   withSeed(async (seed) => {
@@ -156,15 +103,6 @@ button('host', 'host-out', async (steps) => {
 })
 
 /** The first run, told when the passkey in use changes, so it says whether it uses another. */
-const run = firstRun({ current: () => passkey, withSeed: (k, action) => withSeed(action, k) })
+const run = firstRun({ current: way.current, withSeed: (k, action) => withSeed(action, k) })
 
-/** Where the person stands as the page opens: the passkey a run under way uses, none, or, where passkeys cannot work here, why. */
-async function standFirst() {
-  stand({ line: standing(passkey) })
-  if (passkey) return
-  const cannot = inAppBrowser() ? new InAppBrowser() : (await oldBrowser()) ? new OldBrowser() : null
-  if (cannot) stand(failed(cannot))
-}
-
-void standFirst()
 void about()
