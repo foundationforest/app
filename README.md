@@ -496,8 +496,8 @@ keeper holds one locked text (What a device keeps), which each step takes back a
 given anew at each change, before anything that could be lost is sent.
 
 - **What a host sells** (`forSaleAt`), from its own directory: what one credit buys, what a piece
-  is worth, and its packs with their prices, none when it sells none. At our host a piece is 0.05
-  credits, twenty a credit, and it sells no packs: a pack asked for there is `not_for_sale`.
+  is worth, and its packs with their prices, none when it sells none, and then a pack asked for is
+  `not_for_sale`. At our host a piece is 0.05 credits, twenty a credit.
 - **A pack** (`payForPack`) is bought only for the Profiles folder. The payment's id is kept with
   the keeper before Stripe's page is given back for the person to go to. Coming back, or at the
   next start, `redeemPacks` redeems every payment kept: one not yet paid stays kept; one redeemed

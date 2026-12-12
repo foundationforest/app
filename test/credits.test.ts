@@ -302,7 +302,9 @@ test('nothing the credits part keeps holds a piece, a buy or a payment in the cl
     for (const secret of secrets) assert.ok(!text.includes(secret) && !bytes.includes(secret), 'nothing in the clear')
   }
   await assert.rejects(stockAt(newSeed(), p.keeper, host), NotOpened)
-  const changed = p.keeper.text!.slice(0, -2) + (p.keeper.text!.endsWith('AA') ? 'AB' : 'AA')
+  const text = p.keeper.text!
+  const middle = text.length >> 1
+  const changed = text.slice(0, middle) + (text[middle] === 'A' ? 'B' : 'A') + text.slice(middle + 1)
   await assert.rejects(stockAt(p.seed, memoryKeeper(changed), host), NotOpened)
 })
 

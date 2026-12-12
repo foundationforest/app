@@ -21,8 +21,15 @@ export function noting(reach: Reach): { fetch: typeof fetch; answered: () => boo
   }
 }
 
-/** An error from the host's client as the inside gives it: the host's refusal and a failed request as they are; anything else, once the host answered, HostSaid `bad_answer`. */
+/** The errors reading an answer throws: the client's own, and those of the JSON and bytes it reads. */
+const READING = ['Error', 'TypeError', 'RangeError', 'SyntaxError']
+
+/**
+ * An error from the host's client as the inside gives it: the host's refusal, a failed request, and
+ * an error of the inside's own, named, as they are; one from reading the answer, once the host
+ * answered, HostSaid `bad_answer`.
+ */
 export function asAnswer(err: unknown, answered: boolean, host: string, what: string): unknown {
-  if (err instanceof HostSaid || !answered) return err
-  return new HostSaid(200, BAD_ANSWER, `${host} ${what}: ${(err as Error).message}`)
+  if (err instanceof HostSaid || !answered || !(err instanceof Error) || !READING.includes(err.name)) return err
+  return new HostSaid(200, BAD_ANSWER, `${host} ${what}: ${err.message}`)
 }

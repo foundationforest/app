@@ -37,12 +37,12 @@ export async function forSaleAt(host: string, reach: Reach = {}): Promise<ForSal
  * caller redeems it (redeemPacks). A host that sells none says `not_for_sale`.
  */
 export function payForPack(seed: Uint8Array, keeper: Keeper, host: string, credits: number, returnUrl: string, reach: Reach = {}): Promise<string> {
-  return oneAtATime(reach, async () => {
+  return oneAtATime(reach, async (reach) => {
     const folder = folderIdOf((await mainKey(seed, '')).publicKey)
+    const { kept, save } = await opened(seed, keeper)
     const n = noting(reach)
     const keep = async (payment: string) => {
       if (typeof payment !== 'string' || !payment) throw new HostSaid(200, BAD_ANSWER, `${host} opened a payment with no id`)
-      const { kept, save } = await opened(seed, keeper)
       const at = (kept[host] ??= { pieces: [] })
       at.payments = [...(at.payments ?? []), payment]
       await save()
@@ -65,7 +65,7 @@ export function payForPack(seed: Uint8Array, keeper: Keeper, host: string, credi
  * dropped.
  */
 export function redeemPacks(seed: Uint8Array, keeper: Keeper, reach: Reach = {}): Promise<{ [host: string]: number }> {
-  return oneAtATime(reach, async () => {
+  return oneAtATime(reach, async (reach) => {
     const { kept, save } = await opened(seed, keeper)
     const added: { [host: string]: number } = {}
     for (const [host, at] of Object.entries(kept)) {

@@ -62,7 +62,8 @@ export function refillStock(seed: Uint8Array, keeper: Keeper, host: string, reac
  * `step` given the stock's pieces, by host, as the functions that take pieces take them
  * (pieces.ts), and the reach to pass them: within it, they run as part of this step. When it ends,
  * however it ends, each piece that left its list leaves the stock, and a stock it ran down to
- * STOCK.low is due a refill at a random time in the next hour. It never buys.
+ * STOCK.low is due a refill at a random time in the next hour. It never buys, and nothing within it
+ * may change what the keeper holds (a refill, a pack): its end writes over it.
  */
 export function withStock<T>(seed: Uint8Array, keeper: Keeper, step: (pieces: Pieces, reach: Reach) => Promise<T>, reach: Reach = {}): Promise<T> {
   return oneAtATime(reach, async (reach) => {
