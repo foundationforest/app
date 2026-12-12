@@ -254,7 +254,7 @@ export async function openLocked(main: MainKey, e: Entry): Promise<Body> {
 export type Change = { path: string; body: Body | null; locked?: boolean }
 
 /** The app's key of the folder's present life, as a writer: refused, Closed, unless the profile entry lists it with `write` and it has not ended. */
-async function appWriter(main: MainKey, view: View): Promise<Writer> {
+export async function appWriter(main: MainKey, view: View): Promise<Writer> {
   const app = await keyOf(main.secret, 'app', startOf(view.profile!.fields.body), 1)
   const listed = view.keys.find((k) => k.id === app.id)
   if (!listed || listed.end !== undefined || !listed.rights.includes('write')) throw new Closed()
