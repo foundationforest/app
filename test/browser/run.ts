@@ -30,8 +30,12 @@
 // 11. A passkey made before the rebuild, its handle 16 bytes, on a device that kept the list #62
 //    kept, of bare ids: the list is left out, and finding says to remove the passkey at the password
 //    manager and make a new one. Nothing is made, nothing dropped.
+// 12. The host's client, as the app has it, in Chromium, in a context of its own: a gift's reference
+//    made, the same as Node makes, and its ticket redeemed at the test host on loopback
+//    (test/host.ts), and one piece request built from that host's directory, so Privacy Pass and
+//    its sjcl are seen to run in a browser.
 // Throughout, the pages send no request but GETs, nothing leaves this machine, and the CSP refuses
-// nothing.
+// nothing; the client's own context, 12, posts to the test host on loopback alone.
 
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
@@ -42,12 +46,15 @@ import { extname, join, normalize } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { base58, base64urlnopad as b64u } from '@scure/base'
 import { type Browser, type BrowserContext, type CDPSession, type Page, chromium } from 'playwright'
 import { build } from 'vite'
 
+import * as client from '../../host/client.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
 import { HOSTS } from '../../test-page/hosts.ts'
-import type { Shared } from './harness.ts'
+import { startHosts } from '../host.ts'
+import type { Credits, Shared } from './harness.ts'
 import { entriesChecked, entriesMade, summary } from './shared.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -405,6 +412,32 @@ test('the old app leaves: a root its worker holds is reloaded with no worker, no
   } finally {
     oldApp = false
     await d.context.close()
+  }
+})
+
+test('the host’s client runs in Chromium: a gift’s reference made and its ticket redeemed at the test host, and a piece request built', async () => {
+  const hosts = await startHosts(1)
+  const context = await browser.newContext()
+  try {
+    const page = await context.newPage()
+    await page.goto(at('localhost', '/harness/harness.html'))
+    await page.waitForFunction(() => document.title === 'ready')
+    const inPage = <K extends keyof Credits>(name: K, ...args: Parameters<Credits[K]>) =>
+      page.evaluate(([name, args]) => (globalThis as unknown as { credits: Record<string, (...a: unknown[]) => unknown> }).credits[name]!(...args), [name, args] as const) as ReturnType<Credits[K]>
+    const origin = hosts.origins[0]!
+    const folder = base58.encode(crypto.getRandomValues(new Uint8Array(32)))
+
+    const salt = await inPage('newSalt')
+    const reference = await inPage('giftReference', folder, salt)
+    assert.equal(reference, await client.giftReference(folder, salt), 'the reference Node makes')
+    assert.equal(await inPage('redeemGift', origin, folder, salt, hosts.ticket(origin, reference, 10)), 10 * client.MILLION, 'redeemed from Chromium')
+
+    const piece = await inPage('pieceRequest', origin)
+    assert.equal(piece.count, 1)
+    assert.equal(piece.reference, await client.referenceOf(b64u.decode(piece.request)), 'its reference, as Node reads the request')
+  } finally {
+    await context.close()
+    await hosts.stop()
   }
 })
 
