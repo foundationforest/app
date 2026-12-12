@@ -1,11 +1,14 @@
 // What the browser test runs on both sides, in Node and in Chromium (harness.ts), so the two can be
-// compared: a profile's keys and words for a seed, and entries made on one side and checked on the
-// other. Values that hold a secret are compared by their SHA-256, never printed.
+// compared: a profile's keys and words for a seed, entries made on one side and checked on the
+// other, and message bodies checked and read by the shapes package, which the harness's bundle
+// carries. Values that hold a secret are compared by their SHA-256, never printed.
 
-import { checkProfileSignature, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
-import { exportWords, folderKey, importWords, knockKey } from '@foundationforest/keys'
-import { base64, hex } from '@scure/base'
+import { signText } from '@foundationforest/conversations'
+import { type Body as Json, checkProfileSignature, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
+import { exportWords, folderKey, importWords, knockKey, sign } from '@foundationforest/keys'
+import { base64, base64urlnopad as b64u, hex } from '@scure/base'
 
+import { BodyRefused, type MessageBody, bodyToSend, readBody } from '../../inside/bodies.ts'
 import { listedKeys, profileKeys, whose } from '../../inside/keys.ts'
 
 const sha256 = async (bytes: Uint8Array) => hex.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))))
@@ -49,4 +52,31 @@ export async function entriesChecked(seedHex: string, label: string, start: numb
   const note = await openNote(k.app.key, keysOf(profile.fields.body).find((key) => key.id === k.app.id)!.note!)
   const opened = await openEntry(view.current.get('test/locked')!, note.folderKeys)
   return { signed: checkProfileSignature(profile), counting: [...view.current.keys()].sort(), opened: opened.body.text === TEXT }
+}
+
+/**
+ * Message bodies as the inside writes and reads them, by the shapes package: why each body to send is
+ * refused, or null where it fits; and what each body read shows, and the names it skips. The first
+ * holds every field the format names, a handshake among them, given by one profile of the seed to another.
+ */
+export async function bodies(seedHex: string, time: number) {
+  const seed = hex.decode(seedHex)
+  const giver = await profileKeys(seed, 'tutoring/student', time)
+  const reader = (await profileKeys(seed, 'tutoring/tutor', time)).folder
+  const handshake = b64u.encode(signText({ v: 1, folder: giver.folder, key: giver.app.id, time, handshake: { folder: reader } }, (bytes) => sign(giver.app.key, bytes)).bytes)
+  const place = { lat: '25.6866', lon: '-100.3161', radiusKm: 5 }
+  const every = { text: 'Thursday at 5?', place, listing: { folder: reader, id: 'maths-1' }, handshake, connect: true, factsProof: { version: 'stand-in' }, verificationProof: { version: 'stand-in' } }
+  const toSend: unknown[] = [every, { connect: false }, { text: 5 }, { listing: { folder: 'nowhere', id: 'maths-1' } }, { handshake: 'not a handshake' }, { text: 'Thursday?', colour: 'red' }]
+  const sent = toSend.map((body) => {
+    try {
+      bodyToSend(body as MessageBody)
+      return null
+    } catch (err) {
+      if (!(err instanceof BodyRefused)) throw err
+      return err.why
+    }
+  })
+  const toRead: Json[] = [every, { text: 'At the library.', mood: 'glad', connect: 'yes' }, { place: { ...place, lat: '91' }, listing: { folder: reader, id: 'maths-1' } }]
+  const read = toRead.map((body) => readBody(body))
+  return { sent, read }
 }

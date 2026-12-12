@@ -89,7 +89,7 @@ test('only the proofs page’s worker is built under test/proofs/, with its head
 })
 
 test('the deploy builds what npm run build builds, where it builds it', () => {
-  assert.equal(vercel.installCommand, './standard.sh && npm ci')
+  assert.equal(vercel.installCommand, './standard.sh && ./shapes.sh && npm ci')
   assert.equal(vercel.buildCommand, 'npm run build')
   assert.equal(vercel.outputDirectory, 'test-page/dist')
 })

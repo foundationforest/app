@@ -5,16 +5,24 @@
 // start that does not name two members is not opened; a removed knock stays removed; news and
 // cursors across two devices of one person; paying: a piece refused as one dropped, a message one
 // piece cannot pay for, a start that went part way given back to go on with, a knock knocked again;
-// one conversation read with the entries kept; two messages in one millisecond. What another app
+// one conversation read with the entries kept; two messages in one millisecond. Bodies by the shapes
+// format: each field the format names, alone and together, written and read back; a body that does
+// not fit refused before anything is sent or paid; a field the app does not know and one that does not
+// fit skipped and named, the rest shown; and the app may act only on what the other member wrote, in a
+// message that counts, so never on a replay, nor on what a key wrote after its end. What another app
 // would do is done with the standard's own functions.
 
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
-import { addItems, addressOf, knock, knockIdOf, leaveKnocks, messageItem, startItem } from '@foundationforest/conversations'
+import { addItems, addressOf, knock, knockIdOf, leaveKnocks, messageItem, signText, startItem } from '@foundationforest/conversations'
 import { folderIdOf, keysOf, profileEntry, startOf, write } from '@foundationforest/hosts'
-import { type MainKey, newKey } from '@foundationforest/keys'
+import { type MainKey, newKey, sign } from '@foundationforest/keys'
+import { base64urlnopad as b64u } from '@scure/base'
 
 import {
+  BodyRefused,
+  MESSAGE_FIELDS,
+  type MessageBody,
   NeedsPieces,
   NoRight,
   type Opened,
@@ -62,6 +70,16 @@ async function profile(label: string, at: string[]): Promise<{ main: MainKey; st
   const started = await startFolder(main, label, { hosts: at })
   return { main, started, me: { ...started.app, hosts: at } }
 }
+
+/** A place, as the format writes one. */
+const PLACE = { lat: '25.6866', lon: '-100.3161', radiusKm: 5 }
+/** Stand-ins for proofs, as checkMessage reads one: an object holding its version as text. Whether a proof holds is checked when acting on it, after this. */
+const FACTS = { version: 'stand-in', shown: { name: 'Ana' } }
+const VERIFICATION = { version: 'stand-in' }
+
+/** A handshake `giver` gives the profile at `to`, as the format writes one: its bytes as signed, in base64url. */
+const handshakeFrom = (giver: Speaker, to: string, time: number) =>
+  b64u.encode(signText({ v: 1, folder: giver.folder, key: giver.id, time, handshake: { folder: to } }, (bytes) => sign(giver.key, bytes)).bytes)
 
 /** Pieces of each host, `count` of each. */
 async function piecesOf(counts: { [host: string]: number }): Promise<Pieces> {
@@ -111,7 +129,7 @@ test('two profiles talk both ways: a start with a first message, both knocked at
   assert.ok(first!.time <= second!.time && first!.number < second!.number, "in the host's order, by its clock")
 })
 
-test('a message from a key ended since stops counting; what it wrote before its end still counts', async () => {
+test('a message from a key ended since stops counting, so nothing in it can be acted on; what it wrote before its end still counts', async () => {
   const { reach } = reachOf()
   const student = await profile('tutoring/student', [h1])
   const tutor = await profile('tutoring/tutor', [h1])
@@ -126,11 +144,19 @@ test('a message from a key ended since stops counting; what it wrote before its 
   await endHandedKey(tutor.main, ai.id, [h1], reach)
   await assert.rejects(readConversations(ai, {}, reach), NoRight)
   // Whoever holds the key still holds the conversation's key, and writes as anyone can: the host takes it.
-  const [late] = (await addItems(h1, [await messageItem(ai, c!.key, { text: 'Actually, Friday.' }, Date.now())])).results
+  const [late] = (await addItems(h1, [await messageItem(ai, c!.key, { text: 'Actually, Friday.', connect: true }, Date.now())])).results
   assert.ok(late!.ok)
 
   const [seen] = (await readConversations(student.me, {}, reach)).conversations
   assert.deepEqual(texts(seen), ['Is Thursday free?', 'It is, at 5.'])
+  assert.deepEqual(
+    seen!.messages.map((m) => [m.body.connect ?? null, m.mayAct]),
+    [
+      [null, false],
+      [null, true],
+    ],
+    "the late connect is no message to act on; the student's app may act only on what the tutor's side wrote",
+  )
   const checkedWith = seen!.messages[1]!.profile
   const ended = keysOf(checkedWith.fields.body).find((k) => k.id === ai.id)
   assert.ok(ended?.end !== undefined && seen!.messages[1]!.time <= ended.end, 'checked against the profile entry that ended the key, taken before its end')
@@ -254,7 +280,7 @@ test("a stranger's conversation at the person's own host: a host the stranger's 
   assert.ok(sent.slice(before).some((r) => r.host === h3 && r.path === '/v1/folder'), "the stranger's entry read at h3 once followed")
 })
 
-test("a start that does not name two members is not opened, and no member's profile entry is read", async () => {
+test("a start that does not name two members is not opened, so nothing in it can be acted on, and no member's profile entry is read", async () => {
   const { reach } = reachOf()
   const tutor = await profile('tutoring/tutor', [h1])
   const other = await profile('tutoring/student', [h1])
@@ -263,7 +289,7 @@ test("a start that does not name two members is not opened, and no member's prof
   const key = newKey()
   await hosts.spend(h1, await addressOf(key), await hosts.pieces(h1, 1))
   const time = Date.now()
-  const added = await addItems(h1, [await startItem(other.me, key, h1, [other.me.folder, tutor.me.folder, third], time), await messageItem(other.me, key, { text: 'Hello, both.' }, time)])
+  const added = await addItems(h1, [await startItem(other.me, key, h1, [other.me.folder, tutor.me.folder, third], time), await messageItem(other.me, key, { text: 'Hello, both.', connect: true }, time)])
   assert.ok(added.results.every((r) => r.ok))
   const [piece] = await hosts.pieces(h1, 1)
   const [left] = await leaveKnocks([h1], [await knock(key, h1, tutor.started.profile)], { payment: () => `piece ${piece}` })
@@ -365,4 +391,134 @@ test('two messages with the same words from one key in the same millisecond both
   await writeMessage(student.me, conversation, { text: 'ok' }, {}, reach)
   // Signed at the same time, the second would be the first's text again, and count for nothing.
   assert.deepEqual(texts(await readConversation(tutor.me, conversation, {}, reach)), ['Thursday at 5?', 'ok', 'ok'])
+})
+
+test('a body of each field the format names, alone and all together, is written and read back as it was, a listing marked not read yet; the app may act only on what the other member wrote', async () => {
+  const { reach } = reachOf()
+  const student = await profile('tutoring/student', [h1])
+  const tutor = await profile('tutoring/tutor', [h1])
+  const each: MessageBody[] = [
+    { text: 'Thursday at 5?' },
+    { place: PLACE },
+    { listing: { folder: tutor.me.folder, id: 'maths-1' } },
+    { handshake: handshakeFrom(student.me, tutor.me.folder, Date.now()) },
+    { connect: true },
+    { factsProof: FACTS },
+    { verificationProof: VERIFICATION },
+  ]
+  assert.deepEqual(each.map((b) => Object.keys(b)[0]), [...MESSAGE_FIELDS], 'one body for each field the format names')
+  const all: MessageBody = Object.assign({}, ...each)
+  const pieces = await piecesOf({ [h1]: 5 })
+  const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, each[0]!, pieces, reach)
+  for (const body of [...each.slice(1), all]) await writeMessage(student.me, conversation, body, pieces, reach)
+
+  const asRead = (b: MessageBody) => (b.listing ? { ...b, listing: { ...b.listing, read: false } } : b)
+  const [atTutor] = (await readConversations(tutor.me, {}, reach)).conversations
+  assert.deepEqual(
+    atTutor!.messages.map((m) => m.body),
+    [...each, all].map(asRead),
+  )
+  assert.ok(
+    atTutor!.messages.every((m) => m.skipped.length === 0 && m.mayAct),
+    "every field shown, none skipped, and the tutor's app may act on what the student wrote",
+  )
+  const atStudent = await readConversation(student.me, conversation, {}, reach)
+  assert.deepEqual(
+    atStudent.messages.map((m) => m.body),
+    [...each, all].map(asRead),
+  )
+  assert.ok(
+    atStudent.messages.every((m) => !m.mayAct),
+    "the student's app acts on nothing the student wrote: a connect, a handshake or a proof is for its reader",
+  )
+
+  await writeMessage(tutor.me, atTutor!, { connect: true }, {}, reach)
+  const answered = await readConversation(student.me, conversation, {}, reach)
+  assert.deepEqual(
+    answered.messages.map((m) => m.mayAct),
+    [...each.map(() => false), false, true],
+    "the tutor's connect is the one the student's app may act on",
+  )
+})
+
+test('a body that does not fit the format is refused before anything is read, sent or paid, in the words of its check', async () => {
+  const { reach, sent } = reachOf()
+  const student = await profile('tutoring/student', [h1])
+  const tutor = await profile('tutoring/tutor', [h1])
+  const tutorAt = { folder: tutor.me.folder, hosts: [h1] }
+  const bad: Array<[unknown, string | RegExp]> = [
+    [{ connect: false }, 'connect takes true, and nothing else: leave it out to ask nothing'],
+    [{ text: 5 }, 'text takes text'],
+    [{ place: { ...PLACE, lat: '91' } }, /^place takes /],
+    [{ listing: { folder: 'nowhere', id: 'maths-1' } }, /^listing takes /],
+    [{ handshake: 'not a handshake' }, /^handshake takes /],
+    [{ factsProof: { factsProof: FACTS } }, /^factsProof takes a proof as verifiers writes one/],
+    [{ text: 'Thursday?', colour: 'red' }, 'colour: not a field the format names for a message'],
+  ]
+  const refused = (why: string | RegExp) => (err: unknown) => {
+    assert.ok(err instanceof BodyRefused, String(err))
+    if (typeof why === 'string') assert.equal(err.why, why)
+    else assert.match(err.why, why)
+    return true
+  }
+
+  const pieces = await piecesOf({ [h1]: 3 })
+  for (const [body, why] of bad) await assert.rejects(startConversation(student.me, tutorAt, body as MessageBody, pieces, reach), refused(why))
+  assert.deepEqual(sent, [], 'nothing read, nothing sent')
+  assert.equal(pieces[h1]!.length, 3, 'no piece spent')
+
+  const { conversation } = await startConversation(student.me, tutorAt, { text: 'Thursday at 5?' }, pieces, reach)
+  const spare = await piecesOf({ [h1]: 2 })
+  const before = sent.length
+  for (const [body, why] of bad) await assert.rejects(writeMessage(student.me, conversation, body as MessageBody, spare, reach), refused(why))
+  assert.equal(sent.length, before, 'nothing sent')
+  assert.equal(spare[h1]!.length, 2, 'no piece spent')
+  assert.deepEqual(texts(await readConversation(tutor.me, conversation, {}, reach)), ['Thursday at 5?'])
+})
+
+test("another app's message with a field this app does not know and one that does not fit: the rest is shown, and the two are named", async () => {
+  const { reach } = reachOf()
+  const student = await profile('tutoring/student', [h1])
+  const tutor = await profile('tutoring/tutor', [h1])
+  const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf({ [h1]: 3 }), reach)
+  // The student's other app, on a newer format, writes with the standard's own functions.
+  const body = { text: 'At the library.', place: PLACE, mood: 'glad', connect: 'yes' }
+  const [added] = (await addItems(h1, [await messageItem(student.me, conversation.key, body, Date.now() + 1)])).results
+  assert.ok(added!.ok)
+
+  const last = (await readConversation(tutor.me, conversation, {}, reach)).messages.at(-1)!
+  assert.deepEqual(last.body, { text: 'At the library.', place: PLACE })
+  assert.deepEqual(last.skipped, ['connect', 'mood'], 'in the order the signed body has them')
+  assert.equal(last.mayAct, true, 'it counts and the student wrote it; its connect did not fit, so there is none to act on')
+})
+
+test('a replayed message counts for nothing, so nothing in it can be acted on: the reader sees it once', async () => {
+  const { reach } = reachOf()
+  const student = await profile('tutoring/student', [h1])
+  const tutor = await profile('tutoring/tutor', [h1])
+  const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf({ [h1]: 3 }), reach)
+  const ask = { text: 'Shall we connect?', connect: true as const }
+  const time = Date.now() + 1
+  const once = await messageItem(student.me, conversation.key, ask, time)
+  // The same signed text locked again, as anyone holding the conversation's key can: the host takes it, its bytes being new.
+  const again = await messageItem(student.me, conversation.key, ask, time)
+  assert.notDeepEqual(again.bytes, once.bytes)
+  const added = (await addItems(h1, [once, again])).results
+  assert.deepEqual(
+    added.map((r) => [r.ok, r.number]),
+    [
+      [true, 3],
+      [true, 4],
+    ],
+  )
+
+  const read = await readConversation(tutor.me, conversation, {}, reach)
+  assert.deepEqual(
+    read.messages.map((m) => [m.number, m.body.connect ?? null, m.mayAct]),
+    [
+      [2, null, true],
+      [3, true, true],
+    ],
+    'the replay, number 4, is no message',
+  )
 })

@@ -1,5 +1,6 @@
 # The checks, on every pull request and every push to main: the standards at STANDARD
-# (standard.sh) and the host and the verifier from services at SERVICES (services.sh), then the
+# (standard.sh), the shapes at SHAPES (shapes.sh), and the host and the verifier from services at
+# SERVICES (services.sh), then the
 # type-check, the tests (node:test, the folders and the backup against the host on loopback, the
 # checks against the verifier beside it, the connector with a stand-in AI app), the test pages'
 # build, and the browser test in Chromium (Playwright), the host's client among it. A test that does
@@ -34,6 +35,7 @@ jobs:
       - name: Install
         run: |
           ./standard.sh
+          ./shapes.sh
           ./services.sh
           npm ci --no-audit --no-fund
       - name: Type-check
