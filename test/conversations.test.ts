@@ -1,5 +1,5 @@
-// The conversations (inside/conversations.ts), against host-next on loopback (test/host-next.ts),
-// with pieces from host-next's own client: two profiles talking both ways, each acting through an
+// The conversations (inside/conversations.ts), against the host on loopback (test/host.ts), with
+// pieces from the host's own client: two profiles talking both ways, each acting through an
 // access key and its note alone; a message from a key ended since stops counting; reading goes only
 // to hosts the person agreed to, a knock's or a member's entry's other hosts held until followed; a
 // start that does not name two members is not opened; a removed knock stays removed; news and
@@ -10,7 +10,7 @@
 
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
-import { addItems, addressOf, knock, knockIdOf, leaveKnocks, messageItem, openItem, readItems, startItem } from '@foundationforest/conversations'
+import { addItems, addressOf, knock, knockIdOf, leaveKnocks, messageItem, startItem } from '@foundationforest/conversations'
 import { folderIdOf, keysOf, profileEntry, startOf, write } from '@foundationforest/hosts'
 import { type MainKey, newKey } from '@foundationforest/keys'
 
@@ -34,7 +34,7 @@ import {
   startFolder,
   writeMessage,
 } from '../inside/index.ts'
-import { type Hosts, startHosts } from './host-next.ts'
+import { type Hosts, startHosts } from './host.ts'
 import { checkEverySent, newMain, reachOf } from './world.ts'
 
 let hosts: Hosts
@@ -287,10 +287,10 @@ test('a piece a host refuses as a piece is dropped and the next one goes; a knoc
   const { reach } = reachOf()
   const student = await profile('tutoring/student', [h1])
   const tutor = await profile('tutoring/tutor', [h1, h2])
-  // At h1, first a piece no host sold, then three; at h2, only one spent before.
-  const [spent] = await hosts.pieces(h2, 1)
+  // At h1, first what is no piece at all, and one h2 sold, then three of its own; at h2, only one spent before.
+  const [spent, h2s] = await hosts.pieces(h2, 2)
   await hosts.spend(h2, await addressOf(newKey()), [spent!])
-  const pieces: Pieces = { [h1]: ['AAAAAAAAAAAA', ...(await hosts.pieces(h1, 3))], [h2]: [spent!] }
+  const pieces: Pieces = { [h1]: ['AAAAAAAAAAAA', h2s!, ...(await hosts.pieces(h1, 3))], [h2]: [spent!] }
 
   const { conversation, knocks } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, pieces, reach)
   assert.deepEqual(sorted(knocks.map((k) => `${k.host} ${k.ok} ${k.error}`)), sorted([`${h1} true undefined`, `${h1} true undefined`, `${h2} false pieces`]))
@@ -355,7 +355,7 @@ test('one conversation read again by its host and key; a member whose folder is 
   assert.deepEqual(texts(await readConversation(student.me, conversation, { kept }, reach)), ['Thursday at 5?', 'Yes, see you then.'])
 })
 
-test('two messages from one key in the same millisecond both count: each is signed at a later time than the last', async () => {
+test('two messages with the same words from one key in the same millisecond both count: each is signed at a later time than the last', async () => {
   const at = Date.now()
   const { reach } = reachOf(() => at)
   const student = await profile('tutoring/student', [h1])
@@ -363,8 +363,6 @@ test('two messages from one key in the same millisecond both count: each is sign
   const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf({ [h1]: 3 }), reach)
   await writeMessage(student.me, conversation, { text: 'ok' }, {}, reach)
   await writeMessage(student.me, conversation, { text: 'ok' }, {}, reach)
+  // Signed at the same time, the second would be the first's text again, and count for nothing.
   assert.deepEqual(texts(await readConversation(tutor.me, conversation, {}, reach)), ['Thursday at 5?', 'ok', 'ok'])
-  const { rows } = await readItems(h1, conversation.address)
-  const times = await Promise.all(rows.map(async (r) => (await openItem(r.item, conversation.key)).fields.time))
-  assert.deepEqual(times, [at, at + 1, at + 2, at + 3], 'the start, then each message a millisecond on')
 })

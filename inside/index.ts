@@ -2,6 +2,7 @@
 // runs in a browser and in Node, on the standards' packages unchanged (STANDARD). See README.md.
 
 export * from './backup.ts'
+export * from './checks.ts'
 export * from './conversations.ts'
 export * from './folders.ts'
 export * from './hold.ts'

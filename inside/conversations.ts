@@ -40,8 +40,9 @@ import {
 import { type Body, type Entry, type ListedKey, type Right, type WriteOutcome, type Writer, hostsOf, isDelete, isNewer, keysOf, knockOf, openNote } from '@foundationforest/hosts'
 import { newKey } from '@foundationforest/keys'
 
+import * as credits from '../host/client.ts'
 import { NotStarted, NotTaken } from './folders.ts'
-import { NeedsPieces, type Pieces, enough, fillConversation, knockPayment, pieceRefused, withPiece } from './pieces.ts'
+import { NeedsPieces, type Pieces, enough, withPiece } from './pieces.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
 import { type Reach, nowOf, oneAtATime } from './send.ts'
 
@@ -185,8 +186,36 @@ async function add(host: string, items: Item[], reach: Reach): Promise<number> {
   throw new NotTaken({ took: [], refused: [{ host, error: refused?.error ?? outcome.error ?? `status ${outcome.status}`, ...(message !== undefined && { message }) }], outcomes: [outcome] })
 }
 
-/** Whether host-next refused an item as its conversation's balance does not hold its price. */
+/** The host's words for a knock's piece it will never take. */
+const piecesWords = /^its piece (was spent|is not one this host sold)/
+
+/** Whether the host refused an item as its conversation's balance does not hold its price: it says so only in words. */
 const short = (err: unknown): boolean => err instanceof NotTaken && err.sent.refused[0]?.error === 'refused' && /^costs /.test(err.sent.refused[0]?.message ?? '')
+
+/** Whether `piece` is a piece's bytes at all: the host's client sends none that is not, and no host would take it. */
+function isPiece(piece: string): boolean {
+  try {
+    credits.pieceBytes(piece)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** One of `host`'s pieces spent into the balance of the conversation at `address` there, by the host's client. Throws where none is taken. */
+async function fill(pieces: Pieces, host: string, address: string, reach: Reach): Promise<void> {
+  await withPiece(pieces, host, async (piece) => {
+    if (!isPiece(piece)) return { piece: 'refused', value: undefined }
+    try {
+      await credits.spendInto(host, { conversation: address }, [piece], reach.fetch ?? fetch)
+      return { piece: 'taken', value: undefined }
+    } catch (err) {
+      // A piece spent before, or one this host did not sell, is never taken: the next one goes.
+      if (err instanceof credits.HostSaid && (err.code === 'spent' || err.code === 'piece')) return { piece: 'refused', value: undefined }
+      throw err
+    }
+  })
+}
 
 /**
  * Items added at a conversation's host, one of the pieces given there going into its balance each
@@ -200,15 +229,15 @@ async function addPaying(c: { host: string; address: string }, items: Item[], pi
     } catch (err) {
       if (!short(err)) throw err
       if ((pieces[c.host]?.length ?? 0) <= keep) throw new NeedsPieces({ [c.host]: 1 })
-      await fillConversation(pieces, c.host, c.address, reach)
+      await fill(pieces, c.host, c.address, reach)
     }
   }
 }
 
 /**
  * One knock for the member whose profile entry is `profile`, left at every host that entry names,
- * each host paid with one of its own pieces: what each made of it. A host short of pieces, as some
- * given were refused, is reported so.
+ * each host paid with one of its own pieces, by the host's client: what each made of it. A host short
+ * of pieces, as some given were refused, is reported so.
  */
 async function knockAt(key: Uint8Array, host: string, profile: Entry, pieces: Pieces, reach: Reach): Promise<Knocked[]> {
   const k = await knock(key, host, profile)
@@ -217,10 +246,13 @@ async function knockAt(key: Uint8Array, host: string, profile: Entry, pieces: Pi
     hostsOf(profile.fields.body).map(async (at): Promise<Knocked> => {
       try {
         return await withPiece(pieces, at, async (piece) => {
-          const knocked = knockedOf(folder, (await leaveKnocks([at], [k], { ...how(reach), payment: () => knockPayment(piece) }))[0]!)
-          // A knock refused, or one the host held already, spends nothing; a piece refused as one never spends.
-          const paid = knocked.ok ? (knocked.message === 'already here' ? 'kept' : 'taken') : pieceRefused(knocked.message) ? 'refused' : 'kept'
-          return { piece: paid, value: knocked }
+          if (!isPiece(piece)) return { piece: 'refused', value: { folder, host: at, ok: false, error: 'piece' } }
+          const [outcome] = await leaveKnocks([at], [k], { ...how(reach), payment: credits.knockPayment([k], () => [{ service: at, piece }]) })
+          const knocked = knockedOf(folder, outcome!)
+          // A knock refused, or one the host held already, spends nothing. Of those, the host tells a
+          // piece it will never take, spent before or not one it sold, only in words.
+          const spent = credits.spentBy(outcome!.status === 200 ? outcome!.results : [], [piece]).spent.length > 0
+          return { piece: spent ? 'taken' : piecesWords.test(knocked.message ?? '') ? 'refused' : 'kept', value: knocked }
         })
       } catch (err) {
         if (!(err instanceof NeedsPieces)) throw err
@@ -260,7 +292,7 @@ export function startConversation(me: Speaker, other: { folder: string; hosts: r
       [other.folder, theirs],
     ])
     const conversation: Conversation = { host, key, address: await addressOf(key), knock: await knockIdOf(key, me.folder), members, profiles }
-    await fillConversation(pieces, host, conversation.address, reach)
+    await fill(pieces, host, conversation.address, reach)
     try {
       const number = await addPaying(conversation, items, pieces, knocking.filter((h) => h === host).length, reach)
       const knocks = (await Promise.all(knocked.map((p) => knockAt(key, host, p, pieces, reach)))).flat()
