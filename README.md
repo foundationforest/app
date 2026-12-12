@@ -376,10 +376,12 @@ for up to a year, as long as it chooses to (The proofs page).
   check** (the verifier's Limits).
 - **The host's client is written against services' own pin of the standards** and runs here on
   `STANDARD`'s: the tests run it so, and a move of either pin is checked there.
-- **Proofs run on one thread.** snarkjs works on every core only through workers it starts from a
-  `blob:` URL, which the CSP refuses (The proofs page).
-- **No browser tells the pages their memory:** a proof that runs out of it shows as the page
-  stopping or reloading (The proofs page).
+- **The app proves on one thread.** snarkjs works on every core only through workers it starts from
+  a `blob:` URL, which the CSP refuses everywhere but `/test/proofs`, where both are timed (The
+  proofs page).
+- **No browser tells the app its memory, and where Chromium tells `/test/proofs`, it leaves out
+  WebAssembly memory,** where the proofs do most of their work: a proof that runs out of memory shows
+  as the page stopping or reloading (The proofs page).
 
 ## The test page
 
@@ -403,40 +405,54 @@ on its one line; and headers. Among them: a strict Content-Security-Policy that 
 only their own address and those hosts, compile WebAssembly (`'wasm-unsafe-eval'`, for the proofs)
 but run no `eval`, and start only their own workers; a Cross-Origin-Opener-Policy of `same-origin`,
 so no other site's window keeps a handle on them; and a year's cache for the proofs' setup files.
-The Vercel project builds this repo's root, on Node 24.
+`/test/proofs` and the paths under it, its worker among them, have a policy of their own: the same,
+but a worker there may start workers from `blob:` URLs, snarkjs's threads; and a
+Cross-Origin-Embedder-Policy of `require-corp`, which with the opener policy isolates the page, so
+Chromium tells it its memory. Each path matches one of the two rules alone, so nothing turns on how
+Vercel would merge them. The Vercel project builds this repo's root, on Node 24.
 
 ### The proofs page
 
 `test/proofs/index.html`, at `/test/proofs` and linked from `/test`, makes every proof Forest uses on
 the device, in the browser, and times it. No passkey, host, verifier or index: it makes what it needs
 with throwaway keys, writes nothing and keeps nothing. Each run is its own worker
-(`test-page/proofs/`), so the page stays alive while it proves.
+(`test-page/proofs/`), so the page stays alive while it proves. One button makes them on one thread,
+as the app does; the other on every core.
 
 - **A run:** a throwaway verifier key signs for a made-up person, with three facts; from that, a
   verification proof kept in a folder, one made for one reader, and a facts proof showing one fact.
   A throwaway index key writes a reports list naming 24 labels and a trust list, about a hundred
   lines each (`listBytes`), which the app takes in (`readList`); from them, a reports proof, six
   proofs of four labels in a row, and a trust proof. Each is checked with its own check.
-- **How to read a proof's lines:** "setup files" is both files' size and the time to fetch them, and
-  each file "over the network", "from the browser's cache", or that the browser does not say; "made
-  in" is the time to make the proof; "checked in" the time to check it, and whether it checked. The
-  made-for-one-reader proof uses the files fetched for the one before it. "start a worker and load
-  the proving code" opens each run; "all five proofs" is the whole run.
-- **A second run** ("Make them again") starts a new worker, as a returning person's visit does, and
-  takes the setup files from the browser's cache where it kept them: its fetch times are a returning
-  person's wait. A browser that did not keep a file, as a private window may not, fetches it again,
-  and the line says so.
-- **The block** is the page's text, to copy whole: the browser's line, its cores, the memory, and
-  every run.
-- **One thread.** The proofs run on one of the device's cores: snarkjs works on all of them only
-  through workers it starts from a `blob:` URL, which the CSP refuses, so the worker takes `Worker`
-  away from its own global and snarkjs proves where it is (`inside/one-thread.ts`). In Chromium on a
-  4-core machine, one thread made all five in 46.5 s, and every core, in a build made to try it, in
-  18.9 s. Every core would take `worker-src blob:`.
-- **Memory is not told.** A browser tells a page its memory only when the page is cross-origin
-  isolated, which this one is not, and only Chromium does at all; Chromium's `performance.memory` is
-  the page's JavaScript heap alone, rounded, and the worker has none. So the block says it is not
-  told. A run that runs out of memory shows as the page stopping or reloading.
+- **How to read the table:** a row for each step, a column for each run, side by side in the order
+  they ran. "setup files, 6.2 MB" names both files' size; its cell is the time to fetch them and where
+  from: "network", "cache", "part cache", or "not told" where the browser does not say; "above" where
+  the proof uses the files fetched for the one before it, as the one for one reader does. "made in" is
+  the time to make the proof; "checked in" the time to check it, and whether it checked; "JS memory
+  after it", below. "start the worker, load the code" opens each run; "all five, from the worker's
+  start" is the whole run, less the memory readings' waits; "every one checked", yes or NO.
+- **A later run** starts a new worker, as a returning person's visit does, and takes the setup files
+  from the browser's cache where it kept them: its fetch times are a returning person's wait. A
+  browser that did not keep a file, as a private window may not, fetches it again, and the cell says
+  so.
+- **The block** is the page's text, to copy whole: the browser's line, its cores, how the memory is
+  read, and every run.
+- **One thread or every core.** The app proves on one of the device's cores: snarkjs works on all of
+  them only through workers it starts from a `blob:` URL, which the CSP refuses, so the worker takes
+  `Worker` away from its own global and snarkjs proves where it is (`inside/one-thread.ts`). "Make
+  them on every core" leaves `Worker` be, and snarkjs starts a thread for each core. Only
+  `/test/proofs` and the paths under it let a worker do that (`vercel.json`), so the build puts the
+  page's worker there (`vite.config.ts`). In headless Chromium on a 4-core machine, one thread made
+  all five in 43.0 s, every core in 16.0 s.
+- **The memory.** `/test/proofs` is cross-origin isolated, so Chromium's browsers tell it its memory
+  (`measureUserAgentSpecificMemory`); other browsers have no way to, and the block says why. After
+  each proof the worker waits while the page reads it: the page and all its workers, snarkjs's
+  threads among them. Each reading comes at the browser's next garbage collection, often 10 to 20 s
+  later, and no time counts that wait. It counts JavaScript and its buffers, the setup files among
+  them, but not WebAssembly memory, where snarkjs does most of its work: in headless Chromium here,
+  12 to 25 MB after each proof on one thread, while the whole tab's peak was 389 MB; 14 to 27 MB on
+  every core, against 758 MB. So it is the least the proofs hold. A run that runs out of memory
+  shows as the page stopping or reloading.
 
 **The setup files.** Each proof's witness generator (`.wasm`) and proving key (`.zkey`) are the
 standards' own, committed in verifiers/ and indexes/ (`proof/<name>/setup/`) at the commit in
@@ -477,5 +493,5 @@ npm test                       # node:test: getting in, the hold, the keys, the 
 npm run build                  # the root and the test page, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # host's client against the host on loopback, and each proof made
-                               # and checked once on the proofs page
+                               # and checked on the proofs page, on one thread and on every core
 ```
