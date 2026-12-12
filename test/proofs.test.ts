@@ -1,14 +1,15 @@
-// The inside's two pieces for proving on a device: a proof's setup files fetched from where the
-// caller says, timed, each file's size and whether a cache served it; and Worker taken away from the
-// proving worker's global, so snarkjs proves on one thread and starts no blob: worker. The proofs
-// themselves run in Chromium, in the browser test.
+// The inside's pieces for proving on a device: a proof's setup files fetched from where the caller
+// says, timed, each file's size and whether a cache served it; Worker taken away from the proving
+// worker's global, so snarkjs proves on one thread and starts no blob: worker; and the cores snarkjs
+// is told, so it starts at most so many threads. The proofs themselves run in Chromium, in the
+// browser test.
 
 import assert from 'node:assert/strict'
 import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, before, test } from 'node:test'
 
-import { SetupNotFetched, fetchSetup, oneThread } from '../inside/index.ts'
+import { SetupNotFetched, fetchSetup, oneThread, threads } from '../inside/index.ts'
 
 const FILES: Record<string, Uint8Array> = { '/a.wasm': crypto.getRandomValues(new Uint8Array(3000)), '/a.zkey': crypto.getRandomValues(new Uint8Array(50_000)) }
 let server: Server
@@ -49,4 +50,20 @@ test('the proving worker has no Worker once oneThread runs, so snarkjs proves on
     if (had) Object.defineProperty(globalThis, 'Worker', had)
     else delete (globalThis as { Worker?: unknown }).Worker
   }
+})
+
+test('threads tells snarkjs at most the count it is given, and never more cores than the device has', () => {
+  const had = Object.getOwnPropertyDescriptor(navigator, 'hardwareConcurrency')
+  const cores = navigator.hardwareConcurrency
+  try {
+    assert.equal(threads(2), Math.min(2, cores))
+    assert.equal(navigator.hardwareConcurrency, Math.min(2, cores), 'what snarkjs reads')
+    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 3, configurable: true })
+    assert.equal(threads(4), 3, 'the device’s cores, when fewer')
+    assert.equal(threads(0), 1, 'at least one')
+  } finally {
+    if (had) Object.defineProperty(navigator, 'hardwareConcurrency', had)
+    else delete (navigator as { hardwareConcurrency?: number }).hardwareConcurrency
+  }
+  assert.equal(navigator.hardwareConcurrency, cores)
 })
