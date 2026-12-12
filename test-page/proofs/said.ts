@@ -2,10 +2,7 @@
 // handed, and how a time is written. Nothing here loads the proving code, so the page's own thread
 // never does.
 
-import type { SetupUrls } from '../../inside/setups.ts'
-
-/** The four setups, by the proof that uses them. */
-export type Setups = Record<'verification' | 'facts' | 'reports' | 'trust', SetupUrls>
+import type { Setups } from '../setups.ts'
 
 /**
  * What the page tells the worker: make the proofs, on this many threads (one is the app's way, on

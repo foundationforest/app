@@ -12,8 +12,8 @@ packages, unchanged, at the commit in `STANDARD`. For now app.forest.foundation 
 and times every proof on the device, at `/test/proofs` (The proofs page).
 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
-folders, the backup, the checks and conversations. Later parts add proofs, credits, the connector
-and the screens.
+folders, the backup, the checks, a profile's verification proofs and conversations. Later parts add
+the other proofs, credits, the connector and the screens.
 
 ## Getting in
 
@@ -375,6 +375,53 @@ so its build has the client, and the test page's bundle holds it, Privacy Pass a
 the browser test runs it in Chromium, making a gift's reference, redeeming its ticket at a host on
 loopback and building a piece request.
 
+## Proofs
+
+A check gives the person a verifier's signature, kept locked in their Profiles folder, where nobody
+else sees it. What a profile shows the world is a verification proof for each verifier key the
+person holds a signature of, made on the device for that profile's folder and kept there, plain, at
+the standard's place
+([verifiers](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/verifiers/README.md),
+The verification proof). Until the app makes them, no profile is verified to anyone.
+
+- **What is made** (`makeVerificationProofs`), for one profile, by its label: a proof for each
+  verifier key the person holds a signature of in the Profiles folder (`keptSignatures`), from any
+  one of that key's, at `proof/verification/<key>`, its body `{ name, profileId, version: "2",
+  proof }`, made by the standard's `verificationProof` for that label's folder. A call keeps all it
+  makes in one write, with the app's key. The folder must be started (`NotStarted`) and not closed
+  (`Closed`), and its profile entry must state the label; the Profiles folder shows none.
+- **Nothing is made twice.** A proof in the folder that still checks, by the standard's check, for
+  its key and this profile's own id, is left alone, and so is one of a version this app does not
+  know, which a newer app made. The id is compared because a proof does not show that its folder is
+  its seed's own (the verifiers README, Limits). A call that finds every proof in place fetches
+  nothing and writes nothing.
+- **Read as anyone's app would** (`readVerificationProofs`), from a folder id and its hosts alone:
+  the label its profile entry states, and each entry under `proof/verification/` checked by the
+  standard's `checkVerificationProof` for that folder. A proof made for another folder checks for
+  none. A reader takes a proof that checks for a verifier key it trusts.
+- **Threads:** up to four, never more than the device's cores (`provingThreads`). One where the
+  browser says the device has 4 GB of memory or less (`navigator.deviceMemory`), and one from then on
+  where a proving run did not finish on this device: a run the browser ended, taking the page with
+  it, one whose WebAssembly could not get its memory (`RangeError`), or one whose worker stopped
+  without answering (`ProverStopped`).
+- **Off the page's thread.** In a browser the inside proves and checks in a worker of its own
+  (`inside/prover-worker.ts`), started for one call and ended after it; snarkjs starts its threads
+  from there, from `blob:` URLs, and a reader's checks run on the worker's own thread. In Node, for
+  its tests, both run in the process.
+- **The setup is fetched when first needed:** the verification setup's two files, 6.1 MB, from the
+  address the caller gives (`inside/setups.ts`, the app's own `/setups/`), once a proof must be
+  made, and once a call.
+- **One run at a time on a device:** a call made while another runs waits for it, then finds what it
+  kept.
+
+**The caller's rules.**
+
+1. One profile per call. The caller asks when a profile's folder starts, and when the person opens a
+   profile that lacks a proof. It never asks for two profiles in one go: each run holds the device's
+   memory for as long as it proves.
+2. The caller keeps the mark where it outlives the page, in the browser's local storage, and hands
+   it in (`Mark`, What a device keeps). The inside writes it and reads it; the caller only keeps it.
+
 ## Conversations
 
 Two profiles write to each other: a conversation of two members, its items at one host, on the
@@ -515,6 +562,10 @@ same signature and the same ticket. Once the check is finished, nothing in the b
 holds the face's numbers, the person's number at the verifier, the signature or the ticket in the
 clear (the browser test reads it).
 
+While a proving run is under way, the caller keeps the inside's mark (Proofs): `under way`, removed
+when the run ends, or `one thread`, for good, once a run on this device did not finish. It says
+nothing about the person. The test page keeps it in local storage at `forest-test/proving`.
+
 The proofs page keeps nothing itself; the browser keeps the proofs' setup files, 49 MB, in its cache
 for up to a year, as long as it chooses to (The proofs page).
 
@@ -572,9 +623,17 @@ for up to a year, as long as it chooses to (The proofs page).
   check** (the verifier's Limits).
 - **The host's client is written against services' own pin of the standards** and runs here on
   `STANDARD`'s: the tests run it so, and a move of either pin is checked there.
-- **The app will prove on up to four threads,** decided now and built with the proofs. snarkjs
-  starts its threads from `blob:` URLs, which the CSP refuses everywhere but `/test/proofs` until
-  then, where one, two and four are timed (The proofs page).
+- **No Android phone and no older phone has been measured,** so the thread rule and its 4 GB line
+  are not yet seen to hold on them (The proofs page).
+- **Only Chromium's browsers tell a device's memory, and roughly:** `navigator.deviceMemory` is
+  rounded to a power of two and stops at 8, so a 6 GB phone says 4 and proves on one thread. Safari
+  and Firefox say nothing, so an iPhone of any age proves on up to four threads until a run there
+  does not finish.
+- **A run the person leaves counts as one that did not finish.** A tab closed, or a page a phone
+  ended in the background, while a proof is made leaves the mark, and that device proves on one
+  thread from then on: slower, never wrong.
+- **Two tabs proving at once each read the other's mark** as a run that did not finish, and the
+  device proves on one thread from then on. Within one tab, runs wait for each other.
 - **No browser tells a page its WebAssembly memory,** where the proofs do most of their work, so
   nothing in the app sees how close a proof comes to the device's limit: a proof that runs out of
   memory shows as the page stopping or reloading. Measured from outside the browser, Chromium here
@@ -592,6 +651,14 @@ asks for or makes a passkey and says its kind, unlocks it, shows the first of th
 the keys for a label and times each step, builds and checks a signed profile entry and a locked
 entry in the page, and reads `GET /` of the hosts in `test-page/hosts.ts`, and a backup's folder
 there when one unlocks. Above its first run, it writes to no host.
+
+**A verified profile** (`test-page/verified.ts`), for a label typed in: Start starts its folder at
+the host; Make makes and keeps its verification proofs, saying the device's cores, its memory where
+the browser tells it, the mark, and the threads the run takes and why; Read reads them back from the
+folder id alone and checks each, naming the verifier key it checks for. Starting a market profile's
+folder needs credits at its host, which the page cannot buy yet: Start says so when the host refuses,
+and Make says so when the folder is not started. The signatures it proves from are those the first
+run kept.
 
 **The first run** takes one real face check from the page, by hand, against the Forest Foundation's
 verifier and host (`test-page/first-run.ts`). One button for each step, each showing its result and
@@ -635,14 +702,12 @@ the proofs page at `/test/proofs`, and the root at every other path without a do
 on its one line; and headers. Among them: a strict Content-Security-Policy that lets the pages reach
 only their own address, those hosts and the verifier, compile WebAssembly (`'wasm-unsafe-eval'`, for
 the proofs, and for the verifiers package, which compiles it as it loads) but run no `eval`, and
-start only their own workers; a Cross-Origin-Opener-Policy of `same-origin`,
-so no other site's window keeps a handle on them; and a year's cache for the proofs' setup files.
-`/test/proofs` and the paths under it, its worker among them, have a policy of their own: the same,
-but a worker there may start workers from `blob:` URLs, snarkjs's threads, and it reaches no
-verifier, which that page never asks. The first rule leaves out exactly the paths the second takes,
-a line break in them or not, so as a RegExp reads them every path gets one policy alone and nothing
-turns on how Vercel would merge two; Vercel's own matching is seen on a deploy. The Vercel project
-builds this repo's root, on Node 24.
+start only their own workers, and from them the workers snarkjs starts from `blob:` URLs, its
+threads; a Cross-Origin-Opener-Policy of `same-origin`, so no other site's window keeps a handle on
+them; and a year's cache for the proofs' setup files. One policy serves every path, a line break in
+it or not, so nothing turns on how Vercel would merge two. A `blob:` worker runs whatever text made
+it, but only snarkjs's own code, from the app's address, makes one: `script-src` stays `'self'`. The
+Vercel project builds this repo's root, on Node 24.
 
 ### The proofs page
 
@@ -672,14 +737,13 @@ thread, two, or up to four, never more than the device's cores; a fourth takes i
   browser that did not keep a file, as a private window may not, fetches it again, and the cell says
   so.
 - **The block** is the page's text, to copy whole: the browser's line, its cores, and every run.
-- **One thread, two or four.** The app will prove on up to four threads (Limits). One thread is the
+- **One thread, two or four.** The app proves on up to four threads (Proofs). One thread is the
   worker's own: snarkjs works on several only through workers it starts from `blob:` URLs, so the
   worker takes `Worker` away from its own global and snarkjs proves where it is
   (`inside/one-thread.ts`), building its curve once for every proof after, where snarkjs's own
   `singleThread` option would build it again for each. Two and four tell snarkjs fewer cores than
   the device has, never more than it has (`inside/threads.ts`), and snarkjs starts that many threads.
-  Only `/test/proofs` and the paths under it let a worker start them (`vercel.json`), so the build
-  puts this page's worker there, and no other (`vite.config.ts`). In headless Chromium on a 4-core
+  The app's one policy lets a worker start them (`vercel.json`). In headless Chromium on a 4-core
   machine, all five were made in 42.6 s on one thread, 25.9 s on two and 16.3 s on four ("all five,
   made").
 - **Taking a list in.** The fourth button has a throwaway index write a reports list and a trust list
@@ -698,9 +762,11 @@ thread, two, or up to four, never more than the device's cores; a fourth takes i
 **The setup files.** Each proof's witness generator (`.wasm`) and proving key (`.zkey`) are the
 standards' own, committed in verifiers/ and indexes/ (`proof/<name>/setup/`) at the commit in
 `STANDARD`, so `./standard.sh` fetches them with the rest. The build takes them from `standard/` as
-they are (`test-page/proofs/setups.ts`) and puts each under `/setups/`, named by its contents, which
+they are (`test-page/setups.ts`) and puts each under `/setups/`, named by its contents, which
 `vercel.json` keeps a year: a new setup comes under a new name. The worker fetches each from there,
-the app's own address, when its proof first needs it. Eight files, 49.0 MB, the first run's
+the app's own address, when its proof first needs it, through the inside (`inside/setups.ts`), which
+gives back their bytes; the times and where the files came from are this page's own
+(`test-page/proofs/fetched.ts`). Eight files, 49.0 MB, the first run's
 download:
 
 | Proof | `.wasm` | `.zkey` |
@@ -730,12 +796,14 @@ npx playwright install chromium
 npm run check                  # the types
 npm test                       # node:test: getting in, the hold, the keys, the deploy settings,
                                # the folders, the list, the backup and conversations against the
-                               # host on loopback, with its pieces, and the checks against the
-                               # verifier, with its own stand-ins, beside it
+                               # host on loopback, with its pieces, the checks against the
+                               # verifier, with its own stand-ins, beside it, and a profile's
+                               # verification proofs made, kept and checked there
 npm run build                  # the root, the test page and the proofs page, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # host's client against the host on loopback, the first run
-                               # against the verifier and the host there, and each proof made
+                               # against the verifier and the host there, a profile's proofs made
+                               # in the inside's worker and read back, and each proof made
                                # and checked on the proofs page, on one thread, two and four, and
                                # two lists of 10,000 lines taken in
 ```
