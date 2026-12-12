@@ -47,6 +47,8 @@ function sponsorOf() {
  */
 export type Hosts = {
   origins: string[]
+  /** Where each listens, on loopback: its origin too, unless it was given another. */
+  urls: string[]
   gift(folder: string, credits?: number, at?: readonly string[]): Promise<void>
   ticket(origin: string, reference: string, credits: number): string
   pieces(origin: string, count: number): Promise<string[]>
@@ -54,16 +56,21 @@ export type Hosts = {
   stop(): Promise<void>
 }
 
-/** `count` hosts, each in a scratch directory of its own, taking the tickets of `sponsors` too, each its public key in base58: a verifier's gifts. */
-export async function startHosts(count: number, sponsors: readonly string[] = []): Promise<Hosts> {
+/**
+ * `count` hosts, each in a scratch directory of its own, taking the tickets of `sponsors` too, each
+ * its public key in base58: a verifier's gifts. Each is named by its loopback address unless
+ * `origins` gives it another, as a browser test that stands it in for a real host's origin does.
+ */
+export async function startHosts(count: number, sponsors: readonly string[] = [], origins: readonly string[] = []): Promise<Hosts> {
   const sponsor = sponsorOf()
   const dirs: string[] = []
   const hosts: Host[] = []
+  const urls: string[] = []
   for (let i = 0; i < count; i++) {
     const dataDir = mkdtempSync(join(tmpdir(), 'forest-app-host-'))
     dirs.push(dataDir)
-    const host = new Host({ dataDir, money: { sponsors: [sponsor.id, ...sponsors] } })
-    await host.listen()
+    const host = new Host({ dataDir, ...(origins[i] && { origin: origins[i] }), money: { sponsors: [sponsor.id, ...sponsors] } })
+    urls.push(await host.listen())
     hosts.push(host)
   }
   const gift = async (folder: string, credits = 10, at: readonly string[] = hosts.map((h) => h.origin)) => {
@@ -87,6 +94,7 @@ export async function startHosts(count: number, sponsors: readonly string[] = []
   }
   return {
     origins: hosts.map((h) => h.origin),
+    urls,
     gift,
     ticket: sponsor.ticket,
     async pieces(origin, count) {

@@ -1,19 +1,20 @@
-// The site's deploy settings (vercel.json): its CSP lets the pages reach their own address and the
-// hosts the test page reads and nothing else, run WebAssembly, which the proofs are, and start only
-// their own workers; no other site's window keeps a handle on them. /test/proofs, and every path
-// under it, alone has a policy of its own: the same but for snarkjs's blob: workers; every path,
-// line breaks in it and all, gets one of the two. The build they name is the one npm run build
-// makes, and only the proofs page's worker is built under /test/proofs; /test serves the test page,
-// /test/proofs the proofs page, and every other path without a dot the root's one line; the proofs'
-// setup files are kept a year, and sw.js is never kept stale. The browser test serves the pages with
-// these same settings and checks the CSP refused nothing.
+// The site's deploy settings (vercel.json): its CSP lets the pages reach their own address, the hosts
+// the test page reads and the verifier its first run checks at, and nothing else, run WebAssembly,
+// which the proofs are and which the verifiers package compiles as it loads, and start only their
+// own workers; no other site's window keeps a handle on them. /test/proofs, and every path under it,
+// alone has a policy of its own: the same but for snarkjs's blob: workers and no verifier, which it
+// never asks; every path, line breaks in it and all, gets one of the two. The build they name is the
+// one npm run build makes, and only the proofs page's worker is built under /test/proofs; /test
+// serves the test page, /test/proofs the proofs page, and every other path without a dot the root's
+// one line; the proofs' setup files are kept a year, and sw.js is never kept stale. The browser test
+// serves the pages with these same settings and checks the CSP refused nothing.
 
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { HOSTS } from '../test-page/hosts.ts'
+import { HOSTS, VERIFIER } from '../test-page/hosts.ts'
 import { workerFile } from '../vite.config.ts'
 
 type Vercel = {
@@ -37,12 +38,12 @@ const policy = (source: string) =>
   )
 const csp = policy(EVERY)
 
-test('the CSP: everything from the page itself, WebAssembly but no eval, its own workers alone, connections to itself and the hosts it reads alone, never framed', () => {
+test('the CSP: everything from the page itself, WebAssembly but no eval, its own workers alone, connections to itself, the hosts it reads and the verifier alone, never framed', () => {
   assert.deepEqual(csp.get('default-src'), ["'self'"])
   assert.deepEqual(csp.get('script-src'), ["'self'", "'wasm-unsafe-eval'"])
   assert.deepEqual(csp.get('worker-src'), ["'self'"])
   assert.deepEqual(csp.get('style-src'), ["'self'"])
-  assert.deepEqual(csp.get('connect-src'), ["'self'", ...HOSTS.map((h) => new URL(h).origin)])
+  assert.deepEqual(csp.get('connect-src'), ["'self'", ...[...HOSTS, VERIFIER].map((h) => new URL(h).origin)])
   assert.doesNotMatch(header('Content-Security-Policy')!, /'unsafe-eval'|'unsafe-inline'|blob:|data:/)
   assert.deepEqual(csp.get('frame-ancestors'), ["'none'"])
   assert.deepEqual(csp.get('object-src'), ["'none'"])
@@ -56,13 +57,15 @@ test('a window the page opens, or that opens it, shares no handle with it unless
 /** The rules whose source a path matches, as Vercel takes them (path-to-regexp; for these sources a RegExp reads the same). */
 const rulesFor = (path: string) => vercel.headers.filter((h) => new RegExp(`^${h.source}$`).test(path)).map((h) => h.source)
 
-test('/test/proofs alone may start blob: workers: its policy is everyone’s with blob: in worker-src, and no path is isolated', () => {
+test('/test/proofs alone may start blob: workers: its policy is everyone’s with blob: in worker-src and no verifier, and no path is isolated', () => {
   for (const path of ['/test/proofs', '/test/proofs/', '/test/proofs/worker-B5Nyu_7o.js']) assert.deepEqual(rulesFor(path), [PROOFS], path)
   for (const path of ['/', '/test', '/test/', '/test/proofsx', '/test/more/test/proofs', '/assets/index-D6vXeAss.js', '/style.css']) assert.deepEqual(rulesFor(path), [EVERY], path)
   assert.deepEqual(rulesFor('/setups/reports-C1fElMqK.zkey'), [EVERY, '/setups/(.*)'])
   const proofs = policy(PROOFS)
   assert.deepEqual(proofs.get('worker-src'), ["'self'", 'blob:'])
-  assert.deepEqual(new Map([...proofs].filter(([name]) => name !== 'worker-src')), new Map([...csp].filter(([name]) => name !== 'worker-src')))
+  assert.deepEqual(proofs.get('connect-src'), ["'self'", ...HOSTS.map((h) => new URL(h).origin)])
+  const others = (p: Map<string, string[]>) => new Map([...p].filter(([name]) => name !== 'worker-src' && name !== 'connect-src'))
+  assert.deepEqual(others(proofs), others(csp))
   assert.doesNotMatch(header('Content-Security-Policy', PROOFS)!, /'unsafe-eval'|'unsafe-inline'|data:/)
   assert.ok(!vercel.headers.some((h) => h.headers.some((k) => k.key === 'Cross-Origin-Embedder-Policy')))
   for (const key of ['Cross-Origin-Opener-Policy', 'Referrer-Policy', 'X-Content-Type-Options']) assert.equal(header(key, PROOFS), header(key), key)
