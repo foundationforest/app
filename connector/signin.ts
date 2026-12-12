@@ -1,0 +1,213 @@
+// The sign-in: the MCP specification's authorization flow, version 2026-07-28 (OAuth 2.1 with PKCE,
+// resource metadata, server metadata, client documents, RFC 9207's iss), the connector being both
+// the resource and its own authorization server. Nothing about a sign-in is stored but the row the
+// app hands over: each piece is signed or locked by the connector's key (tokens.ts).
+//
+// 1. An MCP request with no token, or one that does not open a row, answers 401 with the challenge.
+// 2. GET /authorize reads the AI app's client document through the guard, checks where the browser
+//    goes back to, an S256 challenge and the resource, then sends the browser to the app's connect
+//    page with a signed request, good for 10 minutes.
+// 3. The person picks profiles in the app. The app POSTs the row to /connect with the request, and
+//    the connector answers where the browser goes: back to the AI app with a code, good for 60
+//    seconds, and the state and iss. A No goes through GET /denied, which sends access_denied back.
+// 4. POST /token checks the code, the client, the redirect and the PKCE verifier, marks the row as
+//    given its token, once, and answers the token.
+// 5. POST /end deletes a row, for whoever shows its secret.
+
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { base64urlnopad as b64u } from '@scure/base'
+
+import { SECRET_BYTES, type Shared, bytesOf, endProof, isRowId, openRow } from '../inside/handoff.ts'
+import { json, page, redirect } from './answers.ts'
+import { mayGoBackTo, readClient } from './clients.ts'
+import type { Table } from './table.ts'
+import { CODE_MS, type Keys, REQUEST_MS, checkRequest, lockCode, lockToken, openCode, openToken, signRequest } from './tokens.ts'
+
+/** What the sign-in works with: the connector's origin, the app's connect page, its keys and its table, its clock, and its two guarded fetches. */
+export type Ctx = {
+  origin: string
+  appUrl?: string
+  keys: Keys
+  table: Table
+  now: () => number
+  /** For tests alone: loopback is let through (guard.ts). */
+  loopback: boolean
+  get: { client: typeof fetch; hosts: typeof fetch }
+}
+
+/** The most bytes a row the app hands over may have, locked. */
+export const MAX_ROW_BYTES = 131_072
+
+/** An address with these parameters added, those undefined left out. */
+function withParams(address: string, params: Record<string, string | undefined>): string {
+  const u = new URL(address)
+  for (const [k, v] of Object.entries(params)) if (v !== undefined) u.searchParams.set(k, v)
+  return u.href
+}
+
+/** Where the resource's metadata is: what the challenge names. */
+export const metadataAt = (ctx: Ctx) => `${ctx.origin}/.well-known/oauth-protected-resource`
+
+/** RFC 9728: this connector is the resource, and its own authorization server. */
+export function resourceMetadata(ctx: Ctx): Response {
+  return json(200, { resource: ctx.origin, authorization_servers: [ctx.origin], bearer_methods_supported: ['header'], resource_name: 'Forest' }, { 'access-control-allow-origin': '*' })
+}
+
+/**
+ * RFC 8414: code with S256 only, no client secret, client documents, iss in every answer, and no
+ * registration by request. Claude takes client documents only where `none` is listed beside them.
+ */
+export function serverMetadata(ctx: Ctx): Response {
+  return json(
+    200,
+    {
+      issuer: ctx.origin,
+      authorization_endpoint: `${ctx.origin}/authorize`,
+      token_endpoint: `${ctx.origin}/token`,
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code'],
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['none'],
+      client_id_metadata_document_supported: true,
+      authorization_response_iss_parameter_supported: true,
+    },
+    { 'access-control-allow-origin': '*' },
+  )
+}
+
+/** Whether `resource` names this connector: its origin, with or without the slash, and nothing more. */
+export function isOurs(ctx: Ctx, resource: string): boolean {
+  try {
+    const u = new URL(resource)
+    return u.origin === ctx.origin && u.pathname === '/' && !u.search && !u.hash && !u.username && !u.password
+  } catch {
+    return false
+  }
+}
+
+/** GET /authorize: on to the app's connect page with a signed request; a page, never a redirect, while the AI app or where it goes back to is not checked. */
+export async function authorize(ctx: Ctx, req: Request): Promise<Response> {
+  if (!ctx.appUrl) return page(503, 'Sign-ins wait', 'This connector has no connect page yet, so no AI app can sign in.')
+  const q = new URL(req.url).searchParams
+  const goBack = q.get('redirect_uri') ?? ''
+  let client
+  try {
+    client = await readClient(q.get('client_id') ?? '', ctx.get.client, ctx.loopback)
+  } catch (err) {
+    return page(400, 'This AI app could not be checked', `Forest could not read who is asking: ${(err as Error).message}.`)
+  }
+  if (!mayGoBackTo(client, goBack)) return page(400, 'This AI app could not be checked', 'It asks to go back to an address its own document does not list.')
+  const state = q.get('state') ?? undefined
+  const back = (error: string, description: string) => redirect(withParams(goBack, { error, error_description: description, state, iss: ctx.origin }))
+  if (q.get('response_type') !== 'code') return back('unsupported_response_type', 'Only code is answered.')
+  const challenge = q.get('code_challenge') ?? ''
+  if (q.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) return back('invalid_request', 'An S256 code challenge is needed.')
+  const resource = q.get('resource')
+  if (resource !== null && !isOurs(ctx, resource)) return back('invalid_target', 'This is not that resource.')
+  const request = signRequest(ctx.keys, {
+    connector: ctx.origin,
+    name: client.name,
+    client: client.id,
+    redirect: goBack,
+    challenge,
+    ...(state !== undefined && { state }),
+    resource: ctx.origin,
+    until: ctx.now() + REQUEST_MS,
+  })
+  return redirect(withParams(ctx.appUrl, { request }))
+}
+
+/** A JSON object from a request's body of at most `max` bytes, or null. */
+async function jsonBody(req: Request, max: number): Promise<Record<string, unknown> | null> {
+  const text = await req.text()
+  if (new TextEncoder().encode(text).length > max) return null
+  try {
+    const value: unknown = JSON.parse(text)
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+/** POST /connect: the row the app hands over, kept as it came, locked; and where the browser goes now, back to the AI app with a code. */
+export async function connect(ctx: Ctx, req: Request): Promise<Response> {
+  const body = await jsonBody(req, 2 * MAX_ROW_BYTES)
+  const asked = checkRequest(ctx.keys, body?.request)
+  if (!body || !asked || asked.connector !== ctx.origin) return json(400, { error: 'not_ours', message: 'This request is not this connector’s.' })
+  if (ctx.now() >= asked.until) return json(400, { error: 'expired', message: 'This sign-in is too old. Start it again from the AI app.' })
+  const secret = bytesOf(body.secret, SECRET_BYTES)
+  let locked: Uint8Array | null = null
+  try {
+    locked = typeof body.locked === 'string' ? b64u.decode(body.locked) : null
+  } catch {}
+  if (!isRowId(body.row) || !secret || !locked || locked.length > MAX_ROW_BYTES) return json(400, { error: 'bad_row', message: 'This is not a row.' })
+  if (!ctx.table.put(body.row, ctx.now(), await endProof(secret), locked)) return json(409, { error: 'taken', message: 'A row of this id is here already.' })
+  const code = await lockCode(ctx.keys, { row: body.row, secret: body.secret as string, client: asked.client, redirect: asked.redirect, challenge: asked.challenge, resource: asked.resource, until: ctx.now() + CODE_MS })
+  return json(200, { redirect: withParams(asked.redirect, { code, state: asked.state, iss: ctx.origin }) })
+}
+
+/** GET /denied: the person said No; the browser goes back to the AI app with access_denied. Only for a request this connector signed, so no one sends a browser anywhere through it. */
+export function denied(ctx: Ctx, req: Request): Response {
+  const asked = checkRequest(ctx.keys, new URL(req.url).searchParams.get('request'))
+  if (!asked || asked.connector !== ctx.origin) return page(400, 'Not this connector’s', 'This request is not this connector’s.')
+  return redirect(withParams(asked.redirect, { error: 'access_denied', error_description: 'The person said no.', state: asked.state, iss: ctx.origin }))
+}
+
+const oauthError = (error: string, description: string) => json(400, { error, error_description: description })
+
+/** POST /token: the code for a token, once. */
+export async function token(ctx: Ctx, req: Request): Promise<Response> {
+  if (!/^application\/x-www-form-urlencoded\b/i.test(req.headers.get('content-type') ?? '')) return oauthError('invalid_request', 'The body is form-urlencoded.')
+  const text = await req.text()
+  if (text.length > 65_536) return oauthError('invalid_request', 'The body is too large.')
+  const form = new URLSearchParams(text)
+  if (form.get('grant_type') !== 'authorization_code') return oauthError('unsupported_grant_type', 'Only authorization_code.')
+  const code = await openCode(ctx.keys, form.get('code'))
+  if (!code || ctx.now() >= code.until) return oauthError('invalid_grant', 'This code is not good, or not any more.')
+  const client = form.get('client_id')
+  if ((client !== null && client !== code.client) || form.get('redirect_uri') !== code.redirect) return oauthError('invalid_grant', 'This code was given to another client, or for another redirect.')
+  const verifier = form.get('code_verifier') ?? ''
+  if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || b64u.encode(createHash('sha256').update(verifier).digest()) !== code.challenge) return oauthError('invalid_grant', 'The code verifier does not match.')
+  const resource = form.get('resource')
+  if (resource !== null && !isOurs(ctx, resource)) return oauthError('invalid_target', 'This is not that resource.')
+  if (!ctx.table.claim(code.row)) return oauthError('invalid_grant', 'This code was used, or its connection is gone.')
+  return json(200, { access_token: await lockToken(ctx.keys, { row: code.row, secret: code.secret, audience: ctx.origin }), token_type: 'Bearer' }, { pragma: 'no-cache' })
+}
+
+/** POST /end: a row deleted, for whoever shows its secret, in the body. */
+export async function end(ctx: Ctx, req: Request): Promise<Response> {
+  const body = await jsonBody(req, 4_096)
+  const secret = bytesOf(body?.secret, SECRET_BYTES)
+  if (!body || !isRowId(body.row) || !secret) return json(400, { error: 'bad_request', message: 'A row’s id and its secret are needed.' })
+  const row = ctx.table.get(body.row)
+  if (!row) return json(404, { error: 'gone', message: 'No row of this id is here.' })
+  if (!timingSafeEqual(await endProof(secret), row.proof)) return json(403, { error: 'not_yours', message: 'This is not that row’s secret.' })
+  ctx.table.remove(body.row)
+  return json(200, { ended: true })
+}
+
+/** The 401 that sends the AI app to sign in, naming the resource metadata; with `invalid_token` where a token came but opens nothing. */
+function challenge(ctx: Ctx, error?: 'invalid_token'): Response {
+  const said = [`resource_metadata="${metadataAt(ctx)}"`, ...(error ? [`error="${error}"`] : [])]
+  return json(401, { error: error ?? 'unauthorized', message: 'Connect Forest again.' }, { 'www-authenticate': `Bearer ${said.join(', ')}` })
+}
+
+/**
+ * The profiles a request's token opens, read from its row, for this request alone; or the 401 with
+ * the challenge: no token, one this connector did not lock, one for another address, or one whose
+ * row is gone, was never given a token, or does not open with its secret.
+ */
+export async function opened(ctx: Ctx, req: Request): Promise<Shared[] | Response> {
+  const header = req.headers.get('authorization')
+  if (header === null) return challenge(ctx)
+  const t = await openToken(ctx.keys, /^Bearer ([A-Za-z0-9_-]+)$/i.exec(header)?.[1])
+  if (!t || t.audience !== ctx.origin || !isRowId(t.row)) return challenge(ctx, 'invalid_token')
+  const secret = bytesOf(t.secret, SECRET_BYTES)
+  const row = ctx.table.get(t.row)
+  if (!row || !row.claimed || !secret) return challenge(ctx, 'invalid_token')
+  try {
+    return await openRow(row.id, secret, row.locked)
+  } catch {
+    return challenge(ctx, 'invalid_token')
+  }
+}

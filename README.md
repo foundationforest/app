@@ -8,12 +8,13 @@ it. The inside is a TypeScript library that runs in a browser and in Node, on th
 [verifiers](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/verifiers/README.md)
 and [conversations](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/conversations/README.md)
 packages, unchanged, at the commit in `STANDARD`. For now app.forest.foundation shows one line,
-"Forest is being rebuilt for launch.", a test page at `/test` (The test page), and a page that makes
-and times every proof on the device, at `/test/proofs` (The proofs page).
+"Forest is being rebuilt for launch.", a test page at `/test` (The test page), a bare page that
+connects an AI app, at `/test/connect`, and a page that makes and times every proof on the device,
+at `/test/proofs` (The proofs page). The connector is in `connector/`, with its own README.
 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
-folders, the backup, the checks and conversations. Later parts add proofs, credits, the connector
-and the screens.
+folders, the backup, the checks, conversations, and connecting an AI app through the connector, with
+its first tool. Later parts add proofs, credits, the connector's other tools and the screens.
 
 ## Getting in
 
@@ -76,8 +77,9 @@ told otherwise:
 - **Ids are not random.** Each is the first 16 bytes of HKDF-SHA512 of the main key's secret with
   `forest-app/key/<family>/<start>/<count>`: the family, the start of this life of the folder, and
   the count in that family and life, from 1.
-  - So the family tells the app's keys from handed ones by the id alone. Which handed key is still
-    the spare is a record, built later.
+  - So the family tells the app's keys from handed ones by the id alone. Which handed keys are
+    taken is in the person's Profiles folder: each connection's record names its keys (Connecting
+    an AI app).
   - A folder started again has a new start, so no id comes twice.
 
 ## The folders
@@ -473,10 +475,35 @@ Its limits:
   followed host is read: none is checked to lead to a public address, as the standard asks of a
   server, so the connector, when it is built, has to.
 
+## Connecting an AI app
+
+An AI app, such as Claude or ChatGPT, acts in a person's profiles through the connector
+(`connector/README.md`), with an access key of each profile the person picked. The inside's side is
+`inside/connections.ts`:
+
+- **`connect`** takes the connector's request, which the connect page reads (`readRequest`), and
+  the profiles picked from the list of started folders. It hands each profile's spare, already
+  listed, so it writes nothing at that profile's hosts; where the spare is handed out already, it
+  lists the next one first, one profile at a time, then hands that. Before any key leaves the
+  device, it writes the connection into the Profiles folder, locked, at `connection/<id>`: the
+  connector, the AI app's name, the row's id and secret, each profile's label and key id, and when.
+  Then it locks the row and hands it to the connector, and gives where the browser goes back to.
+  The Profiles folder is never shared.
+- **`listConnections`**: any device holding the seed lists them.
+- **`endConnection`** tells the connector to delete the row, showing it the row's secret, then
+  ends each key, one profile at a time (`endHandedKey`), then removes the record. If the connector
+  does not answer, the keys end anyway and the caller is told.
+
+A record is padded to 4,096 bytes, as the list of started folders is, so its size does not say how
+many profiles it shares. The id in its path is random and not the row's, so nothing a host shows in
+the clear ties it to the connector's table. The bare connect page is in The test page; the real
+screen comes with the screens.
+
 ## What a device keeps
 
 The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
-The checks. The test page keeps each passkey used on it, its id and its kind, neither
+The checks. Connections are kept in the Profiles folder, not on a device. The test page and the
+connect page keep each passkey used on them, its id and its kind, neither
 secret: finding asks for those, making excludes them, and a manager that gives no handle back still
 has a kind. A passkey made whose secret did not come back is kept with the kind it was made with. A
 list kept before passkeys had kinds, of bare ids, is left out.
@@ -541,10 +568,13 @@ for up to a year, as long as it chooses to (The proofs page).
 - **No browser tells the app its memory, and where Chromium tells `/test/proofs`, it leaves out
   WebAssembly memory,** where the proofs do most of their work: a proof that runs out of memory shows
   as the page stopping or reloading (The proofs page).
+- **Connecting has limits of its own,** among them that whoever runs the connector sees each row's
+  secret as it is handed over, and that a token has no end until the person ends the connection
+  (`connector/README.md`, Its limits).
 
 ## The test page
 
-`test-page/` holds two pages, no design. The root, `index.html`, served at app.forest.foundation and
+`test-page/` holds four pages, no design. The root, `index.html`, served at app.forest.foundation and
 at every old path, shows one plain line, "Forest is being rebuilt for launch.", with a link to
 https://forest.foundation, and runs no script.
 
@@ -558,10 +588,20 @@ there when one unlocks. It writes to no host.
 On app.forest.foundation, where the passkeys are the real ones, making one takes a second tap within
 10 seconds, so one stray tap never makes a second passkey.
 
+The connect page, `test/connect/index.html`, at `/test/connect`, is where a connector sends the
+browser while an AI app signs in, with its request in the address. It shows the AI app's name, the
+host of its client document, where the browser goes back to and the connector, and goes on only for
+a connector listed in `test-page/connectors.ts`: anyone can make up a request, and only its
+connector can check it. Once a passkey is found or asked for and unlocks, it lists the person's
+started profiles to tick. Connect connects them (Connecting an AI app) and sends the browser back to
+the AI app; No sends it back through the connector, which tells the AI app the person said no. It
+asks not to be indexed. The real screen replaces it.
+
 Their deploy settings are in `vercel.json`: the build; rewrites that serve the test page at `/test`,
-the proofs page at `/test/proofs`, and the root at every other path without a dot, so old links land
-on its one line; and headers. Among them: a strict Content-Security-Policy that lets the pages reach
-only their own address and those hosts, compile WebAssembly (`'wasm-unsafe-eval'`, for the proofs)
+the connect page at `/test/connect`, the proofs page at `/test/proofs`, and the root at every other
+path without a dot, so old links land on its one line; and headers. Among them: a strict
+Content-Security-Policy that lets the pages reach only their own address, those hosts and the
+connectors listed, compile WebAssembly (`'wasm-unsafe-eval'`, for the proofs)
 but run no `eval`, and start only their own workers; a Cross-Origin-Opener-Policy of `same-origin`,
 so no other site's window keeps a handle on them; and a year's cache for the proofs' setup files.
 `/test/proofs` and the paths under it, its worker among them, have a policy of their own: the same,
@@ -648,10 +688,12 @@ npx playwright install chromium
 npm run check                  # the types
 npm test                       # node:test: getting in, the hold, the keys, the deploy settings,
                                # the folders, the list, the backup and conversations against the
-                               # host on loopback, with its pieces, and the checks against the
-                               # verifier, with its own stand-ins, beside it
-npm run build                  # the root and the test page, into test-page/dist/
+                               # host on loopback, with its pieces, the checks against the
+                               # verifier, with its own stand-ins, beside it, and the connector
+                               # with a stand-in AI app, and its guard
+npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # host's client against the host on loopback, and each proof made
                                # and checked on the proofs page, on one thread and on every core
+npm run connector              # the connector, with DATA_DIR and PUBLIC_URL (connector/README.md)
 ```

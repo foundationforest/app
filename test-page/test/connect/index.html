@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>Forest: connect an AI app</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1>Forest is being rebuilt. This is a test page.</h1>
+    <p>An AI app asks to act in some of your profiles. It gets a key to each profile you tick, and nothing else. Any of your devices can end it later.</p>
+    <pre id="asks"></pre>
+
+    <button id="find">Find a passkey on this device</button>
+    <button id="ask">Ask for a passkey on any device</button>
+    <pre id="passkey"></pre>
+
+    <fieldset id="profiles" hidden>
+      <legend>Your started profiles</legend>
+    </fieldset>
+
+    <button id="connect" disabled>Connect</button>
+    <button id="no">No</button>
+    <pre id="out"></pre>
+
+    <script type="module" src="/connect.ts"></script>
+  </body>
+</html>

@@ -3,8 +3,10 @@
 
 export * from './backup.ts'
 export * from './checks.ts'
+export * from './connections.ts'
 export * from './conversations.ts'
 export * from './folders.ts'
+export { type Asked, readRequest } from './handoff.ts'
 export * from './hold.ts'
 export * from './keys.ts'
 export * from './one-thread.ts'

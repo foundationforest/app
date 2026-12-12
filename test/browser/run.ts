@@ -20,7 +20,9 @@
 // 5. At localhost: its own relying party, so that passkey is not found; one made there is named
 //    Forest test and gives another seed.
 // 6. Another browser with an empty passkey manager: none found, nothing made.
-// 7. The root, and an old link at any depth, show one line and a link to forest.foundation.
+// 7. The root, and an old link at any depth, show one line and a link to forest.foundation. The
+//    connect page shows who asks, goes on only for a connector it lists, and No goes back through
+//    that connector, its address stopped here.
 // 8. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
 //    asks the passkey again once 15 minutes pass.
 // 9. One press on Make is forgotten after 10 seconds.
@@ -55,8 +57,10 @@ import { base58, base64urlnopad as b64u } from '@scure/base'
 import { type Browser, type BrowserContext, type CDPSession, type Page, chromium } from 'playwright'
 import { build } from 'vite'
 
+import { keysOf, signRequest } from '../../connector/tokens.ts'
 import * as client from '../../host/client.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
+import { CONNECTORS } from '../../test-page/connectors.ts'
 import { HOSTS } from '../../test-page/hosts.ts'
 import { startHosts } from '../host.ts'
 import type { Credits, Shared } from './harness.ts'
@@ -343,6 +347,32 @@ test('the root, and an old link at any depth, shows one line and a link to fores
   for (const path of ['/', '/message?to=someone', '/id', '/ai-apps/connect', '/test/more']) assert.deepEqual(await openRoot(device.page, path), ROOT, path)
 })
 
+test('the connect page shows who asks, and goes on only for a connector it lists; No goes back through that connector', async () => {
+  const { page } = device
+  const keys = await keysOf(crypto.getRandomValues(new Uint8Array(32)))
+  const requestFor = (connector: string) =>
+    signRequest(keys, { connector, name: 'Stand-in AI', client: 'https://ai.example/client.json', redirect: 'https://back.ai.example/callback', challenge: 'c'.repeat(43), state: 's', resource: connector, until: Date.now() + 600_000 })
+  const opened = async (query: string) => {
+    await page.goto(at('app.forest.foundation', `/test/connect${query}`))
+    await page.waitForFunction(() => document.getElementById('asks')!.textContent !== '')
+    return { asks: (await page.textContent('#asks'))!.split('\n'), shown: await page.locator('button:visible').allTextContents() }
+  }
+  assert.deepEqual(await opened(''), { asks: ['An AI app sends you here when you connect it to Forest.'], shown: [] })
+  assert.deepEqual(await opened(`?request=${encodeURIComponent(requestFor('https://elsewhere.example'))}`), {
+    asks: [`This page connects only through ${CONNECTORS[0]}, and this request names https://elsewhere.example.`],
+    shown: [],
+  })
+  const request = requestFor(CONNECTORS[0]!)
+  const ours = await opened(`?request=${encodeURIComponent(request)}`)
+  assert.deepEqual(ours.asks.slice(0, 4), ['AI app: Stand-in AI', 'its document: ai.example', 'goes back to: back.ai.example', `connector: ${CONNECTORS[0]}`])
+  assert.match(ours.asks[4]!, /^good until: /)
+  assert.deepEqual(ours.shown, ['Find a passkey on this device', 'Ask for a passkey on any device', 'Connect', 'No'])
+  assert.ok(await page.isDisabled('#connect'), 'nothing to connect before a passkey unlocks')
+  const denied = page.waitForRequest((r) => r.url().startsWith(`${CONNECTORS[0]}/denied`))
+  await page.click('#no', { noWaitAfter: true })
+  assert.equal(new URL((await denied).url()).searchParams.get('request'), request)
+})
+
 test('a passkey made before the rebuild, on a device that kept the list #62 kept: the list is left out, and finding says to remove the passkey and make a new one', async () => {
   const d = await newDevice()
   try {
@@ -517,7 +547,8 @@ test('nothing was written or refused: every request a GET, none leaving this mac
   for (const request of sent) {
     assert.match(request, /^GET /, request)
     const url = new URL(request.slice(4))
-    assert.ok(url.port === String(port) || url.origin === HOST, request)
+    // The connect page's No goes to the connector's /denied, stopped here, as every other address is.
+    assert.ok(url.port === String(port) || url.origin === HOST || `${url.origin}${url.pathname}` === `${CONNECTORS[0]}/denied`, request)
   }
   assert.deepEqual(refused, [])
 })
