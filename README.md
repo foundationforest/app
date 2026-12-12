@@ -3,13 +3,15 @@
 The Forest app and its connector, being rebuilt as one product on one inside. The connector is the
 MCP server through which an AI app acts in a person's profiles, with an access key the person handed
 it. The inside is a TypeScript library that runs in a browser and in Node, on the standards'
-[keys](https://github.com/foundationforest/standards/blob/65e8c15fe8a9cee05f8cc8e4db67a8061d6f6afe/keys/README.md)
-and [hosts](https://github.com/foundationforest/standards/blob/65e8c15fe8a9cee05f8cc8e4db67a8061d6f6afe/hosts/README.md)
+[keys](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/keys/README.md),
+[hosts](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/hosts/README.md),
+[verifiers](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/verifiers/README.md)
+and [conversations](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/conversations/README.md)
 packages, unchanged, at the commit in `STANDARD`. For now app.forest.foundation shows one line,
 "Forest is being rebuilt for launch.", and a test page at `/test` (The test page).
 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
-folders, the backup and the checks. Later parts add proofs, credits, conversations, the connector
+folders, the backup, the checks and conversations. Later parts add proofs, credits, the connector
 and the screens.
 
 ## Getting in
@@ -351,14 +353,124 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   page: it compiles WebAssembly as it loads (snarkjs's blake2b, for its proofs), which the page's CSP
   refuses, so a page that checks nothing loads none of it.
 
-**How the app gets the host's client.** The gift's side at the host is the host's own client,
-`host/client/client.ts` in services, unchanged, at the commit in `SERVICES`: the same pin the tests
-run the host and the verifier at. `./standard.sh` copies it to `host/client.ts` (not committed),
+**How the app gets the host's client.** The gift's side at the host, and paying in conversations, is
+the host's own client, `host/client/client.ts` in services, unchanged, at the commit in `SERVICES`:
+the same pin the tests run the host and the verifier at. `./standard.sh` copies it to `host/client.ts` (not committed),
 where its imports are the app's own: the standards' keys, hosts and conversations at `STANDARD`,
 and `@cloudflare/privacypass-ts` 0.9.0, as the host pins it. The deploy runs `./standard.sh` too,
 so its build has the client, and the test page's bundle holds it, Privacy Pass and its sjcl with it:
 the browser test runs it in Chromium, making a gift's reference, redeeming its ticket at a host on
 loopback and building a piece request.
+
+## Conversations
+
+Two profiles write to each other: a conversation of two members, its items at one host, on the
+standard's conversations package, unchanged (`startItem`, `messageItem`, `addItems`, `readItems`,
+`openItem`, `viewConversation`, `knock`, `leaveKnocks`, `flagMembers`, `listKnocks`, `unlockKnock`,
+`removeRequest`, `removeKnock`). A message carries any body, the main way `{ "text": … }`, and no
+files yet.
+
+- **Every function takes an access key of the profile, never the seed or the main key:** its folder
+  id, its id and the key, with the hosts the folder is read at (`Speaker`). What it may do is its
+  rights, and what it opens is its note's knock secrets. So the app passes its own key, and an AI
+  app's connector, later, the key it was handed, through the same functions.
+- **Start** (`startConversation`), with one other profile: at a host that profile's entry names, so
+  its app does not have to follow a knock elsewhere; one both profiles name where there is one,
+  since the other's app looks for the starter's profile entry where it reads the conversation. The
+  start and the first message are made first and go in one request, then each member is knocked
+  with one knock, left at every host its folder names, its own included, so every one of its
+  devices finds it at any of them.
+- **Write** (`writeMessage`), into a conversation the profile is in. Then every member's flag rises
+  at every host its profile entry named at the last read, the writer's own too, so the person's
+  other devices hear of it. Each item a key signs gets a later time than its last in this process:
+  a message whose signed text already counts counts for nothing, so two with the same words must
+  differ.
+- **Knock again** (`knockMember`): a member of a conversation the caller holds, from its profile
+  entry read again, at every host it names now. For a knock a host did not take: without it, that
+  member never hears of the conversation there.
+- **Start, write and knock again run one at a time,** as the folder steps do, so two calls sharing
+  one list of pieces never take the same piece.
+- **Read** (`readConversations`): the profile's knocks listed at every host its profile entry names,
+  each opened with the key's note, and the conversation it leads to read at its host with only the
+  items that count (the standard's `viewConversation`). One whose start does not name two members,
+  this profile one of them, is not opened and is reported with the knocks that do not open, before
+  any member's profile entry is read, so a start naming thousands reads none. Each member's profile
+  entry is read again at each read, with the same checks as a folder's own read, so a key ended
+  since stops counting from its end, and a host that does not answer is given back with the
+  conversation (`failed`). Each message comes with the profile entry it was checked against, for the
+  caller to keep: the owner's signed word that the key was live then.
+- **Read one** (`readConversation`): a conversation the caller holds, by its host and key, with no
+  knock listed or opened, for a screen to read again only what news names. It takes the members'
+  profile entries the caller kept, and checks a member against the one kept where its entry is no
+  longer found, or is a delete, or is older: a member whose folder is gone does not erase what it
+  wrote.
+- **Reading goes only to hosts the person agreed to:** the profile's own, the conversation's, and
+  those the caller names in `follow`. A knock leads to a host its sender chose, and a member's entry
+  names hosts its owner chose, a private address among them; reading there tells that host the
+  reader's network address and when it read. So a knock to another host is held back, reported
+  with its host (`held`), and a host a member's entry names is not asked, reported with the
+  conversation (`held`), until the caller follows that host.
+- **News** (`news`): which conversations have something new since the cursor the caller gives, by the
+  profile's knock id for each, and the cursor for next time, one place a host. Each device keeps its
+  own. It only lists, at the hosts given, and a host gives a knock whole once, then only its id and
+  flag time, 89 bytes, so asking often is cheap.
+- **Removing a knock** (`removeKnock`) is how a person blocks: its id is closed at every host the
+  profile entry names, for good, so the conversation stops showing and no knock or flag under that id
+  is taken there again.
+- **The inside keeps nothing past the process:** the caller keeps each conversation it reads
+  (`Conversation`, its host and key among it), the profile entries, its cursors and the hosts it
+  follows.
+
+**Pieces.** Our host charges for both halves of a conversation: a knock with one piece, an item from
+its conversation's balance, which pieces fill. The inside pays through the host's own client
+(`host/client.ts`, as the checks take it): `spendInto` fills a balance, `knockPayment` puts a knock's
+piece in its header, and `spentBy` says whether a knock spent it. The caller passes pieces in by
+host, as a piece spends only where it was sold, and the lists change in place. A piece leaves its
+list once a host took what it paid for, or refused it as a piece, spent before, not one it sold, or
+not a piece at all, since no host will ever take it; then the next one goes. Any other way a step
+ends, its piece stays. Making pieces is the credits part.
+
+- A start needs one piece at the conversation's host, for its balance, and one for each knock,
+  counted before anything is sent; short of them, `NeedsPieces` says how many more each host needs.
+  At our host's prices one piece pays the start, the first message and about 34 short ones more.
+- While the host refuses an item for its conversation's balance, one more of the pieces given at its
+  host goes in and the item is sent again, the start's keeping those its knocks need; with none
+  left, `NeedsPieces`.
+- Once a piece went into a new conversation's balance, an error comes as `Unfinished`, with the
+  conversation, so the caller can go on with it: read it, write the first message again if it is not
+  there, knock a member again. A knock a host's pieces could not pay for is reported, not thrown.
+
+Its limits:
+
+- **Every host is taken to charge as ours does,** through its client: a knock's piece in its
+  header, the balance filled at `/credits/spend`. It tells a knock's piece it will never take, and an
+  item its conversation's balance cannot pay for, only in words, which the inside matches.
+- **A member is checked only where the reader finds its profile entry:** the conversation's host,
+  the reader's own and the hosts followed. Where none holds the starter's folder, nothing in the
+  conversation counts for that reader; start avoids it where the two profiles share a host. Finding
+  folders through an index is a later part.
+- **Only reading one conversation takes the entries kept:** `readConversations` checks a member whose
+  folder is gone against nothing.
+- **Where a member's folder is gone, the entry kept decides:** a key it lists, not ended, still
+  counts.
+- **A key's end is its owner's clock and a message's time is the conversation host's:** around the
+  end, the host's clock decides which side a message falls.
+- **A folder closed and started again still lists its earlier knocks,** and its new keys open them.
+- **`writeMessage` trusts the conversation as last read:** a key ended since can still send what will
+  not count.
+- **A conversation is read whole at each read,** and `readConversations` opens every knock.
+- **Of knocks under one id, the first listed is the one opened:** with two hosts, a broken knock at
+  one can hide a good one at the other.
+- **A flag a host did not take is not raised again:** the write says which.
+- **A piece spent into a new conversation whose start is then not taken,** its host gone quiet
+  mid-start, stays in a balance nothing uses.
+- **A piece sent to a host that did not answer stays in its list,** though the host may have spent
+  it.
+- **News lists at the hosts given:** a host the folder moved to is missed until the caller gives it.
+- **News is asked for:** our host's pushes, which wake an app, are a later part.
+- **A start, a write and a knock again send to every host the other member's entry names,** and a
+  followed host is read: none is checked to lead to a public address, as the standard asks of a
+  server, so the connector, when it is built, has to.
 
 ## What a device keeps
 
@@ -464,9 +576,9 @@ npm ci
 npx playwright install chromium
 npm run check                  # the types
 npm test                       # node:test: getting in, the hold, the keys, the deploy settings,
-                               # the folders, the list and the backup against the host on
-                               # loopback, and the checks against the verifier, with its own
-                               # stand-ins, beside it
+                               # the folders, the list, the backup and conversations against the
+                               # host on loopback, with its pieces, and the checks against the
+                               # verifier, with its own stand-ins, beside it
 npm run build                  # the root and the test page, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, and the
                                # host's client against the host on loopback
