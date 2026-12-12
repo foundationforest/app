@@ -70,9 +70,9 @@
 //    label whose folder is not started, which Make and Start say need credits; given them, started;
 //    its proof made in the inside's worker, on the threads the rule gives this device, snarkjs's own
 //    started from it, the verification setup fetched then, alone, and the proof kept in one write;
-//    made again, nothing; read back from the folder id and checked by the verifier's face key. With
-//    the mark of a run that did not finish, another profile's proof made on one thread, and the mark
-//    says one thread from then on.
+//    made again, nothing, with no worker started; read by its folder id in another browser, with no
+//    passkey, and checked by the verifier's face key, a key the page trusts. With the mark found set,
+//    another profile's proof made on one thread, and the mark stays.
 // Throughout, the pages send no request but GETs, but the first run's and the verified profile's to
 // the verifier and the host, nothing leaves this machine, and the CSP refuses nothing, in the
 // workers either; the client's own context, 12, posts to the test host on loopback alone, and 7b's
@@ -1044,15 +1044,16 @@ test('anywhere but the app’s own page the run opens no check: the verifier sen
   }
 })
 
-/** What the verified profile keeps on the device: the inside's mark while a proving run is under way. */
+/** What the verified profile keeps on the device: the inside's mark, set while a run on several threads is under way. */
 const markOn = (page: Page) => page.evaluate(() => localStorage.getItem('forest-test/proving'))
 
-test('a verified profile: refused while its folder is not started, then its proof made in the inside’s worker, on the threads the rule gives, kept in its folder, made once, and read back and checked by the verifier’s face key; one thread after a run that did not finish', async () => {
+test('a verified profile: refused while its folder is not started, then its proof made in the inside’s worker, on the threads the rule gives, kept in its folder, made once, and read by its folder id with no passkey and checked by a key the page trusts; one thread where the mark is found set', async () => {
   // At localhost, as the proofs page: a worker at app.forest.foundation, taken as secure by a flag
   // alone, has no crypto.subtle, which the keys are made with. The verifier takes this origin too.
   const s = await services([at('localhost', '')])
   const d = await withPasskey('localhost')
   const { page } = d
+  const stranger = await newDevice()
   try {
     // The first run, through: the face signature kept in the Profiles folder.
     await readAndTick(page)
@@ -1073,14 +1074,15 @@ test('a verified profile: refused while its folder is not started, then its proo
 
     // Made, in the inside's worker, on the threads the rule gives this device.
     const device = await page.evaluate(() => ({ cores: navigator.hardwareConcurrency, memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory }))
-    const threads = device.memory !== undefined && device.memory <= 4 ? 1 : Math.min(4, device.cores)
+    const threads = device.memory !== undefined && device.memory < 4 ? 1 : Math.min(4, device.cores)
     const workers: string[] = []
     page.on('worker', (worker) => void workers.push(worker.url()))
     let requested = sent.length
     const made = await runStep(page, 'verified-make')
-    assert.equal(lineOf(made, 'proves on '), `${threads} thread${threads === 1 ? '' : 's'}: ${threads === 1 ? 'the browser says this device has 4 GB of memory or less' : 'up to four, never more than the cores'}`)
+    assert.equal(lineOf(made, 'proves on '), `${threads} thread${threads === 1 ? '' : 's'}: ${threads === 1 ? 'the browser says this device has less than 4 GB of memory' : 'up to four, never more than the cores'}`)
     assert.equal(lineOf(made, 'made and kept: '), `${s.offer.face.key.slice(0, 8)}…`)
-    assert.equal(lineOf(made, 'left, as they still check: '), 'none')
+    assert.equal(lineOf(made, 'on '), `${threads} thread${threads === 1 ? '' : 's'}`)
+    assert.equal(lineOf(made, 'left: '), 'none')
     assert.equal(lineOf(made, 'taken by: '), HOST)
     assert.equal(workers.filter((u) => /\/assets\/prover-worker-[\w-]+\.js$/.test(new URL(u).pathname)).length, 1, workers.join('\n'))
     assert.equal(workers.filter((u) => u.startsWith('blob:')).length, threads === 1 ? 0 : threads, 'snarkjs’s threads, started from the inside’s worker')
@@ -1089,31 +1091,39 @@ test('a verified profile: refused while its folder is not started, then its proo
     assert.equal(sent.slice(requested).filter((r) => r === `POST ${HOST}/v1/entries`).length, 1, 'kept in one write')
     assert.equal(await markOn(page), null, 'the run finished: no mark')
 
-    // Again: nothing made, nothing fetched, nothing written.
+    // Again: it stops at the folder. Nothing made, no worker, nothing fetched, nothing written.
     requested = sent.length
+    workers.length = 0
     const again = await runStep(page, 'verified-make')
     assert.equal(lineOf(again, 'made and kept: '), 'none')
-    assert.equal(lineOf(again, 'left, as they still check: '), `${s.offer.face.key.slice(0, 8)}…`)
+    assert.equal(lineOf(again, 'left: '), `${s.offer.face.key.slice(0, 8)}…`)
+    assert.equal(workers.length, 0, workers.join('\n'))
     assert.deepEqual(sent.slice(requested).filter((r) => r.includes('/setups/') || r === `POST ${HOST}/v1/entries`), [])
+    assert.equal(await page.inputValue('#verified-folder'), folder, 'Make put its folder id where Read takes it')
 
-    // Read back from the folder id alone, and checked by the verifier's face key.
-    const read = await runStep(page, 'verified-read')
-    assert.equal(lineOf(read, 'reads folder '), `${folder} alone, as anyone's app would`)
+    // Read in another browser, which holds no passkey: the folder id alone, checked by the verifier's
+    // face key, a key the page trusts.
+    await open('localhost', stranger.page)
+    await stranger.page.fill('#verified-folder', folder)
+    const read = await runStep(stranger.page, 'verified-read')
+    assert.equal(lineOf(read, 'reads folder '), `${folder} at ${HOST}, with no passkey, as anyone's app would`)
     assert.equal(lineOf(read, 'its profile entry states the label: '), 'test/verified')
-    assert.match(lineOf(read, `proof/verification/${s.offer.face.key}: `)!, /^checks, by verifier\.forest\.foundation's face key, profile id \S+$/)
+    assert.match(lineOf(read, "by verifier.forest.foundation's face key: ")!, new RegExp(`^checks, profile id \\S+ \\(proof/verification/${s.offer.face.key}\\)$`))
+    assert.ok(!read.some((l) => l.startsWith('by a key this page does not trust')), read.join('\n'))
 
-    // A run that did not finish on this device: its mark left. The next proves on one thread, for good.
+    // The mark found set: the next run proves on one thread, and the mark stays.
     await page.fill('#verified-label', 'test/verified-2')
     await s.hosts.gift(lineOf(await runStep(page, 'verified-start', true), 'folder id: ')!)
     await runStep(page, 'verified-start')
-    await page.evaluate(() => localStorage.setItem('forest-test/proving', 'under way'))
+    await page.evaluate(() => localStorage.setItem('forest-test/proving', 'set'))
     workers.length = 0
     const marked = await runStep(page, 'verified-make')
-    assert.equal(lineOf(marked, 'proves on '), '1 thread: a proving run did not finish on this device')
+    assert.equal(lineOf(marked, 'proves on '), '1 thread: a run on several threads did not finish on this device')
     assert.equal(lineOf(marked, 'made and kept: '), `${s.offer.face.key.slice(0, 8)}…`)
     assert.equal(workers.filter((u) => u.startsWith('blob:')).length, 0, 'no thread of snarkjs’s')
-    assert.equal(await markOn(page), 'one thread')
+    assert.equal(await markOn(page), 'set')
   } finally {
+    await stranger.context.close()
     await d.context.close()
     await s.stop()
   }

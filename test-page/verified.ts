@@ -1,15 +1,17 @@
 // The test page's verified profile: a label typed in, whose folder is started, gets its verification
 // proofs, made on this device in the inside's worker and kept in its folder at the hosts in
-// hosts.ts; then they are read back and checked as anyone's app would, from the folder id alone,
-// each by the verifier key it names, said as the verifier in hosts.ts's face, ID or strong key.
+// hosts.ts. Then a folder id, with no passkey, is read as anyone's app would read it: its proofs
+// checked, each said by its key, by name only where the key is one this page trusts, the keys the
+// verifier in hosts.ts offers.
 //
 // Starting a market profile's folder needs credits at its host, which nothing on this page brings
 // yet: the first run's gift goes to the Profiles folder. Until the app buys credits (#71), Start
 // says so when the host refuses, and Make says so when the folder is not started. Start is the
 // browser test's way in: there the host is a stand-in, given credits first.
 //
-// The page keeps one thing for this section: the inside's mark while a proving run is under way
-// (inside/proving.ts), in localStorage, so a run the browser ended proves on one thread from then on.
+// The page keeps one thing for this section: the inside's mark, one bit, set while a run on several
+// threads is under way (inside/threads.ts), in localStorage, so a run the browser ended proves on one
+// thread from then on.
 
 import { folderIdOf } from '@foundationforest/hosts'
 import { mainKey } from '@foundationforest/keys'
@@ -18,10 +20,9 @@ import {
   type Mark,
   NotStarted,
   NotTaken,
-  type Offer,
-  ONE_THREAD,
   type Shown,
-  UNDER_WAY,
+  type Threads,
+  type Trusted,
   makeVerificationProofs,
   provingThreads,
   readVerificationProofs,
@@ -33,46 +34,57 @@ import { HOSTS, VERIFIER } from './hosts.ts'
 import { SETUPS } from './setups.ts'
 import { $, type Steps, button } from './steps.ts'
 
-/** Where the mark is kept. */
+/** Where the mark is kept: there or not. */
 const MARK_AT = 'forest-test/proving'
 
 /** The inside's mark, in this browser's local storage. */
 const mark: Mark = {
-  kept: () => localStorage.getItem(MARK_AT),
-  keep: (text) => (text === null ? localStorage.removeItem(MARK_AT) : localStorage.setItem(MARK_AT, text)),
+  isSet: () => localStorage.getItem(MARK_AT) !== null,
+  set: (on) => (on ? localStorage.setItem(MARK_AT, 'set') : localStorage.removeItem(MARK_AT)),
 }
 
 const NO_CREDITS = "starting a market profile's folder needs credits at its host, which this page cannot buy yet (#71)"
 const short = (text: string) => `${text.slice(0, 8)}…`
-const labelOf = () => $<HTMLInputElement>('verified-label').value
 
 /** The label typed in, refused when empty: the Profiles folder shows no verification proof. */
 function marketLabel(): string {
-  const label = labelOf()
+  const label = $<HTMLInputElement>('verified-label').value
   if (label === '') throw new Error('Type a label: the Profiles folder, the empty label, shows no verification proof.')
   return label
+}
+
+/** The folder id of `label`, said and put where Read takes it. */
+async function folderOf(steps: Steps, seed: Uint8Array, label: string): Promise<string> {
+  const folder = folderIdOf((await mainKey(seed, label)).publicKey)
+  steps.say(`folder id: ${folder}`)
+  $<HTMLInputElement>('verified-folder').value = folder
+  return folder
+}
+
+const WHY: Record<Threads['why'], string> = {
+  unfinished: 'a run on several threads did not finish on this device',
+  memory: 'the browser says this device has less than 4 GB of memory',
+  cores: 'up to four, never more than the cores',
 }
 
 /** Why a run takes the threads it does, as the inside's rule reads this device. */
 function threadsLine(): string {
   const device = thisDevice()
-  const kept = mark.kept()
-  const threads = provingThreads(kept, device)
-  const why =
-    kept === ONE_THREAD || kept === UNDER_WAY
-      ? 'a proving run did not finish on this device'
-      : device.memory !== undefined && device.memory <= 4
-        ? 'the browser says this device has 4 GB of memory or less'
-        : 'up to four, never more than the cores'
-  return `cores: ${device.cores}, memory: ${device.memory === undefined ? 'not told' : `${device.memory} GB`}, mark: ${kept ?? 'none'}\nproves on ${threads} thread${threads === 1 ? '' : 's'}: ${why}`
+  const { threads, why } = provingThreads(mark.isSet(), device)
+  return `cores: ${device.cores}, memory: ${device.memory === undefined ? 'not told' : `${device.memory} GB`}, mark: ${mark.isSet() ? 'set' : 'not set'}\nproves on ${threads} thread${threads === 1 ? '' : 's'}: ${WHY[why]}`
 }
 
-/** A proof as a reader's check says it: by which key of the verifier, or not. */
-function shownLine({ path, checked }: Shown, offer: Offer | undefined): string {
-  if (!checked) return `${path}: does not check`
-  if ('unknownVersion' in checked) return `${path}: version ${checked.unknownVersion}, which this app does not know`
-  const kind = offer && (['face', 'id', 'strong'] as const).find((k) => offer[k].key === checked.key)
-  return `${path}: checks, by ${kind ? `${offer.name}'s ${kind} key` : `a key this page does not know, ${short(checked.key)}`}, profile id ${checked.profileId}`
+/** The keys this page trusts: the verifier's in hosts.ts, as it offers them, each named by this page. */
+async function trustedKeys(): Promise<Trusted[]> {
+  const offer = await readVerifier(VERIFIER)
+  return (['face', 'id', 'strong'] as const).map((kind) => ({ key: offer[kind].key, name: `${offer.name}'s ${kind} key` }))
+}
+
+/** A proof as the reader's check says it: by whom first, a key this page does not trust before anything else. */
+function shownLine({ path, key, checks, profileId, unknownVersion, trusted }: Shown): string {
+  const by = trusted === null ? `by a key this page does not trust, ${short(key)}` : `by ${trusted}`
+  const what = checks ? `checks, profile id ${profileId}` : unknownVersion ? `version ${unknownVersion}, which this app does not know` : 'does not check'
+  return `${by}: ${what} (${path})`
 }
 
 export type Seeds = {
@@ -85,10 +97,9 @@ export function verifiedProfile({ withSeed }: Seeds): void {
   button('verified-start', 'verified-start-out', (steps: Steps) =>
     withSeed(async (seed) => {
       const label = marketLabel()
-      const main = await mainKey(seed, label)
-      steps.say(`folder id: ${folderIdOf(main.publicKey)}`)
+      await folderOf(steps, seed, label)
       try {
-        await steps.time(`start its folder at ${HOSTS.join(', ')}`, () => startFolder(main, label, { hosts: HOSTS }))
+        await steps.time(`start its folder at ${HOSTS.join(', ')}`, async () => startFolder(await mainKey(seed, label), label, { hosts: HOSTS }))
         steps.say('started')
       } catch (err) {
         if (err instanceof NotTaken) steps.say(`not started: ${NO_CREDITS}`)
@@ -100,11 +111,13 @@ export function verifiedProfile({ withSeed }: Seeds): void {
   button('verified-make', 'verified-make-out', (steps: Steps) =>
     withSeed(async (seed) => {
       const label = marketLabel()
+      await folderOf(steps, seed, label)
       steps.say(threadsLine())
       try {
         const made = await steps.time('make and keep its verification proofs', () => makeVerificationProofs(seed, label, HOSTS, { setup: SETUPS.verification, mark, profiles: HOSTS }))
         steps.say(`made and kept: ${made.made.length ? made.made.map(short).join(', ') : 'none'}`)
-        steps.say(`left, as they still check: ${made.left.length ? made.left.map(short).join(', ') : 'none'}`)
+        if (made.made.length) steps.say(`on ${made.threads} thread${made.threads === 1 ? '' : 's'}`)
+        steps.say(`left: ${made.left.length ? made.left.map(short).join(', ') : 'none'}`)
         if (!made.made.length && !made.left.length) steps.say('the Profiles folder keeps no signature: take a check first (the first run)')
         if (made.sent) steps.say(`taken by: ${made.sent.took.join(', ')}`)
       } catch (err) {
@@ -114,16 +127,16 @@ export function verifiedProfile({ withSeed }: Seeds): void {
     }),
   )
 
-  button('verified-read', 'verified-read-out', (steps: Steps) =>
-    withSeed(async (seed) => {
-      const folder = folderIdOf((await mainKey(seed, marketLabel())).publicKey)
-      steps.say(`reads folder ${folder} alone, as anyone's app would`)
-      const offer = await steps.time(`read ${VERIFIER}'s keys`, () => readVerifier(VERIFIER)).catch(() => undefined)
-      const read = await steps.time('read and check its verification proofs', () => readVerificationProofs(folder, HOSTS))
-      steps.say(`its profile entry states the label: ${read.label ?? 'none, the folder is closed'}`)
-      if (!read.proofs.length) steps.say('it shows no verification proof')
-      for (const shown of read.proofs) steps.say(shownLine(shown, offer))
-      for (const f of read.failed) steps.say(`${f.host} did not answer: ${f.error}`)
-    }),
-  )
+  button('verified-read', 'verified-read-out', async (steps: Steps) => {
+    const folder = $<HTMLInputElement>('verified-folder').value.trim()
+    if (folder === '') throw new Error('Type a folder id, or Start or Make one above.')
+    steps.say(`reads folder ${folder} at ${HOSTS.join(', ')}, with no passkey, as anyone's app would`)
+    const trusted = await steps.time(`read the keys this page trusts, ${VERIFIER}'s`, trustedKeys)
+    const read = await steps.time('read and check its verification proofs', () => readVerificationProofs(folder, HOSTS, trusted))
+    steps.say(`its profile entry states the label: ${read.label ?? 'none, the folder is closed'}`)
+    if (!read.proofs.length) steps.say('it shows no verification proof')
+    for (const shown of read.proofs) steps.say(shownLine(shown))
+    for (const f of read.failed) steps.say(`${f.host} did not answer: ${f.error}`)
+    if (read.held.length) steps.say(`also held at, not asked: ${read.held.join(', ')}`)
+  })
 }

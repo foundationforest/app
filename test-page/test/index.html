@@ -69,7 +69,7 @@
     <pre id="run-forget-out"></pre>
 
     <h2>A verified profile</h2>
-    <p>For a label whose folder is started: a verification proof for each verifier key a check signed for you, made on this device for that folder and kept there; then read back and checked as anyone's app would. Starting a profile's folder needs credits at its host, which this page cannot buy yet.</p>
+    <p>For a label whose folder is started: a verification proof for each verifier key a check signed for you, made on this device for that folder and kept there. Then any folder id read with no passkey, as anyone's app would: each proof checked, and named only by a key this page trusts. Starting a profile's folder needs credits at its host, which this page cannot buy yet.</p>
     <label for="verified-label">Label</label>
     <input id="verified-label" value="test/verified" autocomplete="off" autocapitalize="none" spellcheck="false" />
 
@@ -79,7 +79,10 @@
     <button id="verified-make">Make and keep its verification proofs</button>
     <pre id="verified-make-out"></pre>
 
-    <button id="verified-read">Read its verification proofs back and check each</button>
+    <label for="verified-folder">Folder id</label>
+    <input id="verified-folder" autocomplete="off" autocapitalize="none" spellcheck="false" />
+
+    <button id="verified-read">Read this folder's verification proofs and check each</button>
     <pre id="verified-read-out"></pre>
 
     <script type="module" src="/main.ts"></script>
