@@ -1,0 +1,280 @@
+// The checks (inside/checks.ts), against the verifier on loopback with its own stand-ins for Didit
+// and Stripe (test/verifier.ts), beside the host (test/host.ts), which takes the verifier's gifts.
+// The face path and the ID path, each kept between steps as plain JSON, as across a reload; a gift
+// redeemed into the Profiles folder's balance before the folder exists, only at a host named as the
+// person's, and the folder then started with it; a check's signatures kept locked there in one
+// write, their standard fields alone, and read back by a second device; face_kept, answered by what
+// the verifier holds; deleting a face and undoing it; the gift's refusals; and every answer the
+// inside cannot use refused: another name, a page that is not https, a missing field, a valid
+// signature for another number, under another name or by another key. After each test, every
+// profile entry the inside sent goes through the standard's own checks (test/world.ts,
+// checkEverySent).
+
+import assert from 'node:assert/strict'
+import { after, afterEach, before, test } from 'node:test'
+import { type Body, folderIdOf, readAll } from '@foundationforest/hosts'
+import { newSeed, verifierNumber } from '@foundationforest/keys'
+import { type VerifierKey, checkSignature, signPerson, signaturePath, verifierKey } from '@foundationforest/verifiers'
+
+import {
+  BAD_ANSWER,
+  HostSaid,
+  NotStarted,
+  NotTaken,
+  type Offer,
+  type Reach,
+  VerifierSaid,
+  type VerifierSignature,
+  cancelIdCheck,
+  deleteFace,
+  finishFaceCheck,
+  finishIdCheck,
+  keepSignatures,
+  keptSignatures,
+  numberAt,
+  openFaceCheck,
+  openIdCheck,
+  payIdCheck,
+  readVerifier,
+  redeemGift,
+  startFolder,
+  undoDeleteFace,
+  verifierHolds,
+  writeEntries,
+} from '../inside/index.ts'
+import { type Hosts, startHosts } from './host.ts'
+import { APP_ORIGIN, VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from './verifier.ts'
+import { type Log, checkEverySent, entriesSent, newMain, reachOf } from './world.ts'
+
+let hosts: Hosts
+let verifier: Verifier
+let host: string
+let offer: Offer
+let faceKey: VerifierKey
+before(async () => {
+  const secret = await verifierSecret()
+  faceKey = secret.faceKey
+  hosts = await startHosts(1, [secret.sponsor])
+  host = hosts.origins[0]!
+  verifier = await startVerifier(secret, host)
+  offer = await readVerifier(verifier.address, { name: VERIFIER_NAME })
+})
+after(async () => {
+  await verifier.stop()
+  await hosts.stop()
+})
+afterEach(checkEverySent)
+
+/** A credit, in the millionths a balance counts. */
+const CREDIT = 1_000_000
+const HOUR = 3_600_000
+const RETURN_URL = `${APP_ORIGIN}/checks`
+
+/** What the caller keeps between steps, through a reload: plain JSON. */
+const reloaded = <T>(kept: T): T => JSON.parse(JSON.stringify(kept))
+/** The verifier's refusal by this code. */
+const said = (code: string) => (err: unknown) => err instanceof VerifierSaid && err.code === code
+/** A signature as the verifier gives it back later: without its facts list. */
+const bare = ({ factList: _, ...signature }: VerifierSignature): VerifierSignature => signature
+
+/** A verifier that answers wrongly: its answer to `path` changed by `change` on the way. */
+const lying = (path: string, change: (said: Record<string, unknown>) => unknown): Reach => ({
+  fetch: async (input, init) => {
+    const res = await fetch(input, init)
+    if (new URL(String(input)).pathname !== path) return res
+    return new Response(JSON.stringify(change(await res.json())), { status: res.status, headers: { 'content-type': 'application/json' } })
+  },
+})
+
+/**
+ * Valid signatures that are not this person's at this verifier, each wrong in one way only: for
+ * another person's number, under another name (signed by the verifier's own face key), and by a key
+ * that is not the verifier's.
+ */
+async function forged(seed: Uint8Array, like: VerifierSignature): Promise<Record<string, VerifierSignature>> {
+  const number = BigInt(await numberAt(seed, offer))
+  const facts = BigInt(like.facts)
+  const made = {
+    'another number': signPerson(faceKey, { name: offer.name, number: BigInt(await numberAt(newSeed(), offer)), facts }),
+    'another name': signPerson(faceKey, { name: 'another.verifier.example', number, facts }),
+    'another key': signPerson(verifierKey(crypto.getRandomValues(new Uint8Array(32))), { name: offer.name, number, facts }),
+  }
+  for (const s of Object.values(made)) assert.ok(checkSignature(s), 'each checks: only whose it is is wrong')
+  return made
+}
+
+/** The requests in `sent` that wrote signatures. */
+const signatureWrites = (sent: Log) => sent.filter((r) => entriesSent([r]).some((e) => e.fields.path.startsWith('signature/')))
+
+/** A face check opened and approved for a new person: their seed and the check. */
+async function approved(at: Verifier = verifier, on: Offer = offer) {
+  const seed = newSeed()
+  const { check } = await openFaceCheck(seed, on)
+  at.face(check.sessionId, `person-${check.sessionId}`)
+  return { seed, check }
+}
+
+test('what a verifier offers: its name, its keys and their facts, its texts, the strong way’s countries, and its gifts at its host', async () => {
+  assert.equal(offer.address, verifier.address)
+  assert.equal(offer.name, VERIFIER_NAME)
+  for (const key of [offer.face.key, offer.id.key, offer.strong.key]) assert.match(key, /^[0-9a-f]{64}$/)
+  assert.deepEqual(offer.face.facts, ['model', 'embedding'])
+  for (const text of [offer.face.consent, offer.face.deletion, offer.consent, offer.agree, offer.id.cancelRight, offer.recipe]) assert.ok(text.length > 20 || text === offer.agree)
+  assert.equal(offer.id.forSale, true)
+  assert.deepEqual(offer.strong.ways.find((w) => w.country === 'ARG'), { country: 'ARG', register: 'arg_renaper' })
+  assert.deepEqual(offer.gift && { host: offer.gift.host, face: offer.gift.face, id: offer.gift.id }, { host, face: 10, id: 100 })
+  await assert.rejects(readVerifier('ftp://verifier.example'), /origin/)
+})
+
+test('a verifier is taken only under its address’s host or the name the caller expects', async () => {
+  // At loopback its name is neither its address's host nor, here, the name expected.
+  await assert.rejects(readVerifier(verifier.address), said(BAD_ANSWER))
+  await assert.rejects(readVerifier(verifier.address, { name: 'verifier.forest.foundation' }), said(BAD_ANSWER))
+  await assert.rejects(readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', (s) => ({ ...s, name: 'verifier.forest.foundation' }))), said(BAD_ANSWER), 'another verifier’s name')
+})
+
+test('the number at a verifier is the standard’s, from the seed and the verifier’s name, in decimal', async () => {
+  const seed = newSeed()
+  assert.equal(await numberAt(seed, offer), (await verifierNumber(seed, offer.name)).toString())
+  assert.notEqual(await numberAt(seed, offer), await numberAt(seed, { name: 'another.verifier.example' }))
+})
+
+test('the face path: a gift redeemed before the Profiles folder exists starts it, and the signature kept there is read back by a second device', async () => {
+  const seed = newSeed()
+  const main = await newMain('', seed)
+  const { reach, sent } = reachOf()
+
+  const opened = await openFaceCheck(seed, offer)
+  assert.match(opened.url, /^https:\/\//, 'the page the person goes to')
+  const check = reloaded(opened.check)
+  verifier.face(check.sessionId, 'ada', 'In Progress')
+  await assert.rejects(finishFaceCheck(seed, offer, check), said('not_approved'), 'not done yet: ask again')
+  verifier.face(check.sessionId, 'ada')
+  const done = await finishFaceCheck(seed, offer, check)
+  assert.equal(done.signature.key, offer.face.key)
+  assert.equal(done.signature.number, await numberAt(seed, offer))
+  assert.deepEqual(done.signature.factList?.map((f) => f.name), offer.face.facts, 'with its facts list')
+  assert.deepEqual(await finishFaceCheck(seed, offer, reloaded(check)), done, 'asked again within the hour: the same signature, the same ticket')
+  const gift = done.gift
+  assert.ok(gift && 'ticket' in gift && gift.host === host)
+
+  // With no credits the host takes no start (another reach: a device that tried, alone).
+  await assert.rejects(startFolder(main, '', { hosts: [host] }, reachOf().reach), NotTaken)
+  await assert.rejects(redeemGift(seed, gift, ['https://host.forest.foundation'], reach), /not one of the person's hosts/, 'only at a host named as the person’s')
+  assert.equal(await redeemGift(seed, gift, [host], reach), 10 * CREDIT, 'into the balance of a folder not yet started')
+  assert.equal(await redeemGift(seed, gift, [host], reach), 0, 'redeemed before, as when the answer was lost')
+  await assert.rejects(keepSignatures(seed, offer, [done.signature], [host], reach), NotStarted, 'kept only once the folder is started')
+  await startFolder(main, '', { hosts: [host] }, reach)
+
+  for (const [how, signature] of Object.entries(await forged(seed, done.signature))) {
+    await assert.rejects(keepSignatures(seed, offer, [done.signature, signature], [host], reach), /^Error: Not kept/, `${how}: refused, and nothing of the check kept`)
+  }
+  assert.equal(signatureWrites(sent).length, 0)
+  const [path] = await keepSignatures(seed, offer, [{ ...done.signature, addedByTheVerifier: 'not kept' }], [host], reach)
+  assert.match(path!, /^signature\/[0-9a-f]{32}$/)
+
+  const second = reachOf().reach
+  assert.deepEqual(await keptSignatures(seed, [host], second), [{ path, signature: done.signature }], 'a second device reads it back, with its list, its standard fields alone')
+  assert.deepEqual(await keepSignatures(seed, offer, [done.signature], [host], second), [path], 'kept already: not written again')
+  const held = (await readAll(host, { folder: folderIdOf(main.publicKey) })).entries.filter((e) => e.fields.path.startsWith('signature/'))
+  assert.equal(held.length, 1)
+  assert.ok(held[0]!.fields.locked !== undefined && held[0]!.fields.body === undefined, 'locked: the host reads none of it')
+
+  // One for another number, written there by some other app, is not read back as the person's.
+  await writeEntries(main, [{ path: signaturePath(), body: (await forged(seed, done.signature))['another number'] as unknown as Body, locked: true }], [host], reach)
+  assert.deepEqual(await keptSignatures(seed, [host], second), [{ path, signature: done.signature }])
+
+  const holds = await verifierHolds(seed, offer)
+  assert.deepEqual(holds, { face: bare(done.signature), id: [], strong: [], faceTriesLeft: 0, deletion: null })
+  await assert.rejects(openFaceCheck(seed, offer), said('face_tries_used'))
+})
+
+test('the ID path: paid, opened, finished with a face and an ID signature and its gift; face_kept answered by what the verifier holds; a face deleted and undone; a payment cancelled', async () => {
+  const seed = newSeed()
+  const main = await newMain('', seed)
+  const { reach, sent } = reachOf()
+
+  const paid = await payIdCheck(seed, offer, { returnUrl: RETURN_URL })
+  assert.match(paid.url, /^https:\/\//, 'Stripe’s own page, which sends the person back to the return address')
+  await assert.rejects(openIdCheck(offer, reloaded(paid.check), { way: 'photo', country: 'GBR' }), said('not_paid'))
+  verifier.pay(paid.check.payment)
+  const opened = await openIdCheck(offer, reloaded(paid.check), { way: 'photo', country: 'GBR' })
+  const check = reloaded(opened.check)
+  verifier.id(check.sessionId!, 'grace')
+  const done = await finishIdCheck(seed, offer, check)
+  assert.equal(done.id?.key, offer.id.key)
+  assert.equal(done.face?.key, offer.face.key, 'a face signature beside it: the number held none')
+  assert.equal(done.strong, null)
+  assert.ok(done.id.factList?.some((f) => f.name === 'confirmed_by' && f.value === 'photo'))
+  const gift = done.gift
+  assert.ok(gift && 'ticket' in gift)
+
+  assert.equal(await redeemGift(seed, gift, [host], reach), 100 * CREDIT)
+  await startFolder(main, '', { hosts: [host] }, reach)
+  // The check's two signatures in one write, the face signature as a device that lost the answer
+  // would get it back, without its list; then the answer's, with it, takes its path.
+  const [idPath, facePath] = await keepSignatures(seed, offer, [done.id, bare(done.face)], [host], reach)
+  assert.equal(signatureWrites(sent).length, 1, 'one write')
+  assert.deepEqual(await keepSignatures(seed, offer, [done.face], [host], reach), [facePath])
+  const kept = await keptSignatures(seed, [host], reachOf().reach)
+  assert.deepEqual(new Map(kept.map((k) => [k.path, k.signature])), new Map([[idPath, done.id], [facePath, done.face]]))
+
+  // An hour on, the verifier's provider keeps the face: no face check, and the face signature comes from what the verifier holds.
+  verifier.later(HOUR + 60_000)
+  await verifier.sweep()
+  await assert.rejects(openFaceCheck(seed, offer), said('face_kept'))
+  const holds = await verifierHolds(seed, offer)
+  assert.deepEqual(holds.face, bare(done.face))
+  assert.deepEqual(holds.id, [bare(done.id)])
+  assert.deepEqual(await keepSignatures(seed, offer, [holds.face!], [host], reach), [facePath], 'kept already, with its list')
+
+  const deletion = await deleteFace(seed, offer)
+  assert.equal(deletion.state, 'requested')
+  assert.deepEqual((await verifierHolds(seed, offer)).deletion, deletion)
+  assert.deepEqual(await undoDeleteFace(seed, offer), { state: 'undone' })
+  await assert.rejects(undoDeleteFace(seed, offer), said('nothing_to_undo'))
+
+  const other = await payIdCheck(seed, offer, { returnUrl: RETURN_URL })
+  verifier.pay(other.check.payment)
+  await cancelIdCheck(offer, other.check)
+  await assert.rejects(openIdCheck(offer, other.check, { way: 'photo', country: 'GBR' }), (err) => err instanceof VerifierSaid && err.status === 402)
+})
+
+test('an answer the inside cannot use is refused as bad_answer: a missing field, a page that is not https, a signature that is not the person’s', async () => {
+  await assert.rejects(openFaceCheck(newSeed(), offer, {}, lying('/face/session', ({ sessionId: _, ...s }) => s)), said(BAD_ANSWER), 'no session')
+  await assert.rejects(openFaceCheck(newSeed(), offer, {}, lying('/face/session', (s) => ({ ...s, url: 'http://verify.example/session' }))), said(BAD_ANSWER), 'not https')
+  await assert.rejects(payIdCheck(newSeed(), offer, { returnUrl: RETURN_URL }, lying('/id/payment', ({ payment: _, ...s }) => s)), said(BAD_ANSWER), 'no payment')
+  const { seed, check } = await approved()
+  await assert.rejects(finishFaceCheck(seed, offer, check, lying('/face/signature', ({ signature: _, ...s }) => s)), said(BAD_ANSWER), 'no signature')
+
+  const done = await finishFaceCheck(seed, offer, check)
+  for (const [how, signature] of Object.entries(await forged(seed, done.signature))) {
+    await assert.rejects(finishFaceCheck(seed, offer, check, lying('/face/signature', (s) => ({ ...s, signature }))), said(BAD_ANSWER), `finished with ${how}`)
+    await assert.rejects(verifierHolds(seed, offer, lying('/signature', (s) => ({ ...s, face: signature }))), said(BAD_ANSWER), `held, with ${how}`)
+  }
+  await assert.rejects(verifierHolds(seed, offer, lying('/signature', (s) => ({ ...s, id: [s.face] }))), said(BAD_ANSWER), 'its face signature given as an ID one: another key than its kind’s')
+
+  const gift = done.gift as { host: string; ticket: string; salt: string }
+  const noCredits: Reach = { fetch: async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }) }
+  await assert.rejects(redeemGift(seed, gift, [host], noCredits), (err) => err instanceof HostSaid && err.code === BAD_ANSWER, 'a host that took it and said no credits')
+})
+
+test('the gift’s refusals: another reference within the hour is given; a verifier giving 0 credits gives none', async () => {
+  const { seed, check } = await approved()
+  const done = await finishFaceCheck(seed, offer, check)
+  assert.ok(done.gift && 'ticket' in done.gift)
+  const again = await finishFaceCheck(seed, offer, { ...check, salt: '11111111111111111111111111111111' })
+  assert.deepEqual(again.signature, done.signature, 'a gift never holds back the signature')
+  assert.deepEqual(again.gift, { error: 'given' })
+
+  const stingy = await startVerifier(await verifierSecret(), host, { FACE_CREDITS: '0' })
+  try {
+    const at = await readVerifier(stingy.address, { name: VERIFIER_NAME })
+    const other = await approved(stingy, at)
+    const none = await finishFaceCheck(other.seed, at, other.check)
+    assert.equal(none.signature.key, at.face.key)
+    assert.deepEqual(none.gift, { error: 'no_gift' })
+  } finally {
+    await stingy.stop()
+  }
+})

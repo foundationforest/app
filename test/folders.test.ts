@@ -1,4 +1,4 @@
-// The folders (inside/folders.ts), against host-next on loopback (test/host-next.ts): starting,
+// The folders (inside/folders.ts), against the host on loopback (test/host.ts): starting,
 // reading, writing, ending a handed key, closing and starting again; every profile entry built on
 // every copy the hosts hold, three made apart too; two devices at once, ending with every host
 // holding the same profile entry; a host the folder names that does not answer, or answers with a
@@ -30,7 +30,7 @@ import {
   whose,
   writeEntries,
 } from '../inside/index.ts'
-import { type Hosts, startHosts } from './host-next.ts'
+import { type Hosts, startHosts } from './host.ts'
 import { checkEverySent, checked, entriesSent, newMain, reachOf } from './world.ts'
 
 let hosts: Hosts
