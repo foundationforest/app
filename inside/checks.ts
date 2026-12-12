@@ -47,9 +47,9 @@ export { HostSaid } from '../host/client.ts'
 export { type VerifierSignature } from '@foundationforest/verifiers'
 
 /**
- * The standard's verifiers package, loaded when a signature is first checked or kept. It compiles
- * WebAssembly as it loads (snarkjs's blake2b, for its proofs), which the page's CSP refuses, so a
- * page that checks nothing loads none of it.
+ * The standard's verifiers package, loaded when a signature is first checked or kept. It brings
+ * snarkjs and compiles WebAssembly as it loads (snarkjs's blake2b, for its proofs), so a page that
+ * checks nothing loads none of it.
  */
 const verifiers = () => import('@foundationforest/verifiers')
 

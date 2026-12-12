@@ -2,7 +2,7 @@
   "name": "@forest/app",
   "version": "0.0.0",
   "private": true,
-  "description": "The Forest app, being rebuilt on the new standards: so far its inside, getting in with a passkey, the 15-minute hold, the 24 words, the keys of a profile, its folder at its hosts, the backup and the checks at a verifier with their gift of credits, and a bare test page that shows them working on a phone.",
+  "description": "The Forest app, being rebuilt on the new standards: so far its inside, getting in with a passkey, the 15-minute hold, the 24 words, the keys of a profile, its folder at its hosts, the backup and the checks at a verifier with their gift of credits, a bare test page that shows them working on a phone, and a page that makes and times every proof on the device.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -18,6 +18,7 @@
     "@cloudflare/privacypass-ts": "0.9.0",
     "@foundationforest/conversations": "file:standard/conversations",
     "@foundationforest/hosts": "file:standard/hosts",
+    "@foundationforest/indexes": "file:standard/indexes",
     "@foundationforest/keys": "file:standard/keys",
     "@foundationforest/verifiers": "file:standard/verifiers",
     "@scure/base": "2.4.0"

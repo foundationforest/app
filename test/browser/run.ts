@@ -34,8 +34,12 @@
 //    made, the same as Node makes, and its ticket redeemed at the test host on loopback
 //    (test/host.ts), and one piece request built from that host's directory, so Privacy Pass and
 //    its sjcl are seen to run in a browser.
+// 13. The proofs page, at localhost: one run, in its worker, makes each proof once and checks it,
+//    each setup file fetched once from /setups/, while the page's own thread stays free; the block
+//    it shows is what Copy copies.
 // Throughout, the pages send no request but GETs, nothing leaves this machine, and the CSP refuses
-// nothing; the client's own context, 12, posts to the test host on loopback alone.
+// nothing, in the proofs' worker either; the client's own context, 12, posts to the test host on
+// loopback alone.
 
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
@@ -439,6 +443,50 @@ test('the host’s client runs in Chromium: a gift’s reference made and its ti
     await context.close()
     await hosts.stop()
   }
+})
+
+test('the proofs page makes each proof once in its worker and checks it, each setup file fetched once, the page alive throughout', async () => {
+  // At localhost: Chromium gives no crypto.subtle to the worker of an origin only taken as secure by
+  // its flag, as app.forest.foundation is here; on the real https address it does.
+  const { page, context } = device
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: at('localhost', '') })
+  await page.goto(at('localhost', '/test/proofs'))
+  assert.equal(await page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
+  const requested = sent.length
+  await page.click('#run')
+
+  // While a proof is made, the page's own thread answers at once: the proving is in the worker.
+  await page.waitForFunction(() => /made in: …$/m.test(document.getElementById('out')!.textContent!), undefined, { timeout: 120_000 })
+  const asked = performance.now()
+  await page.evaluate(() => document.getElementById('out')!.textContent)
+  assert.ok(performance.now() - asked < 1000, 'the page answered while a proof was made')
+
+  await page.waitForFunction(() => !(document.getElementById('run') as HTMLButtonElement).disabled, undefined, { timeout: 600_000, polling: 1000 })
+  const lines = (await page.textContent('#out'))!.split('\n')
+  const text = lines.join('\n')
+  assert.ok(!lines.some((l) => /^(ERROR|REFUSED)/.test(l) || l.includes('NOT') || l.endsWith('…')), text)
+  for (const line of ['run 1', 'memory at its most: not told. A browser tells a page its memory only when the page is cross-origin isolated, and this one is not.']) assert.ok(lines.includes(line), `${line}\n${text}`)
+  assert.match(lineOf(lines, 'browser: ')!, /HeadlessChrome/)
+  assert.match(lineOf(lines, 'start a worker and load the proving code: ')!, /^[\d.]+ m?s$/)
+  for (const proof of ['verification proof, kept in a folder', 'verification proof, made for one reader', 'facts proof, one fact shown', 'reports proof, 24 labels in 6 proofs', 'trust proof']) {
+    const at = lines.indexOf(proof)
+    assert.ok(at > 0, `${proof}\n${text}`)
+    const [setup, made, checked] = lines.slice(at + 1, at + 4)
+    if (proof === 'verification proof, made for one reader') assert.equal(setup, '  setup files: fetched above')
+    else assert.match(setup!, /^ {2}setup files: [\d.]+ MB in [\d.]+ m?s: wasm [\d.]+ MB over the network, zkey [\d.]+ MB over the network$/, proof)
+    assert.match(made!, /^ {2}made in: [\d.]+ m?s$/, proof)
+    assert.match(checked!, /^ {2}checked in: [\d.]+ m?s, checked$/, proof)
+  }
+  assert.match(lines.at(-1)!, /^all five proofs, from the worker's start: [\d.]+ m?s, every one checked$/)
+  const setups = sent.slice(requested).filter((r) => new URL(r.slice(4)).pathname.startsWith('/setups/'))
+  assert.equal(setups.length, 8, setups.join('\n'))
+  assert.equal(new Set(setups).size, 8, 'each file once')
+
+  await page.click('#copy')
+  await page.waitForFunction(() => document.getElementById('copy')!.textContent !== 'Copy the times')
+  assert.equal(await page.textContent('#copy'), 'Copied')
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text)
+  for (const line of lines) console.log(`  ${line}`)
 })
 
 test('nothing was written or refused: every request a GET, none leaving this machine but the stand-in host’s, none refused by the CSP', () => {
