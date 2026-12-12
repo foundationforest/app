@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>Forest: proofs test page</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <h1>Forest is being rebuilt. This is a test page.</h1>
+    <p>It makes every proof Forest uses on this device, with throwaway keys made here, and times each step. It writes to no host and keeps nothing. Each button makes them once: on one thread, as the app does, or on every core. Each run adds a column beside the last. The first run downloads about 49 MB of setup files; each run takes a minute or more, and more where the browser reads the memory.</p>
+
+    <button id="one">Make them on one thread</button>
+    <button id="all">Make them on every core</button>
+    <pre id="out"></pre>
+    <button id="copy">Copy the times</button>
+
+    <p><a href="/test">Back to the test page</a></p>
+
+    <script type="module" src="/proofs/main.ts"></script>
+  </body>
+</html>

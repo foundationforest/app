@@ -8,7 +8,8 @@ it. The inside is a TypeScript library that runs in a browser and in Node, on th
 [verifiers](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/verifiers/README.md)
 and [conversations](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/conversations/README.md)
 packages, unchanged, at the commit in `STANDARD`. For now app.forest.foundation shows one line,
-"Forest is being rebuilt for launch.", and a test page at `/test` (The test page).
+"Forest is being rebuilt for launch.", a test page at `/test` (The test page), and a page that makes
+and times every proof on the device, at `/test/proofs` (The proofs page).
 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
 folders, the backup, the checks and conversations. Later parts add proofs, credits, the connector
@@ -350,8 +351,8 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
 - **Any device reads them back** (`keptSignatures`): each entry under `signature/` that opens with
   the seed's folder keys and holds a signature taken as above. Any other is skipped.
 - **The standard's verifiers package is loaded when a signature is first checked,** not with the
-  page: it compiles WebAssembly as it loads (snarkjs's blake2b, for its proofs), which the page's CSP
-  refuses, so a page that checks nothing loads none of it.
+  page: it brings snarkjs, about half a megabyte, and compiles WebAssembly as it loads (snarkjs's
+  blake2b, for its proofs), so a page that checks nothing loads none of it.
 
 **How the app gets the host's client.** The gift's side at the host, and paying in conversations, is
 the host's own client, `host/client/client.ts` in services, unchanged, at the commit in `SERVICES`:
@@ -480,6 +481,9 @@ secret: finding asks for those, making excludes them, and a manager that gives n
 has a kind. A passkey made whose secret did not come back is kept with the kind it was made with. A
 list kept before passkeys had kinds, of bare ids, is left out.
 
+The proofs page keeps nothing itself; the browser keeps the proofs' setup files, 49 MB, in its cache
+for up to a year, as long as it chooses to (The proofs page).
+
 ## Limits
 
 - **A device that knows its passkey shows the browser's window for it.** Chromium refuses a quiet
@@ -531,9 +535,12 @@ list kept before passkeys had kinds, of bare ids, is left out.
   check** (the verifier's Limits).
 - **The host's client is written against services' own pin of the standards** and runs here on
   `STANDARD`'s: the tests run it so, and a move of either pin is checked there.
-- **A page that checks a signature loads the standard's verifiers package, which compiles
-  WebAssembly as it loads:** the page's CSP refuses that today, and the proofs, which run on it,
-  need the CSP to allow it.
+- **The app proves on one thread.** snarkjs works on every core only through workers it starts from
+  a `blob:` URL, which the CSP refuses everywhere but `/test/proofs`, where both are timed (The
+  proofs page).
+- **No browser tells the app its memory, and where Chromium tells `/test/proofs`, it leaves out
+  WebAssembly memory,** where the proofs do most of their work: a proof that runs out of memory shows
+  as the page stopping or reloading (The proofs page).
 
 ## The test page
 
@@ -551,11 +558,75 @@ there when one unlocks. It writes to no host.
 On app.forest.foundation, where the passkeys are the real ones, making one takes a second tap within
 10 seconds, so one stray tap never makes a second passkey.
 
-Their deploy settings are in `vercel.json`: the build; rewrites that serve the test page at `/test`
-and the root at every other path without a dot, so old links land on its one line; and headers,
-among them a strict Content-Security-Policy that lets the pages reach only those hosts, and a
-Cross-Origin-Opener-Policy of `same-origin`, so no other site's window keeps a handle on them. The
-Vercel project builds this repo's root, on Node 24.
+Their deploy settings are in `vercel.json`: the build; rewrites that serve the test page at `/test`,
+the proofs page at `/test/proofs`, and the root at every other path without a dot, so old links land
+on its one line; and headers. Among them: a strict Content-Security-Policy that lets the pages reach
+only their own address and those hosts, compile WebAssembly (`'wasm-unsafe-eval'`, for the proofs)
+but run no `eval`, and start only their own workers; a Cross-Origin-Opener-Policy of `same-origin`,
+so no other site's window keeps a handle on them; and a year's cache for the proofs' setup files.
+`/test/proofs` and the paths under it, its worker among them, have a policy of their own: the same,
+but a worker there may start workers from `blob:` URLs, snarkjs's threads; and a
+Cross-Origin-Embedder-Policy of `require-corp`, which with the opener policy isolates the page, so
+Chromium tells it its memory. Each path matches one of the two rules alone, so nothing turns on how
+Vercel would merge them. The Vercel project builds this repo's root, on Node 24.
+
+### The proofs page
+
+`test/proofs/index.html`, at `/test/proofs` and linked from `/test`, makes every proof Forest uses on
+the device, in the browser, and times it. No passkey, host, verifier or index: it makes what it needs
+with throwaway keys, writes nothing and keeps nothing. Each run is its own worker
+(`test-page/proofs/`), so the page stays alive while it proves. One button makes them on one thread,
+as the app does; the other on every core.
+
+- **A run:** a throwaway verifier key signs for a made-up person, with three facts; from that, a
+  verification proof kept in a folder, one made for one reader, and a facts proof showing one fact.
+  A throwaway index key writes a reports list naming 24 labels and a trust list, about a hundred
+  lines each (`listBytes`), which the app takes in (`readList`); from them, a reports proof, six
+  proofs of four labels in a row, and a trust proof. Each is checked with its own check.
+- **How to read the table:** a row for each step, a column for each run, side by side in the order
+  they ran. "setup files, 6.2 MB" names both files' size; its cell is the time to fetch them and where
+  from: "network", "cache", "part cache", or "not told" where the browser does not say; "above" where
+  the proof uses the files fetched for the one before it, as the one for one reader does. "made in" is
+  the time to make the proof; "checked in" the time to check it, and whether it checked; "JS memory
+  after it", below. "start the worker, load the code" opens each run; "all five, from the worker's
+  start" is the whole run, less the memory readings' waits; "every one checked", yes or NO.
+- **A later run** starts a new worker, as a returning person's visit does, and takes the setup files
+  from the browser's cache where it kept them: its fetch times are a returning person's wait. A
+  browser that did not keep a file, as a private window may not, fetches it again, and the cell says
+  so.
+- **The block** is the page's text, to copy whole: the browser's line, its cores, how the memory is
+  read, and every run.
+- **One thread or every core.** The app proves on one of the device's cores: snarkjs works on all of
+  them only through workers it starts from a `blob:` URL, which the CSP refuses, so the worker takes
+  `Worker` away from its own global and snarkjs proves where it is (`inside/one-thread.ts`). "Make
+  them on every core" leaves `Worker` be, and snarkjs starts a thread for each core. Only
+  `/test/proofs` and the paths under it let a worker do that (`vercel.json`), so the build puts the
+  page's worker there (`vite.config.ts`). In headless Chromium on a 4-core machine, one thread made
+  all five in 43.0 s, every core in 16.0 s.
+- **The memory.** `/test/proofs` is cross-origin isolated, so Chromium's browsers tell it its memory
+  (`measureUserAgentSpecificMemory`); other browsers have no way to, and the block says why. After
+  each proof the worker waits while the page reads it: the page and all its workers, snarkjs's
+  threads among them. Each reading comes at the browser's next garbage collection, often 10 to 20 s
+  later, and no time counts that wait. It counts JavaScript and its buffers, the setup files among
+  them, but not WebAssembly memory, where snarkjs does most of its work: in headless Chromium here,
+  12 to 25 MB after each proof on one thread, while the whole tab's peak was 389 MB; 14 to 27 MB on
+  every core, against 758 MB. So it is the least the proofs hold. A run that runs out of memory
+  shows as the page stopping or reloading.
+
+**The setup files.** Each proof's witness generator (`.wasm`) and proving key (`.zkey`) are the
+standards' own, committed in verifiers/ and indexes/ (`proof/<name>/setup/`) at the commit in
+`STANDARD`, so `./standard.sh` fetches them with the rest. The build takes them from `standard/` as
+they are (`test-page/proofs/setups.ts`) and puts each under `/setups/`, named by its contents, which
+`vercel.json` keeps a year: a new setup comes under a new name. The worker fetches each from there,
+the app's own address, when its proof first needs it. Eight files, 49.0 MB, the first run's
+download:
+
+| Proof | `.wasm` | `.zkey` |
+|---|---|---|
+| Verification, both kinds | 3.0 MB | 3.1 MB |
+| Facts | 3.7 MB | 14.0 MB |
+| Reports | 3.0 MB | 15.8 MB |
+| Trust | 2.5 MB | 3.9 MB |
 
 **The old app's leaving.** The app served here before the rebuild left a service worker on every
 device that opened it. `test-page/public/sw.js` takes its place: when such a device opens any page
@@ -580,6 +651,7 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # host on loopback, with its pieces, and the checks against the
                                # verifier, with its own stand-ins, beside it
 npm run build                  # the root and the test page, into test-page/dist/
-npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, and the
-                               # host's client against the host on loopback
+npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
+                               # host's client against the host on loopback, and each proof made
+                               # and checked on the proofs page, on one thread and on every core
 ```
