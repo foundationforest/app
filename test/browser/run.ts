@@ -9,27 +9,31 @@
 // 1. The key functions: a profile's keys and words made in Chromium are, byte for byte, those Node
 //    makes for the same seeds; a profile entry and a locked entry made on one side check and open on
 //    the other.
-// 2. The test page at app.forest.foundation/test, on a device with no passkey: finding finds none and
-//    makes nothing; one press on Make makes nothing, a second makes one, named Forest; the first
-//    word; the keys for a label, each step
-//    timed; a profile entry and a locked entry built and checked in the page; GET / of the host,
-//    answered here by a stand-in, as no request leaves this machine.
-// 3. Opened again: finding asks for the passkey this device knows, and finds it; Make, pressed twice,
-//    is refused by the manager that keeps it.
+// 2. The test page at app.forest.foundation/test, on a device with no passkey: the line under the two
+//    buttons says none is in use and which to tap; I already use Forest, knowing none, opens the
+//    browser's own window, and with none there the line says nothing happened, and nothing is made;
+//    I'm new here makes one in one tap, named Forest, and the line says it is in use; the first
+//    word; the keys for a label, each step timed; a profile entry and a locked entry built and
+//    checked in the page; GET / of the host, answered here by a stand-in, as no request leaves this
+//    machine.
+// 3. Opened again: I already use Forest asks for the passkey this device knows, and gets it; I'm new
+//    here is refused by the manager that keeps it, and the line says to tap I already use Forest.
 // 4. The empty label, the Profiles folder: no profile id, no spare.
-// 5. At localhost: its own relying party, so that passkey is not found; one made there is named
+// 5. At localhost: its own relying party, so that passkey does not answer; one made there is named
 //    Forest test and gives another seed.
-// 6. Another browser with an empty passkey manager: none found, nothing made.
+// 6. Another browser with an empty passkey manager: none answers, nothing made.
 // 7. The root, and an old link at any depth, show one line and a link to forest.foundation.
 // 8. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
 //    asks the passkey again once 15 minutes pass.
-// 9. One press on Make is forgotten after 10 seconds.
+// 9. With no passkey in use, a step pressed, of the first run or the other checks, shows the line
+//    from the top, pointing at the two buttons, and no error; nothing is asked or made.
 // 10. The old app's leaving: on a device whose root the old app's worker holds, sw.js takes over,
 //    deletes every cache, unregisters itself and reloads the page, which ends with no worker. The
 //    page registers none.
 // 11. A passkey made before the rebuild, its handle 16 bytes, on a device that kept the list #62
-//    kept, of bare ids: the list is left out, and finding says to remove the passkey at the password
-//    manager and make a new one. Nothing is made, nothing dropped.
+//    kept, of bare ids: the list is left out; I already use Forest gets that passkey, and the line
+//    says it is from the old app and no longer works, and to tap I'm new here, which then makes one
+//    in one tap. Nothing dropped.
 // 12. The host's client, as the app has it, in Chromium, in a context of its own: a gift's reference
 //    made, the same as Node makes, and its ticket redeemed at the test host on loopback
 //    (test/host.ts), and one piece request built from that host's directory, so Privacy Pass and
@@ -236,9 +240,14 @@ async function open(host: string, page: Page = device.page, path = '/test'): Pro
   return (await page.textContent('#about'))!.split('\n')
 }
 
-/** What Make says after one press on the app's own host. */
-const AGAIN = 'Tap again to make a new Forest passkey'
-const MAKE = 'Make a new passkey (only if you have none)'
+/** The two lines under the two buttons: where the person stands, and the inside's error name and code. */
+const stood = async (page: Page = device.page) => [await page.textContent('#stand'), await page.textContent('#stand-detail')]
+
+/** The line with no passkey in use; a step pressed then shows it, pointing at the buttons. */
+const NONE = "No passkey in use yet. Tap I already use Forest if you have a Forest passkey, or I'm new here to make one."
+const NONE_STEP = `${NONE} Both are at the top of this page.`
+const NOTHING = "Nothing happened: the window closed with no passkey. Try again, or tap I'm new here if you have no Forest passkey yet."
+const inUse = (lines: string[]) => `Your main passkey is in use (${lineOf(lines, 'passkey id: ')!.split(',')[0]}).`
 
 test('the key functions in Chromium make what Node makes, and entries made on one side check on the other', async () => {
   const { page } = device
@@ -267,26 +276,27 @@ test('the key functions in Chromium make what Node makes, and entries made on on
 /** What the first passkey gave, to compare with later visits. */
 let first: { word: string; folder: string }
 
-test('the test page at app.forest.foundation, on a device with none: nothing found, nothing made; Make, pressed twice, makes one, named Forest', async () => {
+test("the test page at app.forest.foundation, on a device with none: the line says which button to tap; I already use Forest gets none and makes nothing; I'm new here makes one in one tap, named Forest", async () => {
   const about = await open('app.forest.foundation')
   assert.equal(await device.page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
-  for (const line of ['relying party: app.forest.foundation', 'a new passkey is named: Forest', 'looks quietly: true', 'passkeys work here: true', 'passkeys this device knows: 0']) assert.ok(about.includes(line), `${line}\n${about.join('\n')}`)
+  for (const line of ['relying party: app.forest.foundation', 'a new passkey is named: Forest', 'passkeys work here: true', 'passkeys this device knows: 0']) assert.ok(about.includes(line), `${line}\n${about.join('\n')}`)
+  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'Other checks'], 'the order to do things')
+  assert.deepEqual(await stood(), [NONE, ''])
 
-  const found = await press('find', 'passkey')
-  assert.ok(found.includes('knows no passkey: looks quietly'), found.join('\n'))
-  assert.ok(lineOf(found, 'found none quietly'), found.join('\n'))
-  assert.equal(device.made, 0, 'finding made nothing')
+  const none = await press('in-use', 'passkey')
+  assert.ok(none.includes("knows no passkey: the browser's own window"), none.join('\n'))
+  assert.match(lineOf(none, 'ask stopped after ')!, /ms$/)
+  assert.deepEqual(await stood(), [NOTHING, 'NoAnswer'])
+  assert.equal(device.made, 0, 'asking made nothing')
 
-  await device.page.click('#make')
-  assert.equal(await device.page.textContent('#make'), AGAIN)
-  assert.equal(device.made, 0, 'one press made nothing')
-  const made = await press('make', 'passkey')
-  assert.equal(await device.page.textContent('#make'), MAKE)
+  const made = await press('new-here', 'passkey')
+  assert.equal(device.made, 1, 'one tap made one')
   assert.ok(made.includes('made a new passkey, named Forest'), made.join('\n'))
   assert.ok(made.includes('its secret is 32 bytes: ok'))
   assert.match(lineOf(made, 'passkey id: ')!, /, kind: main$/)
   assert.match(lineOf(made, 'unlock: nothing read took ')!, /ms$/, 'a main passkey opens with nothing read')
   assert.deepEqual(await passkeys(), [{ rpId: 'app.forest.foundation', name: 'Forest', shown: 'Forest' }])
+  assert.deepEqual(await stood(), [inUse(made), ''])
 
   const asked = device.asked
   const word = lineOf(await press('word', 'first-word'), 'first word: ')!
@@ -313,19 +323,20 @@ test('the test page at app.forest.foundation, on a device with none: nothing fou
   first = { word, folder }
 })
 
-test('opened again, the page asks for the passkey it knows and finds it; Make is refused, and nothing is made', async () => {
+test("opened again, I already use Forest asks for the passkey this device knows and gets it; I'm new here is refused, the line says to use the one it has, and nothing is made", async () => {
   const about = await open('app.forest.foundation')
   assert.ok(about.includes('passkeys this device knows: 1'), about.join('\n'))
+  assert.deepEqual(await stood(), [NONE, ''])
   const made = device.made
-  const found = await press('find', 'passkey')
+  const found = await press('in-use', 'passkey')
   assert.ok(found.includes('asks for the 1 passkey this device knows'), found.join('\n'))
-  assert.ok(found.includes('found a passkey'), found.join('\n'))
+  assert.ok(found.includes('a passkey answered'), found.join('\n'))
+  assert.deepEqual(await stood(), [inUse(found), ''])
   assert.equal(lineOf(await press('word', 'first-word'), 'first word: '), first.word)
   assert.equal(lineOf(await press('keys', 'keys-out'), 'folder id: '), first.folder)
 
-  await device.page.click('#make')
-  const again = await press('make', 'passkey', { failing: true })
-  assert.ok(again.some((l) => l.startsWith('ERROR SameManager')), again.join('\n'))
+  await press('new-here', 'passkey')
+  assert.deepEqual(await stood(), ['This password manager already keeps your Forest passkey. Tap I already use Forest to use it.', 'SameManager'])
   assert.equal(device.made, made)
   assert.equal((await passkeys()).length, 1)
 })
@@ -342,26 +353,27 @@ test('the empty label is the Profiles folder: no profile id, no spare, no knock 
   assert.ok(entries.includes('it opens to what was locked: ok'), entries.join('\n'))
 })
 
-test('anywhere else the page has passkeys of its own: that one is not found, and a new one is named Forest test and gives another seed', async () => {
+test('anywhere else the page has passkeys of its own: that one does not answer, and a new one is named Forest test and gives another seed', async () => {
   const about = await open('localhost')
   assert.ok(about.includes('relying party: localhost'))
   assert.ok(about.includes('a new passkey is named: Forest test'))
   assert.ok(about.includes('passkeys this device knows: 0'), 'what a device knows is kept per host')
   const made = device.made
-  assert.ok(lineOf(await press('find', 'passkey'), 'found none quietly'))
-  assert.equal(device.made, made, 'finding made nothing')
-  const there = await press('make', 'passkey')
+  assert.ok((await press('in-use', 'passkey')).includes("knows no passkey: the browser's own window"))
+  assert.deepEqual(await stood(), [NOTHING, 'NoAnswer'])
+  assert.equal(device.made, made, 'asking made nothing')
+  const there = await press('new-here', 'passkey')
   assert.ok(there.includes('made a new passkey, named Forest test'), there.join('\n'))
   assert.deepEqual((await passkeys()).find((p) => p.rpId === 'localhost'), { rpId: 'localhost', name: 'Forest test', shown: 'Forest test' })
   assert.notEqual(lineOf(await press('keys', 'keys-out'), 'folder id: '), first.folder)
 })
 
-test('another browser, its passkey manager empty, as a private window is: none found, nothing made', async () => {
+test('another browser, its passkey manager empty, as a private window is: none answers, nothing made', async () => {
   const other = await newDevice()
   try {
     await open('app.forest.foundation', other.page)
-    const found = await press('find', 'passkey', { page: other.page })
-    assert.ok(lineOf(found, 'found none quietly'), found.join('\n'))
+    await press('in-use', 'passkey', { page: other.page })
+    assert.deepEqual(await stood(other.page), [NOTHING, 'NoAnswer'])
     assert.equal(other.made, 0)
     assert.deepEqual(await passkeys(other), [])
   } finally {
@@ -380,7 +392,7 @@ test('the root, and an old link at any depth, shows one line and a link to fores
   for (const path of ['/', '/message?to=someone', '/id', '/ai-apps/connect', '/test/more']) assert.deepEqual(await openRoot(device.page, path), ROOT, path)
 })
 
-test('a passkey made before the rebuild, on a device that kept the list #62 kept: the list is left out, and finding says to remove the passkey and make a new one', async () => {
+test("a passkey made before the rebuild, on a device that kept the list #62 kept: the list is left out; the line says it is from the old app and to tap I'm new here, which then makes one", async () => {
   const d = await newDevice()
   try {
     const id = crypto.getRandomValues(new Uint8Array(16))
@@ -393,10 +405,17 @@ test('a passkey made before the rebuild, on a device that kept the list #62 kept
     await d.page.evaluate((id) => localStorage.setItem('forest-test/passkeys', JSON.stringify([id])), Buffer.from(id).toString('base64url'))
     const about = await open('app.forest.foundation', d.page)
     assert.ok(about.includes('passkeys this device knows: 0'), about.join('\n'))
-    const found = await press('find', 'passkey', { failing: true, page: d.page })
-    assert.ok(found.includes('ERROR MadeBeforeRebuild: This passkey was made before the rebuild. Remove it at your password manager, then make a new one.'), found.join('\n'))
+    const old = await press('in-use', 'passkey', { page: d.page })
+    assert.ok(old.includes("knows no passkey: the browser's own window"), old.join('\n'))
+    assert.deepEqual(await stood(d.page), ["This passkey is from the old app and no longer works. Tap I'm new here to make a new one.", 'MadeBeforeRebuild'])
     assert.equal(d.made, 0, 'nothing made')
     assert.equal((await passkeys(d)).length, 1, 'nothing dropped')
+
+    const made = await press('new-here', 'passkey', { page: d.page })
+    assert.equal(d.made, 1, 'one tap made one')
+    assert.deepEqual(await stood(d.page), [inUse(made), ''])
+    assert.match(lineOf(await press('word', 'first-word', { page: d.page }), 'first word: ')!, /^[a-z]+$/)
+    assert.equal((await passkeys(d)).length, 2, 'the old one is not dropped')
   } finally {
     await d.context.close()
   }
@@ -406,7 +425,7 @@ test('the seed is held 15 minutes, then the passkey is asked again', async () =>
   const { page } = device
   await page.clock.install()
   await open('app.forest.foundation')
-  await press('find', 'passkey')
+  await press('in-use', 'passkey')
   const asked = device.asked
   assert.equal(lineOf(await press('word', 'first-word'), 'first word: '), first.word)
   await page.clock.runFor(HOLD_MS - 60_000)
@@ -417,16 +436,22 @@ test('the seed is held 15 minutes, then the passkey is asked again', async () =>
   assert.equal(device.asked, asked + 1, 'dropped: the passkey asked again')
 })
 
-test('one press on Make is forgotten after 10 seconds, and nothing is made', async () => {
-  const { page } = device
-  const made = device.made
-  await page.click('#make')
-  assert.equal(await page.textContent('#make'), AGAIN)
-  await page.clock.runFor(9_000)
-  assert.equal(await page.textContent('#make'), AGAIN)
-  await page.clock.runFor(1_000)
-  assert.equal(await page.textContent('#make'), MAKE)
-  assert.equal(device.made, made)
+test('with no passkey in use, a step pressed, of the first run or the other checks, shows the line that points at the two buttons, and no error', async () => {
+  const d = await newDevice()
+  try {
+    await open('app.forest.foundation', d.page)
+    for (const [button, out] of [
+      ['run-finish', 'run-finish-out'],
+      ['run-show', 'run-show-out'],
+      ['word', 'first-word'],
+    ] as const) {
+      assert.deepEqual(await press(button, out, { page: d.page }), [NONE_STEP], button)
+    }
+    assert.deepEqual(await stood(d.page), [NONE, ''])
+    assert.deepEqual([d.asked, d.made], [0, 0], 'nothing asked, nothing made')
+  } finally {
+    await d.context.close()
+  }
 })
 
 test('the old app leaves: a root its worker holds is reloaded with no worker, no cache and no registration', async () => {
@@ -608,12 +633,11 @@ async function services() {
   }
 }
 
-/** A device with a passkey made on the test page at `host`: on the app's own host, Make takes two presses. */
+/** A device with a passkey made on the test page at `host`, with I'm new here. */
 async function withPasskey(host: string) {
   const d = await newDevice()
   await open(host, d.page)
-  if (host === 'app.forest.foundation') await d.page.click('#make')
-  await press('make', 'passkey', { page: d.page })
+  await press('new-here', 'passkey', { page: d.page })
   return d
 }
 

@@ -24,12 +24,11 @@ and the screens.
 - **Passkeys belong to the page's own host.** On `app.forest.foundation` the relying party is named
   "Forest". Anywhere else a passkey is made for that host and the relying party is named "Forest
   test", so it is never taken for the real one. Only a backup's user name adds "backup" and the day.
-- **One person, one main passkey.** Nothing makes a passkey on its own:
-  - `find` only finds. A device that knows its passkeys asks for those, in the browser's own window.
-    A device that knows none looks quietly, where the browser can, at the passkeys its password
-    managers hold. Finding none, it says so and stops.
-  - Then the person chooses: `ask`, whose sheet also reaches a passkey on another device through
-    its QR code, or `make`.
+- **One person, one main passkey.** Nothing makes a passkey on its own, and nothing looks for one
+  quietly. The person picks one of two ways in:
+  - `ask`, in the browser's own window: the passkeys the device knows, by their ids, or, knowing
+    none, any Forest passkey of this relying party. The window also reaches a passkey on another
+    device through its QR code.
   - `make` excludes every passkey the device knows, so a manager that keeps one refuses, and the
     person is told to pick another password manager or device. A manager that gives no secret, or
     one that is not 32 bytes, has its new passkey dropped.
@@ -489,7 +488,7 @@ Its limits:
 
 The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
 The checks. The test page keeps each passkey used on it, its id and its kind, neither
-secret: finding asks for those, making excludes them, and a manager that gives no handle back still
+secret: asking names those, making excludes them, and a manager that gives no handle back still
 has a kind. A passkey made whose secret did not come back is kept with the kind it was made with. A
 list kept before passkeys had kinds, of bare ids, is left out.
 
@@ -520,9 +519,10 @@ for up to a year, as long as it chooses to (The proofs page).
 
 ## Limits
 
-- **A device that knows its passkey shows the browser's window for it.** Chromium refuses a quiet
-  ask that names passkeys, so only a device that knows none looks quietly.
-- **A sign-in window the person closed looks like none found.** The browser can't tell them apart,
+- **A passkey made before the rebuild still shows in the browser's window.** The old app named its
+  passkeys Forest, as a new main passkey is named, so a device that knows no passkey offers both,
+  alike. Picking the old one is refused, and says so; nothing removes it but the person.
+- **A sign-in window the person closed looks like none there.** The browser can't tell them apart,
   so making a passkey is always the person's own choice.
 - **A host's public feed shows the order entries arrive.** Writes close together for several of a
   person's folders can be guessed to be one person's. The spare means connecting an AI app writes
@@ -587,11 +587,19 @@ at every old path, shows one plain line, "Forest is being rebuilt for launch.", 
 https://forest.foundation, and runs no script.
 
 The test page, `test/index.html`, at `/test`, is one bare page for a phone, and asks not to be
-indexed. Its first line says that Forest is being rebuilt and that this is a test page. It finds,
-asks for or makes a passkey and says its kind, unlocks it, shows the first of the 24 words, makes
-the keys for a label and times each step, builds and checks a signed profile entry and a locked
-entry in the page, and reads `GET /` of the hosts in `test-page/hosts.ts`, and a backup's folder
-there when one unlocks. Above its first run, it writes to no host.
+indexed. Its first line says that Forest is being rebuilt and that this is a test page. It reads
+top to bottom in the order to do things: the passkey, then the first run, then other checks.
+
+**The passkey** (`test-page/getting-in.ts`) has two buttons, in the words the real Start will use.
+"I already use Forest" asks for the passkeys this device used, or, knowing none, opens the browser's
+own window. "I'm new here" makes one, in one tap: the browser's window and the device's unlock are
+what the person confirms, and a manager that keeps a passkey this device knows refuses. Under them,
+one plain line always says where the person stands: no passkey in use yet and which button to tap;
+the passkey in use; or why the last try failed, in a sentence the person can act on, such as "This
+passkey is from the old app and no longer works. Tap I'm new here to make a new one." A second line
+gives the inside's error name and code. A step pressed with no passkey in use shows the same line,
+pointing at the two buttons, not an error. Below the lines, each try's steps, timed: its kind, and
+the unlock, which reads a backup's folder at the hosts in `test-page/hosts.ts`.
 
 **The first run** takes one real face check from the page, by hand, against the Forest Foundation's
 verifier and host (`test-page/first-run.ts`). One button for each step, each showing its result and
@@ -627,8 +635,9 @@ opened elsewhere, under a passkey made for that page, would put the person's rea
 verifier's provider under that passkey's number, and the person's own passkey's check would then be
 refused as a face seen before.
 
-On app.forest.foundation, where the passkeys are the real ones, making one takes a second tap within
-10 seconds, so one stray tap never makes a second passkey.
+**Other checks**, below the first run, write to no host: the first of the 24 words, the keys for a
+label with each step timed, a signed profile entry and a locked entry built and checked in the page,
+and `GET /` of the hosts.
 
 Their deploy settings are in `vercel.json`: the build; rewrites that serve the test page at `/test`,
 the proofs page at `/test/proofs`, and the root at every other path without a dot, so old links land

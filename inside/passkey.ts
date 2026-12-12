@@ -6,11 +6,11 @@
 // The relying party is the page's own host. On app.forest.foundation that gives the passkeys people
 // already have; anywhere else, passkeys of that host's own, named "Forest test".
 //
-// One person, one seed, so nothing here makes a second passkey on its own. `find` only finds: the
-// passkeys this device knows, by their ids, or, knowing none, one this device's managers hold,
-// looked for quietly. Finding none, it says so and stops. What comes next is the caller's choice:
-// `ask`, whose sheet also reaches a passkey on another device, or `make`, which every passkey this
-// device knows refuses.
+// One person, one seed, so nothing here makes a second passkey on its own. There are two ways in,
+// and the person picks one: `ask`, for the passkeys this device knows, by their ids, or, knowing
+// none, any Forest passkey, through the browser's own window, which also reaches a passkey on
+// another device; or `make`, which every passkey this device knows refuses. Nothing looks for a
+// passkey quietly.
 //
 // A passkey is of one of two kinds, and says which in its user handle, which every sign-in gives
 // back: a main passkey, whose secret is the person's seed, or a backup, whose secret opens only a
@@ -102,14 +102,6 @@ export class OldBrowser extends Error {
   }
 }
 
-/** The browser cannot look for a passkey quietly, and this device knows none: only asking can find one. */
-export class CannotLookQuietly extends Error {
-  constructor() {
-    super('This browser cannot look for a passkey quietly. Ask for one instead.')
-    this.name = 'CannotLookQuietly'
-  }
-}
-
 /** The passkey's manager gives no 32-byte PRF secret: the passkey made there was dropped (`made`), or one asked for gave none. */
 export class NoPrf extends Error {
   readonly made: boolean
@@ -160,14 +152,14 @@ export class NoAnswer extends Error {
 
 /**
  * A passkey was made, and the ask for its secret that follows on some managers was closed or failed
- * (`cause`, what it failed with). The passkey stays: the caller keeps its id, and finding asks for it
+ * (`cause`, what it failed with). The passkey stays: the caller keeps its id, and asking names it
  * next time. Never a reason to make another.
  */
 export class MadeNotOpened extends Error {
   readonly id: string
   readonly kind: Kind
   constructor(id: string, kind: Kind, cause?: unknown) {
-    super('A passkey was made, but its secret was not given. Find it to open it.', { cause })
+    super('A passkey was made, but its secret was not given. Ask for it to open it.', { cause })
     this.name = 'MadeNotOpened'
     this.id = id
     this.kind = kind
@@ -291,49 +283,6 @@ export async function ask({ allow = [] }: { allow?: readonly Known[] } = {}): Pr
   })
   if (!credential) throw new NoAnswer()
   return answerOf(credential, allow)
-}
-
-/** Whether this browser can look for a passkey quietly, showing nothing when it holds none: Chrome's immediate mediation. */
-export async function quietWorks(): Promise<boolean> {
-  return (await capabilities()).immediateGet === true
-}
-
-/**
- * A Forest passkey this device's managers hold, asked quietly (`uiMode: 'immediate'`, beside
- * `publicKey`, where the browser reads it): with one, the browser's own sign-in window offers it;
- * with none, it answers at once and shows nothing, as a private window always does. It takes no list
- * of passkeys (Chromium refuses one). None, or a sign-in window the person closed, is null: a browser
- * can't tell them apart, so neither is a reason to make one.
- */
-export async function askQuietly(): Promise<Passkey | null> {
-  await refuseBrowsersThatCannot()
-  const options = { publicKey: asking(), uiMode: 'immediate' } as CredentialRequestOptions
-  let credential: Credential | null
-  try {
-    credential = await navigator.credentials.get(options)
-  } catch (err) {
-    if (notAllowed(err)) return null
-    throw err
-  }
-  return credential ? answerOf(credential, []) : null
-}
-
-/**
- * Finding a passkey, never making one. With `known`, the passkeys this device used, only those are
- * asked for, through the browser's own window: a quiet ask can't name them. Knowing none, a passkey
- * this device's managers hold is looked for quietly, where the browser can; where it can't,
- * `CannotLookQuietly`. Null is none here, or a window the person closed.
- */
-export async function find({ known = [] }: { known?: readonly Known[] } = {}): Promise<Passkey | null> {
-  await refuseBrowsersThatCannot()
-  if (known.length) {
-    return ask({ allow: known }).catch((err: unknown) => {
-      if (err instanceof NoAnswer) return null
-      throw err
-    })
-  }
-  if (!(await quietWorks())) throw new CannotLookQuietly()
-  return askQuietly()
 }
 
 /**

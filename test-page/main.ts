@@ -1,19 +1,23 @@
 // The test page, at /test: one bare page for a phone. The standards' code was tested in Node only,
 // so this shows, on a real phone, the passkey's secret, the main key's signing and the locking
-// working, and how long each step takes. Above the first run, it writes to no host; it reads GET / of
-// the hosts in hosts.ts, and a backup passkey's folder there. The first run (first-run.ts) takes one
-// real face check at the verifier in hosts.ts and starts the Profiles folder at those hosts with its
-// gift. The page keeps the ids of the passkeys used here and their kinds, which are not secret:
-// finding asks for those, and making excludes them; and, for the first run, what it keeps between
-// its steps (kept.ts), what a finished check gave back locked. The seed is held in the page (inside/hold.ts), and every key is made from it
+// working, and how long each step takes. It reads top to bottom in the order to do things: the
+// passkey, with its two buttons and the line that says where the person stands (getting-in.ts); then
+// the first run (first-run.ts), which takes one real face check at the verifier in hosts.ts and
+// starts the Profiles folder at those hosts with its gift; then the other checks. Getting in and the
+// other checks write to no host; they read GET / of the hosts in hosts.ts, and a backup passkey's
+// folder there. The page keeps the ids of the passkeys used here and their kinds, which are not
+// secret: asking names those, and making excludes them; and, for the first run, what it keeps
+// between its steps (kept.ts), what a finished check gave back locked. The seed is held in the page
+// (inside/hold.ts), and every key is made from it
 // inside the action that needs it and kept by nothing after it. Their bytes, and the words, are never
 // wiped: they stay in memory until the browser reuses it (README.md, Limits).
 
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
 import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
 
-import { APP_HOST, KINDS, type Known, MadeNotOpened, type Passkey, ask, createHold, exportWords, find, keyOf, listedKeys, make, passkeyName, passkeysWork, profileKeys, quietWorks, rpId, unlock } from '../inside/index.ts'
+import { InAppBrowser, KINDS, type Known, MadeNotOpened, OldBrowser, type Passkey, ask, createHold, exportWords, inAppBrowser, keyOf, listedKeys, make, oldBrowser, passkeyName, passkeysWork, profileKeys, rpId, unlock } from '../inside/index.ts'
 import { firstRun } from './first-run.ts'
+import { NoPasskeyYet, failed, standing } from './getting-in.ts'
 import { HOSTS } from './hosts.ts'
 import { kept } from './kept.ts'
 import { $, type Steps, button } from './steps.ts'
@@ -44,7 +48,7 @@ let passkey: Known | null = kept('passkey')
 
 /** The seed for an action, of the passkey in use unless told: the one held, or, once the hold ended, the passkey asked again and unlocked. */
 function withSeed<T>(action: (seed: Uint8Array) => Promise<T>, k: Known | null = passkey): Promise<T> {
-  if (!k) throw new Error('Find, ask for or make a passkey first.')
+  if (!k) throw new NoPasskeyYet()
   return hold.withHeld(k.id, async () => unlock(await ask({ allow: [k] }), HOSTS), action)
 }
 
@@ -53,7 +57,6 @@ async function about() {
     `relying party: ${rpId()}`,
     `a new passkey is named: ${passkeyName()}`,
     `passkeys work here: ${await passkeysWork()}`,
-    `looks quietly: ${await quietWorks()}`,
     `passkeys this device knows: ${known().length}`,
     `browser: ${navigator.userAgent}`,
   ].join('\n')
@@ -73,34 +76,30 @@ async function inWith(steps: Steps, how: string, answer: Passkey) {
   run.shown()
 }
 
-button('find', 'passkey', async (steps) => {
+/** The two lines under the two buttons: where the person stands, and, after a failed try, the inside's error name and code. */
+function stand({ line, detail = '' }: { line: string; detail?: string }) {
+  $('stand').textContent = line
+  $('stand-detail').textContent = detail
+}
+
+/** One of the two ways in: its steps, each timed, then where the person stands, or why the try failed, as the two lines say it. */
+const wayIn = (id: string, action: (steps: Steps) => Promise<void>) =>
+  button(id, 'passkey', async (steps) => {
+    try {
+      await action(steps)
+      stand({ line: standing(passkey) })
+    } catch (err) {
+      stand(failed(err))
+    }
+  })
+
+wayIn('in-use', async (steps) => {
   const list = known()
-  steps.say(list.length ? `asks for the ${list.length} passkey${list.length === 1 ? '' : 's'} this device knows` : 'knows no passkey: looks quietly')
-  const found = await steps.time('find', () => find({ known: list }))
-  if (found) await inWith(steps, 'found a passkey', found)
-  else steps.say(`${list.length ? 'none answered' : 'found none quietly'}: ask for one on any device, or make one if you have none`)
+  steps.say(list.length ? `asks for the ${list.length} passkey${list.length === 1 ? '' : 's'} this device knows` : "knows no passkey: the browser's own window")
+  await inWith(steps, 'a passkey answered', await steps.time('ask', () => ask({ allow: list })))
 })
 
-button('ask', 'passkey', async (steps) => inWith(steps, 'a passkey answered', await steps.time('ask', () => ask())))
-
-/** On the app's own host, where passkeys are the real ones, Make takes a second press within this long, so one stray tap never makes a second passkey. */
-const AGAIN_MS = 10_000
-const AGAIN = 'Tap again to make a new Forest passkey'
-const MAKE = $('make').textContent
-let again: ReturnType<typeof setTimeout> | undefined
-
-button('make', 'passkey', async (steps) => {
-  if (rpId() === APP_HOST && again === undefined) {
-    $('make').textContent = AGAIN
-    again = setTimeout(() => {
-      again = undefined
-      $('make').textContent = MAKE
-    }, AGAIN_MS)
-    return
-  }
-  clearTimeout(again)
-  again = undefined
-  $('make').textContent = MAKE
+wayIn('new-here', async (steps) => {
   try {
     await inWith(steps, `made a new passkey, named ${passkeyName()}`, await steps.time('make a passkey', () => make({ exclude: known().map((k) => k.id) })))
   } catch (err) {
@@ -177,4 +176,13 @@ button('host', 'host-out', async (steps) => {
 /** The first run, told when the passkey in use changes, so it says whether it uses another. */
 const run = firstRun({ current: () => passkey, withSeed: (k, action) => withSeed(action, k) })
 
+/** Where the person stands as the page opens: the passkey a run under way uses, none, or, where passkeys cannot work here, why. */
+async function standFirst() {
+  stand({ line: standing(passkey) })
+  if (passkey) return
+  const cannot = inAppBrowser() ? new InAppBrowser() : (await oldBrowser()) ? new OldBrowser() : null
+  if (cannot) stand(failed(cannot))
+}
+
+void standFirst()
 void about()
