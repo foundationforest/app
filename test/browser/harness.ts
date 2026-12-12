@@ -1,11 +1,13 @@
 // The browser test's harness: the inside's key functions and the standards' entries, run in
-// Chromium through shared.ts, the same code the Node side runs, so the two can be compared; and the
+// Chromium through shared.ts, the same code the Node side runs, so the two can be compared; the
 // host's client as the app has it (host/client.ts), with Privacy Pass and its bundled sjcl, so it is
-// seen to run in a browser.
+// seen to run in a browser; and the seed the passkey on this page's host gives, so the test can
+// start a person's folders from Node, as the first run would.
 
 import { base64urlnopad as b64u } from '@scure/base'
 
 import * as client from '../../host/client.ts'
+import { ask } from '../../inside/passkey.ts'
 import { entriesChecked, entriesMade, summary } from './shared.ts'
 
 const shared = { summary, entriesMade, entriesChecked }
@@ -26,4 +28,8 @@ const credits = {
 }
 export type Credits = typeof credits
 ;(globalThis as unknown as { credits: Credits }).credits = credits
+/** The seed of the passkey this page's host has, in base64url. */
+const person = { seed: async () => b64u.encode((await ask()).secret) }
+export type Person = typeof person
+;(globalThis as unknown as { person: Person }).person = person
 document.title = 'ready'

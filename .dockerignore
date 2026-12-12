@@ -1,0 +1,9 @@
+# What the connector's image builds without (connector/Dockerfile): what ./standard.sh, ./services.sh
+# and npm make here, and what is built or kept here.
+.git
+node_modules
+standard
+services
+host
+test-page/dist
+test/browser/out

@@ -1,14 +1,14 @@
-// The site's build: test-page/ to test-page/dist/, plain files any static host serves. Three pages:
+// The site's build: test-page/ to test-page/dist/, plain files any static host serves. Four pages:
 // the root, one line and a link, which every path without a dot serves (vercel.json), however deep;
-// the test page at /test; and the proofs page at /test/proofs. Every worker, the proofs page's and
-// the inside's (inside/prover-worker.ts), is built as a module, the kind a page starts, under
-// assets/: one policy serves every path (vercel.json), and it lets each start snarkjs's blob:
-// workers. test-page/public/ (the old app's leaving, sw.js) is copied as it is. Paths from the root.
-// The standards' packages come by name through their file: links (package.json), their own
-// dependencies from standard/node_modules. The proofs' setup files, the standards' own from
-// standard/ (test-page/setups.ts), go to setups/, each named by its contents, so vercel.json can keep
-// them a year. The browser test builds with this same file. No module preload polyfill: the pages
-// need none, and it would only add a fetch.
+// the test page at /test; the connect page at /test/connect; and the proofs page at /test/proofs.
+// Every worker, the proofs page's and the inside's (inside/prover-worker.ts), is built as a module,
+// the kind a page starts, under assets/: one policy serves every path (vercel.json), and it lets each
+// start snarkjs's blob: workers. test-page/public/ (the old app's leaving, sw.js) is copied as it is.
+// Paths from the root. The standards' packages come by name through their file: links
+// (package.json), their own dependencies from standard/node_modules. The proofs' setup files, the
+// standards' own from standard/ (test-page/setups.ts), go to setups/, each named by its contents, so
+// vercel.json can keep them a year. The browser test builds with this same file. No module preload
+// polyfill: the pages need none, and it would only add a fetch.
 import { fileURLToPath } from 'node:url'
 
 import { defineConfig } from 'vite'
@@ -22,7 +22,7 @@ export default defineConfig({
     target: 'es2022',
     modulePreload: { polyfill: false },
     rolldownOptions: {
-      input: ['./test-page/index.html', './test-page/test/index.html', './test-page/test/proofs/index.html'].map((page) => fileURLToPath(new URL(page, import.meta.url))),
+      input: ['./test-page/index.html', './test-page/test/index.html', './test-page/test/proofs/index.html', './test-page/test/connect/index.html'].map((page) => fileURLToPath(new URL(page, import.meta.url))),
       output: { assetFileNames: (asset) => (/\.(wasm|zkey)$/.test(asset.names[0] ?? '') ? 'setups/[name]-[hash][extname]' : 'assets/[name]-[hash][extname]') },
     },
   },
