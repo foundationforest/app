@@ -222,9 +222,9 @@ A person proves at a verifier that they are one real person, by their face or a 
 the verifier signs for their number at it: a verifier's signature, which the app keeps in the
 person's Profiles folder. A new signature also brings a gift of credits at a host, which is how a
 new person pays for their first folder, so this runs before the person has any folder. A verifier is
-any that answers verifier-next's API
-([services](https://github.com/foundationforest/services/blob/6d9bc36139a8d1abc7b2fdc9bc11ed49e307d750/verifier-next/README.md#its-api), at the commit in `SERVICES`); its address is
-passed in, and the inside names none.
+any that answers the Forest Foundation's verifier's API
+([services](https://github.com/foundationforest/services/blob/d53ce3f1f0091e1c79031cb32dac91a698b69905/verifier/README.md#its-api),
+at the commit in `SERVICES`); its address is passed in, and the inside names none.
 
 - **What a verifier offers** is read from `GET /` at its address (`readVerifier`): its name; its
   three keys, face, ID and strong, with the names of their facts; the texts an app shows before each
@@ -232,24 +232,35 @@ passed in, and the inside names none.
   means); whether the ID check is for sale, at what price and for how many tries; the strong way's
   countries, each with its government step; and, with gifts, their host and each check's credits.
   The photo way takes a document of any country the verifier's provider reads, so it lists none.
-- **The number at a verifier** is the standard's `verifierNumber` of the seed and the name the
-  verifier gives (`numberAt`), sent as decimal text. Each call that names the person takes the seed
-  and makes the number again, so only the number leaves the device.
+- **A verifier is taken only under its own name:** the host of its address
+  (`verifier.forest.foundation` at https://verifier.forest.foundation), or the name the caller says
+  it expects. A verifier answering another's name would learn the person's number there, and
+  whoever holds a number can use its free face check and ask to delete its face.
+- **The number at a verifier** is the standard's `verifierNumber` of the seed and the verifier's name
+  (`numberAt`), sent as decimal text. Each call that names the person takes the seed and makes the
+  number again, so only the number leaves the device.
 - **Each step is its own call,** since the person leaves the app for the check's page and comes
   back, maybe after a reload. What must survive between steps is given back as plain JSON for the
-  caller to keep; the inside keeps nothing.
+  caller to keep; the inside keeps nothing. Every page the person is sent to is https.
 
   | Step | Call | The caller keeps |
   |---|---|---|
   | Open a face check | `openFaceCheck`: the page to go to | `{ sessionId, salt }` |
-  | Finish it | `finishFaceCheck`: the face signature, with its facts list, and the gift | the same, till the signature is kept |
-  | Pay for an ID check | `payIdCheck`: Stripe's page with a `returnUrl`, else the verifier's own payment page, made to be framed (verifier-next's The payment) | `{ payment, salt }`, before the page opens: the payment comes back nowhere else |
+  | Finish it | `finishFaceCheck`: the face signature, with its facts list, and the gift | what it gave back, on the device, the moment it arrives |
+  | Pay for an ID check | `payIdCheck`: Stripe's own page, which sends the person back to the `returnUrl` given | `{ payment, salt }`, before the page opens: the payment comes back nowhere else |
   | Open it | `openIdCheck`: the way, the document's country and, when the person picks one, its type | `{ payment, salt, sessionId }` |
-  | Finish it | `finishIdCheck`: each signature, with its list, or null, and the gift | the same, till the signatures are kept |
+  | Finish it | `finishIdCheck`: each signature, with its list, or null, and the gift | what it gave back, on the device, the moment it arrives |
   | Cancel it | `cancelIdCheck`, until its price is taken | nothing |
 
-  A finish asked again within the hour after the check was first signed gives the same signatures
-  and the same ticket, so a reload or a lost answer in that hour loses nothing.
+  What a finish gives back, the signatures and the gift, is kept on the device until the gift is
+  redeemed and the signatures are kept: the facts list and the gift exist only in that answer, and
+  the verifier gives them again for one hour only, asked again with the same check.
+- **A signature is taken only when it is this person's at this verifier:** its name the offer's, its
+  number the person's there, its key the offer's for its kind (face, ID or strong), and it checks
+  (the standard's `checkSignature`: its key signed it, under its name, in its one spelling). So
+  when a check finishes, in what the verifier holds, and before keeping; reading kept ones, with no
+  verifier at hand, takes those that check and hold the seed's number at their own name. A verifier
+  can never hand over another person's valid signature to be kept as this one's.
 - **What the verifier holds** for the number (`verifierHolds`): its face signature, every ID and
   strong one, each without its facts list; the free face tries left; and a face deletion waiting.
   On `face_kept` the verifier's provider already keeps the person's face and opens no face check: the
@@ -257,27 +268,30 @@ passed in, and the inside names none.
 - **Deleting a face** is asked (`deleteFace`) and undone (`undoDeleteFace`) while it waits its 28
   days.
 - **Every refusal keeps its code,** so a screen can say what happened. The verifier's is
-  `VerifierSaid`, with its status and its code (verifier-next's Its API): `not_approved` means ask
-  again once the person is done, `expired` means open a new check. The host's is host-next's client's
-  `HostSaid`, with its code. A gift the verifier did not give is `{ error }` beside the signature,
-  never a refusal of it.
+  `VerifierSaid`, with its status and its code (the verifier's Its API): `not_approved` means ask
+  again once the person is done, `expired` means open a new check. An answer the inside cannot use,
+  one lacking what the step needs (a session, a payment, a signature), a page that is not https, or
+  a signature that is not this person's, is `VerifierSaid` with the inside's own code, `bad_answer`,
+  which neither service answers. The host's is the host's client's `HostSaid`, with its code, and
+  `bad_answer` when it took a gift and said no credits. A gift the verifier did not give is
+  `{ error }` beside the signature, never a refusal of it: `no_gift`, `bad_gift` or `given`.
 - **The gift** is asked with each finish, when the verifier gives gifts. Its reference is made from
   the check's salt and the Profiles folder's id (the client's `giftReference`), so the verifier never
   learns the folder. The salt is made when the check opens and kept with it, so a finish asked again
   names the same reference. The ticket that comes back, kept as `{ host, ticket, salt }`, is redeemed
-  at that host into the Profiles folder's balance (`redeemGift`, the client's), which a host takes
-  for a folder it does not hold yet. Redeemed before, as when its answer was lost, it adds 0.
-- **The order is: check, gift, start the Profiles folder, keep the signature.** The gift pays for the
-  folder's first profile entry (The folders, Start), and a signature is kept only in a started folder
-  (`NotStarted` before).
-- **Each signature is kept locked** in the Profiles folder, with its present folder key, by the
-  app's key (`keepSignature`), at the path the standard's `signaturePath` makes: `signature/<16
-  random bytes in lower-case hex>`. Locked, because the number is the same for all of a person's
-  profiles; random, so the path names no verifier and two devices never write to the same one. Only
-  a signature that checks is kept (the standard's `checkSignature`: its key signed it, under its
-  name, in its one spelling), so a verifier's mistake never reaches the folder. Its body is the
-  signature as the verifier gave it, the standard's JSON, its facts list there when the answer that
-  signed it gave one:
+  into the Profiles folder's balance (`redeemGift`, the client's), which a host takes for a folder it
+  does not hold yet, and only at a host the caller names as the person's own: redeeming sends the
+  folder's id there, and a verifier must not choose where. Redeemed before, as when its answer was
+  lost, it adds 0.
+- **The order is: check, gift, start the Profiles folder, keep the signatures.** The gift pays for
+  the folder's first profile entry (The folders, Start), and a signature is kept only in a started
+  folder (`NotStarted` before).
+- **A check's signatures are kept in one write** (`keepSignatures`), each locked in the Profiles
+  folder with its present folder key, by the app's key, at the path the standard's `signaturePath`
+  makes: `signature/<16 random bytes in lower-case hex>`. Locked, because the number is the same for
+  all of a person's profiles; random, so the path names no verifier and two devices never write to
+  the same one. Its body is exactly the standard's fields of the signature, nothing else a verifier
+  added, its facts list there when the answer that signed it gave one:
 
   ```
   { "key": "<the verifier key, 64 hex>", "name": "<the verifier's name>",
@@ -289,21 +303,24 @@ passed in, and the inside names none.
   A signature kept already, by its 64 bytes, is not written again, unless this copy brings the list
   that one lacks: then it takes its path, since the list is what shows the facts.
 - **Any device reads them back** (`keptSignatures`): each entry under `signature/` that opens with
-  the seed's folder keys and holds a signature that checks. A plain entry, one that does not open,
-  or one that does not check, is skipped.
+  the seed's folder keys and holds a signature taken as above. Any other is skipped.
+- **The standard's verifiers package is loaded when a signature is first checked,** not with the
+  page: it compiles WebAssembly as it loads (snarkjs's blake2b, for its proofs), which the page's CSP
+  refuses, so a page that checks nothing loads none of it.
 
-**How the app gets host-next's client.** The gift's side at the host is host-next's own client,
-`host-next/client/client.ts` in services, unchanged, at the commit in `SERVICES`: the same pin the
-tests run host-next and verifier-next at. `./standard.sh` copies it to `host-next/client.ts` (not
-committed), where its imports are the app's own: the standards' keys, hosts and conversations at
-`STANDARD`, and `@cloudflare/privacypass-ts` 0.9.0, as host-next pins it. Conversations is linked
-for the client alone: the type it names from there still loads the package. The deploy runs
-`./standard.sh` too, so its build has the client. `package.json` says only `test-page/` has side
-effects, so a page that uses none of the checks, as the test page, bundles none of the client.
+**How the app gets the host's client.** The gift's side at the host is the host's own client,
+`host/client/client.ts` in services, unchanged, at the commit in `SERVICES`: the same pin the tests
+run the host and the verifier at. `./standard.sh` copies it to `host/client.ts` (not committed),
+where its imports are the app's own: the standards' keys, hosts and conversations at `STANDARD`,
+and `@cloudflare/privacypass-ts` 0.9.0, as the host pins it. The deploy runs `./standard.sh` too,
+so its build has the client, and the test page's bundle holds it, Privacy Pass and its sjcl with it:
+the browser test runs it in Chromium, making a gift's reference, redeeming its ticket at a host on
+loopback and building a piece request.
 
 ## What a device keeps
 
-The inside keeps nothing. The test page keeps each passkey used on it, its id and its kind, neither
+The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
+The checks. The test page keeps each passkey used on it, its id and its kind, neither
 secret: finding asks for those, making excludes them, and a manager that gives no handle back still
 has a kind. A passkey made whose secret did not come back is kept with the kind it was made with. A
 list kept before passkeys had kinds, of bare ids, is left out.
@@ -337,7 +354,7 @@ list kept before passkeys had kinds, of bare ids, is left out.
 - **A clock more than ten minutes behind** reads every profile entry as dated ahead: each step stops
   and says so, until the clock is right.
 - **Credits come only from a check's gift,** into the Profiles folder at the gift's host (The
-  checks); buying them is the credits part. A host that charges for writes, as host-next does, takes
+  checks); buying them is the credits part. A host that charges for writes, as the host does, takes
   nothing for a folder with none: starting it fails, and adding a backup fails and is undone.
 - **The backup's folder stays at the hosts the Profiles folder named when it was added,** and
   unlocking must ask one of those.
@@ -345,14 +362,19 @@ list kept before passkeys had kinds, of bare ids, is left out.
   someone who read the seed before: it stops later reads only.
 - **A check's gift pays at one host,** the verifier's: a Profiles folder at other hosts too cannot
   start on it alone, since they take no start without credits.
-- **The number is made from the name the verifier's `GET /` gives.** A verifier that gave another's
-  name would learn the person's number there: the app trusts the address it passes in.
+- **A finished check lives on the device alone until it is kept:** a page closed the moment its
+  answer arrives, and not opened again within the hour, loses the facts list and the gift.
+- **A gift asked of a verifier whose gift host is not the person's is spent:** the face gift comes
+  once per number, and the inside redeems none at a host the caller does not name.
 - **A signature fetched from what the verifier holds has no facts list:** it backs a verification
   proof, never a facts proof. The list comes only with the answer that signed it, within its hour.
 - **For a gift's hour, whoever runs both the verifier and the host can tie the Profiles folder to a
-  check** (verifier-next's Limits).
-- **host-next's client is written against services' own pin of the standards** and runs here on
+  check** (the verifier's Limits).
+- **The host's client is written against services' own pin of the standards** and runs here on
   `STANDARD`'s: the tests run it so, and a move of either pin is checked there.
+- **A page that checks a signature loads the standard's verifiers package, which compiles
+  WebAssembly as it loads:** the page's CSP refuses that today, and the proofs, which run on it,
+  need the CSP to allow it.
 
 ## The test page
 
@@ -387,16 +409,17 @@ Node 24.
 
 ```
 ./standard.sh                  # the standards' keys, hosts, verifiers and conversations at
-                               # STANDARD, into standard/, built; host-next's client from services
-                               # at SERVICES, into host-next/
-./services.sh                  # host-next and verifier-next from services at SERVICES, into
+                               # STANDARD, into standard/, built; the host's client from services
+                               # at SERVICES, into host/
+./services.sh                  # the host and the verifier from services at SERVICES, into
                                # services/, for the tests
 npm ci
 npx playwright install chromium
 npm run check                  # the types
 npm test                       # node:test: getting in, the hold, the keys, the deploy settings,
-                               # the folders and the backup against host-next on loopback, and the
-                               # checks against verifier-next, with its own stand-ins, beside it
+                               # the folders and the backup against the host on loopback, and the
+                               # checks against the verifier, with its own stand-ins, beside it
 npm run build                  # the root and the test page, into test-page/dist/
-npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret
+npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, and the
+                               # host's client against the host on loopback
 ```

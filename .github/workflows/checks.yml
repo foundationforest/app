@@ -1,7 +1,8 @@
 # The checks, on every pull request and every push to main: the standards at STANDARD
-# (standard.sh) and host-next from services at SERVICES (services.sh), then the type-check, the tests
-# (node:test, the folders and the backup against host-next on loopback), the test page's build, and
-# the browser test in Chromium (Playwright). A test that does not run fails its run.
+# (standard.sh) and the host and the verifier from services at SERVICES (services.sh), then the
+# type-check, the tests (node:test, the folders and the backup against the host on loopback, the
+# checks against the verifier beside it), the test page's build, and the browser test in Chromium
+# (Playwright), the host's client among it. A test that does not run fails its run.
 #
 # In Playwright's own image, at the version package.json pins: its Chromium and every system
 # package it needs come installed. --ipc=host, as Playwright asks of Docker, so Chromium has the

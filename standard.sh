@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Fetches foundationforest/standards at the commit in STANDARD into standard/ (not committed), then
 # installs and builds there only the four packages the app uses, keys, hosts, verifiers and
-# conversations (the standards' root is an npm workspace). The inside depends on
-# @foundationforest/keys, hosts, verifiers and conversations by those names, through file: links into standard/ (package.json), as services'
-# host-next does, so run `npm ci` here after this. Then it takes host-next's own client, the buyer's
-# side of credits at a host (host-next/client/client.ts), from foundationforest/services at the
-# commit in SERVICES, into host-next/client.ts (not committed): the inside imports it from there, so
-# its packages are the app's own, from standard/. conversations is here for the client, which names
-# its knock type. Moving a pin is a one-line change to STANDARD or SERVICES. Needs git, Node and the
-# network.
+# conversations (the standards' root is an npm workspace). The inside depends on them by their
+# names, @foundationforest/keys and so on, through file: links into standard/ (package.json), as
+# services' host does, so run `npm ci` here after this. Then it takes the host's own client, the
+# buyer's side of credits at a host (host/client/client.ts), from foundationforest/services at the
+# commit in SERVICES, into host/client.ts (not committed): the inside imports it from there, so its
+# packages are the app's own, from standard/. Moving a pin is a one-line change to STANDARD or
+# SERVICES. Needs git, Node and the network.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -34,6 +33,6 @@ pinned standard "${STANDARD_REPO:-https://github.com/foundationforest/standards}
 
 # The same checkout ./services.sh uses for the tests, so it is fetched once.
 pinned services "${SERVICES_REPO:-https://github.com/foundationforest/services}" "$(tr -d '[:space:]' < SERVICES)"
-mkdir -p host-next
-cp services/host-next/client/client.ts host-next/client.ts
-echo "host-next/client.ts from services at $(tr -d '[:space:]' < SERVICES)"
+mkdir -p host
+cp services/host/client/client.ts host/client.ts
+echo "host/client.ts from services at $(tr -d '[:space:]' < SERVICES)"

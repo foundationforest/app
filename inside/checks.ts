@@ -1,44 +1,66 @@
 // The checks: a person proves at a verifier that they are one real person, by their face or a
 // government ID, and the verifier signs for their number at it. The app keeps each verifier's
 // signature, locked in the person's Profiles folder, and a new one brings a gift of credits at a
-// host, which pays for that folder's start. The verifier's API is verifier-next's (services, at the
-// commit in SERVICES); the gift's side at the host is host-next's own client (host-next/client.ts,
-// which ./standard.sh copies from there). See README.md, The checks.
+// host, which pays for that folder's start. The verifier's API is the Forest Foundation's verifier's
+// (services, at the commit in SERVICES); the gift's side at the host is the host's own client
+// (host/client.ts, which ./standard.sh copies from there). See README.md, The checks.
 //
 // The person leaves the app for each check and comes back, maybe after a reload. So each step is its
 // own call, and what must survive between steps (a check's session, payment and gift salt) is given
 // back to the caller to keep, as plain JSON. The inside keeps nothing. Every error the verifier
-// answers is thrown as VerifierSaid, with its own code, for a screen to say what happened.
+// answers is thrown as VerifierSaid, with its own code, for a screen to say what happened; an answer
+// the inside cannot use, as one lacking what the step needs or a signature that is not this person's
+// at this verifier, is VerifierSaid too, with the inside's own code, `bad_answer`.
 
 import { type Body, type Entry, folderIdOf, isDelete } from '@foundationforest/hosts'
 import { mainKey, verifierNumber } from '@foundationforest/keys'
-import { type VerifierSignature, checkSignature, signaturePath } from '@foundationforest/verifiers'
+import type { VerifierSignature } from '@foundationforest/verifiers'
 
-import * as credits from '../host-next/client.ts'
+import * as credits from '../host/client.ts'
 import { openLocked, writeEntries } from './folders.ts'
 import { NotAnswered, readFolderAt } from './read.ts'
 import { type Reach, oneAtATime } from './send.ts'
 
-/** The verifier said no: its HTTP status and its code (verifier-next's README, Its API), or no code where the answer was not the verifier's. */
+/** The inside's own code, beside the verifier's and the host's: an answer it cannot use. Neither service answers it. */
+export const BAD_ANSWER = 'bad_answer'
+
+/**
+ * The verifier said no: its HTTP status and its code (the verifier's README, Its API), or no code
+ * where the answer was not the verifier's. Or the inside refused what it answered: `bad_answer`,
+ * with what was wrong.
+ */
 export class VerifierSaid extends Error {
   readonly status: number
   readonly code: string | undefined
-  constructor(status: number, code: string | undefined) {
-    super(`The verifier answered ${code ?? `status ${status}`}.`)
+  constructor(status: number, code: string | undefined, what?: string) {
+    super(`The verifier answered ${code ?? `status ${status}`}${what ? `: ${what}` : ''}.`)
     this.name = 'VerifierSaid'
     this.status = status
     this.code = code
   }
 }
 
-/** The host's refusal of a gift, with its own code: host-next's client's error, as it throws it. */
-export { HostSaid } from '../host-next/client.ts'
+/** The host's refusal of a gift, with its own code: the host's client's error, as it throws it; `bad_answer` when it took the gift and said no credits. */
+export { HostSaid } from '../host/client.ts'
+
+/** A verifier's signature: the standard's JSON (verifiers/README.md, The verifier's signature), its facts list beside it when the verifier gave it. */
+export { type VerifierSignature } from '@foundationforest/verifiers'
+
+/**
+ * The standard's verifiers package, loaded when a signature is first checked or kept. It compiles
+ * WebAssembly as it loads (snarkjs's blake2b, for its proofs), which the page's CSP refuses, so a
+ * page that checks nothing loads none of it.
+ */
+const verifiers = () => import('@foundationforest/verifiers')
 
 /** A request to the verifier is given up after a minute, as the standard's reads are. */
 const TIMEOUT_MS = 60_000
 
 /** One of the verifier's strong ways: a country, by ISO 3166-1 alpha-3, and its government step, a register or the identity apps it takes. */
 export type Way = { country: string; register?: string; wallets?: string[]; tries?: number }
+
+/** A verifier's three keys, each signing one check: the face check's, the ID check's photo way, its strong way. */
+type Kind = 'face' | 'id' | 'strong'
 
 /**
  * What a verifier offers, as its `GET /` says it, and the address it was read from: its name, which
@@ -59,13 +81,10 @@ export type Offer = {
   gift?: { host: string; face: number; id: number; strong: number; sponsor: string }
 }
 
-/** A verifier's signature: the standard's JSON (verifiers/README.md, The verifier's signature), its facts list beside it when the verifier gave it. */
-export { type VerifierSignature } from '@foundationforest/verifiers'
-
 /** A gift's ticket, kept till it is redeemed: the host it is for, the sponsor's ticket, and the salt its reference was made with. */
 export type Ticket = { host: string; ticket: string; salt: string }
 
-/** A check's gift: its ticket, or why the verifier gave none (`no_gift`, `bad_gift`, `given`). None where the verifier offers no gifts. */
+/** A check's gift: its ticket, or why there is none: the verifier's `no_gift`, `bad_gift` or `given`, or `bad_answer`. None where the verifier offers no gifts. */
 export type Gift = Ticket | { error: string }
 
 /** A face check under way, kept while the person is at the check's page: its session, and its gift's salt. */
@@ -86,25 +105,79 @@ export type VerifierHolds = {
 /** A face deletion: asked, and the day it runs; done, and the day it ran; or undone. Days are UTC, YYYY-MM-DD. */
 export type Deletion = { state: 'requested'; runsOn: string } | { state: 'done'; doneOn: string } | { state: 'undone' }
 
-/** The verifier's answer to `path`, a GET with no body, else a POST of `body` as JSON; VerifierSaid for any other status. */
-async function ask<T>(address: string, path: string, body: object | undefined, reach: Reach): Promise<T> {
+/** What is wrong with an answer, thrown while it is read: `ask` gives it as VerifierSaid `bad_answer`. */
+class Wrong extends Error {}
+
+type Said = { [field: string]: unknown }
+const isObject = (v: unknown): v is Said => v !== null && typeof v === 'object' && !Array.isArray(v)
+const isText = (v: unknown): v is string => typeof v === 'string' && v !== ''
+
+/** A field the step needs, as text. */
+function text(said: Said, field: string): string {
+  const v = said[field]
+  if (!isText(v)) throw new Wrong(`no ${field}`)
+  return v
+}
+
+/** A page's address the person is sent to: https alone, so no one on the way reads or changes it. */
+function page(said: Said): string {
+  const url = text(said, 'url')
+  let protocol: string
+  try {
+    protocol = new URL(url).protocol
+  } catch {
+    throw new Wrong('a page that is no address')
+  }
+  if (protocol !== 'https:') throw new Wrong('a page that is not https')
+  return url
+}
+
+/**
+ * The verifier's answer to `path`, a GET with no body, else a POST of `body` as JSON, read by `read`:
+ * VerifierSaid with its code for a refusal, and `bad_answer` for an answer `read` cannot use.
+ */
+async function ask<T>(address: string, path: string, body: object | undefined, reach: Reach, read: (said: Said) => T | Promise<T>): Promise<T> {
   const res = await (reach.fetch ?? fetch)(`${address}${path}`, {
     ...(body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     redirect: 'error',
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
-  const said = (await res.json().catch(() => null)) as { error?: unknown } | null
-  if (!res.ok) throw new VerifierSaid(res.status, typeof said?.error === 'string' ? said.error : undefined)
-  return said as T
+  const said: unknown = await res.json().catch(() => null)
+  if (!res.ok) throw new VerifierSaid(res.status, isObject(said) && typeof said.error === 'string' ? said.error : undefined)
+  try {
+    if (!isObject(said)) throw new Wrong('no JSON object')
+    return await read(said)
+  } catch (err) {
+    if (err instanceof Wrong) throw new VerifierSaid(res.status, BAD_ANSWER, err.message)
+    throw err
+  }
 }
 
-/** What the verifier at `address`, an origin, offers. Its name must be text, and its gift's host an origin: the inside uses both. */
-export async function readVerifier(address: string, reach: Reach = {}): Promise<Offer> {
-  credits.originOf(address)
-  const offer = await ask<Omit<Offer, 'address'>>(address, '/', undefined, reach)
-  if (typeof offer?.name !== 'string' || !offer.name) throw new Error(`${address} names no verifier`)
-  if (offer.gift) credits.originOf(offer.gift.host)
-  return { ...offer, address }
+/**
+ * What the verifier at `address`, an origin, offers. Taken only when its name is its address's host
+ * (`verifier.forest.foundation` at https://verifier.forest.foundation), or the name the caller says
+ * it expects: a verifier answering another's name would learn the person's number there, which opens
+ * that verifier's free face check and its face deletion to whoever holds it.
+ */
+export async function readVerifier(address: string, expect: { name?: string } = {}, reach: Reach = {}): Promise<Offer> {
+  const { host } = credits.originOf(address)
+  return ask(address, '/', undefined, reach, (said) => {
+    const name = text(said, 'name')
+    if (name !== host && name !== expect.name) throw new Wrong(`the name ${name}, neither ${host} nor the one expected`)
+    for (const kind of ['face', 'id', 'strong'] as const) {
+      const key = said[kind]
+      if (!isObject(key) || !isText(key.key)) throw new Wrong(`no ${kind} key`)
+    }
+    if (said.gift !== undefined) {
+      if (!isObject(said.gift)) throw new Wrong('a gift that is no object')
+      try {
+        credits.originOf(text(said.gift, 'host'))
+      } catch {
+        throw new Wrong('a gift at no host')
+      }
+    }
+    return { ...(said as Omit<Offer, 'address'>), address }
+  })
 }
 
 /** The person's number at the verifier, from the seed and the verifier's name (the standard's verifierNumber), as the decimal text the verifier takes. */
@@ -112,16 +185,42 @@ export async function numberAt(seed: Uint8Array, offer: Pick<Offer, 'name'>): Pr
   return (await verifierNumber(seed, offer.name)).toString()
 }
 
+/** Exactly the standard's fields of a signature, `factList` when it is there: anything else a verifier added stays out. */
+function fieldsOf(value: unknown): VerifierSignature {
+  if (!isObject(value)) throw new Wrong('no signature')
+  const { key, name, number, facts, signature, factList } = value
+  return { key, name, number, facts, signature, ...(factList !== undefined && { factList }) } as VerifierSignature
+}
+
+/**
+ * A signature the verifier gave, taken only when it is this person's at this verifier: its name the
+ * offer's, its number the person's there, its key the offer's for `kind` (any of its three when no
+ * kind is given), and it checks. Its standard fields alone.
+ */
+async function theirs(offer: Offer, number: string, kind: Kind | undefined, value: unknown): Promise<VerifierSignature> {
+  const s = fieldsOf(value)
+  if (s.name !== offer.name) throw new Wrong(`a signature under another name, ${String(s.name)}`)
+  if (s.number !== number) throw new Wrong("a signature for another number than the person's")
+  const keys = kind ? [offer[kind].key] : [offer.face.key, offer.id.key, offer.strong.key]
+  if (!keys.includes(s.key)) throw new Wrong(kind ? `a signature by another key than the verifier's ${kind} key` : "a signature by none of the verifier's keys")
+  if (!(await verifiers()).checkSignature(s)) throw new Wrong('a signature that does not check')
+  return s
+}
+
+/** A signature of `kind`, or null. */
+const theirsOrNull = async (offer: Offer, number: string, kind: Kind, value: unknown) => (value === null ? null : theirs(offer, number, kind, value))
+
 /** The Profiles folder's id: where a gift goes, and where the signatures are kept. */
 const profilesFolder = async (seed: Uint8Array) => folderIdOf((await mainKey(seed, '')).publicKey)
 
 /** A gift asked for, when the verifier gives them: the reference the verifier signs, made from the salt and the Profiles folder's id, never the folder itself. */
 const giftAsked = async (seed: Uint8Array, offer: Offer, salt: string) => (offer.gift ? { gift: await credits.giftReference(await profilesFolder(seed), salt) } : {})
 
-/** The gift the verifier answered, as the caller keeps it. */
-function giftOf(offer: Offer, salt: string, said: { ticket?: string; error?: string } | undefined): Gift | undefined {
-  if (!offer.gift || !said) return undefined
-  return said.ticket ? { host: offer.gift.host, ticket: said.ticket, salt } : { error: said.error ?? 'no_gift' }
+/** The gift the verifier answered, as the caller keeps it. One it answered wrongly is `bad_answer`, never a refusal of the signature beside it. */
+function giftOf(offer: Offer, salt: string, said: unknown): Gift | undefined {
+  if (!offer.gift) return undefined
+  if (isObject(said) && isText(said.ticket)) return { host: offer.gift.host, ticket: said.ticket, salt }
+  return { error: isObject(said) && isText(said.error) ? said.error : BAD_ANSWER }
 }
 
 /**
@@ -131,31 +230,33 @@ function giftOf(offer: Offer, salt: string, said: { ticket?: string; error?: str
  */
 export async function openFaceCheck(seed: Uint8Array, offer: Offer, options: { returnUrl?: string } = {}, reach: Reach = {}): Promise<{ check: FaceCheck; url: string }> {
   const number = await numberAt(seed, offer)
-  const { sessionId, url } = await ask<{ sessionId: string; url: string }>(offer.address, '/face/session', { number, ...options }, reach)
-  return { check: { sessionId, salt: credits.newSalt() }, url }
+  return ask(offer.address, '/face/session', { number, ...options }, reach, (said) => ({ check: { sessionId: text(said, 'sessionId'), salt: credits.newSalt() }, url: page(said) }))
 }
 
 /**
  * A face check finished: its signature, with its facts list, and its gift. Asked again within the
  * hour after it was first signed, the same signature and the same ticket. Until the person is done,
- * VerifierSaid `not_approved`: ask again.
+ * VerifierSaid `not_approved`: ask again. Keep what it gives on the device at once (README.md, The
+ * checks): the facts list and the gift come in this answer alone, and again only within that hour.
  */
 export async function finishFaceCheck(seed: Uint8Array, offer: Offer, check: FaceCheck, reach: Reach = {}): Promise<{ signature: VerifierSignature; gift?: Gift }> {
-  const body = { sessionId: check.sessionId, number: await numberAt(seed, offer), ...(await giftAsked(seed, offer, check.salt)) }
-  const said = await ask<{ signature: VerifierSignature; gift?: { ticket?: string; error?: string } }>(offer.address, '/face/signature', body, reach)
-  const gift = giftOf(offer, check.salt, said.gift)
-  return { signature: said.signature, ...(gift && { gift }) }
+  const number = await numberAt(seed, offer)
+  const body = { sessionId: check.sessionId, number, ...(await giftAsked(seed, offer, check.salt)) }
+  return ask(offer.address, '/face/signature', body, reach, async (said) => {
+    const gift = giftOf(offer, check.salt, said.gift)
+    return { signature: await theirs(offer, number, 'face', said.signature), ...(gift && { gift }) }
+  })
 }
 
 /**
  * An ID check paid for: its payment, which holds the price at Stripe and is taken only for a new
- * signature, and the page the person pays on. Keep `check` before opening `url`, since the payment
- * comes back nowhere else. With `returnUrl`, Stripe's own page, which sends them back there; without,
- * the verifier's payment page, framed in the app, which posts `payment_done` when they have paid.
+ * signature, and Stripe's own page, which sends the person back to `returnUrl` when they are done,
+ * paid or not. `returnUrl` must be on an origin the verifier takes. Keep `check` before opening
+ * `url`, since the payment comes back nowhere else.
  */
-export async function payIdCheck(seed: Uint8Array, offer: Offer, options: { returnUrl?: string } = {}, reach: Reach = {}): Promise<{ check: IdCheck; url: string }> {
-  const said = await ask<{ payment: string; url?: string; clientSecret?: string }>(offer.address, '/id/payment', { number: await numberAt(seed, offer), ...options }, reach)
-  return { check: { payment: said.payment, salt: credits.newSalt() }, url: said.url ?? `${offer.address}/id/pay#${said.clientSecret}` }
+export async function payIdCheck(seed: Uint8Array, offer: Offer, options: { returnUrl: string }, reach: Reach = {}): Promise<{ check: IdCheck; url: string }> {
+  const body = { number: await numberAt(seed, offer), returnUrl: options.returnUrl }
+  return ask(offer.address, '/id/payment', body, reach, (said) => ({ check: { payment: text(said, 'payment'), salt: credits.newSalt() }, url: page(said) }))
 }
 
 /** How an ID check is taken: its way, the document's country (ISO 3166-1 alpha-3), and, when the person picks one, its type: `P`, `ID`, `DL` or `RP`. */
@@ -163,13 +264,13 @@ export type IdHow = { way: 'photo' | 'strong'; country: string; documentType?: s
 
 /** An ID check's session opened with its payment: the page the person goes to, and the check to keep, its session added. A payment opens up to the tries `GET /` says. */
 export async function openIdCheck(offer: Offer, check: IdCheck, how: IdHow, reach: Reach = {}): Promise<{ check: IdCheck; url: string }> {
-  const { sessionId, url } = await ask<{ sessionId: string; url: string }>(offer.address, '/id/session', { payment: check.payment, ...how }, reach)
-  return { check: { ...check, sessionId }, url }
+  return ask(offer.address, '/id/session', { payment: check.payment, ...how }, reach, (said) => ({ check: { ...check, sessionId: text(said, 'sessionId') }, url: page(said) }))
 }
 
 /**
  * An ID check finished: its signatures, each with its facts list, or null (the ID key's on the photo
  * way, the strong key's on the strong way, and beside it each the number held none of), and its gift.
+ * Keep what it gives on the device at once, as for a face check.
  */
 export async function finishIdCheck(
   seed: Uint8Array,
@@ -178,44 +279,74 @@ export async function finishIdCheck(
   reach: Reach = {},
 ): Promise<{ face: VerifierSignature | null; id: VerifierSignature | null; strong: VerifierSignature | null; gift?: Gift }> {
   if (!check.sessionId) throw new Error('This ID check has no session yet: open it first.')
-  const body = { sessionId: check.sessionId, number: await numberAt(seed, offer), payment: check.payment, ...(await giftAsked(seed, offer, check.salt)) }
-  const said = await ask<{ face: VerifierSignature | null; id: VerifierSignature | null; strong: VerifierSignature | null; gift?: { ticket?: string; error?: string } }>(offer.address, '/id/signature', body, reach)
-  const gift = giftOf(offer, check.salt, said.gift)
-  return { face: said.face, id: said.id, strong: said.strong, ...(gift && { gift }) }
+  const number = await numberAt(seed, offer)
+  const body = { sessionId: check.sessionId, number, payment: check.payment, ...(await giftAsked(seed, offer, check.salt)) }
+  return ask(offer.address, '/id/signature', body, reach, async (said) => {
+    const signed = {
+      face: await theirsOrNull(offer, number, 'face', said.face),
+      id: await theirsOrNull(offer, number, 'id', said.id),
+      strong: await theirsOrNull(offer, number, 'strong', said.strong),
+    }
+    if (!signed.id && !signed.strong) throw new Wrong('no ID signature')
+    const gift = giftOf(offer, check.salt, said.gift)
+    return { ...signed, ...(gift && { gift }) }
+  })
 }
 
 /** An ID check cancelled, its hold with it, until its price is taken: then VerifierSaid `payment_used`. */
 export async function cancelIdCheck(offer: Offer, check: IdCheck, reach: Reach = {}): Promise<void> {
-  await ask(offer.address, '/id/cancel', { payment: check.payment }, reach)
+  await ask(offer.address, '/id/cancel', { payment: check.payment }, reach, () => undefined)
 }
 
-/** What the verifier already holds for the person's number. */
+/** A deletion as the verifier answers it. */
+function deletionOf(value: unknown): Deletion {
+  if (!isObject(value) || !isText(value.state)) throw new Wrong('no deletion')
+  return value as Deletion
+}
+
+/** What the verifier already holds for the person's number, each signature this person's at this verifier by its key for its kind. */
 export async function verifierHolds(seed: Uint8Array, offer: Offer, reach: Reach = {}): Promise<VerifierHolds> {
-  return ask<VerifierHolds>(offer.address, '/signature', { number: await numberAt(seed, offer) }, reach)
+  const number = await numberAt(seed, offer)
+  return ask(offer.address, '/signature', { number }, reach, async (said) => {
+    if (!Array.isArray(said.id) || !Array.isArray(said.strong) || typeof said.faceTriesLeft !== 'number') throw new Wrong('no signatures held')
+    return {
+      face: await theirsOrNull(offer, number, 'face', said.face),
+      id: await Promise.all(said.id.map((s) => theirs(offer, number, 'id', s))),
+      strong: await Promise.all(said.strong.map((s) => theirs(offer, number, 'strong', s))),
+      faceTriesLeft: said.faceTriesLeft,
+      deletion: said.deletion === null ? null : deletionOf(said.deletion),
+    }
+  })
 }
 
 /** The person's face deleted at the verifier's provider, 28 days on, unless undone before: `offer.face.deletion` says what it means. VerifierSaid `nothing_to_delete` when no face is kept. */
 export async function deleteFace(seed: Uint8Array, offer: Offer, reach: Reach = {}): Promise<Deletion> {
-  return (await ask<{ deletion: Deletion }>(offer.address, '/delete', { number: await numberAt(seed, offer) }, reach)).deletion
+  return ask(offer.address, '/delete', { number: await numberAt(seed, offer) }, reach, (said) => deletionOf(said.deletion))
 }
 
 /** A face deletion undone while it waits; VerifierSaid `nothing_to_undo` otherwise. */
 export async function undoDeleteFace(seed: Uint8Array, offer: Offer, reach: Reach = {}): Promise<Deletion> {
-  return (await ask<{ deletion: Deletion }>(offer.address, '/delete/undo', { number: await numberAt(seed, offer) }, reach)).deletion
+  return ask(offer.address, '/delete/undo', { number: await numberAt(seed, offer) }, reach, (said) => deletionOf(said.deletion))
 }
 
 /**
  * A gift's ticket redeemed into the Profiles folder's balance at its host, before or after the
- * folder starts: the millionths of a credit it added. Redeemed before, as when its answer was lost,
- * it adds 0. Any other refusal is the client's HostSaid, with the host's code.
+ * folder starts: the millionths of a credit it added. Only at a host the caller names as the
+ * person's own, since redeeming sends the Profiles folder's id there, and a verifier must not choose
+ * where. Redeemed before, as when its answer was lost, it adds 0. Any other refusal is the client's
+ * HostSaid, with the host's code.
  */
-export async function redeemGift(seed: Uint8Array, gift: Ticket, reach: Reach = {}): Promise<number> {
+export async function redeemGift(seed: Uint8Array, gift: Ticket, hosts: readonly string[], reach: Reach = {}): Promise<number> {
+  if (!hosts.includes(gift.host)) throw new Error(`${gift.host} is not one of the person's hosts: the gift is not redeemed there.`)
+  let added: unknown
   try {
-    return await credits.redeemGift(gift.host, await profilesFolder(seed), gift.salt, gift.ticket, reach.fetch ?? fetch)
+    added = await credits.redeemGift(gift.host, await profilesFolder(seed), gift.salt, gift.ticket, reach.fetch ?? fetch)
   } catch (err) {
     if (err instanceof credits.HostSaid && err.code === 'used') return 0
     throw err
   }
+  if (typeof added !== 'number') throw new credits.HostSaid(200, BAD_ANSWER, `${gift.host} took the gift and said no credits`)
+  return added
 }
 
 /** Where signatures are kept in the Profiles folder: under `signature/`, each at the path the standard's `signaturePath` makes. */
@@ -224,12 +355,16 @@ const SIGNATURES = 'signature'
 /** A signature kept, and its path. */
 export type Kept = { path: string; signature: VerifierSignature }
 
-/** The signature an entry holds; null for a delete, a plain entry, one that does not open, or one that does not check: skipped, never a crash. */
-async function keptIn(main: Awaited<ReturnType<typeof mainKey>>, e: Entry): Promise<VerifierSignature | null> {
+/**
+ * The signature an entry holds, its standard fields alone; null for a delete, a plain entry, one
+ * that does not open, one that does not check, or one for another number than the seed's at its
+ * name: skipped, never a crash.
+ */
+async function keptIn(seed: Uint8Array, main: Awaited<ReturnType<typeof mainKey>>, e: Entry): Promise<VerifierSignature | null> {
   if (isDelete(e) || e.fields.locked === undefined) return null
   try {
-    const body = await openLocked(main, e)
-    return checkSignature(body) ? (body as VerifierSignature) : null
+    const s = fieldsOf(await openLocked(main, e))
+    return (await verifiers()).checkSignature(s) && s.number === (await numberAt(seed, s)) ? s : null
   } catch {
     return null
   }
@@ -243,25 +378,46 @@ export async function keptSignatures(seed: Uint8Array, hosts: readonly string[],
   const kept: Kept[] = []
   for (const [path, e] of read.current) {
     if (!path.startsWith(`${SIGNATURES}/`)) continue
-    const signature = await keptIn(main, e)
+    const signature = await keptIn(seed, main, e)
     if (signature) kept.push({ path, signature })
   }
   return kept
 }
 
 /**
- * A signature kept in the person's Profiles folder, locked with its folder key, once the folder is
- * started (NotStarted before), and only one that checks (the standard's `checkSignature`). One kept
- * already, by its 64 bytes, is not written again, unless this one brings the facts list that one
- * lacks: then it takes its path. Gives the path it is kept at.
+ * A check's signatures kept in the person's Profiles folder, in one write, each locked with its
+ * folder key and holding the standard's fields alone, once the folder is started (NotStarted before).
+ * Each must be this person's at this verifier, by one of its keys, and check, or none is kept. One
+ * kept already, by its 64 bytes, is not written again, unless this one brings the facts list that one
+ * lacks: then it takes its path. Gives the path each is kept at.
  */
-export function keepSignature(seed: Uint8Array, signature: VerifierSignature, hosts: readonly string[], reach: Reach = {}): Promise<string> {
-  if (!checkSignature(signature)) return Promise.reject(new Error('This signature does not check: its key did not sign it as it reads, or it is not in the standard’s spelling.'))
+export async function keepSignatures(seed: Uint8Array, offer: Offer, signatures: readonly VerifierSignature[], hosts: readonly string[], reach: Reach = {}): Promise<string[]> {
+  const number = await numberAt(seed, offer)
+  const keeping: VerifierSignature[] = []
+  for (const s of signatures) {
+    try {
+      keeping.push(await theirs(offer, number, undefined, s))
+    } catch (err) {
+      throw err instanceof Wrong ? new Error(`Not kept: ${err.message}.`) : err
+    }
+  }
+  const { signaturePath } = await verifiers()
   return oneAtATime(reach, async (reach) => {
-    const same = (await keptSignatures(seed, hosts, reach)).find((k) => k.signature.signature === signature.signature)
-    if (same && (same.signature.factList || !signature.factList)) return same.path
-    const path = same?.path ?? signaturePath()
-    await writeEntries(await mainKey(seed, ''), [{ path, body: signature as unknown as Body, locked: true }], hosts, reach)
-    return path
+    const held = await keptSignatures(seed, hosts, reach)
+    const paths = new Map<string, string>()
+    const writing: { path: string; body: Body; locked: true }[] = []
+    for (const s of keeping) {
+      if (paths.has(s.signature)) continue
+      const same = held.find((k) => k.signature.signature === s.signature)
+      if (same && (same.signature.factList || !s.factList)) {
+        paths.set(s.signature, same.path)
+        continue
+      }
+      const path = same?.path ?? signaturePath()
+      paths.set(s.signature, path)
+      writing.push({ path, body: s as unknown as Body, locked: true })
+    }
+    if (writing.length) await writeEntries(await mainKey(seed, ''), writing, hosts, reach)
+    return keeping.map((s) => paths.get(s.signature)!)
   })
 }

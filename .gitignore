@@ -3,4 +3,4 @@ node_modules/
 /test-page/dist/
 /test/browser/out/
 /services/
-/host-next/
+/host/

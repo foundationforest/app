@@ -1,4 +1,4 @@
-// The backup (inside/backup.ts) and unlocking (inside/unlock.ts), against host-next on loopback, with
+// The backup (inside/backup.ts) and unlocking (inside/unlock.ts), against the host on loopback, with
 // a stand-in for the backup passkey: its secret and id, of kind backup, made before the add as the
 // caller makes it in the person's tap. Adding checks every host the Profiles folder names answers,
 // writes the record, then the backup's folder with the seed; any device lists the backups, skipping
@@ -39,7 +39,7 @@ import {
   unlock,
   writeEntries,
 } from '../inside/index.ts'
-import { type Hosts, startHosts } from './host-next.ts'
+import { type Hosts, startHosts } from './host.ts'
 import { type Log, checkEverySent, checked, newMain, reachOf } from './world.ts'
 
 let hosts: Hosts
