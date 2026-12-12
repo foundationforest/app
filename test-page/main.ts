@@ -14,31 +14,13 @@
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
 import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
 
-import { APP_HOST, KINDS, type Known, MadeNotOpened, type Passkey, ask, createHold, exportWords, find, keyOf, listedKeys, make, passkeyName, passkeysWork, profileKeys, quietWorks, rpId, unlock } from '../inside/index.ts'
+import { APP_HOST, type Known, MadeNotOpened, type Passkey, ask, createHold, exportWords, find, keyOf, listedKeys, make, passkeyName, passkeysWork, profileKeys, quietWorks, rpId, unlock } from '../inside/index.ts'
 import { creditsPart } from './credits.ts'
 import { firstRun } from './first-run.ts'
 import { HOSTS } from './hosts.ts'
 import { kept } from './kept.ts'
+import { known, remember } from './known.ts'
 import { $, type Steps, button } from './steps.ts'
-
-/** Where this device keeps the passkeys used here: each one's id and kind. */
-const KNOWN = 'forest-test/passkeys'
-
-/** The passkeys used here. A bare id, kept before passkeys had kinds, is left out: its passkey is refused anyway. */
-function known(): Known[] {
-  try {
-    const list: unknown = JSON.parse(localStorage.getItem(KNOWN) ?? '[]')
-    const isKnown = (k: unknown): k is Known => typeof (k as Known)?.id === 'string' && KINDS.includes((k as Known).kind)
-    return Array.isArray(list) ? list.filter(isKnown).map(({ id, kind }) => ({ id, kind })) : []
-  } catch {
-    return []
-  }
-}
-
-function remember(k: Known) {
-  const list = known()
-  if (!list.some((had) => had.id === k.id)) localStorage.setItem(KNOWN, JSON.stringify([...list, { id: k.id, kind: k.kind }]))
-}
 
 const hold = createHold()
 

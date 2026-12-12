@@ -1,19 +1,21 @@
 // The site's deploy settings (vercel.json): its CSP lets the pages reach their own address, the hosts
-// the test page reads and the verifier its first run checks at, and nothing else, run WebAssembly,
-// which the proofs are and which the verifiers package compiles as it loads, and start only their
-// own workers; no other site's window keeps a handle on them. /test/proofs, and every path under it,
-// alone has a policy of its own: the same but for snarkjs's blob: workers and no verifier, which it
-// never asks; every path, line breaks in it and all, gets one of the two. The build they name is the
-// one npm run build makes, and only the proofs page's worker is built under /test/proofs; /test
-// serves the test page, /test/proofs the proofs page, and every other path without a dot the root's
-// one line; the proofs' setup files are kept a year, and sw.js is never kept stale. The browser test
-// serves the pages with these same settings and checks the CSP refused nothing.
+// the test page reads, the verifier its first run checks at and the connectors the connect page
+// hands keys to, and nothing else, run WebAssembly, which the proofs are and which the verifiers
+// package compiles as it loads, and start only their own workers; no other site's window keeps a
+// handle on them. /test/proofs, and every path under it, alone has a policy of its own: the same but
+// for snarkjs's blob: workers and no verifier or connector, which it never asks; every path, line
+// breaks in it and all, gets one of the two. The build they name is the one npm run build makes, and
+// only the proofs page's worker is built under /test/proofs; /test serves the test page,
+// /test/connect the connect page, /test/proofs the proofs page, and every other path without a dot
+// the root's one line; the proofs' setup files are kept a year, and sw.js is never kept stale. The
+// browser test serves the pages with these same settings and checks the CSP refused nothing.
 
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { CONNECTORS } from '../test-page/connectors.ts'
 import { HOSTS, VERIFIER } from '../test-page/hosts.ts'
 import { workerFile } from '../vite.config.ts'
 
@@ -38,12 +40,12 @@ const policy = (source: string) =>
   )
 const csp = policy(EVERY)
 
-test('the CSP: everything from the page itself, WebAssembly but no eval, its own workers alone, connections to itself, the hosts it reads and the verifier alone, never framed', () => {
+test('the CSP: everything from the page itself, WebAssembly but no eval, its own workers alone, connections to itself, the hosts it reads, the verifier and the connectors it lists alone, never framed', () => {
   assert.deepEqual(csp.get('default-src'), ["'self'"])
   assert.deepEqual(csp.get('script-src'), ["'self'", "'wasm-unsafe-eval'"])
   assert.deepEqual(csp.get('worker-src'), ["'self'"])
   assert.deepEqual(csp.get('style-src'), ["'self'"])
-  assert.deepEqual(csp.get('connect-src'), ["'self'", ...[...HOSTS, VERIFIER].map((h) => new URL(h).origin)])
+  assert.deepEqual(csp.get('connect-src'), ["'self'", ...[...HOSTS, VERIFIER, ...CONNECTORS].map((h) => new URL(h).origin)])
   assert.doesNotMatch(header('Content-Security-Policy')!, /'unsafe-eval'|'unsafe-inline'|blob:|data:/)
   assert.deepEqual(csp.get('frame-ancestors'), ["'none'"])
   assert.deepEqual(csp.get('object-src'), ["'none'"])
@@ -57,9 +59,9 @@ test('a window the page opens, or that opens it, shares no handle with it unless
 /** The rules whose source a path matches, as Vercel takes them (path-to-regexp; for these sources a RegExp reads the same). */
 const rulesFor = (path: string) => vercel.headers.filter((h) => new RegExp(`^${h.source}$`).test(path)).map((h) => h.source)
 
-test('/test/proofs alone may start blob: workers: its policy is everyone’s with blob: in worker-src and no verifier, and no path is isolated', () => {
+test('/test/proofs alone may start blob: workers: its policy is everyone’s with blob: in worker-src and no verifier or connector, and no path is isolated', () => {
   for (const path of ['/test/proofs', '/test/proofs/', '/test/proofs/worker-B5Nyu_7o.js']) assert.deepEqual(rulesFor(path), [PROOFS], path)
-  for (const path of ['/', '/test', '/test/', '/test/proofsx', '/test/more/test/proofs', '/assets/index-D6vXeAss.js', '/style.css']) assert.deepEqual(rulesFor(path), [EVERY], path)
+  for (const path of ['/', '/test', '/test/', '/test/connect', '/test/proofsx', '/test/more/test/proofs', '/assets/index-D6vXeAss.js', '/style.css']) assert.deepEqual(rulesFor(path), [EVERY], path)
   assert.deepEqual(rulesFor('/setups/reports-C1fElMqK.zkey'), [EVERY, '/setups/(.*)'])
   const proofs = policy(PROOFS)
   assert.deepEqual(proofs.get('worker-src'), ["'self'", 'blob:'])
@@ -95,10 +97,11 @@ test('the deploy builds what npm run build builds, where it builds it', () => {
 /** The page a path serves: the first rewrite whose source it matches, as Vercel takes them. */
 const served = (path: string) => vercel.rewrites.find((r) => new RegExp(`^${r.source}$`).test(path))?.destination
 
-test('/test serves the test page, /test/proofs the proofs page, and every other path without a dot the root, so old links land on its one line; sw.js is checked at every load', () => {
+test('/test serves the test page, /test/connect the connect page, /test/proofs the proofs page, and every other path without a dot the root, so old links land on its one line; sw.js is checked at every load', () => {
   for (const path of ['/test', '/test/']) assert.equal(served(path), '/test/index.html', path)
   for (const path of ['/test/proofs', '/test/proofs/']) assert.equal(served(path), '/test/proofs/index.html', path)
-  for (const path of ['/', '/message', '/id', '/you', '/ai-apps/connect', '/test/more', '/test/proofs/more', '/tests']) assert.equal(served(path), '/index.html', path)
+  for (const path of ['/test/connect', '/test/connect/']) assert.equal(served(path), '/test/connect/index.html', path)
+  for (const path of ['/', '/message', '/id', '/you', '/ai-apps/connect', '/test/more', '/test/proofs/more', '/test/connect/more', '/tests']) assert.equal(served(path), '/index.html', path)
   for (const path of ['/sw.js', '/assets/index-0a1b2c3d.js', '/style.css', '/setups/reports-C1fElMqK.zkey']) assert.equal(served(path), undefined, path)
   assert.equal(header('Cache-Control', '/sw.js'), 'no-cache')
 })
@@ -113,13 +116,15 @@ test('the setup files are kept a year, safe since each is named by its contents 
   assert.match(page, new RegExp(`downloads about ${Math.round(bytes / 1e6)} MB of setup files`))
 })
 
-test('the root is one line and a link to forest.foundation; the test page links the proofs page, and both ask not to be indexed', () => {
+test('the root is one line and a link to forest.foundation; the test page links the proofs page, and the three test pages ask not to be indexed', () => {
   const root = readFileSync(new URL('../test-page/index.html', import.meta.url), 'utf8')
   assert.match(root, /<p>Forest is being rebuilt for launch\. <a href="https:\/\/forest\.foundation">forest\.foundation<\/a><\/p>/)
   assert.doesNotMatch(root, /<script|<link|style=/)
   const page = readFileSync(new URL('../test-page/test/index.html', import.meta.url), 'utf8')
   assert.match(page, /<meta name="robots" content="noindex" \/>/)
   assert.match(page, /<a href="\/test\/proofs">/)
-  const proofs = readFileSync(new URL('../test-page/test/proofs/index.html', import.meta.url), 'utf8')
-  assert.match(proofs, /<meta name="robots" content="noindex" \/>/)
+  for (const other of ['proofs', 'connect']) {
+    const html = readFileSync(new URL(`../test-page/test/${other}/index.html`, import.meta.url), 'utf8')
+    assert.match(html, /<meta name="robots" content="noindex" \/>/, other)
+  }
 })

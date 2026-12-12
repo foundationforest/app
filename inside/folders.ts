@@ -290,6 +290,14 @@ export function writeEntries(main: MainKey, changes: readonly Change[], hosts: r
   })
 }
 
+/** The next handed key of the folder's present life: one count past every handed key it lists, ended or not, so no count comes twice. */
+async function nextHanded(main: MainKey, body: Body): Promise<Keyed> {
+  const start = startOf(body)
+  const ours = await whose(main.secret, start, keysOf(body))
+  const counts = [...ours.values()].filter((w) => w.family === 'handed').map((w) => w.count)
+  return keyOf(main.secret, 'handed', start, Math.max(0, ...counts) + 1)
+}
+
 /**
  * A handed key ended, and the next spare listed, in one profile entry: handed out keys go one at a
  * time, and a spare is listed when a profile entry is written anyway, so connecting an AI app
@@ -303,18 +311,38 @@ export function endHandedKey(main: MainKey, id: string, hosts: readonly string[]
     const step: Step = {
       async apply(n, time) {
         const body = ground(n)
-        const start = startOf(body)
         const keys = keysOf(body)
-        const ours = await whose(main.secret, start, keys)
+        const ours = await whose(main.secret, startOf(body), keys)
         if (ours.get(id)?.family !== 'handed' || keys.find((k) => k.id === id)?.end !== undefined) throw new NotHanded()
-        const counts = [...ours.values()].filter((w) => w.family === 'handed').map((w) => w.count)
-        spare = await keyOf(main.secret, 'handed', start, Math.max(...counts) + 1)
+        spare = await nextHanded(main, body)
         return endKey(main.secret, { ...body, keys: [...keys, listKey(spare.key, spare.id, [...RIGHTS])] }, id, time)
       },
       done(n) {
         const keys = keysOf(n.body)
         return spare !== undefined && keys.some((k) => k.id === spare!.id) && keys.find((k) => k.id === id)?.end !== undefined
       },
+    }
+    return { ...(await settle(main, hosts, step, reach)), spare: spare! }
+  })
+}
+
+/**
+ * The next spare listed, with all four rights, in one profile entry that changes nothing else but
+ * the notes, which every live key gets again: for when the spare listed is handed out already. Its
+ * id comes from its count, so two devices listing the next spare at once list the same key. Refused,
+ * Closed, on a closed folder. Only a profile's own folder hands keys out, never the Profiles folder.
+ */
+export function listSpare(main: MainKey, hosts: readonly string[], reach: Reach = {}): Promise<{ profile: Entry; sent: Sent; spare: Keyed }> {
+  return oneAtATime(reach, async (reach) => {
+    let spare: Keyed | undefined
+    const step: Step = {
+      async apply(n) {
+        const body = ground(n)
+        if (isClosed(body)) throw new Closed()
+        spare = await nextHanded(main, body)
+        return giveNotes(main.secret, { ...body, keys: [...keysOf(body), listKey(spare.key, spare.id, [...RIGHTS])] })
+      },
+      done: (n) => spare !== undefined && keysOf(n.body).some((k) => k.id === spare!.id),
     }
     return { ...(await settle(main, hosts, step, reach)), spare: spare! }
   })

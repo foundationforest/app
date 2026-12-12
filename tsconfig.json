@@ -13,6 +13,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["inside", "test-page", "test", "vite.config.ts"],
+  "include": ["inside", "connector", "test-page", "test", "vite.config.ts"],
   "exclude": ["test-page/dist", "test/browser/out"]
 }
