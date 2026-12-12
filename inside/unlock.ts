@@ -19,10 +19,10 @@ import type { Passkey } from './passkey.ts'
 import { type Failed, readFolderAt } from './read.ts'
 import type { Reach } from './send.ts'
 
-/** A backup unlocked with no host to look for its folder at. */
+/** No host was given to look at: for a backup's folder, or the list of started folders. */
 export class NoHosts extends Error {
   constructor() {
-    super('No host was given to look for this backup at.')
+    super('No host was given to look at.')
     this.name = 'NoHosts'
   }
 }

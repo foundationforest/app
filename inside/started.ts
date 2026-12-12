@@ -6,40 +6,38 @@
 // text is filled with spaces, in `pad`, to LIST_BYTES, or to the next multiple of it once the list
 // outgrows that. A locked entry shows its size, never what it holds.
 //
-// Reading and writing give an answer only when every host the Profiles folder names answered, as
-// read.ts counts answers: one that did not could hold a newer list. Writing reads the list, adds or
-// changes what it is given, and writes only if something changed: one entry, in one request. When
-// to write it is the caller's rule (README.md, Writing rules): at a later opening, never in the one
-// that started the folder. Nothing scans labels: a folder missing from the list is found when the
-// app tries to start it, as startFolder reads first and says AlreadyStarted.
+// Reading gives the list from the hosts that answered, with the hosts that did not. Writing reads
+// once, adds each folder given whose label the list lacks, and sends from that one read only if it
+// added one: one request to each host the Profiles folder names, every one of which must answer, as
+// one that did not could hold a newer list. A listed folder keeps the hosts the list gives it: every
+// device gives every folder it knows at each opening, and one holding an old copy must not write it
+// back. A host that answers `older` holds a list another device wrote meanwhile: the write reads
+// again and applies again, up to ROUNDS times. Two writes dated apart but sent close together still
+// leave only the later one's list; a folder that dropped is added again at the next opening of a
+// device that knows it (README.md, Writing rules). A reader takes label and hosts and ignores fields
+// it does not know; a writer that finds any refuses, so nothing a newer version wrote is lost.
+// Nothing scans labels: a folder missing from the list is found when the app tries to start it, as
+// startFolder reads first and says AlreadyStarted.
 
-import { type Body, MAX_HOSTS, canonical, folderIdOf, isDelete } from '@foundationforest/hosts'
-import { type MainKey, mainKey } from '@foundationforest/keys'
+import { type Body, type Entry, MAX_HOSTS, canonical, folderIdOf, folderKeyOf, isDelete, lockedEntry, normalizeOrigin, startOf } from '@foundationforest/hosts'
+import { type MainKey, folderKey, mainKey } from '@foundationforest/keys'
 
-import { openLocked, writeEntries } from './folders.ts'
-import { readFolderAt } from './read.ts'
-import { type Reach, type Sent, oneAtATime } from './send.ts'
-import { CannotReach } from './unlock.ts'
+import { NotStarted, NotTaken, appWriter, openLocked } from './folders.ts'
+import { type Failed, NotAnswered, type Read, readFolderAt } from './read.ts'
+import { type Reach, type Sent, nowOf, oneAtATime, send } from './send.ts'
+import { NoHosts } from './unlock.ts'
 
 /** Where the list lives in the Profiles folder. */
 export const LIST_PATH = 'folders'
 /** The size its body's canonical text is padded to, or to a multiple of. */
 export const LIST_BYTES = 16_384
+/** How many times a write reads again after another device's list, before it stops with NotTaken. */
+const ROUNDS = 3
 
 /** One folder the person started: its label and its hosts. */
 export type Listed = { label: string; hosts: string[] }
 
-/** Every host asked answered, and none holds the person's Profiles folder: `asked`, so the person can name another. */
-export class ProfilesNotFound extends Error {
-  readonly asked: string[]
-  constructor(asked: string[]) {
-    super(`No host asked holds the Profiles folder: ${asked.join(', ')}.`)
-    this.name = 'ProfilesNotFound'
-    this.asked = asked
-  }
-}
-
-/** The entry at `folders` is not a list this app reads, perhaps one a newer version wrote: it is neither used nor written over. */
+/** The entry at `folders` is not a list this app reads, or, to write over, has fields it does not know, perhaps from a newer version. */
 export class UnknownList extends Error {
   constructor() {
     super('The list of started folders is in a form this app does not read. Update the app.')
@@ -47,54 +45,62 @@ export class UnknownList extends Error {
   }
 }
 
-const isText = (v: unknown): v is string => typeof v === 'string'
+/**
+ * A label as a listed folder takes it: `<market>/<role>`, two parts, neither empty, with no space,
+ * control character or slash. The standard takes any text; this keeps a mistyped one off the list.
+ */
+const LABEL = /^[^\s\p{C}/]+\/[^\s\p{C}/]+$/u
 
-/** Throws unless `f` is one folder as the list holds it: a label, not the Profiles folder's empty one, and 1 to 8 hosts. */
-function check(f: Listed): void {
-  if (!isText(f.label) || f.label === '') throw new Error('A listed folder has a label: the Profiles folder is not listed.')
-  if (!Array.isArray(f.hosts) || f.hosts.length < 1 || f.hosts.length > MAX_HOSTS || !f.hosts.every(isText)) throw new Error(`A listed folder has 1 to ${MAX_HOSTS} hosts.`)
+/** Why `f` is not a folder as the list holds it, or null: a well-formed label and 1 to 8 hosts, each an origin as the standard's normalizeOrigin leaves it, none twice. */
+function wrongIn(f: Listed): string | null {
+  if (typeof f.label !== 'string' || !LABEL.test(f.label)) return 'its label is <market>/<role>'
+  if (!Array.isArray(f.hosts) || f.hosts.length < 1 || f.hosts.length > MAX_HOSTS) return `it has 1 to ${MAX_HOSTS} hosts`
+  if (!f.hosts.every((h) => typeof h === 'string' && normalizeOrigin(h) === h)) return 'each host is an origin, as normalizeOrigin leaves it'
+  if (new Set(f.hosts).size !== f.hosts.length) return 'no host is named twice'
+  return null
 }
 
-/** One folder as a list holds it, exactly its label and hosts, or UnknownList. */
-function folderIn(f: unknown): Listed {
+const byLabel = (list: readonly Listed[]): Listed[] => [...list].sort((a, b) => (a.label < b.label ? -1 : 1))
+
+/** One folder of a stored list, its hosts sorted; UnknownList where its label or hosts are not as the list holds them, or, with `exact`, where it has other fields. */
+function folderIn(f: unknown, exact: boolean): Listed {
   if (typeof f !== 'object' || f === null || Array.isArray(f)) throw new UnknownList()
   const { label, hosts, ...more } = f as Record<string, unknown>
   const listed = { label, hosts } as Listed
-  try {
-    if (Object.keys(more).length) throw new UnknownList()
-    check(listed)
-  } catch {
-    throw new UnknownList()
-  }
-  return { label: listed.label, hosts: [...listed.hosts] }
+  if (wrongIn(listed) || (exact && Object.keys(more).length)) throw new UnknownList()
+  return { label: listed.label, hosts: [...listed.hosts].sort() }
 }
 
-/** The list a body holds, sorted by label, or UnknownList: exactly `folders` and `pad`. */
-function listIn(body: Body): Listed[] {
+/** The list a body holds, sorted by label: `folders`, other fields ignored; or, with `exact`, exactly `folders` and `pad`. */
+function listIn(body: Body, exact: boolean): Listed[] {
   const { folders, pad, ...rest } = body
-  if (Object.keys(rest).length || !isText(pad) || !Array.isArray(folders)) throw new UnknownList()
-  return sorted(folders.map(folderIn))
+  if (!Array.isArray(folders) || (exact && (Object.keys(rest).length || typeof pad !== 'string'))) throw new UnknownList()
+  const list = byLabel(folders.map((f) => folderIn(f, exact)))
+  if (new Set(list.map((f) => f.label)).size !== list.length) throw new UnknownList()
+  return list
 }
-
-const sorted = (list: readonly Listed[]): Listed[] => [...list].sort((a, b) => (a.label < b.label ? -1 : 1))
 
 const byteLength = (text: string) => new TextEncoder().encode(text).length
 
-/** A list's body, sorted by label, its canonical text padded with spaces to a multiple of LIST_BYTES. */
+/** A list's body, sorted by label, each folder's hosts sorted, its canonical text padded with spaces to a multiple of LIST_BYTES. */
 export function listBody(list: readonly Listed[]): Body {
-  const folders = sorted(list).map((f) => ({ label: f.label, hosts: [...f.hosts] }))
+  const folders = byLabel(list).map((f) => ({ label: f.label, hosts: [...f.hosts].sort() }))
   const size = byteLength(canonical({ folders, pad: '' }))
   return { folders, pad: ' '.repeat(Math.ceil(size / LIST_BYTES) * LIST_BYTES - size) }
 }
 
-/** The list in `main`'s Profiles folder, read from `hosts` and every host it names: [] when there is none yet. */
-async function readList(main: MainKey, hosts: readonly string[], reach: Reach): Promise<Listed[]> {
+/** `main`'s Profiles folder, only its profile entry and the list, from `hosts` and every host it names: NotAnswered when no host that holds it answered, NotStarted when every host answered and none holds it. */
+async function readProfiles(main: MainKey, hosts: readonly string[], reach: Reach): Promise<Read> {
+  if (!hosts.length) throw new NoHosts()
   const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [LIST_PATH])
-  if (!read.profile || isDelete(read.profile)) throw read.failed.length ? new CannotReach(read.failed) : new ProfilesNotFound(read.asked)
-  const unread = read.failed.filter((f) => read.hosts.includes(f.host))
-  if (unread.length) throw new CannotReach(unread)
+  if (!read.profile || isDelete(read.profile)) throw read.failed.length ? new NotAnswered(read.failed) : new NotStarted()
+  return read
+}
+
+/** The list `read` holds, and its entry, to date a new one after: [] when there is none, or it was deleted. */
+async function listOf(main: MainKey, read: Read, exact: boolean): Promise<{ list: Listed[]; held: Entry | undefined }> {
   const held = read.current.get(LIST_PATH)
-  if (!held || isDelete(held)) return []
+  if (!held || isDelete(held)) return { list: [], held }
   if (held.fields.locked === undefined) throw new UnknownList()
   let body: Body
   try {
@@ -102,35 +108,60 @@ async function readList(main: MainKey, hosts: readonly string[], reach: Reach): 
   } catch {
     throw new UnknownList()
   }
-  return listIn(body)
+  return { list: listIn(body, exact), held }
 }
 
 /**
  * The folders the person started, sorted by label, from the list in their Profiles folder, read from
- * `hosts` and every host it names: [] when nothing is listed yet. ProfilesNotFound when every host
- * asked answered and none holds the Profiles folder; CannotReach when a host it needed did not.
+ * `hosts` and every host it names, and the hosts that did not answer: one of them could hold a newer
+ * list. [] when nothing is listed yet. NotAnswered when no host that holds the Profiles folder
+ * answered; NotStarted when every host answered and none holds it; NoHosts when none is given.
  */
-export async function readStarted(seed: Uint8Array, hosts: readonly string[], reach: Reach = {}): Promise<Listed[]> {
-  return readList(await mainKey(seed, ''), hosts, reach)
+export async function readStarted(seed: Uint8Array, hosts: readonly string[], reach: Reach = {}): Promise<{ folders: Listed[]; unread: Failed[] }> {
+  const main = await mainKey(seed, '')
+  const read = await readProfiles(main, hosts, reach)
+  return { folders: (await listOf(main, read, false)).list, unread: read.failed }
 }
 
 /**
- * `folders` added to the list, or their hosts changed where their label is listed, and the list
- * written only if that changed it: one locked entry, in one request to the Profiles folder. Gives
- * the list as it now stands, and what the hosts made of the write, or null when nothing changed.
- * Called at a later opening than the one that started a folder, never in it (README.md).
+ * Each of `folders` whose label the list lacks added to it, and the list written only if one was: a
+ * listed label is no change, whatever hosts it is given with. Read once, and sent from that read,
+ * one locked entry in one request to each host the Profiles folder names; read and sent again where
+ * a host answers `older`, up to ROUNDS times. Every host it names must answer each read
+ * (NotAnswered). Gives the list as it now stands, and what the hosts made of the write, or null when
+ * nothing was added. Called first thing at each opening, with every folder the device knows, never
+ * in the opening that started one of them (README.md).
  */
 export async function writeStarted(seed: Uint8Array, folders: readonly Listed[], hosts: readonly string[], reach: Reach = {}): Promise<{ folders: Listed[]; sent: Sent | null }> {
-  for (const f of folders) check(f)
+  const given = folders.map((f) => {
+    const why = wrongIn(f)
+    if (why) throw new Error(`A folder is listed only when ${why}.`)
+    return { label: f.label, hosts: [...f.hosts].sort() }
+  })
+  if (new Set(given.map((f) => f.label)).size !== given.length) throw new Error('Each label is given once.')
+  if (!hosts.length) throw new NoHosts()
   return oneAtATime(reach, async (reach) => {
     const main = await mainKey(seed, '')
-    const was = await readList(main, hosts, reach)
-    const next = new Map(was.map((f) => [f.label, f]))
-    for (const f of folders) next.set(f.label, { label: f.label, hosts: [...f.hosts] })
-    const body = listBody([...next.values()])
-    const list = body.folders as Listed[]
-    if (canonical(list) === canonical(was)) return { folders: list, sent: null }
-    const { sent } = await writeEntries(main, [{ path: LIST_PATH, body, locked: true }], hosts, reach)
-    return { folders: list, sent }
+    for (let round = 1; ; round++) {
+      const read = await readProfiles(main, hosts, reach)
+      const unread = read.failed.filter((f) => read.hosts.includes(f.host))
+      if (unread.length) throw new NotAnswered(unread)
+      const { list: was, held } = await listOf(main, read, true)
+      const listed = new Set(was.map((f) => f.label))
+      const added = given.filter((f) => !listed.has(f.label))
+      if (!added.length) return { folders: was, sent: null }
+      const body = listBody([...was, ...added])
+      const list = body.folders as Listed[]
+      const profile = read.profile!.fields.body
+      const count = folderKeyOf(profile)
+      if (!count) throw new Error('The Profiles folder has no folder key to lock with.')
+      const time = Math.max(nowOf(reach), startOf(profile), (held?.fields.time ?? -1) + 1)
+      const entry = await lockedEntry(await appWriter(main, read), LIST_PATH, body, time, { count, key: await folderKey(main.secret, count) })
+      const sent = await send(read.hosts, [entry], reach)
+      const older = sent.refused.some((r) => r.error === 'older')
+      if (older && round < ROUNDS) continue
+      if (older || !sent.took.length) throw new NotTaken(sent)
+      return { folders: list, sent }
+    }
   })
 }
