@@ -8,10 +8,12 @@ it. The inside is a TypeScript library that runs in a browser and in Node, on th
 [verifiers](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/verifiers/README.md)
 and [conversations](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/conversations/README.md)
 packages, unchanged, at the commit in `STANDARD`. For now app.forest.foundation shows one line,
-"Forest is being rebuilt for launch.", and a test page at `/test` (The test page).
+"Forest is being rebuilt for launch.", a test page at `/test` (The test page), and a page that makes
+and times every proof on the device, at `/test/proofs` (The proofs page).
 
-So far it builds getting in, the hold, the keys of a profile, the folders, the backup, the checks
-and conversations. Later parts add proofs, credits, the connector and the screens.
+So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
+folders, the backup, the checks and conversations. Later parts add proofs, credits, the connector
+and the screens.
 
 ## Getting in
 
@@ -19,11 +21,10 @@ and conversations. Later parts add proofs, credits, the connector and the screen
   salt never changes. The password manager gives it only after the device's unlock. Only `unlock`
   turns a secret into the person's seed: a main passkey's secret is the seed, a backup's opens the
   folder that holds it (The backup).
-- **Passkeys belong to the page's own host.** On `app.forest.foundation` that gives the passkeys
-  people already have, and the relying party is named "Forest". Anywhere else a passkey is made for
-  that host and the relying party is named "Forest test", so it is never taken for the real one. Only
-  a backup's user name adds "backup" and the day.
-- **One person, one passkey.** Nothing makes a passkey on its own:
+- **Passkeys belong to the page's own host.** On `app.forest.foundation` the relying party is named
+  "Forest". Anywhere else a passkey is made for that host and the relying party is named "Forest
+  test", so it is never taken for the real one. Only a backup's user name adds "backup" and the day.
+- **One person, one main passkey.** Nothing makes a passkey on its own:
   - `find` only finds. A device that knows its passkeys asks for those, in the browser's own window.
     A device that knows none looks quietly, where the browser can, at the passkeys its password
     managers hold. Finding none, it says so and stops.
@@ -146,6 +147,49 @@ writes, closes and starts it again with the standards' own functions, unchanged:
   itself is changing. A request carries one folder's entries: two folders in one would tell the
   host they are one person's. The standard's `write` sends it as it is, halving a request a host
   finds too big and sending once more to one that answers busy; no second retry is added.
+- **The list of started folders is written first thing at each opening,** before anything else is
+  written. The caller gives `writeStarted` every folder this device knows, those it started, kept on
+  the device, and those it read from the list, not only the new ones; it writes only when the list
+  lacks one. A folder started in this opening waits for the next: a write to the Profiles folder
+  right beside its first entry would tie the two in the host's feed.
+
+## The list of started folders
+
+A new device has only the seed. It finds the Profiles folder from it, but not which other folders
+the person started, nor where they live. So the Profiles folder holds one locked entry, `folders`,
+that lists each folder the person started, its label and its hosts (`inside/started.ts`):
+
+```
+{ "folders": [ { "hosts": ["<each host of the folder>"], "label": "<its label>" }, … ],
+  "pad": "<spaces>" }
+```
+
+- **Sorted by label,** each folder's hosts sorted. A label is any text, not empty and well formed,
+  in no set pattern: folders of every kind have labels of their own forms. Each folder has 1 to 8
+  hosts, each an origin as the standard's `normalizeOrigin` leaves it, none twice. The Profiles
+  folder itself is not listed.
+- **Padded:** a locked entry shows its size, so the body's canonical text is filled with spaces, in
+  `pad`, to 16,384 bytes, or to the next multiple of it once the list outgrows that. A list of one
+  folder and one of about a hundred are the same size.
+- **Read** from the hosts given and every host the Profiles folder names: the list from the hosts
+  that answered, and the hosts that did not, since one could hold a newer list. Nothing listed yet
+  is an empty list. `NotAnswered` only when no host that holds the Profiles folder answered;
+  `NotStarted` when every host asked answered and none holds it.
+- **Written** from one read: each folder given whose label the list lacks is added, and the list is
+  sent only if one was. A listed label is no change, whatever hosts it comes with: every device
+  gives every folder it knows, and one holding an old copy must not write it back. Every host the
+  Profiles folder names must answer the read (`NotAnswered`). Nothing is taken off: a closed folder
+  is still started.
+- **Requests:** a write reads each host, then sends one locked entry in one request to each host the
+  Profiles folder names. A host that answers `older` holds a list another device wrote meanwhile:
+  the write reads again and applies again, up to three rounds in all. A host still answering `older`
+  after them is in what the write gives back, and the next opening adds what its list lacks;
+  `NotTaken` only when no host took it. Nothing added, nothing sent: the read alone.
+- **Fields this app does not know,** perhaps from a newer version: a reader ignores them and uses
+  label and hosts; a writer refuses (`UnknownList`), so nothing a newer version wrote is lost. A
+  plain entry, or a folder not as above, is `UnknownList` to both.
+- **Nothing scans labels.** A folder missing from the list is found when the app tries to start it
+  (Limits).
 
 ## The backup
 
@@ -311,9 +355,8 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
 - **Any device reads them back** (`keptSignatures`): each entry under `signature/` that opens with
   the seed's folder keys and holds a signature taken as above. Any other is skipped.
 - **The standard's verifiers package is loaded when a signature is first checked,** not with the
-  page: it compiles WebAssembly as it loads (snarkjs's blake2b, for its proofs), so a page that
-  checks nothing loads none of it and compiles nothing. The page's CSP lets its own scripts compile
-  WebAssembly (`'wasm-unsafe-eval'`), never evaluate text.
+  page: it brings snarkjs, about half a megabyte, and compiles WebAssembly as it loads (snarkjs's
+  blake2b, for its proofs), so a page that checks nothing loads none of it.
 
 **How the app gets the host's client.** The gift's side at the host, and paying in conversations, is
 the host's own client, `host/client/client.ts` in services, unchanged, at the commit in `SERVICES`:
@@ -452,6 +495,9 @@ Its first run keeps, in the browser's local storage, what must survive the trip 
 | The gift, `{ host, ticket, salt }` | The finish, the moment it arrives | Once it is redeemed |
 | The run's passkey, its id and kind | With the check, or the signature fetched | With the last of the others |
 
+The proofs page keeps nothing itself; the browser keeps the proofs' setup files, 49 MB, in its cache
+for up to a year, as long as it chooses to (The proofs page).
+
 ## Limits
 
 - **A device that knows its passkey shows the browser's window for it.** Chromium refuses a quiet
@@ -464,17 +510,21 @@ Its first run keeps, in the browser's local storage, what must survive the trip 
 - **No wiping of memory:** JavaScript cannot promise the seed's bytes are erased.
 - **The standards' code was tested in Node only.** The test page is where it is seen working on
   phones.
-- **A folder at hosts the device was not given looks unstarted there.** Telling which of a person's
-  folders exist, on a new device, is a later part; until then, starting one there would start a
-  second at those hosts.
+- **A folder not yet listed is found only when the app tries to start it,** at a host that holds
+  it: `startFolder` reads first and says `AlreadyStarted`. A folder is listed at the next opening of
+  the device that started it, so a device lost before then leaves it unlisted.
+- **Two devices writing the list within about a second can drop one's folder from it,** until the
+  next opening of any device that knows it. The later write wins, and a host answers `older` only to
+  a write dated before the list it holds, not to one built from an older read. A folder known to one
+  device only, dropped, and that device never opened again, is found as above.
 - **Changing a folder's hosts is not built.** Doing it right needs credits at the hosts joining
   before a host being left drops the folder, so it comes after the credits part. A device follows a
   change of hosts another app made all the same: it reads every host any copy names and writes where
-  the newest names. With the change come the backups following the Profiles folder, and writing
-  again what ended keys wrote, which a host joining takes from no ended key.
-- **A folder whose profile entry was deleted cannot be started here.** After a delete no host holds
-  the counts, so a start at folder key 1 and knock key 1 would be open to keys of an earlier life
-  that held them (the hosts README, Limits). Starting past the highest count is a later part.
+  the newest names. With the change come the backups and the list of started folders following it,
+  and writing again what ended keys wrote, which a host joining takes from no ended key.
+- **A folder whose profile entry another app deleted cannot be started here.** After a delete no
+  host holds the counts, so a start at folder key 1 and knock key 1 would be open to keys of an
+  earlier life that held them (the hosts README, Limits). No app deletes one today.
 - **A write can lose to a copy on a host it could not read.** A write goes on when some host the
   folder names does not answer, and says which: an entry that host holds at the same path, dated
   later, still wins there and wherever it is copied.
@@ -502,6 +552,12 @@ Its first run keeps, in the browser's local storage, what must survive the trip 
   check** (the verifier's Limits).
 - **The host's client is written against services' own pin of the standards** and runs here on
   `STANDARD`'s: the tests run it so, and a move of either pin is checked there.
+- **The app proves on one thread.** snarkjs works on every core only through workers it starts from
+  a `blob:` URL, which the CSP refuses everywhere but `/test/proofs`, where both are timed (The
+  proofs page).
+- **No browser tells the app its memory, and where Chromium tells `/test/proofs`, it leaves out
+  WebAssembly memory,** where the proofs do most of their work: a proof that runs out of memory shows
+  as the page stopping or reloading (The proofs page).
 
 ## The test page
 
@@ -538,11 +594,77 @@ gives it: the verifier's and the host's, and the inside's own errors by name.
 On app.forest.foundation, where the passkeys are the real ones, making one takes a second tap within
 10 seconds, so one stray tap never makes a second passkey.
 
-Their deploy settings are in `vercel.json`: the build; rewrites that serve the test page at `/test`
-and the root at every other path without a dot, so old links land on its one line; and headers,
-among them a strict Content-Security-Policy that lets the pages reach only those hosts and the
-verifier, and run only their own scripts, which may compile WebAssembly (The checks); and a
-Cross-Origin-Opener-Policy of `same-origin`, so no other site's window keeps a handle on them. The Vercel project builds this repo's root, on Node 24.
+Their deploy settings are in `vercel.json`: the build; rewrites that serve the test page at `/test`,
+the proofs page at `/test/proofs`, and the root at every other path without a dot, so old links land
+on its one line; and headers. Among them: a strict Content-Security-Policy that lets the pages reach
+only their own address, those hosts and the verifier, compile WebAssembly (`'wasm-unsafe-eval'`, for
+the proofs, and for the verifiers package, which compiles it as it loads) but run no `eval`, and
+start only their own workers; a Cross-Origin-Opener-Policy of `same-origin`,
+so no other site's window keeps a handle on them; and a year's cache for the proofs' setup files.
+`/test/proofs` and the paths under it, its worker among them, have a policy of their own: the same,
+but a worker there may start workers from `blob:` URLs, snarkjs's threads, and it reaches no
+verifier, which that page never asks; and a
+Cross-Origin-Embedder-Policy of `require-corp`, which with the opener policy isolates the page, so
+Chromium tells it its memory. Each path matches one of the two rules alone, so nothing turns on how
+Vercel would merge them. The Vercel project builds this repo's root, on Node 24.
+
+### The proofs page
+
+`test/proofs/index.html`, at `/test/proofs` and linked from `/test`, makes every proof Forest uses on
+the device, in the browser, and times it. No passkey, host, verifier or index: it makes what it needs
+with throwaway keys, writes nothing and keeps nothing. Each run is its own worker
+(`test-page/proofs/`), so the page stays alive while it proves. One button makes them on one thread,
+as the app does; the other on every core.
+
+- **A run:** a throwaway verifier key signs for a made-up person, with three facts; from that, a
+  verification proof kept in a folder, one made for one reader, and a facts proof showing one fact.
+  A throwaway index key writes a reports list naming 24 labels and a trust list, about a hundred
+  lines each (`listBytes`), which the app takes in (`readList`); from them, a reports proof, six
+  proofs of four labels in a row, and a trust proof. Each is checked with its own check.
+- **How to read the table:** a row for each step, a column for each run, side by side in the order
+  they ran. "setup files, 6.2 MB" names both files' size; its cell is the time to fetch them and where
+  from: "network", "cache", "part cache", or "not told" where the browser does not say; "above" where
+  the proof uses the files fetched for the one before it, as the one for one reader does. "made in" is
+  the time to make the proof; "checked in" the time to check it, and whether it checked; "JS memory
+  after it", below. "start the worker, load the code" opens each run; "all five, from the worker's
+  start" is the whole run, less the memory readings' waits; "every one checked", yes or NO.
+- **A later run** starts a new worker, as a returning person's visit does, and takes the setup files
+  from the browser's cache where it kept them: its fetch times are a returning person's wait. A
+  browser that did not keep a file, as a private window may not, fetches it again, and the cell says
+  so.
+- **The block** is the page's text, to copy whole: the browser's line, its cores, how the memory is
+  read, and every run.
+- **One thread or every core.** The app proves on one of the device's cores: snarkjs works on all of
+  them only through workers it starts from a `blob:` URL, which the CSP refuses, so the worker takes
+  `Worker` away from its own global and snarkjs proves where it is (`inside/one-thread.ts`). "Make
+  them on every core" leaves `Worker` be, and snarkjs starts a thread for each core. Only
+  `/test/proofs` and the paths under it let a worker do that (`vercel.json`), so the build puts the
+  page's worker there (`vite.config.ts`). In headless Chromium on a 4-core machine, one thread made
+  all five in 43.0 s, every core in 16.0 s.
+- **The memory.** `/test/proofs` is cross-origin isolated, so Chromium's browsers tell it its memory
+  (`measureUserAgentSpecificMemory`); other browsers have no way to, and the block says why. After
+  each proof the worker waits while the page reads it: the page and all its workers, snarkjs's
+  threads among them. Each reading comes at the browser's next garbage collection, often 10 to 20 s
+  later, and no time counts that wait. It counts JavaScript and its buffers, the setup files among
+  them, but not WebAssembly memory, where snarkjs does most of its work: in headless Chromium here,
+  12 to 25 MB after each proof on one thread, while the whole tab's peak was 389 MB; 14 to 27 MB on
+  every core, against 758 MB. So it is the least the proofs hold. A run that runs out of memory
+  shows as the page stopping or reloading.
+
+**The setup files.** Each proof's witness generator (`.wasm`) and proving key (`.zkey`) are the
+standards' own, committed in verifiers/ and indexes/ (`proof/<name>/setup/`) at the commit in
+`STANDARD`, so `./standard.sh` fetches them with the rest. The build takes them from `standard/` as
+they are (`test-page/proofs/setups.ts`) and puts each under `/setups/`, named by its contents, which
+`vercel.json` keeps a year: a new setup comes under a new name. The worker fetches each from there,
+the app's own address, when its proof first needs it. Eight files, 49.0 MB, the first run's
+download:
+
+| Proof | `.wasm` | `.zkey` |
+|---|---|---|
+| Verification, both kinds | 3.0 MB | 3.1 MB |
+| Facts | 3.7 MB | 14.0 MB |
+| Reports | 3.0 MB | 15.8 MB |
+| Trust | 2.5 MB | 3.9 MB |
 
 **The old app's leaving.** The app served here before the rebuild left a service worker on every
 device that opened it. `test-page/public/sw.js` takes its place: when such a device opens any page
@@ -563,11 +685,12 @@ npm ci
 npx playwright install chromium
 npm run check                  # the types
 npm test                       # node:test: getting in, the hold, the keys, the deploy settings,
-                               # the folders, the backup and conversations against the host on
-                               # loopback, with its pieces, and the checks against the verifier,
-                               # with its own stand-ins, beside it
+                               # the folders, the list, the backup and conversations against the
+                               # host on loopback, with its pieces, and the checks against the
+                               # verifier, with its own stand-ins, beside it
 npm run build                  # the root and the test page, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
-                               # host's client against the host on loopback, and the first run
-                               # against the verifier and the host there
+                               # host's client against the host on loopback, the first run
+                               # against the verifier and the host there, and each proof made
+                               # and checked on the proofs page, on one thread and on every core
 ```

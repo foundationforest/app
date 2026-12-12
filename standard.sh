@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Fetches foundationforest/standards at the commit in STANDARD into standard/ (not committed), then
-# installs and builds there only the four packages the app uses, keys, hosts, verifiers and
-# conversations (the standards' root is an npm workspace). The inside depends on them by their
+# installs and builds there only the five packages the app uses, keys, hosts, verifiers, indexes and
+# conversations (the standards' root is an npm workspace). The proofs' setup files are committed in
+# the standards, in verifiers/ and indexes/ (proof/<name>/setup/), so this fetch brings them too: the
+# build takes them from standard/ as they are (vite.config.ts, test-page/proofs/setups.ts). The inside depends on them by their
 # names, @foundationforest/keys and so on, through file: links into standard/ (package.json), as
 # services' host does, so run `npm ci` here after this. Then it takes the host's own client, the
 # buyer's side of credits at a host (host/client/client.ts), from foundationforest/services at the
@@ -28,8 +30,8 @@ pinned() {
 pinned standard "${STANDARD_REPO:-https://github.com/foundationforest/standards}" "$(tr -d '[:space:]' < STANDARD)"
 # --include=dev and the workspace root: each package builds itself with TypeScript, a dev dependency
 # of the root, which a build machine in production mode (Vercel's) would otherwise leave out. keys
-# first: hosts and verifiers import it, and conversations both.
-(cd standard && npm ci --include=dev --no-audit --no-fund -w keys -w hosts -w verifiers -w conversations --include-workspace-root && npm run build -w keys && npm run build -w hosts && npm run build -w verifiers && npm run build -w conversations)
+# first: hosts and verifiers import it, and conversations both; indexes imports all three.
+(cd standard && npm ci --include=dev --no-audit --no-fund -w keys -w hosts -w verifiers -w indexes -w conversations --include-workspace-root && npm run build -w keys && npm run build -w hosts && npm run build -w verifiers && npm run build -w indexes && npm run build -w conversations)
 
 # The same checkout ./services.sh uses for the tests, so it is fetched once.
 pinned services "${SERVICES_REPO:-https://github.com/foundationforest/services}" "$(tr -d '[:space:]' < SERVICES)"
