@@ -1,9 +1,11 @@
 // The connector as a server: its settings from the environment (README.md, How we run it), one line
-// when it starts, and nothing for a request.
+// when it starts, and nothing for a request. Every file it makes is its own user's alone. On SIGINT
+// or SIGTERM it stops taking connections, finishes the requests it has, then closes the table.
 
-import { createConnector } from './server.ts'
 import { serve } from './http.ts'
+import { createConnector } from './server.ts'
 
+process.umask(0o077)
 const env = process.env
 if (!env.DATA_DIR) throw new Error('DATA_DIR is needed: where the connector keeps its key and its table.')
 if (!env.PUBLIC_URL) throw new Error('PUBLIC_URL is needed: the connector’s origin, as AI apps reach it.')
@@ -15,6 +17,6 @@ console.log(`The connector for ${connector.origin} listens at ${address}${env.AP
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     server.close()
-    connector.close()
+    void connector.close()
   })
 }

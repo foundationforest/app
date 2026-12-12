@@ -1,7 +1,7 @@
 // The guard (connector/guard.ts), the one way the connector reaches an address someone else names:
 // it refuses what is not https, a private address written as numbers or looked up, a redirect, an
-// answer over its size and an exchange past its time. Its servers run on loopback, which only the
-// tests' `loopback` lets through.
+// upgrade, an answer in a content coding, an answer over its size and an exchange past its time or
+// past its caller's. Its servers run on loopback, which only the tests' `loopback` lets through.
 
 import assert from 'node:assert/strict'
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http'
@@ -80,4 +80,24 @@ test('the guard refuses an answer over its size, whether it says its size or not
 test('the guard ends an exchange past its time', async () => {
   const silent = await loopbackServer(() => {})
   await assert.rejects(guarded({ maxBytes: 1_024, timeoutMs: 200, loopback: true })(`${silent}/`), refused(/too slow/))
+})
+
+test('the guard refuses an answer in any content coding, and an upgrade', async () => {
+  let asked = ''
+  const zipped = await loopbackServer((req, res) => {
+    asked = req.headers['accept-encoding'] ?? ''
+    res.writeHead(200, { 'content-encoding': 'gzip' }).end(Buffer.alloc(16))
+  })
+  const upgrades = await loopbackServer((_, res) => void res.writeHead(101, { connection: 'upgrade', upgrade: 'websocket' }).end())
+  const get = guarded({ maxBytes: 1_024, timeoutMs: 2_000, loopback: true })
+  await assert.rejects(get(`${zipped}/`), refused(/content coding/))
+  assert.equal(asked, 'identity', 'it asks for none')
+  await assert.rejects(get(`${upgrades}/`, { headers: { connection: 'upgrade', upgrade: 'websocket' } }), refused(/upgrades/))
+})
+
+test('the guard ends an exchange when its caller’s signal does, so one limit covers a whole tool call', async () => {
+  const silent = await loopbackServer(() => {})
+  const began = Date.now()
+  await assert.rejects(guarded({ maxBytes: 1_024, timeoutMs: 5_000, loopback: true })(`${silent}/`, { signal: AbortSignal.timeout(200) }))
+  assert.ok(Date.now() - began < 2_000)
 })

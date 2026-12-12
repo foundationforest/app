@@ -5,9 +5,11 @@
 // - public addresses only: the name is looked up once, every address it gives must be public, and
 //   the connection goes to one of those, so a name cannot point elsewhere between the check and the
 //   connection; an address written as numbers is checked the same;
-// - no redirects: an answer in 300 to 399 is refused, never followed;
+// - no redirects: an answer in 300 to 399 is refused, never followed; no upgrade to another
+//   protocol; no answer in a content coding, which would only arrive to be refused;
 // - a size limit, on what the answer says and on what arrives, and a time limit on the whole
-//   exchange; the caller's own signal ends it too.
+//   exchange; the caller's own signal ends it too, which is how a tool call keeps one limit over
+//   every exchange it makes (tools.ts).
 //
 // The tests run their hosts and AI apps on loopback: `loopback` lets 127.0.0.0/8 and ::1 through,
 // and http to them, and nothing else. It is never set from the environment.
@@ -79,7 +81,7 @@ export function guarded(options: GuardOptions): typeof fetch {
     if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:' && (name === 'localhost' || isLoopbackAddress(name)))) throw new Refused('only https')
     if (isIP(name) && !allowedAddress(name, loopback)) throw new Refused('not a public address')
     const body = asked.method === 'GET' || asked.method === 'HEAD' ? undefined : new Uint8Array(await asked.arrayBuffer())
-    const headers: Record<string, string> = Object.fromEntries(asked.headers)
+    const headers: Record<string, string> = { ...Object.fromEntries(asked.headers), 'accept-encoding': 'identity' }
     if (body) headers['content-length'] = String(body.length)
     return new Promise<Response>((resolve, reject) => {
       let done = false
@@ -95,8 +97,11 @@ export function guarded(options: GuardOptions): typeof fetch {
       }
       const aborted = () => end(asked.signal.reason instanceof Error ? asked.signal.reason : new Refused('aborted'))
       const req = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, { method: asked.method, headers, agent: false, lookup: guardedLookup(loopback) as never }, (res) => {
+        res.on('error', (err) => end(err))
         const status = res.statusCode ?? 0
         if (status >= 300 && status < 400) return end(new Refused('it redirects'))
+        const coding = res.headers['content-encoding']
+        if (coding !== undefined && coding.trim().toLowerCase() !== 'identity') return end(new Refused('its answer is in a content coding'))
         if (Number(res.headers['content-length'] ?? 0) > options.maxBytes) return end(new Refused('its answer is too large'))
         const chunks: Buffer[] = []
         let size = 0
@@ -105,7 +110,6 @@ export function guarded(options: GuardOptions): typeof fetch {
           if (size > options.maxBytes) end(new Refused('its answer is too large'))
           else chunks.push(chunk)
         })
-        res.on('error', (err) => end(err))
         res.on('end', () => {
           const answer = new Headers()
           for (const [key, value] of Object.entries(res.headers)) if (value !== undefined) answer.set(key, Array.isArray(value) ? value.join(', ') : value)
@@ -116,10 +120,14 @@ export function guarded(options: GuardOptions): typeof fetch {
           }
         })
       })
+      req.on('error', (err) => end(err))
+      req.on('upgrade', (_res, socket) => {
+        socket.destroy()
+        end(new Refused('it upgrades'))
+      })
       const timer = setTimeout(() => end(new Refused('too slow')), options.timeoutMs)
       if (asked.signal.aborted) return aborted()
       asked.signal.addEventListener('abort', aborted)
-      req.on('error', (err) => end(err))
       req.end(body)
     })
   }

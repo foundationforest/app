@@ -73,7 +73,9 @@ told otherwise:
 
 - **Why a spare:** a host's public feed shows the order entries arrive. Adding a key to several
   profiles at the moment an AI app connects would show those profiles belong to one person. With a
-  spare already listed, handing it out writes nothing.
+  spare already listed, the first AI app on a profile is handed it with no write there; a later one
+  writes that profile's entry first, since one spare is listed (`connector/README.md`, What a host
+  can see).
 - **Ids are not random.** Each is the first 16 bytes of HKDF-SHA512 of the main key's secret with
   `forest-app/key/<family>/<start>/<count>`: the family, the start of this life of the folder, and
   the count in that family and life, from 1.
@@ -108,7 +110,7 @@ writes, closes and starts it again with the standards' own functions, unchanged:
   nothing counts. No host taking them is an error, `NotTaken`. A write goes on when a host the
   folder names does not answer, and gives back the hosts it could not read (Limits).
 - **End a handed key:** one profile entry that ends it and lists the next spare, so a spare is
-  always listed and connecting an AI app still writes nothing. The standard's `endKey` moves the
+  always listed for the next AI app. The standard's `endKey` moves the
   folder key and the knock key on if the ended key held them, and gives every live key its note
   again. Only keys handed out end this way; the app's own key ends when the folder closes.
 - **Close:** one profile entry that ends every key, stops knocks (the knock key listed without its
@@ -493,23 +495,38 @@ An AI app, such as Claude or ChatGPT, acts in a person's profiles through the co
 (`connector/README.md`), with an access key of each profile the person picked. The inside's side is
 `inside/connections.ts`:
 
-- **`connect`** takes the connector's request, which the connect page reads (`readRequest`), and
-  the profiles picked from the list of started folders. It hands each profile's spare, already
-  listed, so it writes nothing at that profile's hosts; where the spare is handed out already, it
-  lists the next one first, one profile at a time, then hands that. Before any key leaves the
-  device, it writes the connection into the Profiles folder, locked, at `connection/<id>`: the
-  connector, the AI app's name, the row's id and secret, each profile's label and key id, and when.
-  Then it locks the row and hands it to the connector, and gives where the browser goes back to.
-  The Profiles folder is never shared.
-- **`listConnections`**: any device holding the seed lists them.
-- **`endConnection`** tells the connector to delete the row, showing it the row's secret, then
-  ends each key, one profile at a time (`endHandedKey`), then removes the record. If the connector
-  does not answer, the keys end anyway and the caller is told.
+- **`askConnector`** reads from a request only the connector it names, and asks it, `GET /request`,
+  only where that connector is in the caller's list: what the request holds, the AI app's name,
+  where the browser goes back to, and until when. What the person sees is that answer. A connector
+  not in the list is never asked (`UntrustedConnector`); a request it did not sign, or that made its
+  connection already, is refused (`RequestRefused`), and one past its time too (`RequestExpired`).
+- **`connect`** takes the request, the connectors the caller trusts, and the profiles picked from
+  the list of started folders. Before reading or writing anything it refuses no profile, more than
+  32, a label twice, profiles that would not fit one row, and a request its connector does not
+  answer for, asked again. Then, every host the Profiles folder names having answered, it hands each
+  profile a key chosen from its newest profile entry across every host its folder names, each
+  having answered, as a step that writes one reads it: the spare, already listed, with no write at
+  that profile's hosts; where the spare is handed out already, the next one, listed first, one
+  profile at a time. A host that does not answer stops it, so an ended key, or a closed folder's, is
+  never handed. Before any key leaves the device, it writes the connection into the Profiles folder,
+  locked, at `connection/<id>`: the connector, the AI app's name, the row's id and secret, each
+  profile's label, hosts and key id, and when. Then it locks the row and hands it to the connector,
+  and gives where the browser goes back to, the address the connector answered before. The
+  Profiles folder is never shared.
+- **`listConnections`**: any device holding the seed lists them, and the hosts that did not answer,
+  one of which could hold a record the others lack.
+- **`endConnection`** marks the record as ended, tells the connector to delete the row, showing it
+  the row's secret, then ends each key, one after another (`endHandedKey`), at the hosts the record
+  holds, so ending does not depend on the list of started folders. It removes the record only once
+  the connector said the row is gone and every key is ended; until then the record stays, marked,
+  and ending is finished later. A connector that does not answer stops no key from ending. Where no
+  record has the id, it says which hosts did not answer (`NotAnswered`) when one could hold it.
 
-A record is padded to 4,096 bytes, as the list of started folders is, so its size does not say how
-many profiles it shares. The id in its path is random and not the row's, so nothing a host shows in
-the clear ties it to the connector's table. The bare connect page is in The test page; the real
-screen comes with the screens.
+A record is padded to a multiple of 4,096 bytes, as the list of started folders is, so its size
+does not say how many profiles it shares; the row the connector keeps is padded the same way. The
+id in its path is random and not the row's, but a host still sees when a record is written, and
+what is read and written beside it (`connector/README.md`, What a host can see). The bare connect
+page is in The test page; the real screen comes with the screens.
 
 ## What a device keeps
 
@@ -551,8 +568,9 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A sign-in window the person closed looks like none found.** The browser can't tell them apart,
   so making a passkey is always the person's own choice.
 - **A host's public feed shows the order entries arrive.** Writes close together for several of a
-  person's folders can be guessed to be one person's. The spare means connecting an AI app writes
-  nothing; nothing adds delays between other writes.
+  person's folders can be guessed to be one person's. The spare means the first AI app on a profile
+  connects with no write there; a later one writes first, and ending ends each key one after
+  another (`connector/README.md`, What a host can see). Nothing adds delays between writes.
 - **No wiping of memory:** JavaScript cannot promise the seed's bytes are erased.
 - **The standards' code was tested in Node only.** The test page is where it is seen working on
   phones.
@@ -606,7 +624,8 @@ for up to a year, as long as it chooses to (The proofs page).
   memory shows as the page stopping or reloading. Measured from outside the browser, Chromium here
   peaked at 389 MB proving on one thread and 758 MB on four (The proofs page).
 - **Connecting has limits of its own,** among them that whoever runs the connector sees each row's
-  secret as it is handed over, and that a token has no end until the person ends the connection
+  secret as it is handed over, that a token has no end until the person ends the connection or 90
+  days pass with no call, and that a stranger can still grow the connector's table
   (`connector/README.md`, Its limits).
 
 ## The test page
@@ -660,13 +679,17 @@ On app.forest.foundation, where the passkeys are the real ones, making one takes
 10 seconds, so one stray tap never makes a second passkey.
 
 The connect page, `test/connect/index.html`, at `/test/connect`, is where a connector sends the
-browser while an AI app signs in, with its request in the address. It shows the AI app's name, the
-host of its client document, where the browser goes back to and the connector, and goes on only for
-a connector listed in `test-page/connectors.ts`: anyone can make up a request, and only its
-connector can check it. Once a passkey is found or asked for and unlocks, it lists the person's
-started profiles to tick. Connect connects them (Connecting an AI app) and sends the browser back to
-the AI app; No sends it back through the connector, which tells the AI app the person said no. It
-asks not to be indexed. The real screen replaces it.
+browser while an AI app signs in, with its request in the address. It goes on only for a connector
+listed in `test-page/connectors.ts`, and asks that connector what the request holds as it opens
+(Connecting an AI app): anyone can make up a link, and only its connector can check it. It shows
+only the connector's answer: the AI app's name, the full origin the browser goes back to, and the
+date and time the request is good until. A request the connector does not answer for shows nothing
+to connect. Once a passkey is found or asked for and unlocks, it lists the person's started
+profiles to tick, and their connections, each with an End; opened with no request, it lists the
+connections alone, so any device the passkey unlocks ends them. Connect connects the ticked
+profiles and sends the browser back to the AI app; No sends it back through the connector, which
+tells the AI app the person said no. Each button is off while its step runs, and its steps are
+timed, as on the test page. It asks not to be indexed. The real screen replaces it.
 
 Their deploy settings are in `vercel.json`: the build; rewrites that serve the test page at `/test`,
 the connect page at `/test/connect`, the proofs page at `/test/proofs`, and the root at every other
@@ -776,7 +799,9 @@ npm run build                  # the root and the test pages, into test-page/dis
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # host's client against the host on loopback, the first run
                                # against the verifier and the host there, and each proof made
-                               # and checked on the proofs page, on one thread, two and four, and
-                               # two lists of 10,000 lines taken in
+                               # and checked on the proofs page, on one thread, two and four, two
+                               # lists of 10,000 lines taken in, and connecting an AI app end to
+                               # end, through the connector behind a TLS front on loopback
+                               # (needs openssl)
 npm run connector              # the connector, with DATA_DIR and PUBLIC_URL (connector/README.md)
 ```

@@ -1,27 +1,31 @@
 // The sign-in: the MCP specification's authorization flow, version 2026-07-28 (OAuth 2.1 with PKCE,
 // resource metadata, server metadata, client documents, RFC 9207's iss), the connector being both
 // the resource and its own authorization server. Nothing about a sign-in is stored but the row the
-// app hands over: each piece is signed or locked by the connector's key (tokens.ts).
+// app hands over and the request it came with: each piece is signed or locked by the connector's
+// key (tokens.ts).
 //
 // 1. An MCP request with no token, or one that does not open a row, answers 401 with the challenge.
 // 2. GET /authorize reads the AI app's client document through the guard, checks where the browser
 //    goes back to, an S256 challenge and the resource, then sends the browser to the app's connect
 //    page with a signed request, good for 10 minutes.
-// 3. The person picks profiles in the app. The app POSTs the row to /connect with the request, and
-//    the connector answers where the browser goes: back to the AI app with a code, good for 60
-//    seconds, and the state and iss. A No goes through GET /denied, which sends access_denied back.
-// 4. POST /token checks the code, the client, the redirect and the PKCE verifier, marks the row as
+// 3. The connect page asks GET /request what the request holds, and shows the person only that: the
+//    AI app's name, where the browser goes back to, and until when.
+// 4. The person picks profiles in the app. The app asks GET /request again, then POSTs the row to
+//    /connect with the request, once, and the connector answers where the browser goes: back to the
+//    AI app with a code, good for 60 seconds, and the state and iss. A No goes through GET /denied,
+//    which sends access_denied back.
+// 5. POST /token checks the code, the client, the redirect and the PKCE verifier, marks the row as
 //    given its token, once, and answers the token.
-// 5. POST /end deletes a row, for whoever shows its secret.
+// 6. POST /end deletes a row, for whoever shows its secret.
 
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { base64urlnopad as b64u } from '@scure/base'
 
-import { SECRET_BYTES, type Shared, bytesOf, endProof, isRowId, openRow } from '../inside/handoff.ts'
+import { SECRET_BYTES, type Shared, bytesOf, endProof, isRowId, isRowSize, openRow } from '../inside/handoff.ts'
 import { json, page, redirect } from './answers.ts'
 import { mayGoBackTo, readClient } from './clients.ts'
 import type { Table } from './table.ts'
-import { CODE_MS, type Keys, REQUEST_MS, checkRequest, lockCode, lockToken, openCode, openToken, signRequest } from './tokens.ts'
+import { CODE_MS, type Keys, REQUEST_MS, checkRequest, lockCode, lockToken, openCode, openToken, requestId, signRequest } from './tokens.ts'
 
 /** What the sign-in works with: the connector's origin, the app's connect page, its keys and its table, its clock, and its two guarded fetches. */
 export type Ctx = {
@@ -30,13 +34,10 @@ export type Ctx = {
   keys: Keys
   table: Table
   now: () => number
-  /** For tests alone: loopback is let through (guard.ts). */
+  /** For tests alone: lets loopback through (guard.ts, clients.ts). */
   loopback: boolean
   get: { client: typeof fetch; hosts: typeof fetch }
 }
-
-/** The most bytes a row the app hands over may have, locked. */
-export const MAX_ROW_BYTES = 131_072
 
 /** An address with these parameters added, those undefined left out. */
 function withParams(address: string, params: Record<string, string | undefined>): string {
@@ -111,11 +112,29 @@ export async function authorize(ctx: Ctx, req: Request): Promise<Response> {
     redirect: goBack,
     challenge,
     ...(state !== undefined && { state }),
-    resource: ctx.origin,
     until: ctx.now() + REQUEST_MS,
   })
   return redirect(withParams(ctx.appUrl, { request }))
 }
+
+/** A request this connector signed and still good, its body; or the answer that refuses it. */
+function goodRequest(ctx: Ctx, request: unknown) {
+  const asked = checkRequest(ctx.keys, request)
+  if (!asked || asked.connector !== ctx.origin) return json(400, { error: 'not_ours', message: 'This request is not this connector’s.' })
+  if (ctx.now() >= asked.until) return json(400, { error: 'expired', message: 'This sign-in is too old. Start it again from the AI app.' })
+  return asked
+}
+
+/** GET /request: what a request this connector signed holds, for the app to show: the AI app's name, where the browser goes back to, and until when. Refused once it made its connection. */
+export function request(ctx: Ctx, req: Request): Response {
+  const text = new URL(req.url).searchParams.get('request')
+  const asked = goodRequest(ctx, text)
+  if (asked instanceof Response) return asked
+  if (ctx.table.isUsed(requestId(text!))) return usedAnswer()
+  return json(200, { name: asked.name, redirect: asked.redirect, until: asked.until })
+}
+
+const usedAnswer = () => json(409, { error: 'used', message: 'This request made its connection already. Start again from the AI app.' })
 
 /** A JSON object from a request's body of at most `max` bytes, or null. */
 async function jsonBody(req: Request, max: number): Promise<Record<string, unknown> | null> {
@@ -129,27 +148,29 @@ async function jsonBody(req: Request, max: number): Promise<Record<string, unkno
   }
 }
 
-/** POST /connect: the row the app hands over, kept as it came, locked; and where the browser goes now, back to the AI app with a code. */
+/** POST /connect: the row the app hands over, one for each request, kept as it came, locked; and where the browser goes now, back to the AI app with a code. */
 export async function connect(ctx: Ctx, req: Request): Promise<Response> {
-  const body = await jsonBody(req, 2 * MAX_ROW_BYTES)
-  const asked = checkRequest(ctx.keys, body?.request)
-  if (!body || !asked || asked.connector !== ctx.origin) return json(400, { error: 'not_ours', message: 'This request is not this connector’s.' })
-  if (ctx.now() >= asked.until) return json(400, { error: 'expired', message: 'This sign-in is too old. Start it again from the AI app.' })
-  const secret = bytesOf(body.secret, SECRET_BYTES)
+  const body = await jsonBody(req, 65_536)
+  const asked = goodRequest(ctx, body?.request)
+  if (asked instanceof Response) return asked
+  const secret = bytesOf(body!.secret, SECRET_BYTES)
   let locked: Uint8Array | null = null
   try {
-    locked = typeof body.locked === 'string' ? b64u.decode(body.locked) : null
+    locked = typeof body!.locked === 'string' ? b64u.decode(body!.locked) : null
   } catch {}
-  if (!isRowId(body.row) || !secret || !locked || locked.length > MAX_ROW_BYTES) return json(400, { error: 'bad_row', message: 'This is not a row.' })
-  if (!ctx.table.put(body.row, ctx.now(), await endProof(secret), locked)) return json(409, { error: 'taken', message: 'A row of this id is here already.' })
-  const code = await lockCode(ctx.keys, { row: body.row, secret: body.secret as string, client: asked.client, redirect: asked.redirect, challenge: asked.challenge, resource: asked.resource, until: ctx.now() + CODE_MS })
+  if (!isRowId(body!.row) || !secret || !locked || !isRowSize(locked.length)) return json(400, { error: 'bad_row', message: 'This is not a row.' })
+  const until = ctx.now() + CODE_MS
+  const put = ctx.table.put(requestId(body!.request as string), asked.until, body!.row, until, await endProof(secret), locked)
+  if (put === 'used') return usedAnswer()
+  if (put === 'taken') return json(409, { error: 'taken', message: 'A row of this id is here already.' })
+  const code = await lockCode(ctx.keys, { row: body!.row, secret: body!.secret as string, client: asked.client, redirect: asked.redirect, challenge: asked.challenge, until })
   return json(200, { redirect: withParams(asked.redirect, { code, state: asked.state, iss: ctx.origin }) })
 }
 
-/** GET /denied: the person said No; the browser goes back to the AI app with access_denied. Only for a request this connector signed, so no one sends a browser anywhere through it. */
+/** GET /denied: the person said No; the browser goes back to the AI app with access_denied. Only for a request this connector signed, and still good, so no one sends a browser anywhere through it. */
 export function denied(ctx: Ctx, req: Request): Response {
-  const asked = checkRequest(ctx.keys, new URL(req.url).searchParams.get('request'))
-  if (!asked || asked.connector !== ctx.origin) return page(400, 'Not this connector’s', 'This request is not this connector’s.')
+  const asked = goodRequest(ctx, new URL(req.url).searchParams.get('request'))
+  if (asked instanceof Response) return page(400, 'Not this connector’s, or too old', 'This request is not this connector’s, or is past its time.')
   return redirect(withParams(asked.redirect, { error: 'access_denied', error_description: 'The person said no.', state: asked.state, iss: ctx.origin }))
 }
 
@@ -164,14 +185,13 @@ export async function token(ctx: Ctx, req: Request): Promise<Response> {
   if (form.get('grant_type') !== 'authorization_code') return oauthError('unsupported_grant_type', 'Only authorization_code.')
   const code = await openCode(ctx.keys, form.get('code'))
   if (!code || ctx.now() >= code.until) return oauthError('invalid_grant', 'This code is not good, or not any more.')
-  const client = form.get('client_id')
-  if ((client !== null && client !== code.client) || form.get('redirect_uri') !== code.redirect) return oauthError('invalid_grant', 'This code was given to another client, or for another redirect.')
+  if (form.get('client_id') !== code.client || form.get('redirect_uri') !== code.redirect) return oauthError('invalid_grant', 'This code was given to another client, or for another redirect.')
   const verifier = form.get('code_verifier') ?? ''
   if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || b64u.encode(createHash('sha256').update(verifier).digest()) !== code.challenge) return oauthError('invalid_grant', 'The code verifier does not match.')
   const resource = form.get('resource')
   if (resource !== null && !isOurs(ctx, resource)) return oauthError('invalid_target', 'This is not that resource.')
-  if (!ctx.table.claim(code.row)) return oauthError('invalid_grant', 'This code was used, or its connection is gone.')
-  return json(200, { access_token: await lockToken(ctx.keys, { row: code.row, secret: code.secret, audience: ctx.origin }), token_type: 'Bearer' }, { pragma: 'no-cache' })
+  if (!ctx.table.claim(code.row, ctx.now())) return oauthError('invalid_grant', 'This code was used, or its connection is gone.')
+  return json(200, { access_token: await lockToken(ctx.keys, { row: code.row, secret: code.secret }), token_type: 'Bearer' }, { pragma: 'no-cache' })
 }
 
 /** POST /end: a row deleted, for whoever shows its secret, in the body. */
@@ -187,27 +207,30 @@ export async function end(ctx: Ctx, req: Request): Promise<Response> {
 }
 
 /** The 401 that sends the AI app to sign in, naming the resource metadata; with `invalid_token` where a token came but opens nothing. */
-function challenge(ctx: Ctx, error?: 'invalid_token'): Response {
+export function challenge(ctx: Ctx, error?: 'invalid_token'): Response {
   const said = [`resource_metadata="${metadataAt(ctx)}"`, ...(error ? [`error="${error}"`] : [])]
   return json(401, { error: error ?? 'unauthorized', message: 'Connect Forest again.' }, { 'www-authenticate': `Bearer ${said.join(', ')}` })
 }
 
 /**
- * The profiles a request's token opens, read from its row, for this request alone; or the 401 with
- * the challenge: no token, one this connector did not lock, one for another address, or one whose
- * row is gone, was never given a token, or does not open with its secret.
+ * The row a request's token opens and the profiles it shares, read for this request alone, the row
+ * marked as used today; or the 401 with the challenge: no token, one this connector did not lock,
+ * or one whose row is gone, was never given a token, or does not open with its secret.
  */
-export async function opened(ctx: Ctx, req: Request): Promise<Shared[] | Response> {
+export async function opened(ctx: Ctx, req: Request): Promise<{ row: string; shared: Shared[] } | Response> {
   const header = req.headers.get('authorization')
   if (header === null) return challenge(ctx)
   const t = await openToken(ctx.keys, /^Bearer ([A-Za-z0-9_-]+)$/i.exec(header)?.[1])
-  if (!t || t.audience !== ctx.origin || !isRowId(t.row)) return challenge(ctx, 'invalid_token')
+  if (!t || !isRowId(t.row)) return challenge(ctx, 'invalid_token')
   const secret = bytesOf(t.secret, SECRET_BYTES)
   const row = ctx.table.get(t.row)
-  if (!row || !row.claimed || !secret) return challenge(ctx, 'invalid_token')
+  if (!row || row.until !== null || !secret) return challenge(ctx, 'invalid_token')
+  let shared: Shared[]
   try {
-    return await openRow(row.id, secret, row.locked)
+    shared = await openRow(row.id, secret, row.locked)
   } catch {
     return challenge(ctx, 'invalid_token')
   }
+  ctx.table.used(row.id, ctx.now())
+  return { row: row.id, shared }
 }

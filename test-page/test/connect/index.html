@@ -10,7 +10,7 @@
   </head>
   <body>
     <h1>Forest is being rebuilt. This is a test page.</h1>
-    <p>An AI app asks to act in some of your profiles. It gets a key to each profile you tick, and nothing else. Any of your devices can end it later.</p>
+    <p>An AI app asks to act in some of your profiles. It gets a key to each profile you tick, and nothing else. You end it here, on any device your passkey unlocks.</p>
     <pre id="asks"></pre>
 
     <button id="find">Find a passkey on this device</button>
@@ -21,9 +21,15 @@
       <legend>Your started profiles</legend>
     </fieldset>
 
-    <button id="connect" disabled>Connect</button>
-    <button id="no">No</button>
+    <button id="connect" hidden disabled>Connect</button>
+    <button id="no" hidden>No</button>
     <pre id="out"></pre>
+
+    <section id="connections-box" hidden>
+      <h2>Your connections</h2>
+      <ul id="connections"></ul>
+      <pre id="ending"></pre>
+    </section>
 
     <script type="module" src="/connect.ts"></script>
   </body>

@@ -4,6 +4,8 @@
 // through the guard, and keeps nothing. No AI app registers by request (DCR): Claude and ChatGPT
 // both read this way, and the specification deprecates the other.
 
+import { cleanName } from '../inside/handoff.ts'
+
 /** The most bytes a client document may have, and how long reading it may take. */
 export const CLIENT_DOCUMENT = { maxBytes: 65_536, timeoutMs: 10_000 } as const
 
@@ -24,21 +26,26 @@ export function isClientId(id: string, loopback: boolean): boolean {
   return scheme && u.pathname !== '/' && !u.hash && !u.username && !u.password
 }
 
-/** The AI app `id` names, from its document; throws, with why, where it is not one. */
+/**
+ * The AI app `id` names, from its document; throws, with why, where it is not one. Why is only what
+ * this connector found in the document: never what the network said, which could tell of what is
+ * behind the address.
+ */
 export async function readClient(id: string, get: typeof fetch, loopback: boolean): Promise<Client> {
   if (!isClientId(id, loopback)) throw new Error('its client id is not the https address of a document')
-  const res = await get(id, { headers: { accept: 'application/json' } })
-  if (!res.ok) throw new Error(`its client document answered ${res.status}`)
   let doc: { client_id?: unknown; client_name?: unknown; redirect_uris?: unknown }
   try {
+    const res = await get(id, { headers: { accept: 'application/json' } })
+    if (!res.ok) throw new Error()
     doc = await res.json()
   } catch {
-    throw new Error('its client document is not JSON')
+    throw new Error('its client document could not be read')
   }
-  if (doc.client_id !== id) throw new Error('its client document names another client id')
-  if (typeof doc.client_name !== 'string' || !doc.client_name.trim()) throw new Error('its client document gives no name')
+  if (typeof doc !== 'object' || doc === null || doc.client_id !== id) throw new Error('its client document names another client id')
+  const name = cleanName(doc.client_name)
+  if (!name) throw new Error('its client document gives no name')
   if (!Array.isArray(doc.redirect_uris) || !doc.redirect_uris.length || !doc.redirect_uris.every((r) => typeof r === 'string')) throw new Error('its client document lists no redirect')
-  return { id, name: doc.client_name.trim().slice(0, 100), redirects: doc.redirect_uris as string[] }
+  return { id, name, redirects: doc.redirect_uris as string[] }
 }
 
 /**
