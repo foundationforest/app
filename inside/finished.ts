@@ -1,14 +1,12 @@
 // What a finished check gives back, kept on the device until its signatures are kept in the Profiles
 // folder: the signatures, each with its facts list, and the gift's ticket. A facts list holds the
 // face's numbers, and every signature the person's number at the verifier, so the device keeps them
-// locked, as one text: the standard's lockWith, with a key made from the seed alone by the app's own
-// text. Any device holding the seed opens it; nothing else does. The face check and the ID check use
-// the same two functions. See README.md, What a device keeps.
-
-import { KEY_LENGTH, hkdf, lockWith, openWith } from '@foundationforest/keys'
-import { base64urlnopad } from '@scure/base'
+// locked, as one text, with the device lock (device.ts) under the app's own text for it. Any device
+// holding the seed opens it; nothing else does. The face check and the ID check use the same two
+// functions. See README.md, What a device keeps.
 
 import type { Ticket, VerifierSignature } from './checks.ts'
+import { NotOpened, lockOnDevice, openOnDevice } from './device.ts'
 
 /**
  * The text the key is made with, from the seed. Its bytes never change, whatever its words become:
@@ -27,21 +25,17 @@ export class FinishedNotOpened extends Error {
   }
 }
 
-const keyOf = (seed: Uint8Array) => hkdf(seed, TEXT, KEY_LENGTH)
-
 /** What a finished check gave back, as one locked text for the device to keep: its JSON, locked with the seed's key, in base64url. */
-export async function lockFinished(seed: Uint8Array, finished: Finished): Promise<string> {
-  const json = JSON.stringify({ signatures: finished.signatures, ...(finished.gift && { gift: finished.gift }) })
-  return base64urlnopad.encode(await lockWith(await keyOf(seed), new TextEncoder().encode(json)))
+export function lockFinished(seed: Uint8Array, finished: Finished): Promise<string> {
+  return lockOnDevice(seed, TEXT, { signatures: finished.signatures, ...(finished.gift && { gift: finished.gift }) })
 }
 
 /** A locked text opened again with the seed that locked it; FinishedNotOpened with any other, or once changed. */
 export async function openFinished(seed: Uint8Array, locked: string): Promise<Finished> {
-  let bytes: Uint8Array
   try {
-    bytes = await openWith(await keyOf(seed), base64urlnopad.decode(locked))
-  } catch {
-    throw new FinishedNotOpened()
+    return (await openOnDevice(seed, TEXT, locked, 'a finished check')) as Finished
+  } catch (err) {
+    if (err instanceof NotOpened) throw new FinishedNotOpened()
+    throw err
   }
-  return JSON.parse(new TextDecoder().decode(bytes)) as Finished
 }

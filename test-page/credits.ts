@@ -1,0 +1,92 @@
+// The test page's credits, at the first host in hosts.ts: the Profiles folder's balance, what the
+// host sells, a pack bought for it, the stock of pieces bought and shown, and a market profile funded
+// from the stock and started under a label typed in, with its balance after. What the credits part
+// keeps (README.md, Credits) is one locked text in localStorage, for each passkey used here: it opens
+// with that passkey's seed alone. A pack's page sends the person back here, and Buy the stock redeems
+// it first.
+
+import { mainKey } from '@foundationforest/keys'
+
+import { creditsText } from '../host/client.ts'
+import { type Keeper, type Known, START_PIECES, balanceOf, forSaleAt, payForPack, redeemPacks, refillStock, startMarketProfile, stockAt } from '../inside/index.ts'
+import { HOSTS } from './hosts.ts'
+import type { Seeds } from './first-run.ts'
+import { $, type Steps, button } from './steps.ts'
+
+const HOST = HOSTS[0]!
+const credits = (millionths: number) => `${creditsText(millionths)} credits`
+
+/** Where the credits part's locked text is kept, for the passkey `k`. */
+const keeperOf = (k: Known): Keeper => {
+  const at = `forest-test/credits/${k.id}`
+  return { kept: () => localStorage.getItem(at), keep: (text) => localStorage.setItem(at, text) }
+}
+
+/** The Credits section's buttons. */
+export function creditsPart({ current, withSeed }: Seeds): void {
+  /** `action` with the seed and the keeper of the passkey in use. */
+  const withKeeper = (action: (seed: Uint8Array, keeper: Keeper) => Promise<void>) =>
+    withSeed(current(), (seed) => action(seed, keeperOf(current()!)))
+  const step = (id: string, action: (steps: Steps) => Promise<void>) => button(id, `${id}-out`, action)
+
+  /** The stock, as lines. */
+  const showStock = async (steps: Steps, seed: Uint8Array, keeper: Keeper) => {
+    const stock = await steps.time('read the stock', () => stockAt(seed, keeper, HOST))
+    steps.say(`pieces at ${HOST}: ${stock.pieces}`)
+    steps.say(`refill: ${stock.refill === null ? 'not due' : stock.refill <= Date.now() ? 'due now' : `due at ${new Date(stock.refill).toLocaleTimeString()}`}`)
+    steps.say(`a buy under way: ${stock.buying ? 'yes' : 'no'}; payments not yet redeemed: ${stock.payments}`)
+  }
+
+  step('credits-balance', (steps) =>
+    withSeed(current(), async (seed) => {
+      const balance = await steps.time('read the balance', async () => balanceOf(await mainKey(seed, ''), HOST))
+      steps.say(`the Profiles folder's balance at ${HOST}: ${credits(balance)}`)
+    }),
+  )
+
+  step('credits-sells', async (steps) => {
+    const sells = await steps.time('read its directory', () => forSaleAt(HOST))
+    if (!sells) return steps.say(`${HOST} sells no pieces`)
+    steps.say(`one credit buys: ${sells.unit}`)
+    steps.say(`a piece is worth: ${credits(sells.piece)}`)
+    if (!sells.packs.length) return steps.say('packs: not for sale')
+    for (const pack of sells.packs) steps.say(`a pack of ${pack.credits} credits: ${pack.price ? `${pack.price.amount / 100} ${pack.price.currency}` : 'price not known yet'}`)
+  })
+
+  step('credits-pack', (steps) =>
+    withKeeper(async (seed, keeper) => {
+      const sells = await steps.time('read its directory', () => forSaleAt(HOST))
+      const smallest = sells?.packs[0]
+      if (!smallest) return steps.say(`not for sale: ${HOST} sells no packs`)
+      const url = await steps.time(`open a payment for ${smallest.credits} credits`, () => payForPack(seed, keeper, HOST, smallest.credits, location.origin + location.pathname))
+      steps.say('kept on this device, locked: the payment; Buy the stock redeems it once paid')
+      steps.say(`going to its page at ${new URL(url).host}`)
+      location.assign(url)
+    }),
+  )
+
+  step('credits-stock', (steps) =>
+    withKeeper(async (seed, keeper) => {
+      const added = await steps.time('redeem the packs paid for', () => redeemPacks(seed, keeper))
+      steps.say(`packs redeemed: ${Object.keys(added).length ? credits(Object.values(added).reduce((a, b) => a + b, 0)) : 'none kept'}`)
+      const { bought } = await steps.time('refill the stock, if it is due', () => refillStock(seed, keeper, HOST))
+      steps.say(`pieces bought: ${bought}`)
+      await showStock(steps, seed, keeper)
+    }),
+  )
+
+  step('credits-show', (steps) => withKeeper((seed, keeper) => showStock(steps, seed, keeper)))
+
+  step('credits-start', (steps) =>
+    withKeeper(async (seed, keeper) => {
+      const label = $<HTMLInputElement>('credits-label').value
+      const started = await steps.time(`fund with ${START_PIECES} pieces and start ${label}`, () => startMarketProfile(seed, keeper, label, HOSTS))
+      const funded = started.funded[HOST]
+      steps.say(funded === undefined ? 'started before: given back, nothing spent' : `funded with: ${credits(funded)}`)
+      steps.say(`its folder id: ${started.app.folder}`)
+      const balance = await steps.time('read its balance', async () => balanceOf(await mainKey(seed, label), HOST))
+      steps.say(`its balance at ${HOST}: ${credits(balance)}`)
+      await showStock(steps, seed, keeper)
+    }),
+  )
+}
