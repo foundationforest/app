@@ -1,5 +1,6 @@
-// The passkeys this device used here, each one's id and kind, which are not secret: finding asks for
-// them, and making excludes them. The test page and the connect page keep the one list.
+// The passkeys this device used here, each one's id and kind, which are not secret: asking names
+// them, and making excludes them; one that answers with no secret is forgotten. The test page and the
+// connect page keep the one list.
 
 import { KINDS, type Known } from '../inside/index.ts'
 
@@ -20,4 +21,10 @@ export function known(): Known[] {
 export function remember(k: Known) {
   const list = known()
   if (!list.some((had) => had.id === k.id)) localStorage.setItem(KNOWN, JSON.stringify([...list, { id: k.id, kind: k.kind }]))
+}
+
+/** A passkey no longer asked for by its id: one that answered and gave no secret. */
+export function forget(id: string) {
+  const list = known()
+  if (list.some((had) => had.id === id)) localStorage.setItem(KNOWN, JSON.stringify(list.filter((had) => had.id !== id)))
 }

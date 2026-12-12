@@ -3,32 +3,25 @@
 // names, and goes on only for a connector it lists (connectors.ts): it asks that connector what the
 // request holds, and shows the person only its answer, the AI app's name, the origin the browser goes
 // back to, and until when (inside/connections.ts, askConnector). A request the connector does not
-// answer for shows nothing to connect. Once a passkey unlocks, the page lists the person's started
+// answer for shows nothing to connect. The person gets in with I already use Forest alone, the line
+// under it saying where they stand (getting-in.ts): connecting needs profiles started, so a person
+// with no passkey makes one on the test page first. Once a passkey unlocks, the page lists the person's started
 // profiles to tick, and their connections, each with an End. Connect hands a key of each ticked
 // profile to the connector and goes back to the AI app; No goes back through the connector, which
 // tells the AI app the person said no. The seed is held as on the test page (inside/hold.ts).
 
-import { type Asked, type Known, type Listed, NotConnected, type Passkey, ask, askConnector, cleanName, connect, createHold, endConnection, find, listConnections, readStarted, unlock } from '../inside/index.ts'
+import { type Asked, type Listed, NotConnected, askConnector, cleanName, connect, endConnection, listConnections, readStarted } from '../inside/index.ts'
 import { CONNECTORS } from './connectors.ts'
+import { gettingIn } from './getting-in.ts'
 import { HOSTS } from './hosts.ts'
-import { known, remember } from './known.ts'
 import { $, type Steps, button } from './steps.ts'
 
 const request = new URLSearchParams(location.search).get('request') ?? ''
 /** What the connector answered for the request; null until it has, and where it did not. */
 let asked: Asked | null = null
 
-const hold = createHold()
-let passkey: Known | null = null
 /** The started profiles listed, in the order of their boxes. */
 let started: Listed[] = []
-
-/** The seed for an action: the one held, or, once the hold ended, the passkey asked again and unlocked. */
-function withSeed<T>(action: (seed: Uint8Array) => Promise<T>): Promise<T> {
-  if (!passkey) throw new Error('Find or ask for a passkey first.')
-  const k = passkey
-  return hold.withHeld(k.id, async () => unlock(await ask({ allow: [k] }), HOSTS), action)
-}
 
 /** The request asked of its connector, and what it answered shown; Connect and No only once it has. */
 async function opening() {
@@ -78,14 +71,8 @@ async function showConnections(steps: Steps) {
   if (unread.length) steps.say(`not read at: ${unread.map((u) => u.host).join(', ')}`)
 }
 
-/** The passkey that answered, remembered and unlocked, its seed held; then the started profiles, each a box to tick, and the connections. */
-async function inWith(steps: Steps, answer: Passkey) {
-  const k = { id: answer.id, kind: answer.kind }
-  remember(k)
-  const seed = await steps.time('unlock', () => unlock(answer, HOSTS))
-  passkey = k
-  hold.hold(k.id, seed)
-  steps.say(`unlocked with passkey ${answer.id.slice(0, 8)}…`)
+/** Once a passkey unlocks: the started profiles, each a box to tick, and the connections. */
+async function unlocked(steps: Steps) {
   const read = await steps.time('read started profiles', () => withSeed((seed) => readStarted(seed, HOSTS)))
   started = read.folders
   const box = $('profiles')
@@ -105,13 +92,7 @@ async function inWith(steps: Steps, answer: Passkey) {
   await showConnections(steps)
 }
 
-button('find', 'passkey', async (steps) => {
-  const found = await steps.time('find', () => find({ known: known() }))
-  if (found) await inWith(steps, found)
-  else steps.say('none found here: ask for one on any device')
-})
-
-button('ask', 'passkey', async (steps) => inWith(steps, await steps.time('ask', () => ask())))
+const { withSeed } = gettingIn({ makes: false, unlocked })
 
 button('connect', 'out', async (steps) => {
   if (!asked) return

@@ -10,29 +10,14 @@
   </head>
   <body>
     <h1>Forest is being rebuilt. This is a test page.</h1>
-    <p>Above the first run, it writes to no host. It keeps the ids and kinds of the passkeys used here, which are not secret, and what the first run needs between its steps. The seed is held in this page for 15 minutes, then asked for again.</p>
-    <pre id="about"></pre>
+    <p>From the top down: your passkey, then the first run. The page keeps the ids and kinds of the passkeys used here, which are not secret, and what the first run needs between its steps. The seed is held in this page for 15 minutes, then asked for again.</p>
 
-    <button id="find">Find a passkey on this device</button>
-    <button id="ask">Ask for a passkey on any device</button>
-    <button id="make">Make a new passkey (only if you have none)</button>
+    <h2>Your passkey</h2>
+    <button id="in-use">I already use Forest</button>
+    <button id="new-here">I'm new here</button>
+    <p id="stand"></p>
+    <p id="stand-detail" class="detail"></p>
     <pre id="passkey"></pre>
-
-    <button id="word">Show the first of the 24 words</button>
-    <pre id="first-word"></pre>
-
-    <label for="label">Label (empty: the Profiles folder)</label>
-    <input id="label" value="test/next" autocomplete="off" autocapitalize="none" spellcheck="false" />
-    <button id="keys">Make the keys for this label</button>
-    <pre id="keys-out"></pre>
-
-    <button id="entries">Build and check a signed profile entry and a locked entry</button>
-    <pre id="entries-out"></pre>
-
-    <button id="host">Read GET / of the hosts</button>
-    <pre id="host-out"></pre>
-
-    <p><a href="/test/proofs">The proofs, made and timed on this device</a></p>
 
     <h2>First run</h2>
     <p>One real face check at verifier.forest.foundation, and what it brings, one step at a time. It opens only from app.forest.foundation.</p>
@@ -67,6 +52,26 @@
 
     <button id="run-forget">Forget this run</button>
     <pre id="run-forget-out"></pre>
+
+    <h2>Other checks</h2>
+    <p>They write to no host.</p>
+    <pre id="about"></pre>
+
+    <button id="word">Show the first of the 24 words</button>
+    <pre id="first-word"></pre>
+
+    <label for="label">Label (empty: the Profiles folder)</label>
+    <input id="label" value="test/next" autocomplete="off" autocapitalize="none" spellcheck="false" />
+    <button id="keys">Make the keys for this label</button>
+    <pre id="keys-out"></pre>
+
+    <button id="entries">Build and check a signed profile entry and a locked entry</button>
+    <pre id="entries-out"></pre>
+
+    <button id="host">Read GET / of the hosts</button>
+    <pre id="host-out"></pre>
+
+    <p><a href="/test/proofs">The proofs, made and timed on this device</a></p>
 
     <script type="module" src="/main.ts"></script>
   </body>
