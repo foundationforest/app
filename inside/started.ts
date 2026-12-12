@@ -128,8 +128,9 @@ export async function readStarted(seed: Uint8Array, hosts: readonly string[], re
  * listed label is no change, whatever hosts it is given with. Read once, and sent from that read,
  * one locked entry in one request to each host the Profiles folder names; read and sent again where
  * a host answers `older`, up to ROUNDS times. Every host it names must answer each read
- * (NotAnswered). Gives the list as it now stands, and what the hosts made of the write, or null when
- * nothing was added. Called first thing at each opening, with every folder the device knows, never
+ * (NotAnswered). Gives the list as written, and what the hosts made of the write, or null when
+ * nothing was added: a host still answering `older` after ROUNDS holds another device's newer list,
+ * and the next opening adds what it lacks. NotTaken when no host took it. Called first thing at each opening, with every folder the device knows, never
  * in the opening that started one of them (README.md).
  */
 export async function writeStarted(seed: Uint8Array, folders: readonly Listed[], hosts: readonly string[], reach: Reach = {}): Promise<{ folders: Listed[]; sent: Sent | null }> {
@@ -158,9 +159,8 @@ export async function writeStarted(seed: Uint8Array, folders: readonly Listed[],
       const time = Math.max(nowOf(reach), startOf(profile), (held?.fields.time ?? -1) + 1)
       const entry = await lockedEntry(await appWriter(main, read), LIST_PATH, body, time, { count, key: await folderKey(main.secret, count) })
       const sent = await send(read.hosts, [entry], reach)
-      const older = sent.refused.some((r) => r.error === 'older')
-      if (older && round < ROUNDS) continue
-      if (older || !sent.took.length) throw new NotTaken(sent)
+      if (round < ROUNDS && sent.refused.some((r) => r.error === 'older')) continue
+      if (!sent.took.length) throw new NotTaken(sent)
       return { folders: list, sent }
     }
   })

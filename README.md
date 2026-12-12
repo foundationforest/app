@@ -174,8 +174,9 @@ that lists each folder the person started, its label and its hosts (`inside/star
   is still started.
 - **Requests:** a write reads each host, then sends one locked entry in one request to each host the
   Profiles folder names. A host that answers `older` holds a list another device wrote meanwhile:
-  the write reads again and applies again, up to three rounds in all, then stops with `NotTaken`.
-  Nothing added, nothing sent: the read alone.
+  the write reads again and applies again, up to three rounds in all. A host still answering `older`
+  after them is in what the write gives back, and the next opening adds what its list lacks;
+  `NotTaken` only when no host took it. Nothing added, nothing sent: the read alone.
 - **Fields this app does not know,** perhaps from a newer version: a reader ignores them and uses
   label and hosts; a writer refuses (`UnknownList`), so nothing a newer version wrote is lost. A
   plain entry, or a folder not as above, is `UnknownList` to both.

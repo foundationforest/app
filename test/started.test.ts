@@ -12,7 +12,7 @@ import { after, afterEach, before, test } from 'node:test'
 import { type Entry, canonical, folderIdOf, folderKeyOf, lockedEntry, readAll, write } from '@foundationforest/hosts'
 import { type MainKey, folderKey, newSeed } from '@foundationforest/keys'
 
-import { type Listed, NoHosts, NotAnswered, NotStarted, UnknownList, appWriter, openLocked, readFolderAt, readStarted, startFolder, writeEntries, writeStarted } from '../inside/index.ts'
+import { type Listed, NoHosts, NotAnswered, NotStarted, NotTaken, UnknownList, appWriter, openLocked, readFolderAt, readStarted, startFolder, writeEntries, writeStarted } from '../inside/index.ts'
 import { LIST_BYTES, LIST_PATH, listBody } from '../inside/started.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { type Log, checkEverySent, newMain, reachOf } from './world.ts'
@@ -119,6 +119,29 @@ test('two devices writing at once: a host holding the other one\'s newer list an
   const healed = await writeStarted(seed, [tutor, seller], [h1], reachOf().reach)
   assert.ok(healed.sent)
   assert.deepEqual((await readStarted(seed, [h2])).folders.map((f) => f.label), ['art/teacher', 'bikes/seller', 'tutoring/tutor'])
+})
+
+test('a list another device keeps writing: three rounds, each a read and one request to each host, then the hosts\' own answers', async () => {
+  const { seed, main } = await person()
+  const { reach, sent } = reachOf()
+  // Before each round's two requests reach their hosts, the other device's newer list lands at both.
+  let requests = 0
+  const landed: Promise<unknown>[] = []
+  const busy = {
+    ...reach,
+    fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new URL(String(input)).pathname === '/v1/entries') {
+        const round = Math.floor(requests++ / 2)
+        landed[round] ??= listFromAnotherDevice(main, [seller], Date.now() + 1000 * (round + 1)).then((e) => write([h1, h2], [e]))
+        await landed[round]
+      }
+      return reach.fetch!(input, init)
+    },
+  }
+  await assert.rejects(writeStarted(seed, [tutor], [h1], busy), (err) => err instanceof NotTaken && err.sent.refused.every((r) => r.error === 'older'))
+  assert.equal(landed.length, 3, 'three rounds')
+  assert.equal(writes(sent).length, 6)
+  assert.deepEqual((await readStarted(seed, [h1])).folders, [seller], 'the other device\'s list stands; the next opening adds the tutor')
 })
 
 test('one of two hosts down: reading gives the list from the one that answered and names the other; writing refuses and writes nothing', async () => {
