@@ -20,6 +20,7 @@ export { type Reach, type Sent } from './send.ts'
 export * from './setups.ts'
 export { type Listed, UnknownList, readStarted, writeStarted } from './started.ts'
 export { refillStock, withStock } from './stock.ts'
+export * from './threads.ts'
 export * from './unlock.ts'
 // The 24 words: the seed's 32 bytes in BIP39's English words, the standard's own functions.
 export { exportWords, importWords } from '@foundationforest/keys'

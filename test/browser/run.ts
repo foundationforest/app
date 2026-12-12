@@ -34,10 +34,11 @@
 //    made, the same as Node makes, and its ticket redeemed at the test host on loopback
 //    (test/host.ts), and one piece request built from that host's directory, so Privacy Pass and
 //    its sjcl are seen to run in a browser.
-// 13. The proofs page, at localhost, with its own headers, which isolate it: a run on one thread and
-//    a run on every core, each in its worker, make each proof once and check it, each setup file
-//    fetched once a run from /setups/, while the page's own thread stays free; the memory read after
-//    each proof; the block it shows, both runs side by side, is what Copy copies.
+// 13. The proofs page, at localhost: a run on one thread, one on two and one on up to four, each in
+//    its worker, make each proof once and check it, each setup file fetched once a run from
+//    /setups/, while the page's own thread stays free and a running row counts the seconds; a run
+//    writes two lists of 10,000 lines and takes them in; the block it shows, every run side by side,
+//    is what Copy copies.
 // 14. The first run, on a device of its own, against the test verifier and host (test/verifier.ts,
 //    test/host.ts) standing in for https://verifier.forest.foundation and
 //    https://host.forest.foundation, the verifier taking the page's own origin alone: the verifier
@@ -198,12 +199,10 @@ before(async () => {
   port = (server.address() as AddressInfo).port
   // No proxy, and no name resolved but the page's own, so the browser reaches nothing off this
   // machine, not even by connecting ahead to a page it is sent to, which no route sees.
-  // ForceEagerMeasureMemory: the proofs page's memory read at once, the same reading a phone's
-  // browser gives only at its next garbage collection, often 10 to 20 s later.
   const resolved = '--host-resolver-rules=MAP app.forest.foundation 127.0.0.1, MAP localhost 127.0.0.1, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND'
   browser = await chromium.launch({
     channel: 'chromium',
-    args: ['--no-proxy-server', resolved, `--unsafely-treat-insecure-origin-as-secure=http://app.forest.foundation:${port}`, '--enable-blink-features=ForceEagerMeasureMemory'],
+    args: ['--no-proxy-server', resolved, `--unsafely-treat-insecure-origin-as-secure=http://app.forest.foundation:${port}`],
   })
   device = await newDevice()
 })
@@ -492,58 +491,91 @@ test('the host’s client runs in Chromium: a gift’s reference made and its ti
   }
 })
 
-test('the proofs page makes each proof on one thread, then on every core, in its worker; checks each; reads the memory after each; and fetches each setup file once a run', async () => {
+test('the proofs page makes each proof on one thread, two and up to four, in its worker, and checks each, each setup file fetched once a run; and takes in two lists of 10,000 lines', async () => {
   // At localhost: Chromium gives no crypto.subtle to the worker of an origin only taken as secure by
   // its flag, as app.forest.foundation is here; on the real https address it does. In a context of
-  // its own: the hold's test put Playwright's clock on the other, and its performance answers nothing.
+  // its own: the hold's test put Playwright's clock on the other page, and the page counts seconds.
   const { page, context } = await newDevice()
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: at('localhost', '') })
   await page.goto(at('localhost', '/test/proofs'))
   assert.equal(await page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
-  assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'its own headers isolate it, so the browser reads its memory')
-  for (const cores of ['one', 'all']) {
+  const cores = await page.evaluate(() => navigator.hardwareConcurrency)
+  assert.ok(cores >= 2, `two threads need two cores, and this machine has ${cores}`)
+  /** The threads snarkjs started, as the workers it started from blob: URLs. */
+  let started = 0
+  page.on('worker', (worker) => void (worker.url().startsWith('blob:') && started++))
+  const shown = () => document.getElementById('out')!.textContent!
+  const idle = () => page.waitForFunction(() => !(document.getElementById('one') as HTMLButtonElement).disabled, undefined, { timeout: 600_000, polling: 1000 })
+  const threads = { one: 1, two: 2, four: Math.min(4, cores) }
+  for (const [button, count] of Object.entries(threads)) {
     const requested = sent.length
-    await page.click(`#${cores}`)
-    // While a proof is made, the page's own thread answers at once: the proving is in the worker.
-    await page.waitForFunction(() => /^ {2}made in .*…$/m.test(document.getElementById('out')!.textContent!), undefined, { timeout: 120_000 })
+    started = 0
+    await page.click(`#${button}`)
+    // While a proof is made, the page's own thread answers at once, and the row counts the seconds.
+    await page.waitForFunction(() => /^ {2}made in .*\d+ s…$/m.test(document.getElementById('out')!.textContent!), undefined, { timeout: 120_000 })
     const asked = performance.now()
-    await page.evaluate(() => document.getElementById('out')!.textContent)
-    assert.ok(performance.now() - asked < 1000, `the page answered while a proof was made, ${cores}`)
-    await page.waitForFunction(() => !(document.getElementById('one') as HTMLButtonElement).disabled, undefined, { timeout: 600_000, polling: 1000 })
+    await page.evaluate(shown)
+    assert.ok(performance.now() - asked < 1000, `the page answered while a proof was made, ${button}`)
+    await idle()
+    assert.equal(started, count === 1 ? 0 : count, `the threads snarkjs started, ${button}`)
     const setups = sent.slice(requested).filter((r) => new URL(r.slice(4)).pathname.startsWith('/setups/'))
     assert.equal(setups.length, 8, setups.join('\n'))
-    assert.equal(new Set(setups).size, 8, `each file once, ${cores}`)
+    assert.equal(new Set(setups).size, 8, `each file once, ${button}`)
   }
+  await page.click('#lists')
+  await page.waitForFunction(() => /^ {2}the app takes it in .*\d+ s…$/m.test(document.getElementById('out')!.textContent!), undefined, { timeout: 120_000 })
+  await idle()
 
   const text = (await page.textContent('#out'))!
   const lines = text.split('\n')
-  assert.ok(!/…|ERROR|REFUSED|\bNOT?\b|not told/.test(text), text)
+  assert.ok(!/…|ERROR|REFUSED|\bNOT?\b|memory/.test(text), text)
   assert.match(lineOf(lines, 'browser: ')!, /HeadlessChrome/)
-  assert.match(lineOf(lines, 'memory: ')!, /^JS memory after each proof, the page and all its workers, as the browser counts it: their JavaScript and its buffers, not their WebAssembly memory/)
-  // The table: a row's name, then one cell a run, apart by three spaces or more.
-  const table = lines.slice(lines.indexOf('') + 1).map((l) => l.split(/ {3,}/))
-  const row = (name: string | RegExp, from = 0) => table.findIndex((r, i) => i >= from && (typeof name === 'string' ? r[0] === name : name.test(r[0]!)))
-  const cells = (at: number) => {
-    assert.ok(at >= 0, text)
-    assert.equal(table[at]!.length, 3, table[at]!.join(' | '))
-    return table[at]!.slice(1)
-  }
-  const each = (at: number, shows: RegExp) => cells(at).forEach((cell) => assert.match(cell, shows, table[at]![0]))
+  assert.equal(lineOf(lines, 'cores: '), String(cores))
+  // The tables: a row's name, then one cell a run, apart by three spaces or more.
+  const [proofs, lists] = text.split('\n\n').slice(1).map((block) => block.split('\n').map((l) => l.split(/ {3,}/)))
   const TIME = /^[\d.]+ m?s$/
-  assert.deepEqual(table[0], ['', 'run 1', 'run 2'])
-  assert.deepEqual(table[1], ['', 'one thread', 'every core'])
-  for (const step of ['start the worker, load the code', 'a throwaway verifier signs', 'a throwaway index writes two lists', 'the app takes them in']) each(row(step), TIME)
-  for (const proof of ['verification proof, in a folder', 'verification proof, for one reader', 'facts proof, one fact shown', 'reports proof, 24 labels, 6 proofs', 'trust proof']) {
-    const at = row(proof)
-    assert.deepEqual(table[at], [proof], 'a proof’s row names it alone')
-    if (proof === 'verification proof, for one reader') assert.deepEqual(cells(row('  setup files', at)), ['above', 'above'])
-    else each(row(/^ {2}setup files, [\d.]+ MB$/, at), /^[\d.]+ m?s, network$/)
-    each(row('  made in', at), TIME)
-    each(row('  checked in', at), /^[\d.]+ m?s, checked$/)
-    each(row('  JS memory after it', at), /^\d+ MB$/)
+  const check = (table: string[][], runs: number) => {
+    const row = (name: string | RegExp, from = 0) => table.findIndex((r, i) => i >= from && (typeof name === 'string' ? r[0] === name : name.test(r[0]!)))
+    const each = (at: number, shows: RegExp | string) => {
+      assert.ok(at >= 0, text)
+      assert.equal(table[at]!.length, 1 + runs, table[at]!.join(' | '))
+      for (const cell of table[at]!.slice(1)) typeof shows === 'string' ? assert.equal(cell, shows, table[at]![0]) : assert.match(cell, shows, table[at]![0])
+    }
+    const alone = (name: string) => assert.deepEqual(table[row(name)], [name], `${name} names its row alone`)
+    return { row, each, alone }
   }
-  each(row("all five, from the worker's start"), TIME)
-  assert.deepEqual(cells(row('every one checked')), ['yes', 'yes'])
+  {
+    const { row, each, alone } = check(proofs!, 3)
+    assert.deepEqual(proofs![0], ['', 'run 1', 'run 2', 'run 3'])
+    assert.deepEqual(proofs![1], ['', 'one thread', 'two threads', 'up to four'])
+    assert.deepEqual(proofs![3], ['threads', '1, the worker’s own', '2, snarkjs’s', `${threads.four}, snarkjs’s`])
+    for (const step of ['start the worker, load the code', 'a throwaway verifier signs', 'a throwaway index writes two lists', 'the app takes them in']) each(row(step), TIME)
+    for (const proof of ['verification proof, in a folder', 'verification proof, for one reader', 'facts proof, one fact shown', 'reports proof, 24 labels, 6 proofs', 'trust proof']) {
+      alone(proof)
+      const at = row(proof)
+      if (proof === 'verification proof, for one reader') each(row('  setup files', at), 'above')
+      else each(row(/^ {2}setup files, [\d.]+ MB$/, at), /^[\d.]+ m?s, network$/)
+      each(row('  made in', at), TIME)
+      each(row('  checked in', at), /^[\d.]+ m?s, checked$/)
+    }
+    each(row('all five, made'), TIME)
+    each(row("all five, from the worker's start"), TIME)
+    each(row('every one checked'), 'yes')
+  }
+  {
+    const { row, each, alone } = check(lists!, 1)
+    assert.deepEqual(lists![0], ['', 'run 4'])
+    assert.deepEqual(lists![1], ['', '10,000 lines'])
+    each(row('start the worker, load the code'), TIME)
+    for (const [list, mb] of [['reports', '0.36'], ['trust', '0.44']]) {
+      alone(`${list} list, 10,000 lines`)
+      const at = row(`${list} list, 10,000 lines`)
+      each(row('  the index writes it', at), new RegExp(`^[\\d.]+ m?s, ${mb} MB$`))
+      each(row('  the app takes it in', at), /^[\d.]+ m?s, checked$/)
+    }
+    each(row("both, from the worker's start"), TIME)
+    each(row('every one checked'), 'yes')
+  }
 
   await page.click('#copy')
   await page.waitForFunction(() => document.getElementById('copy')!.textContent !== 'Copy the times')

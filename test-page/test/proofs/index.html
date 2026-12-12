@@ -10,10 +10,13 @@
   </head>
   <body>
     <h1>Forest is being rebuilt. This is a test page.</h1>
-    <p>It makes every proof Forest uses on this device, with throwaway keys made here, and times each step. It writes to no host and keeps nothing. Each button makes them once: on one thread, as the app does, or on every core. Each run adds a column beside the last. The first run downloads about 49 MB of setup files; each run takes a minute or more, and more where the browser reads the memory.</p>
+    <p>It makes every proof Forest uses on this device, with throwaway keys made here, and times each step: on one thread, two, or up to four, never more than the device's cores. The last button times taking in two lists of 10,000 lines, as the app takes an index's. It writes to no host and keeps nothing. Each run adds a column beside the last. The first run of the proofs downloads about 49 MB of setup files; each run takes a minute or more.</p>
 
     <button id="one">Make them on one thread</button>
-    <button id="all">Make them on every core</button>
+    <button id="two">Make them on two threads</button>
+    <button id="four">Make them on up to four threads</button>
+    <button id="lists">Take in two lists of 10,000 lines</button>
+
     <pre id="out"></pre>
     <button id="copy">Copy the times</button>
 
