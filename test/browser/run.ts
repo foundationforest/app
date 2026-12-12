@@ -38,9 +38,28 @@
 //    a run on every core, each in its worker, make each proof once and check it, each setup file
 //    fetched once a run from /setups/, while the page's own thread stays free; the memory read after
 //    each proof; the block it shows, both runs side by side, is what Copy copies.
-// Throughout, the pages send no request but GETs, nothing leaves this machine, and the CSP refuses
-// nothing, in the proofs' worker either; the client's own context, 12, posts to the test host on
-// loopback alone.
+// 14. The first run, on a device of its own, against the test verifier and host (test/verifier.ts,
+//    test/host.ts) standing in for https://verifier.forest.foundation and
+//    https://host.forest.foundation, the verifier taking the page's own origin alone: the verifier
+//    read under its name, its face check's texts shown and no check opened till its line is ticked;
+//    a face check opened, the check kept on the device and its page gone to; back on a fresh page,
+//    its address with what Didit adds, the next step named and the passkey asked on the tap; step 2
+//    refused while the check is kept; the check refused until it is done, with its code; finished,
+//    what it gave back kept locked beside the check, and nothing in the browser's storage holding
+//    the person's number, the signature, a fact or the ticket in the clear; step 2 refused again,
+//    nothing replaced; across another fresh page, the gift redeemed and removed from what is kept;
+//    finished again within the hour, the gift staying redeemed; the Profiles folder started with
+//    it, the signature kept there, and the run ended, nothing kept; the balance and what the
+//    verifier holds shown. A second check is refused, face_tries_used, and the signature the
+//    verifier holds is kept instead.
+// 15. A check refused by Didit uses the free try; Forget this run says what is lost, then, pressed
+//    again, clears it; a check asked for then is refused, face_tries_used, and the page says plainly
+//    the verifier holds no face signature for this person.
+// 16. At localhost, the run opens no check: the verifier sends no one back there, and the page says
+//    why, keeping nothing.
+// Throughout, the pages send no request but GETs, but the first run's to the verifier and the host,
+// nothing leaves this machine, and the CSP refuses nothing, in the proofs' worker either; the
+// client's own context, 12, posts to the test host on loopback alone.
 
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
@@ -57,8 +76,10 @@ import { build } from 'vite'
 
 import * as client from '../../host/client.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
-import { HOSTS } from '../../test-page/hosts.ts'
+import type { VerifierSignature } from '../../inside/index.ts'
+import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { startHosts } from '../host.ts'
+import { startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Shared } from './harness.ts'
 import { entriesChecked, entriesMade, summary } from './shared.ts'
 
@@ -124,6 +145,12 @@ const sent: string[] = []
 const refused: string[] = []
 const HOST = HOSTS[0]!
 const ABOUT = 'A Forest host: a stand-in for GET / in the browser test.'
+/** Origins a service on loopback stands in for, while a test runs it: each answered from there, so nothing leaves this machine. */
+const standIns = new Map<string, string>()
+/** The test verifier's check page, which the first run goes to, answered here. */
+const CHECK_PAGE = 'https://verify.example'
+/** What the stand-in verifier answered to each POST, by its path. */
+const answered: { path: string; body: string }[] = []
 
 async function newDevice(): Promise<Device> {
   const context = await browser.newContext()
@@ -131,10 +158,18 @@ async function newDevice(): Promise<Device> {
   await context.addInitScript(() =>
     document.addEventListener('securitypolicyviolation', (e) => void (globalThis as unknown as { refusedByCsp: (w: string) => void }).refusedByCsp(`${e.violatedDirective} ${e.blockedURI}`)),
   )
-  await context.route('**/*', (route) => {
+  await context.route('**/*', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
     sent.push(`${request.method()} ${url.origin}${url.pathname}`)
+    const standIn = standIns.get(url.origin)
+    if (standIn) {
+      const response = await route.fetch({ url: `${standIn}${url.pathname}${url.search}` })
+      const body = await response.body()
+      if (url.origin === VERIFIER && request.method() === 'POST') answered.push({ path: url.pathname, body: body.toString() })
+      return route.fulfill({ response, body })
+    }
+    if (url.origin === CHECK_PAGE) return route.fulfill({ status: 200, headers: { 'content-type': 'text/html' }, body: "<p>The check's page.</p>" })
     if (url.origin === HOST && url.pathname === '/' && request.method() === 'GET') {
       return route.fulfill({ status: 200, headers: { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }, body: `${ABOUT}\n` })
     }
@@ -158,11 +193,14 @@ before(async () => {
   await build({ configFile: false, root: here, base: './', logLevel: 'warn', build: { outDir: join(out, 'harness'), emptyOutDir: true, target: 'es2022', rollupOptions: { input: join(here, 'harness.html') } } })
   server = await serve()
   port = (server.address() as AddressInfo).port
+  // No proxy, and no name resolved but the page's own, so the browser reaches nothing off this
+  // machine, not even by connecting ahead to a page it is sent to, which no route sees.
   // ForceEagerMeasureMemory: the proofs page's memory read at once, the same reading a phone's
   // browser gives only at its next garbage collection, often 10 to 20 s later.
+  const resolved = '--host-resolver-rules=MAP app.forest.foundation 127.0.0.1, MAP localhost 127.0.0.1, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND'
   browser = await chromium.launch({
     channel: 'chromium',
-    args: ['--host-resolver-rules=MAP app.forest.foundation 127.0.0.1', `--unsafely-treat-insecure-origin-as-secure=http://app.forest.foundation:${port}`, '--enable-blink-features=ForceEagerMeasureMemory'],
+    args: ['--no-proxy-server', resolved, `--unsafely-treat-insecure-origin-as-secure=http://app.forest.foundation:${port}`, '--enable-blink-features=ForceEagerMeasureMemory'],
   })
   device = await newDevice()
 })
@@ -512,12 +550,243 @@ test('the proofs page makes each proof on one thread, then on every core, in its
   await context.close()
 })
 
-test('nothing was written or refused: every request a GET, none leaving this machine but the stand-in host’s, none refused by the CSP', () => {
+/** The first run's steps on `page`: a button pressed and its lines, as `press` gives them; the line naming the next step. */
+const runStep = (page: Page, id: string, failing = false) => press(id, `${id}-out`, { page, failing })
+const nextStep = async (page: Page) => (await page.textContent('#run-next'))!.replace(/^Next: /, '')
+/** What the first run keeps on the device, by name, as it is kept. */
+const keptOn = (page: Page) =>
+  page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('forest-test/run/')).map((k) => [k.slice('forest-test/run/'.length), JSON.parse(localStorage.getItem(k)!)])))
+
+/** The test verifier and host, standing in for the real ones, the verifier taking the page's own origin at app.forest.foundation alone. */
+async function services() {
+  const secret = await verifierSecret()
+  const hosts = await startHosts(1, [secret.sponsor], [HOST])
+  const verifier = await startVerifier(secret, HOST, { VERIFIER_NAME: new URL(VERIFIER).host, APP_ORIGINS: at('app.forest.foundation', '') })
+  standIns.set(HOST, hosts.urls[0]!)
+  standIns.set(VERIFIER, verifier.address)
+  const offer = (await (await fetch(`${verifier.address}/`)).json()) as { face: { consent: string; deletion: string }; agree: string }
+  return {
+    verifier,
+    offer,
+    async stop() {
+      standIns.clear()
+      await verifier.stop()
+      await hosts.stop()
+    },
+  }
+}
+
+/** A device with a passkey made on the test page at `host`: on the app's own host, Make takes two presses. */
+async function withPasskey(host: string) {
+  const d = await newDevice()
+  await open(host, d.page)
+  if (host === 'app.forest.foundation') await d.page.click('#make')
+  await press('make', 'passkey', { page: d.page })
+  return d
+}
+
+/** Step 1 read, and its line ticked. */
+async function readAndTick(page: Page) {
+  await runStep(page, 'run-read')
+  await page.check('#run-agree')
+}
+
+/** A face check opened from the page, which goes to its page: its session's id. */
+async function openCheck(page: Page) {
+  await Promise.all([page.waitForURL(`${CHECK_PAGE}/**`), page.click('#run-open')])
+  return new URL(page.url()).pathname.split('/').at(-1)!
+}
+
+const STEPS_LEFT = '4, redeem the gift (if one is left), 5, start the Profiles folder (if it is not started), then 6, keep the signature'
+const NOTHING_KEPT = '1, read the verifier: nothing is kept from a run'
+
+test('the first run: the check, its gift, the Profiles folder started with it, the signature kept, each step timed, what must survive kept on the device, locked once finished, and removed when the run ends', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    assert.equal(await nextStep(page), NOTHING_KEPT)
+    const unread = await runStep(page, 'run-open', true)
+    assert.ok(unread.includes('ERROR Error: Read the verifier first (1), then tick the line under its texts: no check is opened before.'), unread.join('\n'))
+
+    const read = await runStep(page, 'run-read')
+    assert.match(lineOf(read, 'read the verifier took ')!, /ms$/)
+    assert.equal(lineOf(read, 'name: '), 'verifier.forest.foundation')
+    assert.equal(lineOf(read, 'gift: '), `10 credits for a first face check, at ${HOST}`)
+    assert.equal(await page.textContent('#run-consent'), s.offer.face.consent)
+    assert.equal(await page.textContent('#run-deletion'), s.offer.face.deletion)
+    assert.equal(await page.textContent('#run-agree-text'), 'I am 18 or older and I agree')
+    const unticked = await runStep(page, 'run-open', true)
+    assert.ok(unticked.includes('ERROR Error: Read the verifier first (1), then tick the line under its texts: no check is opened before.'), unticked.join('\n'))
+    await page.check('#run-agree')
+    const sessionId = await openCheck(page)
+    s.verifier.face(sessionId, 'ada', 'In Progress')
+
+    // Back from the check's page, with what Didit adds to the address: a fresh page, the seed not held.
+    await open('app.forest.foundation', page, `/test?verificationSessionId=${sessionId}&status=In%20Progress`)
+    assert.equal(await nextStep(page), '3, finish the check')
+    assert.equal(await page.textContent('#run-passkey'), '', 'the run uses the passkey in use')
+    assert.deepEqual(Object.keys(await keptOn(page)).sort(), ['check', 'passkey'])
+    assert.equal((await keptOn(page)).check.sessionId, sessionId)
+    const opened = sent.filter((r) => r === `POST ${VERIFIER}/face/session`).length
+    const twice = await runStep(page, 'run-open', true)
+    assert.ok(twice.includes('ERROR Error: This device keeps a check under way: next is 3, finish the check. To start again, forget this run first.'), twice.join('\n'))
+    assert.equal(sent.filter((r) => r === `POST ${VERIFIER}/face/session`).length, opened, 'no check opened')
+    const asked = d.asked
+    const early = await runStep(page, 'run-finish', true)
+    assert.equal(d.asked, asked + 1, 'the passkey asked on the tap')
+    assert.match(lineOf(early, 'finish the check stopped after ')!, /ms$/, 'where it stopped, and when')
+    assert.ok(early.includes('ERROR VerifierSaid not_approved: The verifier answered not_approved.'), early.join('\n'))
+    assert.equal(await nextStep(page), '3, finish the check', 'the check still kept')
+
+    s.verifier.face(sessionId, 'ada')
+    const finished = await runStep(page, 'run-finish')
+    assert.match(lineOf(finished, 'finish the check took ')!, /ms$/)
+    assert.equal(lineOf(finished, 'signature: '), "by the face key, for this person's number, with 2 facts")
+    assert.equal(lineOf(finished, 'gift: '), `a ticket for ${HOST}`)
+    assert.ok(finished.includes('kept on this device, locked: the signature with its facts list, and the gift; the check stays till the run ends'), finished.join('\n'))
+    assert.deepEqual(Object.keys(await keptOn(page)).sort(), ['check', 'finished', 'passkey'], 'the check kept beside what it gave back')
+
+    // Nothing in the browser's storage holds what the check gave back in the clear.
+    const answer = JSON.parse(answered.findLast((a) => a.path === '/face/signature')!.body) as { signature: VerifierSignature; gift: { ticket: string } }
+    const stored = await page.evaluate(() => [localStorage, sessionStorage].flatMap((at) => Object.keys(at).map((k) => `${k}=${at.getItem(k)}`)).join('\n'))
+    const secrets: [string, string][] = [
+      ["the person's number", answer.signature.number],
+      ['the signature', answer.signature.signature],
+      ['the ticket', answer.gift.ticket],
+      ...answer.signature.factList!.map((f): [string, string] => [`the fact ${f.name}`, JSON.stringify(f.value)]),
+      ...answer.signature.factList!.map((f): [string, string] => [`the facts list, by the name ${f.name}`, `"${f.name}"`]),
+    ]
+    for (const [what, value] of secrets) assert.ok(!stored.includes(value), `${what} is kept in the clear`)
+    assert.ok(stored.includes((await keptOn(page)).finished), 'what it gave back is kept, locked')
+
+    const locked = (await keptOn(page)).finished
+    const thrice = await runStep(page, 'run-open', true)
+    assert.ok(thrice.includes(`ERROR Error: This device keeps a finished check: next is ${STEPS_LEFT}. To start again, forget this run first.`), thrice.join('\n'))
+    assert.equal((await keptOn(page)).finished, locked, 'nothing replaced')
+
+    await open('app.forest.foundation', page)
+    assert.equal(await nextStep(page), STEPS_LEFT)
+    const redeemed = await runStep(page, 'run-redeem')
+    assert.match(lineOf(redeemed, 'open what this device keeps took ')!, /ms$/)
+    assert.match(lineOf(redeemed, 'redeem the gift took ')!, /ms$/)
+    assert.equal(lineOf(redeemed, 'added: '), '10 credits')
+    assert.deepEqual(Object.keys(await keptOn(page)).sort(), ['check', 'finished', 'passkey'])
+    assert.ok((await runStep(page, 'run-redeem')).includes('no gift is left in what this device keeps: it was redeemed, or the check gave none'))
+
+    // Finished again within the hour: the same signature and ticket, the gift staying redeemed.
+    const again = await runStep(page, 'run-finish')
+    assert.ok(again.includes('kept on this device, locked, again: the signature, and the gift unless it was redeemed'), again.join('\n'))
+    assert.ok((await runStep(page, 'run-redeem')).includes('no gift is left in what this device keeps: it was redeemed, or the check gave none'))
+
+    const started = await runStep(page, 'run-start')
+    assert.match(lineOf(started, 'start the Profiles folder took ')!, /ms$/)
+    assert.equal(lineOf(started, 'taken by: '), HOST)
+    const startedAgain = await runStep(page, 'run-start', true)
+    assert.ok(startedAgain.includes('ERROR AlreadyStarted: This folder was started already.'), startedAgain.join('\n'))
+
+    const kept = await runStep(page, 'run-keep')
+    assert.match(lineOf(kept, 'keep the signature took ')!, /ms$/)
+    const path = lineOf(kept, 'kept in the Profiles folder at: ')!
+    assert.match(path, /^signature\/[0-9a-f]{32}$/)
+    assert.ok(kept.includes('the run ends: nothing of it is kept on this device now'), kept.join('\n'))
+    assert.deepEqual(await keptOn(page), {}, 'nothing kept once the signature is')
+    assert.equal(await nextStep(page), NOTHING_KEPT)
+
+    const shown = await runStep(page, 'run-show')
+    const balance = Number(lineOf(shown, `the Profiles folder's balance at ${HOST}: `)!.replace(/ credits$/, ''))
+    assert.ok(balance > 9.5 && balance < 10, `the gift, less the folder's start and the signature: ${balance}`)
+    assert.equal(lineOf(shown, 'the verifier holds: '), 'a face signature yes, ID signatures 0, strong ones 0')
+    assert.equal(lineOf(shown, 'free face tries left: '), '0; a face deletion: none')
+
+    // A second check: the verifier has one for this person, and the signature it holds goes on from there.
+    await readAndTick(page)
+    const second = await runStep(page, 'run-open')
+    for (const line of [
+      'the verifier opened no face check: VerifierSaid face_tries_used',
+      'it has a face check for this person already: it holds their face signature',
+      'kept on this device, locked: that signature, with no facts list and no gift',
+    ]) {
+      assert.ok(second.includes(line), second.join('\n'))
+    }
+    assert.equal(await nextStep(page), STEPS_LEFT)
+    assert.equal(lineOf(await runStep(page, 'run-keep'), 'kept in the Profiles folder at: '), path, 'the same signature, kept once, its list kept with it')
+    assert.deepEqual(await keptOn(page), {})
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('a check Didit refused uses the free try; Forget this run says what is lost, then clears it; a check asked for then is refused, and the page says plainly the verifier holds no face signature', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    await readAndTick(page)
+    const sessionId = await openCheck(page)
+    s.verifier.face(sessionId, 'bea', 'Declined')
+    await open('app.forest.foundation', page)
+    const refused = await runStep(page, 'run-finish', true)
+    assert.ok(refused.some((l) => l.startsWith('ERROR VerifierSaid ')) && !refused.some((l) => l.includes('not_approved')), refused.join('\n'))
+    assert.deepEqual(Object.keys(await keptOn(page)).sort(), ['check', 'passkey'], 'nothing kept is dropped by a refusal')
+
+    const asked = await runStep(page, 'run-forget')
+    assert.deepEqual(asked, [
+      'tap again within 10 seconds to forget this run; this device then loses:',
+      '- the check under way: this device can no longer finish it',
+      'nothing changes at the verifier or the host',
+    ])
+    assert.equal(await page.textContent('#run-forget'), 'Tap again to forget this run')
+    assert.deepEqual(Object.keys(await keptOn(page)).sort(), ['check', 'passkey'], 'nothing forgotten on one press')
+    assert.deepEqual(await runStep(page, 'run-forget'), ['forgotten: nothing of a run is kept on this device'])
+    assert.equal(await page.textContent('#run-forget'), 'Forget this run')
+    assert.deepEqual(await keptOn(page), {})
+    assert.equal(await nextStep(page), NOTHING_KEPT)
+
+    await readAndTick(page)
+    const opened = await runStep(page, 'run-open')
+    for (const line of ['the verifier opened no face check: VerifierSaid face_tries_used', 'it holds no face signature for this person: nothing is kept, and the run ends here']) {
+      assert.ok(opened.includes(line), opened.join('\n'))
+    }
+    assert.ok(!opened.some((l) => l.includes('has a face check')), opened.join('\n'))
+    assert.deepEqual(await keptOn(page), {})
+    assert.deepEqual(await runStep(page, 'run-forget'), ['nothing of a run is kept on this device'])
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('anywhere but the app’s own page the run opens no check: the verifier sends no one back there, and the page says why, keeping nothing', async () => {
+  const s = await services()
+  const d = await withPasskey('localhost')
+  const { page } = d
+  try {
+    await readAndTick(page)
+    const opened = await runStep(page, 'run-open', true)
+    assert.ok(
+      opened.some((l) => l.startsWith(`the verifier sends no one back to http://localhost:${port}: a face check opens only from https://app.forest.foundation/test, since `)),
+      opened.join('\n'),
+    )
+    assert.ok(opened.includes('nothing is kept'), opened.join('\n'))
+    assert.ok(opened.includes('ERROR VerifierSaid bad_return_url: The verifier answered bad_return_url.'), opened.join('\n'))
+    assert.deepEqual(await keptOn(page), {})
+    assert.equal(page.url(), at('localhost', '/test'), 'no check page gone to')
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('nothing was written but by the first run, nothing left this machine, nothing was refused: every request a GET but its to the verifier and the host, all answered here, none refused by the CSP', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
-    assert.match(request, /^GET /, request)
-    const url = new URL(request.slice(4))
-    assert.ok(url.port === String(port) || url.origin === HOST, request)
+    const [method, address] = request.split(' ') as [string, string]
+    const url = new URL(address)
+    if (method !== 'GET') assert.ok(method === 'POST' && [VERIFIER, HOST].includes(url.origin), request)
+    assert.ok(url.port === String(port) || [HOST, VERIFIER, CHECK_PAGE].includes(url.origin), request)
   }
+  assert.ok(sent.some((r) => r.startsWith(`POST ${VERIFIER}/`)) && sent.some((r) => r.startsWith(`POST ${HOST}/`)), 'the first run wrote')
   assert.deepEqual(refused, [])
 })
