@@ -4,8 +4,9 @@
 // them: a sponsor it takes, whose ticket for a gift's reference its own client redeems
 // (services/host/test/world.ts, `sponsorOf` and `gift`). Pieces come as its tests buy them: a folder
 // holding credits at the host buys them from its balance with its own client (`buyer` and
-// `piecesOf` there). Both are imported by path from there, a path made at run time, so the
-// type-check reads none of services/.
+// `piecesOf` there). Packs are sold, where a test asks, through the host's own Stripe client against
+// its own stand-in for Stripe (services/host/test/stripe.ts). All are imported by path from there, a
+// path made at run time, so the type-check reads none of services/.
 
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
@@ -31,6 +32,20 @@ type Client = {
 }
 const { Host } = (await import(at('src/host.ts').href)) as { Host: new (options: object) => Host }
 const client = (await import(at('client/client.ts').href)) as Client
+const { StripeClient } = (await import(at('src/stripe.ts').href)) as { StripeClient: new (options: { secretKey: string; baseUrl: string }) => object }
+const { STRIPE_KEY, stripeStub } = (await import(at('test/stripe.ts').href)) as {
+  STRIPE_KEY: string
+  stripeStub(prices: { [price: string]: { unit_amount: number; currency: string } }): Promise<Stripe>
+}
+
+/** Stripe's stand-in: where it listens, the payments' pages it made, by id, and the person paying one, or letting its page expire. */
+export type Stripe = { url: string; sessions: Map<string, { id: string; url: string; metadata: { [k: string]: string } }>; pay(id: string): void; expire(id: string): void; close(): Promise<void> }
+
+/** Stripe's stand-in, knowing two prices, as the host's own tests do: a pack of 500 credits at $5, and one of 2,500 at $25. */
+export const startStripe = () => stripeStub({ price_small: { unit_amount: 500, currency: 'usd' }, price_large: { unit_amount: 2500, currency: 'usd' } })
+
+/** What a host sells packs through: Stripe's stand-in, and the app origin a payment's page may send the person back to. */
+export type Payments = { stripe: Stripe; app: string }
 
 /** A sponsor, as the host's tests make one: an Ed25519 key, its id the public key in base58, and the tickets it signs. */
 function sponsorOf() {
@@ -60,8 +75,9 @@ export type Hosts = {
  * `count` hosts, each in a scratch directory of its own, taking the tickets of `sponsors` too, each
  * its public key in base58: a verifier's gifts. Each is named by its loopback address unless
  * `origins` gives it another, as a browser test that stands it in for a real host's origin does.
+ * With `payments`, each sells the two packs Stripe's stand-in knows; without, none.
  */
-export async function startHosts(count: number, sponsors: readonly string[] = [], origins: readonly string[] = []): Promise<Hosts> {
+export async function startHosts(count: number, sponsors: readonly string[] = [], origins: readonly string[] = [], payments?: Payments): Promise<Hosts> {
   const sponsor = sponsorOf()
   const dirs: string[] = []
   const hosts: Host[] = []
@@ -69,7 +85,8 @@ export async function startHosts(count: number, sponsors: readonly string[] = []
   for (let i = 0; i < count; i++) {
     const dataDir = mkdtempSync(join(tmpdir(), 'forest-app-host-'))
     dirs.push(dataDir)
-    const host = new Host({ dataDir, ...(origins[i] && { origin: origins[i] }), money: { sponsors: [sponsor.id, ...sponsors] } })
+    const packs = payments && { stripe: new StripeClient({ secretKey: STRIPE_KEY, baseUrl: payments.stripe.url }), packs: { 500: 'price_small', 2500: 'price_large' }, appOrigins: [payments.app] }
+    const host = new Host({ dataDir, ...(origins[i] && { origin: origins[i] }), money: { sponsors: [sponsor.id, ...sponsors], ...(packs && { payments: packs }) } })
     urls.push(await host.listen())
     hosts.push(host)
   }

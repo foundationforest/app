@@ -2,7 +2,7 @@
   "name": "@forest/app",
   "version": "0.0.0",
   "private": true,
-  "description": "The Forest app, being rebuilt on the new standards: so far its inside, getting in with a passkey, the 15-minute hold, the 24 words, the keys of a profile, its folder at its hosts, the backup, conversations, and the checks at a verifier with their gift of credits, a bare test page that shows them working on a phone, and a page that makes and times every proof on the device.",
+  "description": "The Forest app, being rebuilt on the new standards: so far its inside, getting in with a passkey, the 15-minute hold, the 24 words, the keys of a profile, its folder at its hosts, the backup, conversations, and the checks at a verifier with their gift of credits, credits (a stock of pieces, packs, and a market profile funded and started), a bare test page that shows them working on a phone, and a page that makes and times every proof on the device.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

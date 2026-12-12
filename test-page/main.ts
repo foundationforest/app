@@ -4,15 +4,18 @@
 // the hosts in hosts.ts, and a backup passkey's folder there. The first run (first-run.ts) takes one
 // real face check at the verifier in hosts.ts and starts the Profiles folder at those hosts with its
 // gift. The page keeps the ids of the passkeys used here and their kinds, which are not secret:
-// finding asks for those, and making excludes them; and, for the first run, what it keeps between
-// its steps (kept.ts), what a finished check gave back locked. The seed is held in the page (inside/hold.ts), and every key is made from it
-// inside the action that needs it and kept by nothing after it. Their bytes, and the words, are never
-// wiped: they stay in memory until the browser reuses it (README.md, Limits).
+// finding asks for those, and making excludes them; for the first run, what it keeps between its
+// steps (kept.ts), what a finished check gave back locked; and what the credits part keeps, locked
+// (credits.ts), which buys pieces and starts a market profile at those hosts. The seed is held in
+// the page (inside/hold.ts), and every key is made from it inside the action that needs it and kept
+// by nothing after it. Their bytes, and the words, are never wiped: they stay in memory until the
+// browser reuses it (README.md, Limits).
 
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
 import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
 
 import { APP_HOST, KINDS, type Known, MadeNotOpened, type Passkey, ask, createHold, exportWords, find, keyOf, listedKeys, make, passkeyName, passkeysWork, profileKeys, quietWorks, rpId, unlock } from '../inside/index.ts'
+import { creditsPart } from './credits.ts'
 import { firstRun } from './first-run.ts'
 import { HOSTS } from './hosts.ts'
 import { kept } from './kept.ts'
@@ -176,5 +179,6 @@ button('host', 'host-out', async (steps) => {
 
 /** The first run, told when the passkey in use changes, so it says whether it uses another. */
 const run = firstRun({ current: () => passkey, withSeed: (k, action) => withSeed(action, k) })
+creditsPart({ current: () => passkey, withSeed: (k, action) => withSeed(action, k) })
 
 void about()

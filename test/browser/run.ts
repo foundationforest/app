@@ -51,15 +51,18 @@
 //    finished again within the hour, the gift staying redeemed; the Profiles folder started with
 //    it, the signature kept there, and the run ended, nothing kept; the balance and what the
 //    verifier holds shown. A second check is refused, face_tries_used, and the signature the
-//    verifier holds is kept instead.
+//    verifier holds is kept instead. Then its credits: what the host sells, no packs and buying one
+//    not for sale; the stock bought, a credit from the Profiles folder, and not bought again while
+//    full; a market profile funded from it and started, its balance shown, and started again
+//    giving it back; what the credits part keeps, one locked text.
 // 15. A check refused by Didit uses the free try; Forget this run says what is lost, then, pressed
 //    again, clears it; a check asked for then is refused, face_tries_used, and the page says plainly
 //    the verifier holds no face signature for this person.
 // 16. At localhost, the run opens no check: the verifier sends no one back there, and the page says
 //    why, keeping nothing.
-// Throughout, the pages send no request but GETs, but the first run's to the verifier and the host,
-// nothing leaves this machine, and the CSP refuses nothing, in the proofs' worker either; the
-// client's own context, 12, posts to the test host on loopback alone.
+// Throughout, the pages send no request but GETs, but the first run's and its credits' to the
+// verifier and the host, nothing leaves this machine, and the CSP refuses nothing, in the proofs'
+// worker either; the client's own context, 12, posts to the test host on loopback alone.
 
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
@@ -712,6 +715,31 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(await nextStep(page), STEPS_LEFT)
     assert.equal(lineOf(await runStep(page, 'run-keep'), 'kept in the Profiles folder at: '), path, 'the same signature, kept once, its list kept with it')
     assert.deepEqual(await keptOn(page), {})
+
+    // Credits, on the Profiles folder the run started: the test host sells pieces, and no packs, as ours.
+    const sells = await runStep(page, 'credits-sells')
+    assert.equal(lineOf(sells, 'a piece is worth: '), '0.05 credits')
+    assert.ok(sells.includes('packs: not for sale'), sells.join('\n'))
+    assert.ok((await runStep(page, 'credits-pack')).includes(`not for sale: ${HOST} sells no packs`))
+    const millionthsIn = (lines: string[], start: string) => Math.round(Number(lineOf(lines, start)!.replace(/ credits$/, '')) * 1_000_000)
+    const profiles = `the Profiles folder's balance at ${HOST}: `
+    const before = millionthsIn(await runStep(page, 'credits-balance'), profiles)
+    const stock = await runStep(page, 'credits-stock')
+    assert.equal(lineOf(stock, 'packs redeemed: '), 'none kept')
+    assert.equal(lineOf(stock, 'pieces bought: '), '20')
+    assert.equal(lineOf(stock, `pieces at ${HOST}: `), '20')
+    assert.equal(lineOf(await runStep(page, 'credits-stock'), 'pieces bought: '), '0', 'full: not due')
+    assert.equal(millionthsIn(await runStep(page, 'credits-balance'), profiles), before - 1_000_000, 'twenty pieces, a credit')
+    const market = await runStep(page, 'credits-start')
+    assert.equal(lineOf(market, 'funded with: '), '0.1 credits')
+    const left = millionthsIn(market, `its balance at ${HOST}: `)
+    assert.ok(left > 0 && left < 10_000, `the pieces, less its first profile entry: ${left}`)
+    assert.equal(lineOf(market, `pieces at ${HOST}: `), '18')
+    assert.equal(lineOf(await runStep(page, 'credits-start'), 'started before: given back, nothing spent'), '')
+    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '18')
+    const creditsKept = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('forest-test/credits/')).map((k) => localStorage.getItem(k)!))
+    assert.equal(creditsKept.length, 1, 'one text, for the passkey in use')
+    assert.match(creditsKept[0]!, /^[A-Za-z0-9_-]+$/, 'locked')
   } finally {
     await d.context.close()
     await s.stop()
@@ -779,7 +807,7 @@ test('anywhere but the app’s own page the run opens no check: the verifier sen
   }
 })
 
-test('nothing was written but by the first run, nothing left this machine, nothing was refused: every request a GET but its to the verifier and the host, all answered here, none refused by the CSP', () => {
+test('nothing was written but by the first run and its credits, nothing left this machine, nothing was refused: every request a GET but its to the verifier and the host, all answered here, none refused by the CSP', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]
