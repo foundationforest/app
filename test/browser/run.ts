@@ -8,7 +8,8 @@
 //
 // 1. The key functions: a profile's keys and words made in Chromium are, byte for byte, those Node
 //    makes for the same seeds; a profile entry and a locked entry made on one side check and open on
-//    the other.
+//    the other. Message bodies, by the shapes package in the harness's bundle, are refused and read
+//    in Chromium as in Node.
 // 2. The test page at app.forest.foundation/test, on a device with no passkey: finding finds none and
 //    makes nothing; one press on Make makes nothing, a second makes one, named Forest; the first
 //    word; the keys for a label, each step
@@ -100,7 +101,7 @@ import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { startHosts } from '../host.ts'
 import { startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Person, Shared } from './harness.ts'
-import { entriesChecked, entriesMade, summary } from './shared.ts'
+import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const root = join(here, '..', '..')
@@ -264,7 +265,7 @@ async function open(host: string, page: Page = device.page, path = '/test'): Pro
 const AGAIN = 'Tap again to make a new Forest passkey'
 const MAKE = 'Make a new passkey (only if you have none)'
 
-test('the key functions in Chromium make what Node makes, and entries made on one side check on the other', async () => {
+test('the key functions in Chromium make what Node makes, entries made on one side check on the other, and message bodies are refused and read alike', async () => {
   const { page } = device
   await page.goto(at('localhost', '/harness/harness.html'))
   await page.waitForFunction(() => document.title === 'ready')
@@ -286,6 +287,21 @@ test('the key functions in Chromium make what Node makes, and entries made on on
   assert.equal(pinned.app.id, '781cd8d8b7fd50ebe5e7bb7db807e6ac')
   assert.equal(pinned.spare?.id, '281a7b91d41739a51d6ee560bfa49efe')
   assert.deepEqual(pinned.whose, { '781cd8d8b7fd50ebe5e7bb7db807e6ac': { family: 'app', count: 1 }, '281a7b91d41739a51d6ee560bfa49efe': { family: 'handed', count: 1 } })
+
+  // The shapes package, built into the harness's bundle, runs in Chromium as in Node.
+  const time = Date.now()
+  const inNode = await bodies(seeds[0]!, time)
+  assert.deepEqual(await inPage('bodies', seeds[0]!, time), inNode)
+  assert.deepEqual(
+    inNode.sent.map((why) => why === null),
+    [true, false, false, false, false, false],
+    'only the body of every field fits',
+  )
+  assert.deepEqual(
+    inNode.read.map((r) => r.skipped),
+    [[], ['mood', 'connect'], ['place']],
+  )
+  assert.deepEqual(inNode.read[2]!.body, { listing: { folder: inNode.read[0]!.body.listing!.folder, id: 'maths-1', read: false } })
 })
 
 /** What the first passkey gave, to compare with later visits. */

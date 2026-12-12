@@ -1,5 +1,6 @@
-// The browser test's harness: the inside's key functions and the standards' entries, run in
-// Chromium through shared.ts, the same code the Node side runs, so the two can be compared; the
+// The browser test's harness: the inside's key functions, the standards' entries and message bodies
+// by the shapes package, run in Chromium through shared.ts, the same code the Node side runs, so the
+// two can be compared; the
 // host's client as the app has it (host/client.ts), with Privacy Pass and its bundled sjcl, so it is
 // seen to run in a browser; and the seed the passkey on this page's host gives, so the test can
 // start a person's folders from Node, as the first run would.
@@ -8,9 +9,9 @@ import { base64urlnopad as b64u } from '@scure/base'
 
 import * as client from '../../host/client.ts'
 import { ask } from '../../inside/passkey.ts'
-import { entriesChecked, entriesMade, summary } from './shared.ts'
+import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
-const shared = { summary, entriesMade, entriesChecked }
+const shared = { summary, entriesMade, entriesChecked, bodies }
 export type Shared = typeof shared
 ;(globalThis as unknown as { shared: Shared }).shared = shared
 

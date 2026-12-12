@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "./standard.sh && npm ci",
+  "installCommand": "./standard.sh && ./shapes.sh && npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "test-page/dist",
   "rewrites": [

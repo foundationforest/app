@@ -1,8 +1,10 @@
 // The inside of the rebuilt Forest app: what its screens and its connector share. A library that
-// runs in a browser and in Node, on the standards' packages unchanged (STANDARD). See README.md.
+// runs in a browser and in Node, on the standards' packages unchanged (STANDARD) and the shapes'
+// (SHAPES). See README.md.
 
 export * from './backup.ts'
 export * from './balance.ts'
+export * from './bodies.ts'
 export * from './checks.ts'
 export * from './connections.ts'
 export * from './conversations.ts'

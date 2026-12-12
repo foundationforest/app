@@ -7,14 +7,16 @@ it. The inside is a TypeScript library that runs in a browser and in Node, on th
 [hosts](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/hosts/README.md),
 [verifiers](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/verifiers/README.md)
 and [conversations](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/conversations/README.md)
-packages, unchanged, at the commit in `STANDARD`. For now app.forest.foundation shows one line,
+packages, unchanged, at the commit in `STANDARD`, and on the shapes' package,
+`@foundationforest/shapes`, at the commit in `SHAPES`, for what a message's body holds
+([the format page](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md)). For now app.forest.foundation shows one line,
 "Forest is being rebuilt for launch.", a test page at `/test` (The test page), a bare page that
 connects an AI app, at `/test/connect`, and a page that makes and times every proof on the device,
 at `/test/proofs` (The proofs page). The connector is in `connector/`, with its own README.
 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
-folders, the backup, the checks, conversations, and connecting an AI app through the connector, with
-its first tool. Later parts add proofs, credits, the connector's other tools and the screens.
+folders, the backup, the checks, conversations with message bodies by the shapes format, and
+connecting an AI app through the connector, with its first tool. Later parts add proofs, credits, the connector's other tools and the screens.
 
 ## Getting in
 
@@ -384,8 +386,30 @@ loopback and building a piece request.
 Two profiles write to each other: a conversation of two members, its items at one host, on the
 standard's conversations package, unchanged (`startItem`, `messageItem`, `addItems`, `readItems`,
 `openItem`, `viewConversation`, `knock`, `leaveKnocks`, `flagMembers`, `listKnocks`, `unlockKnock`,
-`removeRequest`, `removeKnock`). A message carries any body, the main way `{ "text": … }`, and no
+`removeRequest`, `removeKnock`). A message's body is the shapes format's, and no message carries
 files yet.
+
+**What a body holds** ([the format page, Messages](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#messages)): any of `text`, what the writer
+wrote; `place`, a place as the format writes one; `listing`, the listing it is about; `handshake`,
+one the writer gives the reader; `connect`, `true`, asking the reader to connect in People; and
+`factsProof` and `verificationProof`, proofs made for the reader. The format page says what each
+holds, and what checking a handshake or a proof takes.
+
+- **Writing** (`bodyToSend`, the first step of `startConversation` and `writeMessage`): a body
+  holds only fields the format names and passes its `checkMessage`, or it is refused, `BodyRefused`
+  in the format's own words, before anything is read, sent or paid. The format lets a field it does
+  not name through; this app sends none, so what it sends it can read back.
+- **Reading** (`readBody`, for each message read): each field is checked on its own, as the format
+  says. One the app does not know, or one that does not fit, is skipped and named (`skipped`), and
+  the rest is shown, so one bad field never drops a whole message. The names skipped are the
+  writer's words, to show as text if at all.
+- **A listing is only a reference,** `{ folder, id }`, given as not read yet (`read: false`): it is
+  read and checked before it is shown as real, a later part.
+- **May act** (`mayAct`): the app acts on a message's connect, handshake or proofs only in a
+  conversation of exactly two members, only in a message that counts, and only in one the other
+  member wrote, since each is for its reader. Every message read counts, and every conversation read
+  has two members, so here it comes down to who wrote it. It says only that the app may: checking
+  that a handshake or a proof holds, and acting on any of them, are later parts.
 
 - **Every function takes an access key of the profile, never the seed or the main key:** its folder
   id, its id and the key, with the hosts the folder is read at (`Speaker`). What it may do is its
@@ -485,6 +509,11 @@ Its limits:
   it.
 - **News lists at the hosts given:** a host the folder moved to is missed until the caller gives it.
 - **News is asked for:** our host's pushes, which wake an app, are a later part.
+- **The fields this app knows are the format's at `SHAPES`:** a field added to the format later is
+  skipped, and named, until the pin moves.
+- **A handshake or a proof read is only shaped right:** `checkMessage` reads a handshake's form and
+  a proof's version, no signature. A message holding either may be acted on (`mayAct`), but nothing
+  acts on one yet.
 - **A start, a write and a knock again send to every host the other member's entry names,** and a
   followed host is read: none is checked to lead to a public address, as the standard asks of a
   server, so the connector, when it is built, has to.
@@ -785,6 +814,7 @@ Node 24.
 ./standard.sh                  # the standards' keys, hosts, verifiers and conversations at
                                # STANDARD, into standard/, built; the host's client from services
                                # at SERVICES, into host/
+./shapes.sh                    # the shapes' package at SHAPES, into shapes/, built
 ./services.sh                  # the host and the verifier from services at SERVICES, into
                                # services/, for the tests
 npm ci
@@ -797,6 +827,7 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # with a stand-in AI app, and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
+                               # message bodies by the shapes package as Node reads them, the
                                # host's client against the host on loopback, the first run
                                # against the verifier and the host there, and each proof made
                                # and checked on the proofs page, on one thread, two and four, two

@@ -209,7 +209,7 @@ No delay is added for any of these.
 
 ## How we run it
 
-Node 24, after `./standard.sh` and `npm ci` at the repo's root:
+Node 24, after `./standard.sh`, `./shapes.sh` and `npm ci` at the repo's root:
 
 ```
 DATA_DIR=./data PUBLIC_URL=https://mcp.example APP_URL=https://app.example/test/connect npm run connector
@@ -217,8 +217,10 @@ DATA_DIR=./data PUBLIC_URL=https://mcp.example APP_URL=https://app.example/test/
 
 Or its image, built from the repo's root (`Dockerfile`), on the mirrored Node image our services
 use. It holds only what the connector runs: its own files, the inside, the host's client, the two
-standard packages it imports, built, and the production dependencies. The build loads every file
-the connector imports, so one left out fails the build, not the start. It runs as the node user,
+standard packages it imports, built, the shapes' package the inside checks message bodies by,
+built, and the production dependencies. The build loads every file the connector imports, and the
+inside's bodies, which the message tools will use, so one left out fails the build, not the
+start. It runs as the node user,
 its data in `/data` (0700). A platform that mounts the volume as root needs the volume given to the
 node user, or the image run as root.
 

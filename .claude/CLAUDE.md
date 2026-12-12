@@ -19,7 +19,7 @@ Read `README.md`, then the standards at the commit in `STANDARD`: `README.md`, `
   what.
 - Small modules, one job each.
 - Keep `README.md` true; each pull request lists the README lines not yet true.
-- Tests, after `./standard.sh`, `./services.sh` and `npm ci`, on Node 24: `npm run check`, `npm test` and `npm run
+- Tests, after `./standard.sh`, `./shapes.sh`, `./services.sh` and `npm ci`, on Node 24: `npm run check`, `npm test` and `npm run
   test:browser`. CI runs them (`.github/workflows/checks.yml`); a skipped test fails.
 - The app's design lives in Forest's design system in Claude, outside this repo; each task brings
   the part it needs.
