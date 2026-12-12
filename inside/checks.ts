@@ -40,7 +40,7 @@ export class VerifierSaid extends Error {
   }
 }
 
-/** The host's refusal of a gift, with its own code: the host's client's error, as it throws it; `bad_answer` when it took the gift and said no credits. */
+/** A host's refusal, with its own code: the host's client's error, as it throws it; `bad_answer` when it took a gift and said no whole number of millionths above zero, or gave a balance that is no whole number from zero up. */
 export { HostSaid } from '../host/client.ts'
 
 /** A verifier's signature: the standard's JSON (verifiers/README.md, The verifier's signature), its facts list beside it when the verifier gave it. */
@@ -167,21 +167,28 @@ export async function readVerifier(address: string, expect: { name?: string } = 
     for (const kind of ['face', 'id', 'strong'] as const) {
       const key = said[kind]
       if (!isObject(key) || !isText(key.key)) throw new Wrong(`no ${kind} key`)
+      if (!Array.isArray(key.facts) || !key.facts.every(isText)) throw new Wrong(`${kind} facts that are no list of texts`)
     }
     if (said.gift !== undefined) {
-      if (!isObject(said.gift)) throw new Wrong('a gift that is no object')
+      const gift = said.gift
+      if (!isObject(gift)) throw new Wrong('a gift that is no object')
       try {
-        credits.originOf(text(said.gift, 'host'))
+        credits.originOf(text(gift, 'host'))
       } catch {
         throw new Wrong('a gift at no host')
       }
+      for (const kind of ['face', 'id', 'strong'] as const) {
+        const amount = gift[kind]
+        if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) throw new Wrong(`a gift whose ${kind} credits are no number from zero up`)
+      }
+      if (!isText(gift.sponsor)) throw new Wrong('a gift with no sponsor')
     }
     return { ...(said as Omit<Offer, 'address'>), address }
   })
 }
 
-/** The person's number at the verifier, from the seed and the verifier's name (the standard's verifierNumber), as the decimal text the verifier takes. */
-export async function numberAt(seed: Uint8Array, offer: Pick<Offer, 'name'>): Promise<string> {
+/** The person's number at the verifier, from the seed and the verifier's name (the standard's verifierNumber), as the decimal text the verifier takes. Not exported: only the checks send it. */
+async function numberAt(seed: Uint8Array, offer: Pick<Offer, 'name'>): Promise<string> {
   return (await verifierNumber(seed, offer.name)).toString()
 }
 
@@ -210,6 +217,12 @@ async function theirs(offer: Offer, number: string, kind: Kind | undefined, valu
 /** A signature of `kind`, or null. */
 const theirsOrNull = async (offer: Offer, number: string, kind: Kind, value: unknown) => (value === null ? null : theirs(offer, number, kind, value))
 
+/** A signature a check just finished, which comes with its facts list: without it, the person could not show its facts. `checkSignature` checked the list makes its facts. */
+function listed<S extends VerifierSignature | null>(s: S): S {
+  if (s && s.factList === undefined) throw new Wrong('a new signature with no facts list')
+  return s
+}
+
 /** The Profiles folder's id: where a gift goes, and where the signatures are kept. */
 const profilesFolder = async (seed: Uint8Array) => folderIdOf((await mainKey(seed, '')).publicKey)
 
@@ -234,7 +247,7 @@ export async function openFaceCheck(seed: Uint8Array, offer: Offer, options: { r
 }
 
 /**
- * A face check finished: its signature, with its facts list, and its gift. Asked again within the
+ * A face check finished: its signature, with its facts list (`bad_answer` without), and its gift. Asked again within the
  * hour after it was first signed, the same signature and the same ticket. Until the person is done,
  * VerifierSaid `not_approved`: ask again. Keep what it gives on the device at once (README.md, The
  * checks): the facts list and the gift come in this answer alone, and again only within that hour.
@@ -244,7 +257,7 @@ export async function finishFaceCheck(seed: Uint8Array, offer: Offer, check: Fac
   const body = { sessionId: check.sessionId, number, ...(await giftAsked(seed, offer, check.salt)) }
   return ask(offer.address, '/face/signature', body, reach, async (said) => {
     const gift = giftOf(offer, check.salt, said.gift)
-    return { signature: await theirs(offer, number, 'face', said.signature), ...(gift && { gift }) }
+    return { signature: listed(await theirs(offer, number, 'face', said.signature)), ...(gift && { gift }) }
   })
 }
 
@@ -268,7 +281,7 @@ export async function openIdCheck(offer: Offer, check: IdCheck, how: IdHow, reac
 }
 
 /**
- * An ID check finished: its signatures, each with its facts list, or null (the ID key's on the photo
+ * An ID check finished: its signatures, each with its facts list (`bad_answer` without), or null (the ID key's on the photo
  * way, the strong key's on the strong way, and beside it each the number held none of), and its gift.
  * Keep what it gives on the device at once, as for a face check.
  */
@@ -283,9 +296,9 @@ export async function finishIdCheck(
   const body = { sessionId: check.sessionId, number, payment: check.payment, ...(await giftAsked(seed, offer, check.salt)) }
   return ask(offer.address, '/id/signature', body, reach, async (said) => {
     const signed = {
-      face: await theirsOrNull(offer, number, 'face', said.face),
-      id: await theirsOrNull(offer, number, 'id', said.id),
-      strong: await theirsOrNull(offer, number, 'strong', said.strong),
+      face: listed(await theirsOrNull(offer, number, 'face', said.face)),
+      id: listed(await theirsOrNull(offer, number, 'id', said.id)),
+      strong: listed(await theirsOrNull(offer, number, 'strong', said.strong)),
     }
     if (!signed.id && !signed.strong) throw new Wrong('no ID signature')
     const gift = giftOf(offer, check.salt, said.gift)
@@ -334,7 +347,8 @@ export async function undoDeleteFace(seed: Uint8Array, offer: Offer, reach: Reac
  * folder starts: the millionths of a credit it added. Only at a host the caller names as the
  * person's own, since redeeming sends the Profiles folder's id there, and a verifier must not choose
  * where. Redeemed before, as when its answer was lost, it adds 0. Any other refusal is the client's
- * HostSaid, with the host's code.
+ * HostSaid, with the host's code; a host that took it and said no whole number of millionths above
+ * zero, HostSaid `bad_answer`.
  */
 export async function redeemGift(seed: Uint8Array, gift: Ticket, hosts: readonly string[], reach: Reach = {}): Promise<number> {
   if (!hosts.includes(gift.host)) throw new Error(`${gift.host} is not one of the person's hosts: the gift is not redeemed there.`)
@@ -345,7 +359,8 @@ export async function redeemGift(seed: Uint8Array, gift: Ticket, hosts: readonly
     if (err instanceof credits.HostSaid && err.code === 'used') return 0
     throw err
   }
-  if (typeof added !== 'number') throw new credits.HostSaid(200, BAD_ANSWER, `${gift.host} took the gift and said no credits`)
+  // A host that took the ticket and added nothing would leave the app dropping a gift for nothing.
+  if (typeof added !== 'number' || !Number.isSafeInteger(added) || added <= 0) throw new credits.HostSaid(200, BAD_ANSWER, `${gift.host} took the gift and said no whole number of millionths above zero`)
   return added
 }
 

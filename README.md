@@ -120,6 +120,11 @@ writes, closes and starts it again with the standards' own functions, unchanged:
 - **Start again:** only a closed folder: a start later than the one before, new keys (the start
   makes new ids), the label back, and the folder key and the knock key one count on, so no key of an
   earlier life opens what the new one locks or reads its knocks.
+- **Its balance** at one of its hosts (`balanceOf`), in millionths of a credit: the host answers it
+  only to a key the profile entry lists with `write`, so it is read with the app's key of the
+  folder's present life, found from the profile entry that host holds (the host's client's
+  `balanceAt`). A host that profile entry no longer names is `NotStarted` there, and nothing signed
+  is sent to it; a balance that is no whole number from zero up is `HostSaid` `bad_answer`.
 
 ## Writing rules
 
@@ -280,13 +285,15 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   means); whether the ID check is for sale, at what price and for how many tries; the strong way's
   countries, each with its government step; and, with gifts, their host and each check's credits.
   The photo way takes a document of any country the verifier's provider reads, so it lists none.
+  Taken only in its form: each key's facts a list of texts, and a gift's host an origin, its three
+  amounts numbers from zero up and its sponsor text.
 - **A verifier is taken only under its own name:** the host of its address
   (`verifier.forest.foundation` at https://verifier.forest.foundation), or the name the caller says
   it expects. A verifier answering another's name would learn the person's number there, and
   whoever holds a number can use its free face check and ask to delete its face.
-- **The number at a verifier** is the standard's `verifierNumber` of the seed and the verifier's name
-  (`numberAt`), sent as decimal text. Each call that names the person takes the seed and makes the
-  number again, so only the number leaves the device.
+- **The number at a verifier** is the standard's `verifierNumber` of the seed and the verifier's name,
+  sent as decimal text. Each call that names the person takes the seed and makes the number again,
+  so only the number leaves the device.
 - **Each step is its own call,** since the person leaves the app for the check's page and comes
   back, maybe after a reload. What must survive between steps is given back as plain JSON for the
   caller to keep; the inside keeps nothing. Every page the person is sent to is https.
@@ -294,15 +301,18 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   | Step | Call | The caller keeps |
   |---|---|---|
   | Open a face check | `openFaceCheck`: the page to go to | `{ sessionId, salt }` |
-  | Finish it | `finishFaceCheck`: the face signature, with its facts list, and the gift | what it gave back, on the device, the moment it arrives |
+  | Finish it | `finishFaceCheck`: the face signature, with its facts list, and the gift | what it gave back, locked, on the device, the moment it arrives |
   | Pay for an ID check | `payIdCheck`: Stripe's own page, which sends the person back to the `returnUrl` given | `{ payment, salt }`, before the page opens: the payment comes back nowhere else |
   | Open it | `openIdCheck`: the way, the document's country and, when the person picks one, its type | `{ payment, salt, sessionId }` |
-  | Finish it | `finishIdCheck`: each signature, with its list, or null, and the gift | what it gave back, on the device, the moment it arrives |
+  | Finish it | `finishIdCheck`: each signature, with its list, or null, and the gift | what it gave back, locked, on the device, the moment it arrives |
   | Cancel it | `cancelIdCheck`, until its price is taken | nothing |
 
   What a finish gives back, the signatures and the gift, is kept on the device until the gift is
   redeemed and the signatures are kept: the facts list and the gift exist only in that answer, and
-  the verifier gives them again for one hour only, asked again with the same check.
+  the verifier gives them again for one hour only, asked again with the same check. It is kept
+  locked, as one text: `lockFinished` makes it from the signatures and the gift's ticket, and
+  `openFinished` opens it again, with the seed alone (What a device keeps). A new signature that
+  comes with no facts list is `bad_answer`.
 - **A signature is taken only when it is this person's at this verifier:** its name the offer's, its
   number the person's there, its key the offer's for its kind (face, ID or strong), and it checks
   (the standard's `checkSignature`: its key signed it, under its name, in its one spelling). So
@@ -318,10 +328,12 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
 - **Every refusal keeps its code,** so a screen can say what happened. The verifier's is
   `VerifierSaid`, with its status and its code (the verifier's Its API): `not_approved` means ask
   again once the person is done, `expired` means open a new check. An answer the inside cannot use,
-  one lacking what the step needs (a session, a payment, a signature), a page that is not https, or
-  a signature that is not this person's, is `VerifierSaid` with the inside's own code, `bad_answer`,
-  which neither service answers. The host's is the host's client's `HostSaid`, with its code, and
-  `bad_answer` when it took a gift and said no credits. A gift the verifier did not give is
+  one lacking what the step needs (a session, a payment, a signature, a new signature's facts list),
+  a page that is not https, a signature that is not this person's, or an offer not in its form, is
+  `VerifierSaid` with the inside's own code, `bad_answer`, which neither service answers. The host's
+  is the host's client's `HostSaid`, with its code, and `bad_answer` when it took a gift and said no
+  whole number of millionths above zero, or gave a balance that is no whole number from zero up. So
+  an app never drops a ticket the host added nothing for. A gift the verifier did not give is
   `{ error }` beside the signature, never a refusal of it: `no_gift`, `bad_gift` or `given`.
 - **The gift** is asked with each finish, when the verifier gives gifts. Its reference is made from
   the check's salt and the Profiles folder's id (the client's `giftReference`), so the verifier never
@@ -503,10 +515,31 @@ screen comes with the screens.
 
 The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
 The checks. Connections are kept in the Profiles folder, not on a device. The test page and the
-connect page keep each passkey used on them, its id and its kind, neither
-secret: finding asks for those, making excludes them, and a manager that gives no handle back still
-has a kind. A passkey made whose secret did not come back is kept with the kind it was made with. A
+connect page keep each passkey used on them, its id and its kind, neither secret: finding asks for
+those, making excludes them, and a manager that gives no handle back still has a kind. A passkey made whose secret did not come back is kept with the kind it was made with. A
 list kept before passkeys had kinds, of bare ids, is left out.
+
+What a finished check gives back is kept locked (`inside/finished.ts`): the signatures, each with
+its facts list, and the gift's ticket, as JSON, locked with the standard's `lockWith` under a key
+HKDF makes from the seed alone with the app's text `forest-app/finished-check`, in base64url. A
+facts list holds the face's numbers, and every signature the person's number at the verifier. Any
+device holding the seed opens it (`openFinished`); another seed, or a changed text, gives
+`FinishedNotOpened`. The face check and the ID check use the same two.
+
+The test page's first run keeps, in the browser's local storage, what must survive the trip to the
+check's page (`test-page/kept.ts`), and nothing else:
+
+| Kept | From | Removed |
+|---|---|---|
+| The check under way, `{ sessionId, salt }` | Before its page opens | When the run ends |
+| What the check gave back, locked: the signature with its facts list, and the gift's ticket until it is redeemed | The finish, the moment it arrives; or the face signature the verifier holds, with no list | When the run ends |
+| The run's passkey, its id and kind | With the check, or the signature fetched | When the run ends |
+
+The run ends when the signature is kept in the Profiles folder, or when the person forgets it. The
+check stays to the end: asked again within the hour after it first signed, the verifier gives the
+same signature and the same ticket. Once the check is finished, nothing in the browser's storage
+holds the face's numbers, the person's number at the verifier, the signature or the ticket in the
+clear (the browser test reads it).
 
 The proofs page keeps nothing itself; the browser keeps the proofs' setup files, 49 MB, in its cache
 for up to a year, as long as it chooses to (The proofs page).
@@ -554,6 +587,9 @@ for up to a year, as long as it chooses to (The proofs page).
   start on it alone, since they take no start without credits.
 - **A finished check lives on the device alone until it is kept:** a page closed the moment its
   answer arrives, and not opened again within the hour, loses the facts list and the gift.
+- **The first run's finished check is locked to the seed, not to the page** (What a device keeps):
+  what reads the browser's storage cannot open it, but a script running in the page while the seed
+  is held could, as it could use the seed.
 - **A gift asked of a verifier whose gift host is not the person's is spent:** the face gift comes
   once per number, and the inside redeems none at a host the caller does not name.
 - **A signature fetched from what the verifier holds has no facts list:** it backs a verification
@@ -583,7 +619,41 @@ indexed. Its first line says that Forest is being rebuilt and that this is a tes
 asks for or makes a passkey and says its kind, unlocks it, shows the first of the 24 words, makes
 the keys for a label and times each step, builds and checks a signed profile entry and a locked
 entry in the page, and reads `GET /` of the hosts in `test-page/hosts.ts`, and a backup's folder
-there when one unlocks. It writes to no host.
+there when one unlocks. Above its first run, it writes to no host.
+
+**The first run** takes one real face check from the page, by hand, against the Forest Foundation's
+verifier and host (`test-page/first-run.ts`). One button for each step, each showing its result and
+its time, and where it stopped when it failed:
+
+1. Read the verifier at https://verifier.forest.foundation, under that name, and show the texts it
+   serves for a face check, what the check does and what deleting a face means, and the line the
+   person ticks, "I am 18 or older and I agree".
+2. Once that line is ticked, open a face check, with this page to come back to, and go to its page.
+3. Back on the page, with anything the check's page adds to the address, finish the check.
+4. Redeem the gift at https://host.forest.foundation.
+5. Start the Profiles folder there.
+6. Keep the signature, which ends the run.
+7. Show the Profiles folder's balance there and what the verifier holds for this person.
+
+A last button, Forget this run, clears what the run keeps on this device, on a second tap within
+10 seconds, after saying what will be lost. Each button is off while its step runs.
+
+What must survive the trip is kept on the device (What a device keeps), and nothing kept is
+replaced: step 2 opens nothing while this device keeps a check under way or a finished one, and says
+which step is next. Coming back to a fresh page, a line above the buttons says which step is next,
+another says which passkey the run uses whenever it is not the one in use above, and the step asks
+for the run's passkey on the tap. Where the verifier opens no face check, `face_kept` or
+`face_tries_used`, which it answers first, the page asks what it holds: with a face signature for
+this person, it says the verifier has a face check for them already, and the run goes on with that
+signature, with no facts list and no gift; with none, it says so, and keeps nothing. Every refusal
+shows its own code, as the inside gives it: the verifier's `VerifierSaid` and the host's
+`HostSaid`, and the inside's own errors by name. Credits show as the host's client writes them.
+
+A check opens only from https://app.forest.foundation/test: the page sends its own address to come
+back to, and the verifier takes no other origin (`bad_return_url`), which the page explains. A check
+opened elsewhere, under a passkey made for that page, would put the person's real face at the
+verifier's provider under that passkey's number, and the person's own passkey's check would then be
+refused as a face seen before.
 
 On app.forest.foundation, where the passkeys are the real ones, making one takes a second tap within
 10 seconds, so one stray tap never makes a second passkey.
@@ -600,12 +670,14 @@ asks not to be indexed. The real screen replaces it.
 Their deploy settings are in `vercel.json`: the build; rewrites that serve the test page at `/test`,
 the connect page at `/test/connect`, the proofs page at `/test/proofs`, and the root at every other
 path without a dot, so old links land on its one line; and headers. Among them: a strict
-Content-Security-Policy that lets the pages reach only their own address, those hosts and the
-connectors listed, compile WebAssembly (`'wasm-unsafe-eval'`, for the proofs)
-but run no `eval`, and start only their own workers; a Cross-Origin-Opener-Policy of `same-origin`,
+Content-Security-Policy that lets the pages reach only their own address, those hosts, the verifier
+and the connectors listed, compile WebAssembly (`'wasm-unsafe-eval'`, for the proofs, and for the
+verifiers package, which compiles it as it loads) but run no `eval`, and start only their own
+workers; a Cross-Origin-Opener-Policy of `same-origin`,
 so no other site's window keeps a handle on them; and a year's cache for the proofs' setup files.
 `/test/proofs` and the paths under it, its worker among them, have a policy of their own: the same,
-but a worker there may start workers from `blob:` URLs, snarkjs's threads; and a
+but a worker there may start workers from `blob:` URLs, snarkjs's threads, and it reaches no
+verifier or connector, which that page never asks; and a
 Cross-Origin-Embedder-Policy of `require-corp`, which with the opener policy isolates the page, so
 Chromium tells it its memory. Each path matches one of the two rules alone, so nothing turns on how
 Vercel would merge them. The Vercel project builds this repo's root, on Node 24.
@@ -693,7 +765,8 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # with a stand-in AI app, and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
-                               # host's client against the host on loopback, and each proof made
+                               # host's client against the host on loopback, the first run
+                               # against the verifier and the host there, and each proof made
                                # and checked on the proofs page, on one thread and on every core
 npm run connector              # the connector, with DATA_DIR and PUBLIC_URL (connector/README.md)
 ```

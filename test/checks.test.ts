@@ -6,9 +6,12 @@
 // write, their standard fields alone, and read back by a second device; face_kept, answered by what
 // the verifier holds; deleting a face and undoing it; the gift's refusals; and every answer the
 // inside cannot use refused: another name, a page that is not https, a missing field, a valid
-// signature for another number, under another name or by another key. After each test, every
-// profile entry the inside sent goes through the standard's own checks (test/world.ts,
-// checkEverySent).
+// signature for another number, under another name or by another key, a new signature with no facts
+// list, an offer whose facts or gift have the wrong form, a gift redeemed for no whole number of
+// millionths above zero. The Profiles folder's balance is read once it starts, only at a host its
+// profile entry names, and only as a whole number (inside/balance.ts). What a finished check gave
+// back opens with its seed alone (inside/finished.ts). After each test, every profile entry the
+// inside sent goes through the standard's own checks (test/world.ts, checkEverySent).
 
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
@@ -18,6 +21,7 @@ import { type VerifierKey, checkSignature, signPerson, signaturePath, verifierKe
 
 import {
   BAD_ANSWER,
+  FinishedNotOpened,
   HostSaid,
   NotStarted,
   NotTaken,
@@ -25,19 +29,22 @@ import {
   type Reach,
   VerifierSaid,
   type VerifierSignature,
+  balanceOf,
   cancelIdCheck,
   deleteFace,
   finishFaceCheck,
   finishIdCheck,
   keepSignatures,
   keptSignatures,
-  numberAt,
+  lockFinished,
   openFaceCheck,
+  openFinished,
   openIdCheck,
   payIdCheck,
   readVerifier,
   redeemGift,
   startFolder,
+  type Ticket,
   undoDeleteFace,
   verifierHolds,
   writeEntries,
@@ -45,6 +52,9 @@ import {
 import { type Hosts, startHosts } from './host.ts'
 import { APP_ORIGIN, VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from './verifier.ts'
 import { type Log, checkEverySent, entriesSent, newMain, reachOf } from './world.ts'
+
+/** The person's number at a verifier as the verifier takes it: the standard's verifierNumber of the seed and its name, in decimal. */
+const numberAt = async (seed: Uint8Array, at: { name: string }) => (await verifierNumber(seed, at.name)).toString()
 
 let hosts: Hosts
 let verifier: Verifier
@@ -133,10 +143,36 @@ test('a verifier is taken only under its address’s host or the name the caller
   await assert.rejects(readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', (s) => ({ ...s, name: 'verifier.forest.foundation' }))), said(BAD_ANSWER), 'another verifier’s name')
 })
 
-test('the number at a verifier is the standard’s, from the seed and the verifier’s name, in decimal', async () => {
+test('the number sent to a verifier is the standard’s, from the seed and the verifier’s name, in decimal', async () => {
   const seed = newSeed()
-  assert.equal(await numberAt(seed, offer), (await verifierNumber(seed, offer.name)).toString())
-  assert.notEqual(await numberAt(seed, offer), await numberAt(seed, { name: 'another.verifier.example' }))
+  const bodies: unknown[] = []
+  const reach: Reach = {
+    fetch: (input, init) => {
+      if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body))
+      return fetch(input, init)
+    },
+  }
+  await verifierHolds(seed, offer, reach)
+  assert.deepEqual(bodies, [{ number: (await verifierNumber(seed, offer.name)).toString() }])
+})
+
+/** A field of an answer, as an object to change. */
+const part = (said: Record<string, unknown>, field: string) => said[field] as Record<string, unknown>
+
+test('a verifier is taken only when its offer has the right form: each key’s facts a list of texts, a gift’s three amounts numbers from zero up, its sponsor text', async () => {
+  const wrong: [string, (said: Record<string, unknown>) => unknown][] = [
+    ['face facts as one text', (s) => ({ ...s, face: { ...part(s, 'face'), facts: 'model, embedding' } })],
+    ['ID facts holding a number', (s) => ({ ...s, id: { ...part(s, 'id'), facts: ['name', 3] } })],
+    ['no strong facts', (s) => ({ ...s, strong: { ...part(s, 'strong'), facts: undefined } })],
+    ['a face gift below zero', (s) => ({ ...s, gift: { ...part(s, 'gift'), face: -1 } })],
+    ['an ID gift as text', (s) => ({ ...s, gift: { ...part(s, 'gift'), id: '100' } })],
+    ['no strong gift', (s) => ({ ...s, gift: { ...part(s, 'gift'), strong: undefined } })],
+    ['a gift with no sponsor', (s) => ({ ...s, gift: { ...part(s, 'gift'), sponsor: undefined } })],
+    ['a sponsor that is no text', (s) => ({ ...s, gift: { ...part(s, 'gift'), sponsor: 7 } })],
+  ]
+  for (const [how, change] of wrong) await assert.rejects(readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', change)), said(BAD_ANSWER), how)
+  const none = await readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', (s) => ({ ...s, gift: { ...part(s, 'gift'), face: 0 } })))
+  assert.equal(none.gift?.face, 0, 'no credits for a face check is a number from zero up')
 })
 
 test('the face path: a gift redeemed before the Profiles folder exists starts it, and the signature kept there is read back by a second device', async () => {
@@ -164,7 +200,10 @@ test('the face path: a gift redeemed before the Profiles folder exists starts it
   assert.equal(await redeemGift(seed, gift, [host], reach), 10 * CREDIT, 'into the balance of a folder not yet started')
   assert.equal(await redeemGift(seed, gift, [host], reach), 0, 'redeemed before, as when the answer was lost')
   await assert.rejects(keepSignatures(seed, offer, [done.signature], [host], reach), NotStarted, 'kept only once the folder is started')
+  await assert.rejects(balanceOf(main, host, reach), NotStarted, 'no balance read before the folder starts')
   await startFolder(main, '', { hosts: [host] }, reach)
+  const balance = await balanceOf(main, host, reach)
+  assert.ok(balance > 9.9 * CREDIT && balance < 10 * CREDIT, `the gift, less the folder's first profile entry: ${balance}`)
 
   for (const [how, signature] of Object.entries(await forged(seed, done.signature))) {
     await assert.rejects(keepSignatures(seed, offer, [done.signature, signature], [host], reach), /^Error: Not kept/, `${how}: refused, and nothing of the check kept`)
@@ -254,9 +293,77 @@ test('an answer the inside cannot use is refused as bad_answer: a missing field,
   }
   await assert.rejects(verifierHolds(seed, offer, lying('/signature', (s) => ({ ...s, id: [s.face] }))), said(BAD_ANSWER), 'its face signature given as an ID one: another key than its kind’s')
 
-  const gift = done.gift as { host: string; ticket: string; salt: string }
-  const noCredits: Reach = { fetch: async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }) }
-  await assert.rejects(redeemGift(seed, gift, [host], noCredits), (err) => err instanceof HostSaid && err.code === BAD_ANSWER, 'a host that took it and said no credits')
+})
+
+test('a check finished gives each new signature with its facts list: one without is bad_answer, face check or ID check', async () => {
+  const { seed, check } = await approved()
+  const noList = (field: string) => (s: Record<string, unknown>) => ({ ...s, [field]: bare(s[field] as VerifierSignature) })
+  await assert.rejects(finishFaceCheck(seed, offer, check, lying('/face/signature', noList('signature'))), said(BAD_ANSWER), 'a face signature with no list')
+  assert.ok((await finishFaceCheck(seed, offer, check)).signature.factList, 'the verifier’s own answer has it')
+
+  const idSeed = newSeed()
+  const paid = await payIdCheck(idSeed, offer, { returnUrl: RETURN_URL })
+  verifier.pay(paid.check.payment)
+  const { check: idCheck } = await openIdCheck(offer, paid.check, { way: 'photo', country: 'GBR' })
+  verifier.id(idCheck.sessionId!, `person-${idCheck.sessionId}`)
+  for (const field of ['id', 'face']) {
+    await assert.rejects(finishIdCheck(idSeed, offer, idCheck, lying('/id/signature', noList(field))), said(BAD_ANSWER), `an ID check’s ${field} signature with no list`)
+  }
+  const done = await finishIdCheck(idSeed, offer, idCheck)
+  assert.ok(done.id?.factList && done.face?.factList, 'the verifier’s own answer has both')
+})
+
+test('a gift redeemed is believed only as a whole number of millionths above zero; redeemed before, it adds 0', async () => {
+  const { seed, check } = await approved()
+  const gift = (await finishFaceCheck(seed, offer, check)).gift as Ticket
+  for (const added of [undefined, 0, -1, 1.5, '10000000']) {
+    const answer: Reach = { fetch: async () => Response.json(added === undefined ? {} : { added }) }
+    await assert.rejects(redeemGift(seed, gift, [host], answer), (err) => err instanceof HostSaid && err.code === BAD_ANSWER, `a host that took it and said ${JSON.stringify(added)}`)
+  }
+  assert.equal(await redeemGift(seed, gift, [host]), 10 * CREDIT)
+  assert.equal(await redeemGift(seed, gift, [host]), 0, 'used before')
+})
+
+test('a balance is read only at a host the folder’s profile entry names, with nothing signed sent elsewhere, and believed only as a whole number from zero up', async () => {
+  const { seed, check } = await approved()
+  const main = await newMain('', seed)
+  await redeemGift(seed, (await finishFaceCheck(seed, offer, check)).gift as Ticket, [host])
+  await startFolder(main, '', { hosts: [host] })
+
+  // Another host serving the folder as it is, its profile entry naming only `host`.
+  const elsewhere = 'https://moved.host.example'
+  const asked: string[] = []
+  const moved: Reach = {
+    fetch: (input, init) => {
+      const url = new URL(String(input))
+      asked.push(`${url.origin}${url.pathname}`)
+      return fetch(url.origin === elsewhere ? `${host}${url.pathname}` : input, init)
+    },
+  }
+  await assert.rejects(balanceOf(main, elsewhere, moved), NotStarted)
+  assert.ok(asked.length > 0 && asked.every((a) => a === `${elsewhere}/v1/folder`), `its folder read, and no signed request sent: ${asked.join(', ')}`)
+
+  for (const balance of [undefined, -1, 1.5, '9000000']) {
+    const lyingBalance: Reach = {
+      fetch: async (input, init) => (new URL(String(input)).pathname === '/credits/balance' ? Response.json(balance === undefined ? {} : { balance }) : fetch(input, init)),
+    }
+    await assert.rejects(balanceOf(main, host, lyingBalance), (err) => err instanceof HostSaid && err.code === BAD_ANSWER, `a balance of ${JSON.stringify(balance)}`)
+  }
+  const balance = await balanceOf(main, host)
+  assert.ok(Number.isSafeInteger(balance) && balance > 0)
+})
+
+test('what a finished check gave back, locked with a key from the seed, opens with that seed alone and unchanged', async () => {
+  const { seed, check } = await approved()
+  const done = await finishFaceCheck(seed, offer, check)
+  const finished = { signatures: [done.signature], gift: done.gift as Ticket }
+  const locked = await lockFinished(seed, finished)
+  assert.match(locked, /^[A-Za-z0-9_-]+$/, 'one text, base64url')
+  assert.deepEqual(await openFinished(seed, locked), finished)
+  assert.deepEqual(await openFinished(seed, await lockFinished(seed, { signatures: [done.signature] })), { signatures: [done.signature] }, 'with no gift')
+  await assert.rejects(openFinished(newSeed(), locked), FinishedNotOpened, 'another seed')
+  const changed = `${locked.slice(0, 40)}${locked[40] === 'A' ? 'B' : 'A'}${locked.slice(41)}`
+  await assert.rejects(openFinished(seed, changed), FinishedNotOpened, 'changed')
 })
 
 test('the gift’s refusals: another reference within the hour is given; a verifier giving 0 credits gives none', async () => {

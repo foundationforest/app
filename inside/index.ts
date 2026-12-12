@@ -2,9 +2,11 @@
 // runs in a browser and in Node, on the standards' packages unchanged (STANDARD). See README.md.
 
 export * from './backup.ts'
+export * from './balance.ts'
 export * from './checks.ts'
 export * from './connections.ts'
 export * from './conversations.ts'
+export * from './finished.ts'
 export * from './folders.ts'
 export { type Asked, readRequest } from './handoff.ts'
 export * from './hold.ts'
