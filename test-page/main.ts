@@ -3,9 +3,11 @@
 // working, and how long each step takes. Above the first run, it writes to no host; it reads GET / of
 // the hosts in hosts.ts, and a backup passkey's folder there. The first run (first-run.ts) takes one
 // real face check at the verifier in hosts.ts and starts the Profiles folder at those hosts with its
-// gift. The page keeps the ids of the passkeys used here and their kinds, which are not secret:
+// gift. The verified profile (verified.ts) makes a profile's verification proofs and keeps them in
+// its folder, then reads them back. The page keeps the ids of the passkeys used here and their kinds, which are not secret:
 // finding asks for those, and making excludes them; and, for the first run, what it keeps between
-// its steps (kept.ts), what a finished check gave back locked. The seed is held in the page (inside/hold.ts), and every key is made from it
+// its steps (kept.ts), what a finished check gave back locked; and the mark while a proving run is
+// under way (verified.ts). The seed is held in the page (inside/hold.ts), and every key is made from it
 // inside the action that needs it and kept by nothing after it. Their bytes, and the words, are never
 // wiped: they stay in memory until the browser reuses it (README.md, Limits).
 
@@ -18,6 +20,7 @@ import { HOSTS } from './hosts.ts'
 import { kept } from './kept.ts'
 import { known, remember } from './known.ts'
 import { $, type Steps, button } from './steps.ts'
+import { verifiedProfile } from './verified.ts'
 
 const hold = createHold()
 
@@ -158,5 +161,7 @@ button('host', 'host-out', async (steps) => {
 
 /** The first run, told when the passkey in use changes, so it says whether it uses another. */
 const run = firstRun({ current: () => passkey, withSeed: (k, action) => withSeed(action, k) })
+
+verifiedProfile({ withSeed: (action) => withSeed(action) })
 
 void about()

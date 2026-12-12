@@ -14,10 +14,11 @@ import { checkReportsProof, checkTrustProof, indexKey, listBytes, readList, repo
 import { mainKey, newSeed, profileId, verifierNumber } from '@foundationforest/keys'
 import { checkFactsProof, checkVerificationProof, checkVerificationProofFor, factsNumber, factsProof, newFact, signPerson, verificationProof, verificationProofFor, verifierKey } from '@foundationforest/verifiers'
 
-import { type Setup, fetchSetup } from '../../inside/setups.ts'
+import type { Setups } from '../setups.ts'
+import { type Setup, fetchTimed } from './fetched.ts'
 import { randomLines } from './lines.ts'
 import { rowsOf } from './rows.ts'
-import { type Said, type Setups, time } from './said.ts'
+import { type Said, time } from './said.ts'
 
 /** How many labels the reports list names: six proofs of four. */
 const LABELS = 24
@@ -83,7 +84,7 @@ export async function run(urls: Setups, say: (said: Said) => void, threads: stri
   const reader = { folder, label, to, oldest: now - 60_000 }
   const verification = await proof(
     'verification proof, in a folder',
-    fetchSetup(urls.verification),
+    fetchTimed(urls.verification),
     (artifacts) => verificationProof({ seed, signature, label, artifacts }),
     async ({ path, body }) => keyOf(await checkVerificationProof({ path, body, folder, label })) === verifier.key,
   )
@@ -95,7 +96,7 @@ export async function run(urls: Setups, say: (said: Said) => void, threads: stri
   )
   await proof(
     'facts proof, one fact shown',
-    fetchSetup(urls.facts),
+    fetchTimed(urls.facts),
     (artifacts) => factsProof({ seed, signature, label, show: [{ name: 'city', value: 'Lima' }], time: now, to, artifacts }),
     async (body) => {
       const got = await checkFactsProof({ body, ...reader })
@@ -104,7 +105,7 @@ export async function run(urls: Setups, say: (said: Said) => void, threads: stri
   )
   await proof(
     `reports proof, ${LABELS} labels, ${LABELS / 4} proofs`,
-    fetchSetup(urls.reports),
+    fetchTimed(urls.reports),
     (artifacts) => reportsProof({ seed, list: lists.reports, label, artifacts }),
     async (made) => {
       const got = await checkReportsProof({ ...made, folder, label, profileId: id })
@@ -113,7 +114,7 @@ export async function run(urls: Setups, say: (said: Said) => void, threads: stri
   )
   await proof(
     'trust proof',
-    fetchSetup(urls.trust),
+    fetchTimed(urls.trust),
     (artifacts) => trustProof({ seed, list: lists.trust, from: 'people', label, artifacts }),
     async (made) => {
       const got = await checkTrustProof({ ...made, folder, label, profileId: id })

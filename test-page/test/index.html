@@ -10,7 +10,7 @@
   </head>
   <body>
     <h1>Forest is being rebuilt. This is a test page.</h1>
-    <p>Above the first run, it writes to no host. It keeps the ids and kinds of the passkeys used here, which are not secret, and what the first run needs between its steps. The seed is held in this page for 15 minutes, then asked for again.</p>
+    <p>Above the first run, it writes to no host. It keeps the ids and kinds of the passkeys used here, which are not secret, what the first run needs between its steps, and a mark while a proof is being made. The seed is held in this page for 15 minutes, then asked for again.</p>
     <pre id="about"></pre>
 
     <button id="find">Find a passkey on this device</button>
@@ -67,6 +67,23 @@
 
     <button id="run-forget">Forget this run</button>
     <pre id="run-forget-out"></pre>
+
+    <h2>A verified profile</h2>
+    <p>For a label whose folder is started: a verification proof for each verifier key a check signed for you, made on this device for that folder and kept there. Then any folder id read with no passkey, as anyone's app would: each proof checked, and named only by a key this page trusts. Starting a profile's folder needs credits at its host, which this page cannot buy yet.</p>
+    <label for="verified-label">Label</label>
+    <input id="verified-label" value="test/verified" autocomplete="off" autocapitalize="none" spellcheck="false" />
+
+    <button id="verified-start">Start its folder at host.forest.foundation</button>
+    <pre id="verified-start-out"></pre>
+
+    <button id="verified-make">Make and keep its verification proofs</button>
+    <pre id="verified-make-out"></pre>
+
+    <label for="verified-folder">Folder id</label>
+    <input id="verified-folder" autocomplete="off" autocapitalize="none" spellcheck="false" />
+
+    <button id="verified-read">Read this folder's verification proofs and check each</button>
+    <pre id="verified-read-out"></pre>
 
     <script type="module" src="/main.ts"></script>
   </body>

@@ -1,0 +1,292 @@
+// A profile's verification proofs (inside/proofs.ts), against the verifier on loopback and the hosts
+// beside it, as in checks.test.ts. A person's face check, its signature kept locked in their Profiles
+// folder, and a second key's signature kept there too, signed under the Forest verifier's name; from
+// them, a market profile's two proofs made on this device and kept in its folder in one write, then
+// read back and checked by a reader that holds only the folder id and the keys it trusts: the second
+// key, under a trusted name, is shown as not trusted. A second call stops at the folder, and two calls
+// at once make one run. A proof is left only when it is the profile's own: one copied from another
+// folder, one made with another person's secret, and one of a version this app does not know naming
+// another profile id are replaced. A reader asks only the hosts it names. A folder not started is
+// refused before anything is fetched. The mark, set around a run on several threads, and one thread
+// where it was found set. The verification setup's two files are served on loopback and counted:
+// fetched once, and only when a proof is made. In Node the threads are Node's own (inside/threads.ts):
+// the count a call gives is the rule's; the browser test proves on it. After each test, every
+// profile entry the inside sent goes through the standard's own checks.
+
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { type Server, createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { after, afterEach, before, test } from 'node:test'
+import { type Body, folderIdOf, readAll } from '@foundationforest/hosts'
+import { newSeed, profileId, profileIdNumber, verifierNumber } from '@foundationforest/keys'
+import { VERIFICATION_PATH, VERIFICATION_VERSION, type VerifierSignature, checkVerificationProof, signPerson, signaturePath, verifierKey } from '@foundationforest/verifiers'
+
+import {
+  type Mark,
+  NotStarted,
+  type Offer,
+  type Proving,
+  type Trusted,
+  VERIFICATION,
+  finishFaceCheck,
+  keepSignatures,
+  makeVerificationProofs,
+  openFaceCheck,
+  provingThreads,
+  readVerificationProofs,
+  readVerifier,
+  redeemGift,
+  startFolder,
+  writeEntries,
+} from '../inside/index.ts'
+import { type Hosts, startHosts } from './host.ts'
+import { VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from './verifier.ts'
+import { type Log, checkEverySent, entriesSent, newMain, reachOf } from './world.ts'
+
+// The package's own steps, which its index does not export, by path: to make a proof no app would,
+// with one person's secret for another's folder.
+import { prove } from '../standard/verifiers/dist/proof.js'
+import { madeForOf, secretNumber, signatureFor, verificationInput } from '../standard/verifiers/dist/verification.js'
+
+const SETUP = new URL('../standard/verifiers/proof/verification/setup/', import.meta.url)
+const FILES = { wasm: readFileSync(new URL('verification.wasm', SETUP)), zkey: readFileSync(new URL('verification.zkey', SETUP)) }
+const LABEL = 'test/verified'
+/** A second key, which signs under the Forest verifier's name: no reader here trusts it under that name. */
+const OTHER = verifierKey(crypto.getRandomValues(new Uint8Array(32)))
+
+let hosts: Hosts
+let host: string
+let verifier: Verifier
+let offer: Offer
+let server: Server
+let setupAt: { wasm: string; zkey: string }
+/** The setup files served, each request. */
+const served: string[] = []
+
+before(async () => {
+  const secret = await verifierSecret()
+  hosts = await startHosts(2, [secret.sponsor])
+  host = hosts.origins[0]!
+  verifier = await startVerifier(secret, host)
+  offer = await readVerifier(verifier.address, { name: VERIFIER_NAME })
+  const files: Record<string, Uint8Array> = { '/verification.wasm': FILES.wasm, '/verification.zkey': FILES.zkey }
+  server = createServer((req, res) => {
+    served.push(req.url ?? '')
+    const body = files[req.url ?? '']
+    if (body) res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(body)
+    else res.writeHead(404).end()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  setupAt = { wasm: `${origin}/verification.wasm`, zkey: `${origin}/verification.zkey` }
+})
+after(async () => {
+  // The standard's own check, called here beside the inside, builds snarkjs's curve, and in Node its
+  // threads, and keeps them: ended here, as the standards' own tests end them, so the process can end.
+  await (globalThis as { curve_bn128?: { terminate(): Promise<void> } | null }).curve_bn128?.terminate()
+  await verifier.stop()
+  await hosts.stop()
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+})
+afterEach(checkEverySent)
+
+/** A mark kept in memory, as a caller keeps it in local storage, and each time it was set or cleared. */
+const markOf = (on = false) => {
+  const mark = { on, sets: [] as boolean[], isSet: () => mark.on, set: (v: boolean) => void ((mark.on = v), mark.sets.push(v)) }
+  return mark satisfies Mark
+}
+
+/** What a call takes besides the seed, the label and the hosts. */
+const proving = (mark: Mark): Proving => ({ setup: setupAt, mark, profiles: [host] })
+
+/** The keys a reader here trusts, each by the name the reader knows it by: the Forest verifier's face key, and, where told, the second key under a name of its own. */
+const trustedOf = (other = false): Trusted[] => [{ key: offer.face.key, name: 'the Forest verifier' }, ...(other ? [{ key: OTHER.key, name: 'the second verifier' }] : [])]
+
+/** The second key's signature for `seed`'s number at the Forest verifier's name. */
+const otherSignature = async (seed: Uint8Array): Promise<VerifierSignature> => signPerson(OTHER, { name: VERIFIER_NAME, number: await verifierNumber(seed, VERIFIER_NAME), facts: 0n })
+
+/**
+ * A person: a face check at the verifier, as `face`; its gift redeemed and the Profiles folder
+ * started with it; its signature kept there, and the second key's, written there locked by some
+ * other app.
+ */
+async function person(face: string): Promise<Uint8Array> {
+  const seed = newSeed()
+  const main = await newMain('', seed)
+  const { reach } = reachOf()
+  const { check } = await openFaceCheck(seed, offer)
+  verifier.face(check.sessionId, face)
+  const done = await finishFaceCheck(seed, offer, check)
+  await redeemGift(seed, done.gift as { host: string; ticket: string; salt: string }, [host], reach)
+  await startFolder(main, '', { hosts: [host] }, reach)
+  await keepSignatures(seed, offer, [done.signature], [host], reach)
+  await writeEntries(main, [{ path: signaturePath(), body: (await otherSignature(seed)) as unknown as Body, locked: true }], [host], reach)
+  return seed
+}
+
+/** `label`'s folder of `seed` started at `at`, with credits given to it there first: what buying them will do. */
+async function started(seed: Uint8Array, label = LABEL, at: readonly string[] = [host]): Promise<string> {
+  const main = await newMain(label, seed)
+  const folder = folderIdOf(main.publicKey)
+  await hosts.gift(folder, 10, at)
+  await startFolder(main, label, { hosts: at }, reachOf().reach)
+  return folder
+}
+
+/** Entries written into `label`'s folder of `seed`, as some other app of the person's might. */
+const written = async (seed: Uint8Array, entries: { path: string; body: unknown }[], label = LABEL) =>
+  writeEntries(await newMain(label, seed), entries.map((e) => ({ path: e.path, body: e.body as Body })), [host], reachOf().reach)
+
+/** The writes in `sent` that carried a verification proof. */
+const proofWrites = (sent: Log) => sent.filter((r) => r.method === 'POST' && r.path === '/v1/entries' && entriesSent([r]).some((e) => e.fields.path.startsWith(`${VERIFICATION}/`)))
+
+const sorted = (keys: string[]) => [...keys].sort()
+const atKey = (key: string) => `${VERIFICATION}/${key}`
+
+let ada: Uint8Array
+let adaFolder: string
+
+test('a profile’s proofs are made, one for each verifier key the person holds a signature of, and kept in its folder in one write; a reader holding only the folder id checks each and names its verifier only by a key it trusts: one signed under a trusted name by a key it does not trust is shown as not trusted', async () => {
+  assert.equal(VERIFICATION, VERIFICATION_PATH, 'the standard’s own place')
+  assert.equal(VERIFICATION_VERSION, '2', 'the version inside/proofs.ts checks before leaving a proof')
+  ada = await person('ada')
+  adaFolder = await started(ada)
+  const mark = markOf()
+  const { reach, sent } = reachOf()
+  const made = await makeVerificationProofs(ada, LABEL, [host], proving(mark), reach)
+  assert.deepEqual(sorted(made.made), sorted([offer.face.key, OTHER.key]))
+  assert.deepEqual(made.left, [])
+  assert.equal(made.threads, provingThreads(false).threads, 'the rule’s count for this machine')
+  assert.deepEqual(made.sent?.took, [host])
+  assert.equal(proofWrites(sent).length, 1, 'kept in one write')
+  assert.deepEqual(served.sort(), ['/verification.wasm', '/verification.zkey'], 'the setup fetched once, when a proof was first made')
+  assert.deepEqual(mark.sets, made.threads > 1 ? [true, false] : [], 'set while a run on several threads ran, cleared when it ended')
+
+  // A reader: the folder id and its host alone, then the standard's own check.
+  const page = await readAll(host, { folder: adaFolder })
+  const proofs = page.entries.filter((e) => e.fields.path.startsWith(`${VERIFICATION_PATH}/`))
+  assert.deepEqual(sorted(proofs.map((e) => e.fields.path)), sorted([offer.face.key, OTHER.key].map(atKey)))
+  const id = await profileId(ada, LABEL)
+  for (const e of proofs) {
+    assert.equal(e.fields.locked, undefined, 'plain: anyone reads it')
+    const body = e.fields.body as { name: string; profileId: string; version: string }
+    assert.equal(body.version, VERIFICATION_VERSION)
+    assert.equal(body.profileId, id)
+    assert.equal(body.name, VERIFIER_NAME, 'both name the Forest verifier')
+    const checked = await checkVerificationProof({ path: e.fields.path, body, folder: adaFolder, label: LABEL })
+    assert.deepEqual(checked, { key: e.fields.path.slice(VERIFICATION_PATH.length + 1), name: VERIFIER_NAME, profileId: id })
+  }
+
+  // The inside's own reader: the folder id, the hosts it asks and the keys it trusts.
+  const read = await readVerificationProofs(adaFolder, [host], trustedOf(), reachOf().reach)
+  assert.equal(read.label, LABEL, 'the label its profile entry states')
+  assert.deepEqual(read.held, [])
+  const byPath = new Map(read.proofs.map((p) => [p.path, p]))
+  assert.deepEqual(byPath.get(atKey(offer.face.key)), { path: atKey(offer.face.key), key: offer.face.key, checks: true, profileId: id, trusted: 'the Forest verifier' })
+  assert.deepEqual(byPath.get(atKey(OTHER.key)), { path: atKey(OTHER.key), key: OTHER.key, checks: true, profileId: id, trusted: null }, 'it checks, by a key the reader does not trust, whatever name its body says')
+})
+
+test('a second call stops at the folder: nothing missing, so no setup fetched, nothing written, no mark; two calls at once make one run', async () => {
+  served.length = 0
+  const mark = markOf()
+  const { reach, sent } = reachOf()
+  const again = await makeVerificationProofs(ada, LABEL, [host], proving(mark), reach)
+  assert.deepEqual(again, { made: [], left: again.left, threads: 0, sent: null, unread: [] })
+  assert.deepEqual(sorted(again.left), sorted([offer.face.key, OTHER.key]))
+  assert.equal(sent.filter((r) => r.path === '/v1/entries').length, 0)
+  assert.deepEqual(served, [])
+  assert.deepEqual(mark.sets, [])
+
+  // Another profile of hers, asked twice at once: the second waits its turn, then finds the first's proofs.
+  await started(ada, 'test/twice')
+  const both = reachOf()
+  const shared = markOf()
+  const [first, second] = await Promise.all([0, 1].map(() => makeVerificationProofs(ada, 'test/twice', [host], proving(shared), both.reach)))
+  assert.deepEqual(sorted(first!.made), sorted([offer.face.key, OTHER.key]))
+  assert.deepEqual(second!.made, [])
+  assert.deepEqual(sorted(second!.left), sorted([offer.face.key, OTHER.key]))
+  assert.equal(proofWrites(both.sent).length, 1)
+  assert.equal(served.length, 2, 'the setup fetched for the one run')
+  assert.deepEqual(shared.sets, first!.threads > 1 ? [true, false] : [], 'one run, which set the mark and cleared it')
+})
+
+test('a proof copied from another folder does not check there, and a call there makes that folder its own; a device whose mark was found set proves on one thread, and the mark stays', async () => {
+  const bea = await person('bea')
+  const beaFolder = await started(bea)
+  const ours = atKey(offer.face.key)
+  const copied = (await readAll(host, { folder: adaFolder })).entries.find((e) => e.fields.path === ours)!
+  await written(bea, [{ path: ours, body: copied.fields.body }])
+
+  const read = await readVerificationProofs(beaFolder, [host], trustedOf(), reachOf().reach)
+  assert.deepEqual(read.proofs, [{ path: ours, key: offer.face.key, checks: false, trusted: 'the Forest verifier' }], 'made for another folder, it checks in no other')
+
+  const mark = markOf(true)
+  const made = await makeVerificationProofs(bea, LABEL, [host], proving(mark), reachOf().reach)
+  assert.deepEqual(sorted(made.made), sorted([offer.face.key, OTHER.key]), 'the copy, which names another profile id, replaced')
+  assert.equal(made.threads, 1)
+  assert.deepEqual(mark.sets, [], 'a run on one thread never touches it: one thread from then on')
+  const after = await readVerificationProofs(beaFolder, [host], trustedOf(true), reachOf().reach)
+  assert.ok(after.proofs.every((p) => p.checks))
+})
+
+test('a proof is left only when it is the profile’s own: one made with another person’s secret for this folder, naming this profile’s id, is replaced, as is one of a version this app does not know naming another id; one of such a version naming this id is left', async () => {
+  const cara = await person('cara')
+  const caraFolder = await started(cara)
+  const id = await profileId(cara, LABEL)
+
+  // Dan's secret, his signature, made for Cara's folder, put under her profile id.
+  const dan = newSeed()
+  const { input, publicNumbers } = verificationInput(await secretNumber(dan), await signatureFor(dan, await otherSignature(dan)), LABEL, profileIdNumber(await profileId(dan, LABEL)), madeForOf(caraFolder))
+  const forged = { name: VERIFIER_NAME, profileId: id, version: VERIFICATION_VERSION, proof: await prove(input, publicNumbers, FILES) }
+  assert.equal(await checkVerificationProof({ path: atKey(OTHER.key), body: forged, folder: caraFolder, label: LABEL }), null, 'no reader takes it')
+  const newer = (profileId: string) => ({ name: VERIFIER_NAME, profileId, version: '3', proof: 'made by a newer app' })
+  await written(cara, [
+    { path: atKey(OTHER.key), body: forged },
+    { path: atKey(offer.face.key), body: newer(await profileId(dan, LABEL)) },
+  ])
+  const made = await makeVerificationProofs(cara, LABEL, [host], proving(markOf()), reachOf().reach)
+  assert.deepEqual(sorted(made.made), sorted([offer.face.key, OTHER.key]))
+  assert.deepEqual(made.left, [])
+  const read = await readVerificationProofs(caraFolder, [host], trustedOf(true), reachOf().reach)
+  assert.ok(read.proofs.every((p) => p.checks && p.profileId === id))
+
+  // A newer app's proof of hers: left, unread, and the call stops there.
+  served.length = 0
+  await written(cara, [{ path: atKey(offer.face.key), body: newer(id) }])
+  const again = await makeVerificationProofs(cara, LABEL, [host], proving(markOf()), reachOf().reach)
+  assert.deepEqual(again.made, [])
+  assert.deepEqual(sorted(again.left), sorted([offer.face.key, OTHER.key]))
+  assert.deepEqual(served, [])
+  const shown = (await readVerificationProofs(caraFolder, [host], trustedOf(true), reachOf().reach)).proofs.find((p) => p.key === offer.face.key)
+  assert.deepEqual(shown, { path: atKey(offer.face.key), key: offer.face.key, checks: false, unknownVersion: '3', trusted: 'the Forest verifier' })
+})
+
+test('a reader asks only the hosts it names, and gives back those a copy names that it did not ask', async () => {
+  const [a, b] = hosts.origins as [string, string]
+  const folder = await started(newSeed(), LABEL, [a, b])
+  const { reach, sent } = reachOf()
+  const read = await readVerificationProofs(folder, [a], trustedOf(), reach)
+  assert.deepEqual([...new Set(sent.map((r) => r.host))], [a])
+  assert.deepEqual(read.held, [b])
+  assert.deepEqual(read.proofs, [])
+})
+
+test('a profile whose folder is not started is refused, NotStarted, before any setup is fetched or the mark set; one with no signature to prove from makes nothing', async () => {
+  served.length = 0
+  const mark = markOf()
+  await assert.rejects(makeVerificationProofs(ada, 'test/not-started', [host], proving(mark), reachOf().reach), NotStarted)
+  await assert.rejects(makeVerificationProofs(ada, '', [host], proving(mark), reachOf().reach), /no profile id/, 'the Profiles folder shows no proof')
+  assert.deepEqual(served, [])
+  assert.deepEqual(mark.sets, [])
+
+  // Someone whose Profiles folder holds no signature: nothing to prove from.
+  const seed = newSeed()
+  const main = await newMain('', seed)
+  await hosts.gift(folderIdOf(main.publicKey), 10, [host])
+  await startFolder(main, '', { hosts: [host] }, reachOf().reach)
+  await started(seed)
+  const none = await makeVerificationProofs(seed, LABEL, [host], proving(mark), reachOf().reach)
+  assert.deepEqual(none, { made: [], left: [], threads: 0, sent: null, unread: [] })
+  assert.deepEqual(served, [])
+})
