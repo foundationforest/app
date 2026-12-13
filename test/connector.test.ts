@@ -24,6 +24,7 @@ import {
   type Listed,
   MAX_SHARED,
   NotAnswered,
+  NotConnected,
   type Reach,
   RequestExpired,
   RequestRefused,
@@ -392,6 +393,40 @@ test('one row for each request: a second /connect with the same request is refus
   assert.deepEqual(entriesSent(sent), [])
 })
 
+test('past a cap of the table a sign-in is told to try again later and nothing is kept, its request included: rows waiting for their token, a row whose minute ended freeing its place before any sweep, and rows in all, those given their token counting', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const c = await startConnector(undefined, { maxWaiting: 2, maxRows: 3 })
+  const ai = await aiApp('Stand-in')
+  const p = await person(['tutoring/tutor'])
+  const asked = () => authorize(c, ai, pkce().challenge)
+  const busy = async (res: Response) => {
+    assert.equal(res.status, 503)
+    assert.equal(res.headers.get('retry-after'), '60')
+    assert.deepEqual(await res.json(), { error: 'busy', message: 'This connector takes no more sign-ins right now: try again later.' })
+  }
+
+  // Two rows wait for their token: a third is refused, and no row is made.
+  for (let i = 0; i < 2; i++) assert.equal((await postJson(c, '/connect', madeUpRow(await asked()))).status, 200)
+  const third = await asked()
+  await busy(await postJson(c, '/connect', madeUpRow(third)))
+  assert.equal(c.rows(), 2)
+  // A person connecting then: the app wrote its record, the connector took no row, and the person ends it.
+  await assert.rejects(connectAt(c, p, await asked(), p.folders), (err) => err instanceof NotConnected && err.message.includes('(503 busy)'))
+  assert.equal(c.rows(), 2)
+
+  // Their minute ended, with no sweep: their places are free, and the same request makes its row.
+  c.skew.ms = CODE_MS
+  assert.equal((await postJson(c, '/connect', madeUpRow(third))).status, 200)
+  assert.equal(c.rows(), 3, 'nothing swept')
+
+  // Two given their token beside the one waiting: three in all, so a fourth is refused until that one's minute ends.
+  await signIn(c, ai, p, p.folders)
+  await signIn(c, ai, p, p.folders)
+  await busy(await postJson(c, '/connect', madeUpRow(await asked())))
+  c.skew.ms = 2 * CODE_MS
+  await signIn(c, ai, p, p.folders)
+})
+
 test('the key handed is the newest across every host the folder names; a host that does not answer stops the connect, and a host the Profiles folder does not name does not', async () => {
   const c = await startConnector()
   const ai = await aiApp('Stand-in')
@@ -572,7 +607,7 @@ test('the API answers each path only its way: /request, /connect and /end from t
   assert.equal((await send('//request')).status, 400)
 })
 
-test('the settings: http only on loopback and only with the loopback setting, and no user or fragment in any address', async () => {
+test('the settings: http only on loopback and only with the loopback setting, no user or fragment in any address, and each cap a whole number', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'forest-connector-'))
   try {
     const make = (publicUrl: string, appUrl?: string, loopback = false, verifierUrl?: string) =>
@@ -585,6 +620,8 @@ test('the settings: http only on loopback and only with the loopback setting, an
     await assert.rejects(make('https://mcp.forest.test', 'http://app.forest.test/test/connect'), /APP_URL is https/)
     await assert.rejects(make('https://mcp.forest.test', undefined, false, 'http://verifier.forest.test'), /VERIFIER_URL is https/)
     await assert.rejects(make('https://mcp.forest.test', undefined, false, 'https://verifier.forest.test/#x'), /VERIFIER_URL has no user and no fragment/)
+    await assert.rejects(createConnector({ dataDir, publicUrl: 'https://mcp.forest.test', maxWaiting: 0 }), /MAX_WAITING is a whole number, 1 or more/)
+    await assert.rejects(createConnector({ dataDir, publicUrl: 'https://mcp.forest.test', maxRows: Number('lots') }), /MAX_ROWS is a whole number, 1 or more/)
     const fine = await make('http://127.0.0.1:8080', 'http://localhost:5173/test/connect', true, 'http://127.0.0.1:8081')
     await fine.close()
   } finally {

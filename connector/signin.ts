@@ -88,7 +88,7 @@ export function isOurs(ctx: Ctx, resource: string): boolean {
 
 /** GET /authorize: on to the app's connect page with a signed request; a page, never a redirect, while the AI app or where it goes back to is not checked. */
 export async function authorize(ctx: Ctx, req: Request): Promise<Response> {
-  if (!ctx.appUrl) return page(503, 'Sign-ins wait', 'This connector has no connect page yet, so no AI app can sign in.')
+  if (!ctx.appUrl) return page(503, 'Sign-ins wait', 'This connector has no connect page set, so no AI app can sign in here.')
   const q = new URL(req.url).searchParams
   const goBack = q.get('redirect_uri') ?? ''
   let client
@@ -148,7 +148,7 @@ async function jsonBody(req: Request, max: number): Promise<Record<string, unkno
   }
 }
 
-/** POST /connect: the row the app hands over, one for each request, kept as it came, locked; and where the browser goes now, back to the AI app with a code. */
+/** POST /connect: the row the app hands over, one for each request, kept as it came, locked; and where the browser goes now, back to the AI app with a code. Past a cap of the table, 503 busy, and nothing is kept. */
 export async function connect(ctx: Ctx, req: Request): Promise<Response> {
   const body = await jsonBody(req, 65_536)
   const asked = goodRequest(ctx, body?.request)
@@ -159,9 +159,11 @@ export async function connect(ctx: Ctx, req: Request): Promise<Response> {
     locked = typeof body!.locked === 'string' ? b64u.decode(body!.locked) : null
   } catch {}
   if (!isRowId(body!.row) || !secret || !locked || !isRowSize(locked.length)) return json(400, { error: 'bad_row', message: 'This is not a row.' })
-  const until = ctx.now() + CODE_MS
-  const put = ctx.table.put(requestId(body!.request as string), asked.until, body!.row, until, await endProof(secret), locked)
+  const now = ctx.now()
+  const until = now + CODE_MS
+  const put = ctx.table.put(requestId(body!.request as string), asked.until, body!.row, now, until, await endProof(secret), locked)
   if (put === 'used') return usedAnswer()
+  if (put === 'full') return json(503, { error: 'busy', message: 'This connector takes no more sign-ins right now: try again later.' }, { 'retry-after': '60' })
   if (put === 'taken') return json(409, { error: 'taken', message: 'A row of this id is here already.' })
   const code = await lockCode(ctx.keys, { row: body!.row, secret: body!.secret as string, client: asked.client, redirect: asked.redirect, challenge: asked.challenge, until })
   return json(200, { redirect: withParams(asked.redirect, { code, state: asked.state, iss: ctx.origin }) })

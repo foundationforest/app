@@ -1031,8 +1031,8 @@ for up to a year, as long as it chooses to (The proofs page).
   peaked at 389 MB proving on one thread and 758 MB on four (The proofs page).
 - **Connecting has limits of its own,** among them that whoever runs the connector sees each row's
   secret as it is handed over, that a token has no end until the person ends the connection or 90
-  days pass with no call, and that a stranger can still grow the connector's table
-  (`connector/README.md`, Its limits).
+  days pass with no call, and that a stranger can fill the connector's table to its caps and keep
+  every sign-in out (`connector/README.md`, Its limits).
 
 ## The test page
 
