@@ -38,8 +38,16 @@ const { STRIPE_KEY, stripeStub } = (await import(at('test/stripe.ts').href)) as 
   stripeStub(prices: { [price: string]: { unit_amount: number; currency: string } }): Promise<Stripe>
 }
 
-/** Stripe's stand-in: where it listens, the payments' pages it made, by id, and the person paying one, or letting its page expire. */
-export type Stripe = { url: string; sessions: Map<string, { id: string; url: string; metadata: { [k: string]: string } }>; pay(id: string): void; expire(id: string): void; close(): Promise<void> }
+/** Stripe's stand-in: where it listens, the payments' pages it made, by id, where each sends the person back, and the person paying one, or letting its page expire. */
+export type Stripe = {
+  url: string
+  sessions: Map<string, { id: string; url: string; metadata: { [k: string]: string }; success_url: string }>
+  pay(id: string): void
+  expire(id: string): void
+  /** Stripe failing, every request answered 500, while `on`. */
+  fail(on: boolean): void
+  close(): Promise<void>
+}
 
 /** Stripe's stand-in, knowing two prices, as the host's own tests do: a pack of 500 credits at $5, and one of 2,500 at $25. */
 export const startStripe = () => stripeStub({ price_small: { unit_amount: 500, currency: 'usd' }, price_large: { unit_amount: 2500, currency: 'usd' } })

@@ -1,14 +1,17 @@
 // The test page's credits, at the first host in hosts.ts: the Profiles folder's balance, what the
-// host sells, a pack bought for it, the stock of pieces bought and shown, and a market profile funded
-// from the stock and started under a label typed in, with its balance after. What the credits part
-// keeps (README.md, Credits) is one locked text in localStorage, for each passkey used here: it opens
-// with that passkey's seed alone. A pack's page sends the person back here, and Buy the stock redeems
-// it first.
+// host sells, a pack bought for it, the stock of pieces bought and shown, and a market profile started
+// under a label typed in, funded from the stock only where the host asks, with its balance after.
+// What the credits part keeps (README.md, Credits) is one locked text in localStorage, under a name
+// made from the seed, so a main passkey and its backup share it, and it opens with that seed alone.
+// Each change to it takes its turn under navigator.locks, so tabs open on it take turns; where there
+// are none, in this page's own queue. A pack's page sends the person back here, and Buy the stock
+// redeems it first.
 
-import { mainKey } from '@foundationforest/keys'
+import { hkdf, mainKey } from '@foundationforest/keys'
+import { base64urlnopad } from '@scure/base'
 
 import { creditsText } from '../host/client.ts'
-import { type Keeper, type Known, START_PIECES, balanceOf, forSaleAt, payForPack, redeemPacks, refillStock, startMarketProfile, stockAt } from '../inside/index.ts'
+import { type Keeper, balanceOf, forSaleAt, payForPack, redeemPacks, refillStock, startMarketProfile, stockAt, takingTurns } from '../inside/index.ts'
 import { HOSTS } from './hosts.ts'
 import type { Seeds } from './first-run.ts'
 import { $, type Steps, button } from './steps.ts'
@@ -16,17 +19,35 @@ import { $, type Steps, button } from './steps.ts'
 const HOST = HOSTS[0]!
 const credits = (millionths: number) => `${creditsText(millionths)} credits`
 
-/** Where the credits part's locked text is kept, for the passkey `k`. */
-const keeperOf = (k: Known): Keeper => {
-  const at = `forest-test/credits/${k.id}`
-  return { kept: () => localStorage.getItem(at), keep: (text) => localStorage.setItem(at, text) }
+/**
+ * The text the name of the kept text is made with, from the seed: the test page's own. Its bytes
+ * never change, whatever its words become, so the name stays the same after any update.
+ */
+const NAME_TEXT = 'forest-test/credits-name'
+
+/** Turns in this page, where the browser has no navigator.locks. */
+const turns = takingTurns()
+
+/** Where the credits part's locked text is kept for `seed`: localStorage, under a name made from the seed, each change in its turn. */
+async function keeperOf(seed: Uint8Array): Promise<Keeper> {
+  const at = `forest-test/credits/${base64urlnopad.encode(await hkdf(seed, NAME_TEXT, 16))}`
+  const locks = globalThis.navigator?.locks
+  return {
+    update: async (change) => {
+      const work = async () => {
+        const kept = localStorage.getItem(at)
+        const next = await change(kept)
+        if (next !== null && next !== kept) localStorage.setItem(at, next)
+      }
+      await (locks ? locks.request(at, work) : turns(work))
+    },
+  }
 }
 
 /** The Credits section's buttons. */
 export function creditsPart({ current, withSeed }: Seeds): void {
-  /** `action` with the seed and the keeper of the passkey in use. */
-  const withKeeper = (action: (seed: Uint8Array, keeper: Keeper) => Promise<void>) =>
-    withSeed(current(), (seed) => action(seed, keeperOf(current()!)))
+  /** `action` with the seed of the passkey in use, read once, and its keeper. */
+  const withKeeper = (action: (seed: Uint8Array, keeper: Keeper) => Promise<void>) => withSeed(current(), async (seed) => action(seed, await keeperOf(seed)))
   const step = (id: string, action: (steps: Steps) => Promise<void>) => button(id, `${id}-out`, action)
 
   /** The stock, as lines. */
@@ -34,7 +55,7 @@ export function creditsPart({ current, withSeed }: Seeds): void {
     const stock = await steps.time('read the stock', () => stockAt(seed, keeper, HOST))
     steps.say(`pieces at ${HOST}: ${stock.pieces}`)
     steps.say(`refill: ${stock.refill === null ? 'not due' : stock.refill <= Date.now() ? 'due now' : `due at ${new Date(stock.refill).toLocaleTimeString()}`}`)
-    steps.say(`a buy under way: ${stock.buying ? 'yes' : 'no'}; payments not yet redeemed: ${stock.payments}`)
+    steps.say(`buys under way: ${stock.buying}; payments not yet redeemed: ${stock.payments}`)
   }
 
   step('credits-balance', (steps) =>
@@ -49,6 +70,7 @@ export function creditsPart({ current, withSeed }: Seeds): void {
     if (!sells) return steps.say(`${HOST} sells no pieces`)
     steps.say(`one credit buys: ${sells.unit}`)
     steps.say(`a piece is worth: ${credits(sells.piece)}`)
+    steps.say(`1,000 bytes of an entry cost: ${credits(sells.rates.entry)}`)
     if (!sells.packs.length) return steps.say('packs: not for sale')
     for (const pack of sells.packs) steps.say(`a pack of ${pack.credits} credits: ${pack.price ? `${pack.price.amount / 100} ${pack.price.currency}` : 'price not known yet'}`)
   })
@@ -80,9 +102,9 @@ export function creditsPart({ current, withSeed }: Seeds): void {
   step('credits-start', (steps) =>
     withKeeper(async (seed, keeper) => {
       const label = $<HTMLInputElement>('credits-label').value
-      const started = await steps.time(`fund with ${START_PIECES} pieces and start ${label}`, () => startMarketProfile(seed, keeper, label, HOSTS))
+      const started = await steps.time(`start ${label}, funded where the host asks`, () => startMarketProfile(seed, keeper, label, HOSTS))
       const funded = started.funded[HOST]
-      steps.say(funded === undefined ? 'started before: given back, nothing spent' : `funded with: ${credits(funded)}`)
+      steps.say(`funded with: ${funded === undefined ? 'nothing' : credits(funded)}`)
       steps.say(`its folder id: ${started.app.folder}`)
       const balance = await steps.time('read its balance', async () => balanceOf(await mainKey(seed, label), HOST))
       steps.say(`its balance at ${HOST}: ${credits(balance)}`)

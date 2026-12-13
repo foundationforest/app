@@ -1,23 +1,33 @@
-// A host's answer the inside cannot use, told apart from a request that never reached it. The host's
-// client throws its own Error for both an answer that does not check (a directory, a buy's pieces)
-// and, through fetch, a request that failed on the way. The first is the host's doing and is
-// refused, HostSaid `bad_answer`; the second is given as it is, so the step can be tried again.
+// A host's answer the inside cannot use, told apart from a request that never reached it or a host
+// that failed. The host's client throws its own Error for an answer that does not check (a directory,
+// a buy's pieces), for a status it does not take, and, through fetch, for a request that failed on
+// the way. Only the first is the host's doing in the wrong form, refused as HostSaid `bad_answer`:
+// a 200 whose body the inside cannot read. The others are given as they are, so the step can be
+// tried again.
 
 import { HostSaid } from '../host/client.ts'
 import { BAD_ANSWER } from './checks.ts'
 import type { Reach } from './send.ts'
 
-/** `reach`'s fetch, noting whether any host answered: an error after that is the answer's. */
-export function noting(reach: Reach): { fetch: typeof fetch; answered: () => boolean } {
-  let answered = false
+/** The statuses whose answer has no body. */
+const NO_BODY = [101, 204, 205, 304]
+
+/**
+ * `reach`'s fetch, noting the status of the last answer a host gave whole, null before any. An answer
+ * is read whole before its status is noted, so one cut off on the way is a failed request, given as
+ * it is, never an answer in the wrong form.
+ */
+export function noting(reach: Reach): { fetch: typeof fetch; status: () => number | null } {
+  let status: number | null = null
   const through = reach.fetch ?? fetch
   return {
     fetch: (async (...args: Parameters<typeof fetch>) => {
       const res = await through(...args)
-      answered = true
-      return res
+      const body = NO_BODY.includes(res.status) ? null : await res.arrayBuffer()
+      status = res.status
+      return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers })
     }) as typeof fetch,
-    answered: () => answered,
+    status: () => status,
   }
 }
 
@@ -25,11 +35,14 @@ export function noting(reach: Reach): { fetch: typeof fetch; answered: () => boo
 const READING = ['Error', 'TypeError', 'RangeError', 'SyntaxError']
 
 /**
- * An error from the host's client as the inside gives it: the host's refusal, a failed request, and
- * an error of the inside's own, named, as they are; one from reading the answer, once the host
- * answered, HostSaid `bad_answer`.
+ * An error from the host's client as the inside gives it: the host's refusal, a failed request, a
+ * status other than 200, and an error of the inside's own, named, as they are; one from reading an
+ * answer the host gave with 200, HostSaid `bad_answer`.
  */
-export function asAnswer(err: unknown, answered: boolean, host: string, what: string): unknown {
-  if (err instanceof HostSaid || !answered || !(err instanceof Error) || !READING.includes(err.name)) return err
+export function asAnswer(err: unknown, status: number | null, host: string, what: string): unknown {
+  if (err instanceof HostSaid || status !== 200 || !(err instanceof Error) || !READING.includes(err.name)) return err
   return new HostSaid(200, BAD_ANSWER, `${host} ${what}: ${err.message}`)
 }
+
+/** An answer the host gave with 200 that the inside cannot use: HostSaid `bad_answer`, saying what. */
+export const badAnswer = (host: string, what: string) => new HostSaid(200, BAD_ANSWER, `${host} ${what}`)

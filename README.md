@@ -3,10 +3,10 @@
 The Forest app and its connector, being rebuilt as one product on one inside. The connector is the
 MCP server through which an AI app acts in a person's profiles, with an access key the person handed
 it. The inside is a TypeScript library that runs in a browser and in Node, on the standards'
-[keys](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/keys/README.md),
-[hosts](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/hosts/README.md),
-[verifiers](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/verifiers/README.md)
-and [conversations](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/conversations/README.md)
+[keys](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/keys/README.md),
+[hosts](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/hosts/README.md),
+[verifiers](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/verifiers/README.md)
+and [conversations](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/conversations/README.md)
 packages, unchanged, at the commit in `STANDARD`, and on the shapes' check of a message's body,
 `format/shapes.ts` at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md)).
 For now app.forest.foundation shows one line, "Forest is being rebuilt for launch.", a test page at
@@ -280,7 +280,7 @@ the verifier signs for their number at it: a verifier's signature, which the app
 person's Profiles folder. A new signature also brings a gift of credits at a host, which is how a
 new person pays for their first folder, so this runs before the person has any folder. A verifier is
 any that answers the Forest Foundation's verifier's API
-([services](https://github.com/foundationforest/services/blob/d53ce3f1f0091e1c79031cb32dac91a698b69905/verifier/README.md#its-api),
+([services](https://github.com/foundationforest/services/blob/f2213623ce8a4d57f6909e577f4514691a949bf6/verifier/README.md#its-api),
 at the commit in `SERVICES`); its address is passed in, and the inside names none.
 
 - **What a verifier offers** is read from `GET /` at its address (`readVerifier`): its name; its
@@ -387,7 +387,7 @@ A check gives the person a verifier's signature, kept locked in their Profiles f
 else sees it. What a profile shows the world is a verification proof for each verifier key the
 person holds a signature of, made on the device for that profile's folder and kept there, plain, at
 the standard's place
-([verifiers](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/verifiers/README.md),
+([verifiers](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/verifiers/README.md),
 The verification proof). Until the app makes them, no profile is verified to anyone.
 
 - **What is made** (`makeVerificationProofs`), for one profile, by its label: a proof for each
@@ -574,44 +574,61 @@ checks) or a pack they buy, and leave it only as pieces: bought with the Profile
 then spent into another folder's balance or a conversation's, which pay for writes there. A piece is
 blinded (Privacy Pass), so the host that sold it cannot tell which buy it came from. The inside
 does this through the host's own client (`host/client.ts`) and keeps nothing itself: the caller's
-keeper holds one locked text (What a device keeps), which each step takes back at its start and is
-given anew at each change, before anything that could be lost is sent.
+keeper holds one locked text (What a device keeps), and gives each change its turn.
 
 - **What a host sells** (`forSaleAt`), from its own directory: what one credit buys, what a piece
-  is worth, and its packs with their prices, none when it sells none, and then a pack asked for is
-  `not_for_sale`. At our host a piece is 0.05 credits, twenty a credit.
+  is worth, what each write costs per 1,000 bytes (an entry's, an item's, a file's), and its packs
+  with their prices, none when it sells none, and then a pack asked for is `not_for_sale`. At our
+  host a piece is 0.05 credits, twenty a credit, and 1,000 bytes of an entry 0.0036.
 - **A pack** (`payForPack`) is bought only for the Profiles folder. The payment's id is kept with
-  the keeper before Stripe's page is given back for the person to go to. Coming back, or at the
-  next start, `redeemPacks` redeems every payment kept: one not yet paid stays kept; one redeemed
-  before, or whose page expired unpaid, is dropped. So each pack adds once, whatever closed between.
+  the keeper before Stripe's page is given back for the person to go to, and only in Stripe's form
+  (`cs_test_…`, `cs_live_…`); one whose page is not https is taken back out. Coming back, or at the
+  next start, `redeemPacks` redeems each payment kept, one a request. It leaves what is kept only once
+  its host added credits for it, or said it was redeemed before, its page expired unpaid, or it made
+  no such payment. Any other answer keeps it, one not yet paid among them: a request that failed, a
+  host or Stripe failing, or a wrong answer is given as it is, never as 0 credits. So each pack adds
+  once, whatever closed between.
 - **The stock** (`refillStock`, `stockAt`): the pieces kept for each host, as the host's client's
-  `STOCK` says. Once it is down to 5, the spend that ran it low makes it due a refill up to 20 at a
-  random time in the next hour (`refillDelay`); a refill before then buys nothing. A stock never
-  bought is due at once, so the first is bought when the caller refills it after the first gift or
-  pack lands. The buy is kept before it is sent: one whose answer never came is sent again, the
-  same buy, and the host takes the credits once. A host that refuses it took nothing, `not_paid`
-  (short of credits) among them, and the buy is dropped. Only a started Profiles folder's key buys.
+  `STOCK` says. Once it is down to 5, the spend that ran it low makes it due a refill at a random
+  time in the next hour (`refillDelay`); a refill before then buys nothing. A refill buys a batch of
+  15, or as many as the Profiles folder's balance pays for, read just before, when that is fewer;
+  when it pays for none, the stock stays due, and the next refill tries again. A stock never bought
+  is due at once, so the first is bought when the caller refills it after the first gift or pack
+  lands. A buy is kept before it is sent: one whose answer never came, or a host that failed (5xx),
+  is sent again, the same buy, and the host takes the credits once. A host that refuses it (4xx,
+  `not_paid` among them) took nothing; one that answers 200 with pieces that do not check, or none,
+  gives the same buy the same answer: either way the buy is dropped. Only a started Profiles
+  folder's key buys.
 - **Taking pieces** (`withStock`): a step gets the stock's pieces by host, as conversations take
   them (Pieces), and the reach to call with. A piece leaves the stock only once a host took what it
-  paid for, or refused it as a piece. It never buys, so no buy sits beside a spend.
-- **Funding a folder** (`fundFolder`): pieces from the stock spent into a folder's balance at each
-  of its hosts, one a request, counted first: short of them, `NeedsPieces`, and nothing is spent.
+  paid for, or refused it as a piece, and only the pieces the step took leave what is kept by then.
+  It never buys, so no buy sits beside a spend; a refill is a step of its own, never called within it.
+- **Funding a folder** (`fundFolder`): pieces from the stock spent into a folder's balance, so many
+  at each host, one a request, counted first: short of them, `NeedsPieces`, and nothing is spent.
   Never into the Profiles folder: credits come in there.
-- **Starting a market profile** (`startMarketProfile`): its folder funded with 2 pieces at each host
-  (`START_PIECES`, 0.1 credits), then started (The folders), since a host takes no start it is not
-  paid for. Its first profile entry costs about 0.095 credits at our host. A second try always
-  finishes: a folder already started is given back as it is, nothing spent; one not yet started is
-  funded again and started, the first try's pieces staying in its balance. A closed folder is
-  `AlreadyStarted`: it is started again, not started.
+- **Starting a market profile** (`startMarketProfile`): its label and hosts checked first, then the
+  start tried (The folders). A host that takes it free, or from what the folder's balance holds,
+  funds nothing. Only where a host refuses it for lack of credits is the folder funded there, from
+  the stock, with the pieces its first profile entry costs at the host's rate for entries, rounded
+  up, and started again with the same start. At our host that is 2 pieces, 0.1 credits, for a first
+  profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
+  is given back as it is; one not yet started starts from what the first try funded. A closed folder
+  is `AlreadyStarted`: it is started again, not started.
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
+- **A host's address** is put in its one form, the standard's `normalizeOrigin`, by each of these
+  functions: `https://Host.example/` and `https://host.example` are one stock.
 - **One step at a time** (Writing rules): each runs whole before the next on the device, so two of a
-  person's folders are never funded side by side.
-- **An answer the inside cannot use** is `HostSaid` `bad_answer`: a balance that is no whole number
-  from zero up, a directory or pieces that do not check (the buy then stays kept, to send again), a
-  spend's or a redeem's `added` that is no whole number from zero up, a payment's page that is not
-  https. A request that never reached the host is given as it is, so the step can be tried again.
+  person's folders are never funded side by side. A step reads what is kept, does its work, then
+  changes what is kept by then, in the keeper's turn, by what it added and took out: two pages open
+  at once each keep what the other did.
+- **An answer the inside cannot use** is `HostSaid` `bad_answer` only when the host gave it with
+  200: a balance that is no whole number from zero up, a directory or a buy's pieces that do not
+  check, a spend's `added` that is no whole number from zero up, a redeem's that is no whole number
+  above 0, a payment's id not in Stripe's form or its page not https. An answer is read whole first,
+  so one cut off on the way is a request that failed. A request that failed, a host's refusal and a
+  host failing are given as they are, so the step can be tried again.
 
 At each start the caller redeems the packs (`redeemPacks`), then refills each host's stock
 (`refillStock`), which buys only when it is due.
@@ -669,21 +686,23 @@ its facts list, and the gift's ticket, as JSON, locked with the standard's `lock
 HKDF makes from the seed alone with the app's text `forest-app/finished-check`, in base64url. A
 facts list holds the face's numbers, and every signature the person's number at the verifier. Any
 device holding the seed opens it (`openFinished`); another seed, or a changed text, gives
-`FinishedNotOpened`. The face check and the ID check use the same two.
+`NotOpened`. The face check and the ID check use the same two.
 
 What the credits part keeps is one locked text too (`inside/credits.ts`), with the same lock
 (`inside/device.ts`) under the app's text `forest-app/credits`: at each host, the stock's pieces,
-when it is due a refill, the buy under way and the payments not yet redeemed, as JSON. A piece
+when it is due a refill, the buys under way and the payments not yet redeemed, as JSON. A piece
 spends like money and a payment's id redeems a pack, so none is kept in the clear; another seed, or a
-changed text, gives `NotOpened`. The test page keeps it in local storage, one for each passkey used
-there.
+changed text, gives `NotOpened`. The caller's keeper gives each change its turn (`Keeper`): the test
+page keeps it in local storage under a name made from the seed, so a main passkey and its backup
+share it, each change under `navigator.locks`, so its tabs take turns, or in the page's own queue
+(`takingTurns`) where there are none.
 
 | Kept | From | Removed |
 |---|---|---|
 | The stock's pieces | When a buy's pieces arrive | Each, once a host took what it paid for, or refused it as a piece |
-| When the stock is due a refill | The spend that ran it down to 5 | The refill |
-| A buy under way: what finishes its pieces | Before it is sent | When its pieces arrive, or the host refused it |
-| A pack's payment id | Before Stripe's page is given | Once redeemed, or redeemed before, or its page expired unpaid |
+| When the stock is due a refill | The spend that ran it down to 5 | A refill that leaves it above 5 |
+| Each buy under way: what finishes its pieces | Before it is sent | When its pieces arrive, or the host refused it, or answered it with pieces that do not check |
+| A pack's payment id | Before Stripe's page is given | Once its host added credits for it, or said it was redeemed before, its page expired unpaid, or it made no such payment; or at once, when the page given is not https |
 
 The test page's first run keeps, in the browser's local storage, what must survive the trip to the
 check's page (`test-page/kept.ts`), and nothing else:
@@ -742,21 +761,32 @@ for up to a year, as long as it chooses to (The proofs page).
   later, still wins there and wherever it is copied.
 - **A clock more than ten minutes behind** reads every profile entry as dated ahead: each step stops
   and says so, until the clock is right.
-- **Our host sells no packs** until its Stripe prices are set, so credits come only from a check's
-  gift there. A host that charges for writes, as the host does, takes nothing for a folder with
-  none: starting it fails unless it is funded first (Credits), and adding a backup fails and is
-  undone.
+- **Our host sells packs in Stripe's test mode:** a test card pays, and no money buys credits there
+  yet. A host that charges for writes, as the host does, takes nothing for a folder with none:
+  adding a backup to a folder with none fails and is undone; a market profile is funded where its
+  host asks (Credits).
 - **A first market profile can be tied to its Profiles folder by time:** the host sees the first
   stock bought with the Profiles folder's key and, if the person starts a market profile soon after,
   a new folder funded with pieces minutes later. Later refills come at a random time.
 - **The first stock waits for the Profiles folder to start:** a gift lands before it (The checks),
   and only its started key buys.
-- **Two pieces are our host's price for a start, not one read from it:** a host publishes no rate
-  for writes. One that charges more refuses the start, and each try funds two more until it pays.
+- **Lack of credits is read from a host's words:** a host refuses an entry its folder's balance
+  cannot pay with the standard's own-choice code, `refused`, and says why only in its message,
+  "costs …". A host that words it otherwise is not funded, and its refusal is given as it is.
+- **A host whose rate for entries is below what it charges** refuses the start once funded, and each
+  try funds again, its pieces staying in that folder's balance.
 - **A stock run out before its refill is due leaves the steps that pay waiting,** `NeedsPieces`, for
-  up to an hour: nothing buys beside a spend.
-- **Two pages open at once each keep the credits text whole:** the one saved last wins, so a
-  payment the other kept can be lost from the device, its pack paid and never redeemed.
+  up to an hour, or until credits come in while the balance pays for none: nothing buys beside a
+  spend.
+- **A browser with no `navigator.locks` gives the test page's turns to one page only:** two of its
+  pages open at once can still each write the credits text over the other's, the one saved last
+  winning.
+- **Two pages refilling at once can each buy a batch:** each reads the stock due before either keeps
+  its buy. Both are paid and kept, pieces the stock holds.
+- **A buy answered with pieces that do not check is dropped, and what the host took for it is
+  lost:** the same buy would get the same answer.
+- **A payment its host answers with neither credits nor its word that it is done stays kept,** and
+  is tried again at each start.
 - **A device lost loses its stock and any payment not yet redeemed:** the stock is a credit at most;
   an unredeemed pack stays at the host, and no one can redeem it without its id.
 - **A market profile started at some of its hosts and not others is not finished by a second try:**
@@ -867,10 +897,12 @@ shows its own code, as the inside gives it: the verifier's `VerifierSaid` and th
 `HostSaid`, and the inside's own errors by name. Credits show as the host's client writes them.
 
 **Credits** (`test-page/credits.ts`), on the Profiles folder the first run started, at
-https://host.forest.foundation, one button each: its balance; what the host sells; buy the smallest
-pack, which at our host says it is not for sale; buy the stock, which first redeems the packs paid
-for and buys only when the stock is due; show the stock; and fund and start a market profile under
-the label typed in, then show its balance. Buying pieces and starting a profile write to the host.
+https://host.forest.foundation, one button each: its balance; what the host sells, its rates and
+packs; buy the smallest pack, which goes to Stripe's page, in test mode at our host, and comes back
+to this page; buy the stock, which first redeems the packs paid for and buys only when the stock is
+due; show the stock; and start a market profile under the label typed in, funded from the stock
+where the host asks, then show its balance. Buying pieces and starting a profile write to the host.
+Each button reads the passkey in use once.
 
 A check opens only from https://app.forest.foundation/test: the page sends its own address to come
 back to, and the verifier takes no other origin (`bad_return_url`), which the page explains. A check
@@ -1010,7 +1042,8 @@ npx playwright install chromium
 npm run check                  # the types
 npm test                       # node:test: getting in, the hold, the keys, the deploy settings,
                                # the folders, the list, the backup and conversations against the
-                               # host on loopback, with its pieces, the checks against the
+                               # host on loopback, with its pieces, credits there, its packs
+                               # paid at its Stripe stand-in, the checks against the
                                # verifier, with its own stand-ins, beside it, a profile's
                                # verification proofs made, kept and checked there, and the
                                # connector with a stand-in AI app, and its guard
@@ -1018,7 +1051,8 @@ npm run build                  # the root and the test pages, into test-page/dis
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
                                # host's client against the host on loopback, the first run
-                               # against the verifier and the host there, a profile's proofs made
+                               # against the verifier and the host there, and its credits, a
+                               # pack paid on Stripe's page answered here, a profile's proofs made
                                # in the inside's worker and read back, each proof made and
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to

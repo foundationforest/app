@@ -28,6 +28,13 @@ export function oneAtATime<T>(reach: Reach, step: (reach: Reach) => Promise<T>):
   return run
 }
 
+/** `reach` with `fetch` in its place: within the step `reach` runs within, if it does, so a step given it runs as part of that one. */
+export function withFetch(reach: Reach, through: typeof fetch): Reach {
+  const changed: Reach = { ...reach, fetch: through }
+  if (running.has(reach)) running.add(changed)
+  return changed
+}
+
 /** What hosts made of one request: the hosts that took every entry in it, and the others, each with the first reason. */
 export type Sent = { took: string[]; refused: Array<{ host: string; error: string; message?: string }>; outcomes: WriteOutcome[] }
 

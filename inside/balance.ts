@@ -6,8 +6,9 @@
 import { type Writer, folderIdOf, hostsOf, isDelete } from '@foundationforest/hosts'
 import type { MainKey } from '@foundationforest/keys'
 
-import { HostSaid, balanceAt } from '../host/client.ts'
-import { BAD_ANSWER } from './checks.ts'
+import { balanceAt } from '../host/client.ts'
+import { badAnswer } from './answers.ts'
+import { hostOf } from './credits.ts'
 import { NotStarted, appWriter } from './folders.ts'
 import { NotAnswered, readFolderAt } from './read.ts'
 import type { Reach } from './send.ts'
@@ -24,10 +25,15 @@ export async function writerAt(main: MainKey, host: string, reach: Reach = {}): 
   return appWriter(main, read)
 }
 
-/** A balance as the host gave it, or HostSaid `bad_answer` for one that is no whole number from zero up. */
+/** A balance as the host gave it with 200, or HostSaid `bad_answer` for one that is no whole number from zero up. */
 function checked(balance: unknown, host: string): number {
-  if (typeof balance !== 'number' || !Number.isSafeInteger(balance) || balance < 0) throw new HostSaid(200, BAD_ANSWER, `${host} gave a balance that is no whole number of millionths from zero up`)
+  if (typeof balance !== 'number' || !Number.isSafeInteger(balance) || balance < 0) throw badAnswer(host, 'gave a balance that is no whole number of millionths from zero up')
   return balance
+}
+
+/** The balance at `host` of the folder `writer` writes to, read with its key: what a refill reads before it buys (stock.ts). HostSaid `bad_answer` as balanceOf. */
+export async function balanceWith(writer: Writer, host: string, reach: Reach = {}): Promise<number> {
+  return checked(await balanceAt(host, writer, reach.fetch ?? fetch), host)
 }
 
 /**
@@ -36,10 +42,12 @@ function checked(balance: unknown, host: string): number {
  * that is no whole number from zero up.
  */
 export async function balanceOf(main: MainKey, host: string, reach: Reach = {}): Promise<number> {
-  return checked(await balanceAt(host, await writerAt(main, host, reach), reach.fetch ?? fetch), host)
+  const at = hostOf(host)
+  return balanceWith(await writerAt(main, at, reach), at, reach)
 }
 
 /** The balance of a conversation at its host, by its address, in millionths of a credit; HostSaid `bad_answer` as above. */
 export async function conversationBalance(conversation: { host: string; address: string }, reach: Reach = {}): Promise<number> {
-  return checked(await balanceAt(conversation.host, { conversation: conversation.address }, reach.fetch ?? fetch), conversation.host)
+  const host = hostOf(conversation.host)
+  return checked(await balanceAt(host, { conversation: conversation.address }, reach.fetch ?? fetch), host)
 }

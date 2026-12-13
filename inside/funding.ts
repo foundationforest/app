@@ -1,45 +1,42 @@
-// A folder funded with pieces from the stock, and a market profile started funded first: a host takes
-// no start it is not paid for, and only the Profiles folder's credits buy pieces. See README.md,
+// A folder funded with pieces from the stock, and a market profile started: tried first, and funded
+// only where a host refuses it for lack of credits, with the pieces its price there needs, from the
+// host's own rates; then started again. Only the Profiles folder's credits buy pieces. See README.md,
 // Credits.
 
-import { type Entry, type Writer, folderIdOf, isDelete } from '@foundationforest/hosts'
-import { mainKey } from '@foundationforest/keys'
+import { type Entry, MAX_HOSTS, type Writer, folderIdOf, isDelete, splitEntries } from '@foundationforest/hosts'
+import { type MainKey, mainKey } from '@foundationforest/keys'
 
-import { HostSaid, spendInto } from '../host/client.ts'
-import { BAD_ANSWER } from './checks.ts'
-import type { Keeper } from './credits.ts'
-import { AlreadyStarted, appWriter, isClosed, startFolder } from './folders.ts'
+import { HostSaid, priceOf, spendInto } from '../host/client.ts'
+import { badAnswer } from './answers.ts'
+import { type Keeper, hostOf } from './credits.ts'
+import { AlreadyStarted, NotTaken, appWriter, isClosed, startFolder } from './folders.ts'
+import { directoryAt } from './packs.ts'
 import { enough, withPiece } from './pieces.ts'
 import { NotAnswered, readFolderAt } from './read.ts'
-import { type Reach, oneAtATime } from './send.ts'
+import { type Reach, type Sent, nowOf, oneAtATime, withFetch } from './send.ts'
 import { withStock } from './stock.ts'
 
 /**
- * The pieces a market profile's folder is funded with at each host before its first profile entry:
- * 0.1 credits at our host's prices. Its first profile entry costs about 0.095 there (the test
- * measures it), a little more with a longer label: two pieces pay up to a label of about 1,400
- * characters. The host publishes no rate for writes, so this is our host's price, not one read from it.
- */
-export const START_PIECES = 2
-
-/**
- * The folder of `label` funded with `count` pieces at each of `hosts`, one piece a request, from the
+ * The folder of `label` funded with `counts` pieces at each host, one piece a request, from the
  * stock: the millionths each host added. NeedsPieces before anything is spent when the stock is short
  * at a host. A piece a host refuses as a piece (spent before, or not one it sold) leaves the stock,
  * and the next one goes. The Profiles folder is not funded: credits come in there.
  */
-export function fundFolder(seed: Uint8Array, keeper: Keeper, label: string, hosts: readonly string[], count: number, reach: Reach = {}): Promise<{ [host: string]: number }> {
+export function fundFolder(seed: Uint8Array, keeper: Keeper, label: string, counts: { readonly [host: string]: number }, reach: Reach = {}): Promise<{ [host: string]: number }> {
   if (label === '') throw new Error('The Profiles folder is not funded with pieces: credits come in to it.')
-  if (!Number.isSafeInteger(count) || count < 1) throw new Error('A folder is funded with one piece or more.')
-  const each = [...new Set(hosts)]
+  const each = new Map<string, number>()
+  for (const [host, count] of Object.entries(counts)) {
+    if (!Number.isSafeInteger(count) || count < 1) throw new Error('A folder is funded with one piece or more at each host.')
+    each.set(hostOf(host), (each.get(hostOf(host)) ?? 0) + count)
+  }
   return withStock(
     seed,
     keeper,
     async (pieces) => {
-      enough(pieces, each.flatMap((host) => Array<string>(count).fill(host)))
+      enough(pieces, [...each].flatMap(([host, count]) => Array<string>(count).fill(host)))
       const folder = folderIdOf((await mainKey(seed, label)).publicKey)
       const added: { [host: string]: number } = {}
-      for (const host of each) {
+      for (const [host, count] of each) {
         for (let i = 0; i < count; i++) {
           const got = await withPiece(pieces, host, async (piece) => {
             try {
@@ -50,7 +47,7 @@ export function fundFolder(seed: Uint8Array, keeper: Keeper, label: string, host
             }
           })
           // The host took the piece: it is out of the stock, whatever it said it added.
-          if (typeof got !== 'number' || !Number.isSafeInteger(got) || got < 0) throw new HostSaid(200, BAD_ANSWER, `${host} took a piece and said no whole number of millionths from zero up`)
+          if (typeof got !== 'number' || !Number.isSafeInteger(got) || got < 0) throw badAnswer(host, 'took a piece and said no whole number of millionths from zero up')
           added[host] = (added[host] ?? 0) + got
         }
       }
@@ -60,27 +57,78 @@ export function fundFolder(seed: Uint8Array, keeper: Keeper, label: string, host
   )
 }
 
-/** A market profile started, funded first: its profile entry, the app's key as a writer, and the millionths the funding added at each host, none when it was started before. */
+/** A market profile started: its profile entry, the app's key as a writer, and the millionths the funding added at each host, none where it was not funded. */
 export type MarketStarted = { profile: Entry; app: Writer; funded: { [host: string]: number } }
 
 /**
- * The folder of `label` started at `hosts`, funded first with START_PIECES at each from the stock. A
- * second try finishes what the first left: a folder some host holds started is given back as it is;
- * one not yet started is funded again and started, the pieces of the first try staying in its
- * balance. A closed folder is AlreadyStarted: it is started again, not started.
+ * The folder of `label` started at `hosts`. Its label and hosts are checked first, then the start is
+ * tried: a host that takes it free, or from what the folder's balance holds, funds nothing. Only
+ * where a host refuses it for lack of credits is the folder funded there, from the stock, with the
+ * pieces its first profile entry costs at the host's rates, and started again, with the same start.
+ * A second try finishes what the first left, and funds nothing twice: a folder some host holds
+ * started is given back as it is; one not yet started is started from what the first try funded. A
+ * closed folder is AlreadyStarted: it is started again, not started.
  */
 export function startMarketProfile(seed: Uint8Array, keeper: Keeper, label: string, hosts: readonly string[], reach: Reach = {}): Promise<MarketStarted> {
-  if (label === '') throw new Error('The Profiles folder is no market profile.')
+  if (typeof label !== 'string' || label === '' || !label.isWellFormed()) throw new Error('A market profile has a label: text, not empty and well formed. The Profiles folder is no market profile.')
+  const at = [...new Set(hosts.map(hostOf))]
+  if (at.length < 1 || at.length > MAX_HOSTS) throw new Error(`A folder lives at 1 to ${MAX_HOSTS} hosts.`)
   return oneAtATime(reach, async (reach) => {
     const main = await mainKey(seed, label)
-    const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [])
-    if (read.failed.length) throw new NotAnswered(read.failed)
-    if (read.profile) {
-      if (isDelete(read.profile) || isClosed(read.profile.fields.body)) throw new AlreadyStarted()
-      return { profile: read.profile, app: await appWriter(main, read), funded: {} }
+    const start = nowOf(reach)
+    const sizes = new Map<string, number>()
+    try {
+      const { profile, app } = await startFolder(main, label, { hosts: at, start }, withFetch(reach, sizing(reach.fetch ?? fetch, sizes)))
+      return { profile, app, funded: {} }
+    } catch (err) {
+      if (err instanceof AlreadyStarted) return startedBefore(main, at, reach)
+      const counts = err instanceof NotTaken ? await piecesFor(err.sent, sizes, reach) : null
+      if (!counts) throw err
+      const funded = await fundFolder(seed, keeper, label, counts, reach)
+      const { profile, app } = await startFolder(main, label, { hosts: at, start }, reach)
+      return { profile, app, funded }
     }
-    const funded = await fundFolder(seed, keeper, label, hosts, START_PIECES, reach)
-    const { profile, app } = await startFolder(main, label, { hosts }, reach)
-    return { profile, app, funded }
   })
+}
+
+/** A folder some host holds started: given back, live; AlreadyStarted when it is closed or deleted. */
+async function startedBefore(main: MainKey, hosts: readonly string[], reach: Reach): Promise<MarketStarted> {
+  const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [])
+  if (read.failed.length) throw new NotAnswered(read.failed)
+  if (!read.profile || isDelete(read.profile) || isClosed(read.profile.fields.body)) throw new AlreadyStarted()
+  return { profile: read.profile, app: await appWriter(main, read), funded: {} }
+}
+
+/** Whether a host refused an entry for lack of credits: it says so only in words, as for an item (conversations.ts). */
+const short = (r: Sent['refused'][number]): boolean => r.error === 'refused' && /^costs /.test(r.message ?? '')
+
+/**
+ * The pieces each host that refused the start for lack of credits needs for it: the first profile
+ * entry's price at its rate for entries, in pieces, rounded up. Null when none refused so, or where
+ * the host gives no rates, or rates that make it free: funding would not change its answer.
+ */
+async function piecesFor(sent: Sent, sizes: Map<string, number>, reach: Reach): Promise<{ [host: string]: number } | null> {
+  const refused = sent.refused.filter(short)
+  if (!refused.length) return null
+  const counts: { [host: string]: number } = {}
+  for (const { host } of refused) {
+    const size = sizes.get(host)
+    const service = size === undefined ? null : await directoryAt(host, reach)
+    const count = service ? Math.ceil(priceOf(size!, service.rates.entry) / service.piece) : 0
+    if (count < 1) return null
+    counts[host] = count
+  }
+  return counts
+}
+
+/** `through`, noting the size of the first entry of each write it sends, by host: a start's profile entry, as the host prices it. */
+function sizing(through: typeof fetch, sizes: Map<string, number>): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    if (init?.method === 'POST' && url.pathname === '/v1/entries' && init.body instanceof Blob) {
+      const first = splitEntries(new Uint8Array(await init.body.arrayBuffer()))[0]
+      if (first) sizes.set(url.origin, first.length)
+    }
+    return through(input, init)
+  }) as typeof fetch
 }
