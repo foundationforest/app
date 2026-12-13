@@ -1,6 +1,6 @@
 // The inside of the rebuilt Forest app: what its screens and its connector share. A library that
 // runs in a browser and in Node, on the standards' packages unchanged (STANDARD) and the shapes'
-// check, format/shapes.ts (SHAPES). See README.md.
+// check and files, format/ (SHAPES). See README.md.
 
 export * from './backup.ts'
 export * from './balance.ts'
@@ -17,6 +17,8 @@ export { type Handshake, type Holding, newestHandshake } from './handshakes.ts'
 export { MAX_SHARED, TooLarge, cleanName } from './handoff.ts'
 export * from './hold.ts'
 export * from './keys.ts'
+export * from './listings.ts'
+export { listingFields, marketLabels } from './markets.ts'
 export { type ForSale, forSaleAt, payForPack, redeemPacks } from './packs.ts'
 export * from './passkey.ts'
 export * from './proofs.ts'
@@ -32,3 +34,7 @@ export { type Device, type Mark, type Threads, provingThreads, thisDevice } from
 export * from './unlock.ts'
 // The 24 words: the seed's 32 bytes in BIP39's English words, the standard's own functions.
 export { exportWords, importWords } from '@foundationforest/keys'
+// A file's name from its bytes and type, the standard's own: a photo field holds its sha256.
+export { type FileName, fileOf } from '@foundationforest/hosts'
+// A field as a market asks it of a role, as the format's ask gives it (its own name, Asked, is the connector's here).
+export type { Asked as AskedField } from '../format/shapes.ts'

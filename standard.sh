@@ -11,8 +11,11 @@
 # packages are the app's own, from standard/. Last, the shapes' one file of code,
 # format/src/shapes.ts in foundationforest/shapes at the commit in SHAPES, into format/shapes.ts (not
 # committed): it imports nothing, and the inside checks message bodies with its checkMessage
-# (inside/bodies.ts). Moving a pin is a one-line change to STANDARD, SERVICES or SHAPES. Needs git,
-# Node and the network.
+# (inside/bodies.ts). With it, the shapes' own files as one JSON, format/files.json (not committed):
+# directory.json, labels.json, lists.json and each market file the directory lists, as the format's
+# fromFiles takes them, for the inside to import (inside/markets.ts), so nothing is fetched while the
+# app runs. Moving a pin is a one-line change to STANDARD, SERVICES or SHAPES. Needs git, Node and
+# the network.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -45,4 +48,11 @@ echo "host/client.ts from services at $(tr -d '[:space:]' < SERVICES)"
 pinned shapes "${SHAPES_REPO:-https://github.com/foundationforest/shapes}" "$(tr -d '[:space:]' < SHAPES)"
 mkdir -p format
 cp shapes/format/src/shapes.ts format/shapes.ts
-echo "format/shapes.ts from shapes at $(tr -d '[:space:]' < SHAPES)"
+node -e '
+const { readFileSync, writeFileSync } = require("node:fs")
+const at = (file) => JSON.parse(readFileSync(`shapes/${file}`, "utf8"))
+const directory = at("directory.json")
+const markets = directory.markets.map(({ name }) => at(`markets/${name}.json`))
+writeFileSync("format/files.json", JSON.stringify({ directory, labels: at("labels.json"), lists: at("lists.json"), markets }))
+'
+echo "format/shapes.ts and format/files.json from shapes at $(tr -d '[:space:]' < SHAPES)"

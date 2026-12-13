@@ -72,7 +72,10 @@
 //    smallest pack paid on Stripe's page, answered here, and back on the page; the stock bought,
 //    the pack redeemed first, and not bought again above five; a market profile its host asked to
 //    fund, funded from the stock at its rates and started, its balance shown, and started again
-//    giving it back; what the credits part keeps, one locked text.
+//    giving it back; what the credits part keeps, one locked text. Then listings, in a market profile
+//    of the shapes' own started the same way: its fields the format's ask, in order; one posted with a
+//    photo, funded from the stock, the photo sent as a file and read back by its hash; changed under
+//    the same id; refused in the format's words with nothing sent; and removed.
 // 15. A check refused by Didit uses the free try; Forget this run says what is lost, then, pressed
 //    again, clears it; a check asked for then is refused, face_tries_used, and the page says plainly
 //    the verifier holds no face signature for this person.
@@ -141,7 +144,7 @@ import { type Connector, createConnector } from '../../connector/server.ts'
 import { keysOf, signRequest } from '../../connector/tokens.ts'
 import * as client from '../../host/client.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
-import { type VerifierSignature, deleteFace, finishIdCheck, openIdCheck, payIdCheck, readVerifier, startFolder, writeStarted } from '../../inside/index.ts'
+import { type VerifierSignature, deleteFace, fileOf, finishIdCheck, listingFields, openIdCheck, payIdCheck, readVerifier, startFolder, writeStarted } from '../../inside/index.ts'
 import { CONNECTORS } from '../../test-page/connectors.ts'
 import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { type Stripe, startHosts, startStripe } from '../host.ts'
@@ -383,7 +386,7 @@ test("the test page at app.forest.foundation, on a device with none: the line sa
   const about = await open('app.forest.foundation')
   assert.equal(await device.page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
   for (const line of ['relying party: app.forest.foundation', 'a new passkey is named: Forest', 'passkeys work here: true', 'passkeys this device knows: 0']) assert.ok(about.includes(line), `${line}\n${about.join('\n')}`)
-  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'ID check', 'Credits', 'A verified profile', 'Other checks'], 'the order to do things')
+  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'ID check', 'Credits', 'A verified profile', 'Listings', 'Other checks'], 'the order to do things')
   assert.deepEqual(await stood(), [NONE, ''])
 
   const none = await press('in-use', 'passkey')
@@ -1157,6 +1160,53 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(market, `pieces at ${HOST}: `), '13')
     assert.equal(lineOf(await runStep(page, 'credits-start'), 'funded with: '), 'nothing', 'started before: given back')
     assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '13')
+
+    // Listings, in a market profile of the shapes' own, started from the stock: its fields the format's ask, in its order and words.
+    const SELLER = 'goods-selling/seller'
+    await page.fill('#credits-label', SELLER)
+    assert.equal(lineOf(await runStep(page, 'credits-start'), `pieces at ${HOST}: `), '11')
+    await page.selectOption('#listing-label', SELLER)
+    const sellerAsks = listingFields(SELLER)
+    assert.deepEqual(await page.$$eval('#listing-fields label', (ls) => ls.map((l) => l.textContent)), sellerAsks.map((f) => f.question), "the format's ask, in its order and words")
+    assert.equal(await page.getAttribute('#listing-field-title', 'placeholder'), sellerAsks.find((f) => f.name === 'title')!.takes)
+
+    // Posted with a photo, the stock funding what the write needs where the host refuses it: the entry and its file, at the host's rates, one piece.
+    const photo = randomBytes(60_000)
+    const sha256 = fileOf(photo, 'image/jpeg').sha256
+    await page.fill('#listing-field-title', 'A blue coat')
+    await page.selectOption('#listing-field-condition', 'good')
+    await page.fill('#listing-field-price', '{"amount":"20","currency":"EUR"}')
+    await page.setInputFiles('#listing-field-photos', { name: 'coat.jpg', mimeType: 'image/jpeg', buffer: photo })
+    const posted = await runStep(page, 'listing-post')
+    const listingId = lineOf(posted, 'listing id: ')!
+    assert.match(listingId, /^[0-9a-f]{32}$/, 'a random id')
+    assert.equal(await page.inputValue('#listing-id'), listingId, 'kept in its input, so posting again is a change')
+    assert.equal(lineOf(posted, 'written at: '), `listing/${listingId}, with 1 file`)
+    assert.equal(lineOf(posted, 'funded with: '), '0.05 credits')
+    assert.ok(sent.includes(`PUT ${HOST}/v1/files/${sha256}`), 'the photo sent as a file')
+    const listed = await runStep(page, 'listing-list')
+    assert.equal(lineOf(listed, 'listings: '), '1')
+    assert.match(lineOf(listed, `${listingId}, `)!, /^\d{4}-\d\d-\d\dT[\d:.]+Z: fits$/)
+    assert.deepEqual(JSON.parse(lineOf(listed, '  {')!.replace(/^/, '{')), { title: 'A blue coat', photos: [sha256], condition: 'good', price: { amount: '20', currency: 'EUR' } })
+    assert.equal(lineOf(listed, '  60000 bytes, '), `image/jpeg, from ${HOST}, its hash checked`, 'the photo read back by its hash')
+
+    // Changed: the same id written again, paid from what is left. Refused in the format's words, with nothing sent. Removed: a delete, free over a live entry.
+    await page.fill('#listing-field-title', 'A green coat')
+    const changed = await runStep(page, 'listing-post')
+    assert.equal(lineOf(changed, 'listing id: '), listingId)
+    assert.equal(lineOf(changed, 'funded with: '), 'nothing')
+    assert.equal(JSON.parse(lineOf(await runStep(page, 'listing-list'), '  {')!.replace(/^/, '{')).title, 'A green coat')
+    await page.fill('#listing-field-price', '{"amount":"twenty","currency":"EUR"}')
+    const writes = sent.filter((r) => !r.startsWith('GET ')).length
+    const refusedListing = await runStep(page, 'listing-post', true)
+    assert.match(refusedListing.at(-1)!, /^ERROR ListingRefused: This listing does not fit: .*price.*\.$/, refusedListing.join('\n'))
+    assert.equal(sent.filter((r) => !r.startsWith('GET ')).length, writes, 'nothing sent')
+    const removed = await runStep(page, 'listing-remove')
+    assert.equal(lineOf(removed, 'removed: '), `listing/${listingId}`)
+    assert.equal(lineOf(removed, 'funded with: '), 'nothing')
+    assert.equal(lineOf(await runStep(page, 'listing-list'), 'listings: '), '0')
+    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '10')
+
     const creditsKept = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('forest-test/credits/')).map((k) => localStorage.getItem(k)!))
     assert.equal(creditsKept.length, 1, 'one text, for the seed in use')
     assert.match(creditsKept[0]!, /^[A-Za-z0-9_-]+$/, 'locked')
@@ -1718,12 +1768,14 @@ test('a verified profile: refused while its folder is not started, then its proo
   }
 })
 
-test('nothing was written but by the first run, its credits, the ID check and the verified profile, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier and the host, all answered here, none refused by the CSP', () => {
+test('nothing was written but by the first run, its credits, the ID check, the verified profile and the listings, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier and the host, all answered here, none refused by the CSP', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]
     const url = new URL(address)
-    if (method !== 'GET') assert.ok(method === 'POST' && [VERIFIER, HOST].includes(url.origin), request)
+    // A listing's photo goes up as a file: PUT /v1/files/<sha256> at the host.
+    const file = method === 'PUT' && url.origin === HOST && /^\/v1\/files\/[0-9a-f]{64}$/.test(url.pathname)
+    if (method !== 'GET' && !file) assert.ok(method === 'POST' && [VERIFIER, HOST].includes(url.origin), request)
     assert.ok(url.port === String(port) || [HOST, VERIFIER, CHECK_PAGE, STRIPE_PAGE, ID_STRIPE_PAGE].includes(url.origin), request)
   }
   assert.ok(sent.some((r) => r.startsWith(`POST ${VERIFIER}/`)) && sent.some((r) => r.startsWith(`POST ${HOST}/`)), 'the first run and the verified profile wrote')

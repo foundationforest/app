@@ -4,9 +4,9 @@
 // step never builds on what this device itself is changing, and each request carries one folder's
 // entries. Nothing waits between steps. The standard's `write` sends each request, as it is: it
 // halves a request a host finds too big and sends once more to a host that answers busy, and no
-// second retry is added over it.
+// second retry is added over it. Its `upload` sends a file's bytes once an entry names them.
 
-import { type Entry, type WriteOutcome, write } from '@foundationforest/hosts'
+import { type Entry, type WriteOutcome, upload, write } from '@foundationforest/hosts'
 
 /** How the inside reaches hosts: `fetch`, the global one unless given, and `now`, the clock, Date.now unless given. */
 export type Reach = { fetch?: typeof fetch; now?: () => number }
@@ -46,14 +46,32 @@ function refusalOf(outcome: WriteOutcome, count: number): { error: string; messa
   return outcome.results.length === count ? null : { error: 'missing', message: `answered ${outcome.results.length} of ${count}` }
 }
 
-/** One request, one folder's `entries`, to each of `hosts`, by the standard's `write`. */
-export async function send(hosts: readonly string[], entries: Entry[], reach: Reach): Promise<Sent> {
-  const outcomes = await write([...new Set(hosts)], entries, { ...(reach.fetch && { fetch: reach.fetch }) })
+/** What hosts made of a request of `count` units, from each host's outcome. */
+function sentOf(outcomes: WriteOutcome[], count: number): Sent {
   const sent: Sent = { took: [], refused: [], outcomes }
   for (const outcome of outcomes) {
-    const why = refusalOf(outcome, entries.length)
+    const why = refusalOf(outcome, count)
     if (why) sent.refused.push({ host: outcome.host, ...why })
     else sent.took.push(outcome.host)
   }
   return sent
+}
+
+/** One request, one folder's `entries`, to each of `hosts`, by the standard's `write`. */
+export async function send(hosts: readonly string[], entries: Entry[], reach: Reach): Promise<Sent> {
+  const outcomes = await write([...new Set(hosts)], entries, { ...(reach.fetch && { fetch: reach.fetch }) })
+  return sentOf(outcomes, entries.length)
+}
+
+/**
+ * A file's bytes to each of `hosts`, by the standard's `upload`, once an entry they hold names them:
+ * what each made of it, as of a request of one unit, `already here` counting as taken.
+ */
+export async function sendFile(hosts: readonly string[], bytes: Uint8Array, type: string, reach: Reach): Promise<Sent> {
+  const outcomes = await upload([...new Set(hosts)], bytes, type, { ...(reach.fetch && { fetch: reach.fetch }) })
+  const why = (o: { error?: string; message?: string }) => ({ ...(o.error !== undefined && { error: o.error }), ...(o.message !== undefined && { message: o.message }) })
+  return sentOf(
+    outcomes.map((o): WriteOutcome => (o.status === 200 ? { host: o.host, status: 200, results: [{ i: 0, ok: o.ok, ...why(o) }] } : { host: o.host, status: o.status, results: [], ...why(o) })),
+    1,
+  )
 }
