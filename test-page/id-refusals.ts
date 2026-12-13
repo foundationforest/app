@@ -21,7 +21,7 @@ const tries = (n: number) => `${n} ${n === 1 ? 'try' : 'tries'}`
 
 /** At opening: the payment opens no check on the way and country picked with it. */
 const OPENS_NONE: Record<string, string> = {
-  not_paid: 'this payment holds no money at Stripe, as when paying was not finished',
+  not_paid: 'this payment holds no money at Stripe: paying was not finished, or its hold is 22 hours old or more',
   payment_used: 'this payment has no try left',
   strong_tries_used: 'this payment has no strong try left for this country',
   no_strong_way: 'the verifier has no strong way for this country',
