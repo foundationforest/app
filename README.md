@@ -791,11 +791,13 @@ neither without one: decided, not built yet, so none is written without one (`in
   the profile that holds the conversation, market or People. `<id>` is the other member's folder id,
   its 32 bytes as hex (`feedbackId`), so there is one review and one report for each other folder:
   writing again replaces it, and removing deletes the same path.
-- **About whom** (`inside/subject.ts`): the other member, by the profile id their folder shows
-  through a verification proof under a verifier key the person trusts (Proofs), the first such key
-  in the person's list whose proof checks; or else by their folder. Their folder is read at this
-  profile's hosts and the conversation's; one no host gives now, deleted or not answering, is named
-  by its folder.
+- **About whom** (`inside/subject.ts`): the other member of the conversation as read now, never
+  members the caller passes: a conversation whose key reads one with other members than the ones
+  given is refused. They are named by the profile id their folder shows through a verification
+  proof under a verifier key the person trusts (Proofs), the first such key in the person's list
+  whose proof checks; or else by their folder. Their folder is read now at this profile's hosts and
+  the conversation's. A read that failed is not "no proof": where a host asked does not answer, or
+  none holds their folder, nothing is written, and the refusal says so.
 - **The handshake it carries:** the last one, in the conversation's order, that holds from the other
   member, in the conversation read now (Conversations, Handshakes). With none, nothing is written,
   and `FeedbackRefused` says it would not count; where the conversation cannot be read now, the
@@ -805,19 +807,24 @@ neither without one: decided, not built yet, so none is written without one (`in
   decimal, as the format writes it, words if any, and the deal's listing if any, in the writer's
   folder or the subject's; a report words if any. Words are at most 500 characters, counted as the
   format counts a title's; the format sets no limit of its own.
-- **Refused before anything is sent** (`FeedbackRefused`, saying why): a conversation that is not
-  one of two this profile is in; a review outside a market profile, in the format's words; a review
-  whose two profiles are in different markets, or whose subject's market could not be read; a
-  listing in a third folder; words too long; and the person's own profile as the subject, by folder
-  (theirs for any label the shapes name) or by profile id (theirs for that label). Then the body is
-  checked with the format's `checkEntry`, which checks the handshake as far as needs no key, and,
-  where the subject is a folder, that its giver is that folder; what it refuses is refused in its
-  words.
+- **Refused with nothing written** (`FeedbackRefused`, saying why). What the caller gave, its score,
+  words and listing, is copied first, so what is checked is what is written. Before anything is
+  read: a review with no score; what the format's `checkEntry` refuses with this profile's own
+  folder standing in for the subject, in its words: a review outside a market profile, a label the
+  shapes do not hold, a score or a listing that does not fit; and words too long. Then, from the
+  conversation read now: one that is not of two this profile is in, or not between the members
+  given; a listing in a third folder; the person's own profile as the subject, by folder (theirs for
+  any label the shapes name) or by profile id (theirs for that label); no handshake that holds; their
+  proofs not read; and, for a review, a subject whose market differs, or whose label is not a role
+  the shapes hold in it. Last, the whole body is checked with `checkEntry`, which checks the
+  handshake as far as needs no key, and, where the subject is a folder, that its giver is that
+  folder.
 - **Paid as a listing is** (Listings, `writePaid`): from the folder's balance, funded from the stock
   only where the host refuses it for lack of credits. Its path is fixed by the other folder, so a
   write tried again after its answer was lost is the same entry, and pays once.
-- **Removing** (`removeFeedback`) writes a delete at its path, free over a live entry at our host.
-  Removing it again sends nothing.
+- **Removing** (`removeFeedback`) writes a delete at its path, free over a live entry at our host,
+  and only where the folder holds one there (`writePaid`): removing what is not there sends nothing.
+  Never in the Profiles folder.
 - **Reading** (`readFeedback`): a profile's own reviews and reports from its folder, the newest
   first, each checked with `checkEntry` again: one that does not fit is given with why, never left
   out, and a locked one does not fit, since both are public. A removed one is not given.
@@ -979,6 +986,8 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A folder whose profile entry another app deleted cannot be started here.** After a delete no
   host holds the counts, so a start at folder key 1 and knock key 1 would be open to keys of an
   earlier life that held them (the hosts README, Limits). No app deletes one today.
+- **A review or a report tried again after the other member gave a newer handshake pays again,**
+  since the entry changes.
 - **A write can lose to a copy on a host it could not read.** A write goes on when some host the
   folder names does not answer, and says which: an entry that host holds at the same path, dated
   later, still wins there and wherever it is copied.

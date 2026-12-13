@@ -1,14 +1,18 @@
 // Reviews and reports in the inside (inside/feedback.ts, subject.ts), against hosts on loopback
-// (test/host.ts): a review carrying a handshake that holds,
-// written and read back, its subject named by profile id where a trusted verification proof backs it
-// and by folder where none does; written again, it replaces; removed, it goes, and removing it again
-// writes nothing. Nothing written with no handshake. A review across two markets refused, a report
-// across them written; a review from People refused in the format's words, a report from there
-// written. Refused before anything is sent: a listing in a third folder, words too long, a score the
-// format does not take, and the person's own profile, by folder and by profile id. A write tried again
+// (test/host.ts): a review carrying a handshake that holds, written and read back, its subject named
+// by profile id where a trusted verification proof backs it and by folder where none does; written
+// again, it replaces; removed, it goes, and removing it again writes nothing. Nothing written with no
+// handshake. A review across two markets refused, a report across them written; a review from People
+// refused in the format's words, a report from there written; a review about a role the shapes do not
+// hold refused, a report about it written. Refused with nothing read: a score or words that cannot
+// fit. Refused with nothing written: a listing in a third folder, the person's own profile, by folder
+// and by profile id, one conversation's key with another's members, and a read of the other member's
+// proofs that failed. What the caller gave is copied before anything is read. A write tried again
 // after a lost answer pays once. A handshake whose giver then deleted the folder no longer holds, so
-// nothing is written; nor where the conversation's host does not answer. Proofs are made with the verifiers package's own steps, under a key the test trusts. After
-// each test, every profile entry the inside sent goes through the standard's own checks.
+// nothing is written; nor where the conversation's host does not answer. Removing what is not there
+// sends nothing, and the Profiles folder holds none. Proofs are made with the verifiers package's own
+// steps, under a key the test trusts. After each test, every profile entry the inside sent goes
+// through the standard's own checks.
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -189,17 +193,21 @@ test('a review needs both profiles in one market and a report neither: across tw
   )
 })
 
-test('refused before anything is sent: a listing in a third folder, words past 500 characters, a score the format does not take, and the person’s own profile, by folder and by profile id', async () => {
+test('refused with nothing written: a score or words that cannot fit, before anything is read; a listing in a third folder; and the person’s own profile, by folder and by profile id', async () => {
   const { reach, sent } = reachOf()
   const student = await profile(STUDENT)
   const tutor = await profile(TUTOR)
   const third = await profile(TUTOR)
   const conversation = await deal(student, tutor, reach)
-  const before = writes(sent).length
-  await assert.rejects(writeReview(student.w, conversation, { score: '8', listing: { folder: folderOf(third), id: 'maths-1' } }, reach), refused("its listing is in neither this profile's folder nor the subject's"))
+  // Cheap checks first: no request at all, not even a read.
+  const asked = sent.length
   await assert.rejects(writeReview(student.w, conversation, { score: '8', text: 'a'.repeat(501) }, reach), refused('text is at most 500 characters'))
   await assert.rejects(writeReport(student.w, conversation, { text: '😀'.repeat(501) }, reach), refused('text is at most 500 characters'))
   await assert.rejects(writeReview(student.w, conversation, { score: '10.5' }, reach), refused(/^score takes /))
+  await assert.rejects(writeReview(student.w, conversation, { score: '8', listing: { folder: folderOf(third) } as never }, reach), refused(/^listing takes /))
+  assert.equal(sent.length, asked, 'nothing read')
+  const before = writes(sent).length
+  await assert.rejects(writeReview(student.w, conversation, { score: '8', listing: { folder: folderOf(third), id: 'maths-1' } }, reach), refused("its listing is in neither this profile's folder nor the subject's"))
   assert.equal(writes(sent).length, before)
   // Five hundred characters, each two code units, and a listing of the writer's own: written.
   await writeReview(student.w, conversation, { score: '8', text: '😀'.repeat(500), listing: { folder: folderOf(student), id: 'maths-help' } }, reach)
@@ -274,4 +282,75 @@ test('where the conversation’s host does not answer, no handshake is read now,
   // The read's own error, as reading the conversation gives it: no refusal is made up for it.
   await assert.rejects(writeReport(student.w, conversation, {}, reach), (err: unknown) => err instanceof TypeError && err.message === `${h2} does not answer`)
   assert.equal(writes(sent).length, before, 'nothing written')
+})
+
+test('the subject is the other member of the conversation read now: one conversation’s key with another’s members is refused, nothing written', async () => {
+  const { reach, sent } = reachOf()
+  const student = await profile(STUDENT)
+  const tutor = await profile(TUTOR)
+  const other = await profile(TUTOR)
+  const withTutor = await deal(student, tutor, reach)
+  const withOther = await deal(student, other, reach)
+  const before = writes(sent).length
+  const mixed: Conversation = { ...withTutor, members: withOther.members }
+  await assert.rejects(writeReview(student.w, mixed, { score: '2' }, reach), refused('its key reads a conversation with other members than the ones given'))
+  await assert.rejects(writeReport(student.w, mixed, {}, reach), refused('its key reads a conversation with other members than the ones given'))
+  assert.equal(writes(sent).length, before)
+})
+
+test('a read of their proofs that failed is not "no proof": nothing is written, and the refusal says so', async () => {
+  const { reach, sent } = reachOf()
+  const student = await profile(STUDENT)
+  const tutor = await profile(TUTOR)
+  const conversation = await deal(student, tutor, reach)
+  // The conversation and the tutor's entry read; the tutor's proofs, asked for by path, do not.
+  const proofsDown: Reach = {
+    fetch: (input, init) => {
+      const body = typeof init?.body === 'string' ? init.body : ''
+      return body.includes(folderOf(tutor)) && body.includes(`"${VERIFICATION}"`) ? Promise.reject(new TypeError('the proofs do not answer')) : reach.fetch!(input, init)
+    },
+  }
+  const before = writes(sent).length
+  await assert.rejects(writeReview(student.w, conversation, { score: '9' }, proofsDown), refused('their folder could not be read now, so whether a proof names them is not known'))
+  assert.equal(writes(sent).length, before)
+  assert.ok(sent.some((r) => r.path === '/v1/folder'), 'the conversation was read: only the proofs failed')
+})
+
+test('a review needs both labels to be roles the shapes hold in that market: a role the shapes do not hold is refused, and a report about it written', async () => {
+  const { reach } = reachOf()
+  const student = await profile(STUDENT)
+  const retired = await profile('tutoring/retired')
+  const conversation = await deal(student, retired, reach)
+  await assert.rejects(
+    writeReview(student.w, conversation, { score: '7' }, reach),
+    refused("the other profile's label does not fit (retired is not a role in tutoring: its roles are tutor, student)"),
+  )
+  assert.deepEqual((await writeReport(student.w, conversation, { text: 'Not a tutor.' }, reach)).subject, { folder: folderOf(retired) })
+})
+
+test('what the caller gave is copied before anything is read: a listing changed after the call is not what is written', async () => {
+  const { reach } = reachOf()
+  const student = await profile(STUDENT)
+  const tutor = await profile(TUTOR)
+  const third = await profile(TUTOR)
+  const conversation = await deal(student, tutor, reach)
+  const listing = { folder: folderOf(student), id: 'maths-help' }
+  const fields = { score: '8', text: 'Clear.', listing }
+  const writing = writeReview(student.w, conversation, fields, reach)
+  listing.folder = folderOf(third)
+  fields.text = 'Changed.'
+  await writing
+  const [review] = (await readFeedback(student.seed, STUDENT, [h1], reach)).reviews
+  assert.deepEqual([(review!.body as { listing: unknown }).listing, (review!.body as { text: unknown }).text], [{ folder: folderOf(student), id: 'maths-help' }, 'Clear.'])
+})
+
+test('removing what is not there sends nothing; the Profiles folder holds none to remove', async () => {
+  const { reach, sent } = reachOf()
+  const student = await profile(STUDENT)
+  const tutor = await profile(TUTOR)
+  const before = writes(sent).length
+  const removed = await removeFeedback(student.seed, student.w.credits, STUDENT, 'review', folderOf(tutor), [h1], reach)
+  assert.deepEqual([removed.entries, writes(sent).length], [[], before])
+  await assert.rejects(removeFeedback(student.seed, student.w.credits, '', 'report', folderOf(tutor), [h1], reach), refused('the Profiles folder holds no report'))
+  assert.equal(writes(sent).length, before)
 })

@@ -1324,7 +1324,7 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(none.at(-1), 'ERROR FeedbackRefused: This is not written: no handshake from them holds, and a review without one would not count.')
     assert.equal(entryWrites(), writesBefore, 'nothing written')
 
-    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '7', 'three for the conversation the seller started, none for the rest')
+    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '5', 'three for the conversation the seller started, none for the rest')
     const creditsKept = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('forest-test/credits/')).map((k) => localStorage.getItem(k)!))
     assert.equal(creditsKept.length, 1, 'one text, for the seed in use')
     assert.match(creditsKept[0]!, /^[A-Za-z0-9_-]+$/, 'locked')
