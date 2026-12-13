@@ -19,7 +19,9 @@ import { base58, base64urlnopad as b64u } from '@scure/base'
 const at = (path: string) => new URL(`../services/host/${path}`, import.meta.url)
 if (!existsSync(at('src/host.ts'))) throw new Error('the host is not here: run ./services.sh first')
 
-type Host = { origin: string; listen(): Promise<string>; close(): Promise<void> }
+/** The host's own store, what a test reaches of it: a folder's balance, and taking from it. */
+type Store = { balance(holder: { folder: string }): number; take(holder: { folder: string }, millionths: number): boolean }
+type Host = { origin: string; store: Store; listen(): Promise<string>; close(): Promise<void> }
 type Writer = { folder: string; id: string; key: Awaited<ReturnType<typeof accessKey>> }
 type Client = {
   serviceAt(origin: string): Promise<object | null>
@@ -66,7 +68,7 @@ function sponsorOf() {
 /**
  * Hosts that charge, on loopback, taking one sponsor's tickets: their origins, credits into a
  * folder's balance at each, that sponsor's ticket for a reference, pieces of one, pieces spent into a
- * conversation's balance at one, as any app may, and stopping them.
+ * conversation's balance at one, as any app may, a folder's balance emptied, and stopping them.
  */
 export type Hosts = {
   origins: string[]
@@ -76,6 +78,8 @@ export type Hosts = {
   ticket(origin: string, reference: string, credits: number): string
   pieces(origin: string, count: number): Promise<string[]>
   spend(origin: string, address: string, pieces: string[]): Promise<void>
+  /** A folder's balance at each host, or those given, taken down to nothing, as if spent: in the host's own store. */
+  empty(folder: string, at?: readonly string[]): void
   stop(): Promise<void>
 }
 
@@ -132,6 +136,9 @@ export async function startHosts(count: number, sponsors: readonly string[] = []
     },
     async spend(origin, address, pieces) {
       await client.spendInto(origin, { conversation: address }, pieces)
+    },
+    empty(folder, at = hosts.map((h) => h.origin)) {
+      for (const host of hosts.filter((h) => at.includes(h.origin))) host.store.take({ folder }, host.store.balance({ folder }))
     },
     async stop() {
       await Promise.all(hosts.map((h) => h.close()))

@@ -6,8 +6,9 @@
 // and starts the Profiles folder at those hosts with its gift; then the ID check (id-check.ts), paid
 // at Stripe, whose gift goes into that folder; then credits (credits.ts), which buys pieces and
 // starts a market profile at those hosts; then the verified profile (verified.ts), which makes a
-// profile's verification proofs and keeps them in its folder, and reads any folder's back; then the
-// other checks. Getting in and the other checks write to no host; they read GET / of the hosts in
+// profile's verification proofs and keeps them in its folder, and reads any folder's back; then
+// listings (listings.ts), which post, change, list and remove a market profile's listings at those
+// hosts; then the other checks. Getting in and the other checks write to no host; they read GET / of the hosts in
 // hosts.ts, and a backup passkey's folder there. The page keeps the ids of the passkeys used here
 // and their kinds, which are not secret: asking names those, and making excludes them; for the first
 // run and the ID check, what each keeps between its steps (kept.ts, id-kept.ts), what a finished
@@ -28,6 +29,7 @@ import { idCheck } from './id-check.ts'
 import { idKept } from './id-kept.ts'
 import { kept } from './kept.ts'
 import { known } from './known.ts'
+import { listingsPart } from './listings.ts'
 import { $, button } from './steps.ts'
 import { verifiedProfile } from './verified.ts'
 
@@ -125,12 +127,14 @@ button('host', 'host-out', async (steps) => {
   }
 })
 
-/** The first run and the ID check, told when the passkey in use changes, so each says whether it uses another; and credits. */
+/** The first run and the ID check, told when the passkey in use changes, so each says whether it uses another; credits; and listings. */
 const seeds = { current: way.current, withSeed: <T>(k: Known | null, action: (seed: Uint8Array) => Promise<T>) => withSeed(action, k) }
 const run = firstRun(seeds)
 const id = idCheck(seeds)
 creditsPart(seeds)
 
 verifiedProfile({ withSeed: (action) => withSeed(action) })
+
+listingsPart(seeds)
 
 void about()

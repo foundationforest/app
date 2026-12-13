@@ -34,6 +34,7 @@ import {
   type Offer,
   type Speaker,
   balanceOf,
+  giveHandshake,
   keepSignatures,
   makeVerificationProofs,
   readConversation,
@@ -277,6 +278,11 @@ test('a conversation with news stays listed until it is read; read_conversation 
     'only what was unread',
   )
   assert.equal(again.earlier, 1)
+
+  // A handshake: only named, whether it holds or not.
+  await giveHandshake(bea, conversation, { text: 'Deal' }, {}, reachOf().reach)
+  const deal = (await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })).messages.at(-1)!
+  assert.deepEqual(deal, { number: deal.number, from: 'the other', time: deal.time, text: 'Deal', also: 'a handshake: open the Forest app to see it', new: true })
 
   // Names it does not know, in plain words.
   assert.match(await p.refused('read_conversation', { profile: 'market/ana', conversation: 'nothing1' }), /no conversation named "nothing1": check_messages names them/)

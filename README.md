@@ -7,8 +7,8 @@ it. The inside is a TypeScript library that runs in a browser and in Node, on th
 [hosts](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/hosts/README.md),
 [verifiers](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/verifiers/README.md)
 and [conversations](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/conversations/README.md)
-packages, unchanged, at the commit in `STANDARD`, and on the shapes' check of a message's body,
-`format/shapes.ts` at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md)).
+packages, unchanged, at the commit in `STANDARD`, and on the shapes format's own code,
+`format/shapes.ts`, with the shapes' files, at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md)).
 For now app.forest.foundation shows one line, "Forest is being rebuilt for launch.", a test page at
 `/test` (The test page), a bare page that connects an AI app, at `/test/connect`, and a page that
 makes and times every proof on the device, at `/test/proofs` (The proofs page). The connector is in
@@ -16,9 +16,10 @@ makes and times every proof on the device, at `/test/proofs` (The proofs page). 
 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
 folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
-by the shapes format, credits, and connecting an AI app through the connector, which lists the
-profiles shared with it and reads and answers their messages. Later parts add the other proofs, the
-connector's other tools and the screens.
+by the shapes format and handshakes in them, proofs made for one reader in a message and checked by
+that reader, credits, a market profile's listings, and connecting an AI app through the connector,
+which lists the profiles shared with it and reads and answers their messages. Later parts add the
+other proofs, the connector's other tools and the screens.
 
 ## Getting in
 
@@ -110,8 +111,12 @@ writes, closes and starts it again with the standards' own functions, unchanged:
 - **Write, replace, delete:** entries signed with the app's key, plain or locked with the present
   folder key, in one request to every host the folder names. Each is dated later than the entry it
   replaces, so a slow clock never makes a write lose, and no earlier than the start, before which
-  nothing counts. No host taking them is an error, `NotTaken`. A write goes on when a host the
-  folder names does not answer, and gives back the hosts it could not read (Limits).
+  nothing counts. A plain entry may name files beside its body, the standard's (`fileOf`): each is
+  sent once the entry is taken, to the hosts that took it (the standard's `upload`); a locked entry
+  names none here. A change every host the folder names already holds as it is, the same body and
+  files, or a delete, is not sent again, so a write tried again after its answer was lost sends
+  nothing twice. No host taking the entries, or a file, is an error, `NotTaken`. A write goes on when
+  a host the folder names does not answer, and gives back the hosts it could not read (Limits).
 - **End a handed key:** one profile entry that ends it and lists the next spare, so a spare is
   always listed for the next AI app. The standard's `endKey` moves the
   folder key and the knock key on if the ended key held them, and gives every live key its note
@@ -433,9 +438,9 @@ The verification proof). Until the app makes them, no profile is verified to any
 - **The setup is fetched when first needed:** the verification setup's two files, 6.1 MB, from the
   address the caller gives (`inside/setups.ts`, the app's own `/setups/`), through the caller's
   reach, once a proof must be made, and once a call; their bytes are handed to the worker.
-- **Runs take turns:** in one page or process always, in a queue of the inside's own, and across a
-  device's tabs where the browser has `navigator.locks`. A call made while another runs waits for
-  it, then finds what it kept.
+- **Runs take turns,** and checks with them: in one page or process always, in a queue of the
+  inside's own, and across a device's tabs where the browser has `navigator.locks`. A call made while
+  another runs waits for it, then finds what it kept.
 
 **The caller's rules.**
 
@@ -444,6 +449,51 @@ The verification proof). Until the app makes them, no profile is verified to any
    memory for as long as it proves.
 2. The caller keeps the mark where it outlives the page, in the browser's local storage, and hands
    it in (`Mark`, What a device keeps). The inside sets and clears it; the caller only keeps it.
+
+## Proofs for one reader
+
+A profile's folder shows that it is verified (Proofs). Some things are shown to one person only: a
+name, to connect, or a check the folder does not show. Those travel in a message's body as the
+shapes format names them, `verificationProof` or `factsProof` ([Messages](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#messages)),
+each made on the device for the reader's folder id at one time by the standard's
+`verificationProofFor` and `factsProof` ([verifiers](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/verifiers/README.md),
+The verification proof and The facts proof). What a call makes is a message's body as it is:
+written with `writeMessage`, it reads back in the message's `unchecked` part (Conversations,
+Bodies).
+
+- **What is made** (`makeVerificationProofFor`, `makeFactsProofFor`), for one profile, by its
+  label, for the reader's folder id, from the first signature by the verifier key the caller names
+  kept in the Profiles folder (`keptSignatures`), by its path. A facts proof shows up to eight facts,
+  each a name and a value, and is made from the first whose facts list holds them all: a signature
+  whose list is missing or lacks a fact asked is passed over. Its time is the device's clock's when
+  proving starts, unless the caller gives one.
+- **Refused before the setup is fetched,** the mark untouched: a reader that is not a folder id; a
+  time that is not whole milliseconds from 0 up, the clock's too, read just before proving; no
+  signature by that key kept (`NoSignature`); for a facts proof, none kept with its facts list
+  (`NoFactsList`), as one fetched from what the verifier holds has none, no list that holds every
+  fact asked, or more than eight facts; and the Profiles folder, which has no profile id.
+- **Made as a profile's proofs are:** the same threads rule and mark, in the same turns, and in a
+  browser in the same worker (Proofs), from the setup the caller gives, the verification setup or
+  the facts setup, fetched once a call, once the signature is found.
+- **Checked from one message, when a screen or a flow asks** (`checkMessageProofs`), never on every
+  read: anyone could send proofs to burn the reader's device. Only in a conversation of exactly two
+  members, and only a message the other member wrote, from that member's folder and the label its
+  profile entry states, as the read gives them; otherwise nothing is checked. Each proof is checked
+  by the standard's own check (`checkVerificationProofFor`, `checkFactsProof`) for the reader's
+  folder id, on one thread, in its turn with every other run and check. A field that is not a proof
+  object does not hold.
+- **Held to the host's time,** by the app's own rule, following the format page's
+  [Advice](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#advice): a proof's time is its maker's word, so a reader takes one no older than the
+  host's time of its message less ten minutes, the standard's `oldest`, and no later than ten minutes
+  after it, which the standard's check passes (`LEEWAY`, 600,000 ms).
+- **What a check gives,** for each proof in the message, the verification proof first: that it
+  holds, with the verifier key it is under, the name the reader knows that key's verifier by
+  (`Trusted`, as in Proofs), the profile id it is from, its time and the facts it shows; or why not
+  (`NotHeld`): not a conversation of two, not the other member's message, a folder that states no
+  label, a version this app does not know (named, and not a yes), made for another reader, too old,
+  too late, refused by the standard's check, or a key the reader does not trust (named). Another
+  reader and too old are read from the proof's own `to` and `time`, only where they are of the right
+  type, and only once the check has said no.
 
 ## Conversations
 
@@ -522,12 +572,36 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
 checked by the format's own `checkMessage`. Writing, a body that does not fit, holds a field the
 format does not name, or holds nothing, is refused (`BodyRefused`, saying why) before anything is
 read, sent or paid; a field set to undefined is left out. Reading, each field is checked on its own,
-and a message gives three parts: `shown`, its text, place and listing, a listing only as where it is
-(`{ folder, id }`, not read); `unchecked`, its connect, handshake and proofs exactly as sent, for
-the functions that will check them, never for a screen; and `skipped`, the names of the rest, for a
-notice that a newer app may show more, never as the writer's words. A check that throws skips its
-field, and a handshake past 4,096 characters is skipped unread, so one bad field never breaks a
-conversation.
+and a message gives four parts: `shown`, its text, place and listing, a listing only as where it is
+(`{ folder, id }`, not read); `unchecked`, its connect and proofs exactly as sent, for the
+functions that will check them, never for a screen; `handshake`, checked (Handshakes); and
+`skipped`, the names of the rest, for a notice that a newer app may show more, never as the
+writer's words. A check that throws skips its field, and a handshake past 4,096 characters is
+skipped unread, so one bad field never breaks a conversation.
+
+**Handshakes.** A handshake is a profile's signed word that it deals with another
+([The handshake](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#the-handshake)):
+a review or a report of the giver carries it. Our index will count a review or a report only with
+one: decided, not built, as it counts none yet. `giveHandshake` gives one to the other member of a
+conversation, in a message, with text or without: signed by the access key in use, for the other
+member's folder. Giving needs `write` in the folder and `write-conversations` in its conversations,
+both checked on this profile's entry as last read (`NoRight` otherwise, before anything is sent).
+
+- **Reading checks each one received** as an index will
+  ([What each index checks](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#what-each-index-checks)):
+  in a message the other member wrote, given by that writer, for this profile's folder; signed by a
+  key the giver's profile entry lists with `write`, dated at or before that key's end, not before
+  the folder's start and at most ten minutes past this clock, as an entry that key signed would
+  count; and its signature checks. The giver's entry is the one read now, never a copy kept: where
+  the folder is deleted, or could not be read now, the handshake does not hold, though the message
+  still reads from the copy kept. A message gives it as `handshake`: `{ holds: true, handshake,
+  time }`, its bytes as sent, or `{ holds: false, why }`. One this profile gave reads as
+  `{ holds: false, why: "this profile gave it" }`.
+- **Not checked here:** whether the two profiles are in one market, which a review needs and a
+  report does not. That check comes with reviews.
+- **The one to use** (`newestHandshake`): the handshake of the last message, in the conversation's
+  order, whose handshake holds, for the review or report that will carry it; not by its own date,
+  which is the giver's word. Null where none holds.
 
 **Pieces.** Our host charges for both halves of a conversation: a knock with one piece, an item from
 its conversation's balance, which pieces fill. The inside pays through the host's own client
@@ -564,8 +638,8 @@ Its limits:
 - **A key's end is its owner's clock and a message's time is the conversation host's:** around the
   end, the host's clock decides which side a message falls.
 - **A folder closed and started again still lists its earlier knocks,** and its new keys open them.
-- **`writeMessage` trusts the conversation as last read:** a key ended since can still send what will
-  not count.
+- **`writeMessage` and `giveHandshake` trust the conversation as last read:** a key ended since can
+  still send what will not count.
 - **A conversation is read whole at each read,** and `readConversations` opens every knock.
 - **Of knocks under one id, the first listed is the one opened:** with two hosts, a broken knock at
   one can hide a good one at the other.
@@ -578,8 +652,10 @@ Its limits:
 - **News is asked for:** our host's pushes, which wake an app, are a later part.
 - **The fields this app knows are the format's at `SHAPES`:** a field added to the format later is
   skipped, and named, until the pin moves.
-- **A handshake or a proof read is only shaped right:** `checkMessage` reads a handshake's form and
-  a proof's version, no signature, so each stays `unchecked`: nothing checks or acts on one yet.
+- **The read does not check a message's proofs:** they stay `unchecked`, and `checkMessageProofs`
+  checks one message's when a screen or a flow asks (Proofs for one reader).
+- **A handshake lives only in its conversation:** nothing keeps it in a folder, so with the
+  conversation's host gone there is none to find.
 - **A start, a write and a knock again send to every host the other member's entry names,** and a
   followed host is read: none is checked to lead to a public address, as the standard asks of a
   server, so the connector's reads all go through its guard (`connector/guard.ts`).
@@ -635,7 +711,8 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   up, and started again with the same start. At our host that is 2 pieces, 0.1 credits, for a first
   profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
   is given back as it is; one not yet started starts from what the first try funded. A closed folder
-  is `AlreadyStarted`: it is started again, not started.
+  is `AlreadyStarted`: it is started again, not started. A listing's write is funded by the same
+  code (`fundRefused`, `inside/funding.ts`; Listings).
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
@@ -654,6 +731,41 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
 
 At each start the caller redeems the packs (`redeemPacks`), then refills each host's stock
 (`refillStock`), which buys only when it is due.
+
+## Listings
+
+A market profile posts listings: each an offer or a request, as its role's `listings` says, an entry
+at `listing/<id>` in the profile's own folder holding what its market's shape asks
+([What entries hold](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#what-entries-hold)). The shapes come with the
+app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lists and markets into
+`format/files.json`, and the inside reads them with the format's own `fromFiles`
+(`inside/markets.ts`). Nothing is fetched while the app runs.
+
+- **What to ask** (`listingFields`): a role's fields in order, as the format's `ask` gives them, each
+  with its name and type, the format's own label, question, hint and choices, and `takes`, how an
+  answer is written. `marketLabels` gives every `<market>/<role>` the directory names. The inside
+  adds no words of its own.
+- **Writing** (`writeListing`): only in a started market profile. The listing's body, and the files
+  its photos name, are checked with the format's `checkEntry` before anything is sent; what it
+  refuses is `ListingRefused`, in the format's words. The Profiles folder, People and a label the
+  directory does not name are refused the same way. Then the entry is written with the app's key,
+  its photos as files beside it (The folders, Write), paid from the folder's balance. Only where a
+  host refuses it for lack of credits is the folder funded there, from the stock, with the pieces the
+  write's price needs at the host's rates for entries and files, rounded up, and sent again: the
+  code that funds a market profile's start (Credits). Its id is random (`newListingId`, 16 bytes as
+  hex), made by the caller and kept before the first try, so a write tried again after its answer was
+  lost is the same listing, and pays once.
+- **Changing** a listing writes its id again; **removing** one writes a delete at its path
+  (`removeListing`), free over a live entry at our host. Removing it again sends nothing.
+- **Reading** (`readListings`): a profile's own listings from its folder, the newest first, each
+  checked with `checkEntry` again. One that does not fit is given with why, never left out; a locked
+  one does not fit, since a listing is public. A removed one is not given. A photo is read by its
+  hash (`listingFile`), its bytes checked against it.
+- **One profile at a time** (Writing rules): each write is a step of its own, run whole before the
+  next.
+
+Not built yet: the real form and its wording, search and other people's listings, and reviews. The
+connector has no tool that posts one.
 
 ## Connecting an AI app
 
@@ -858,6 +970,19 @@ for up to a year, as long as it chooses to (The proofs page).
   once per number, and the inside redeems none at a host the caller does not name.
 - **A signature fetched from what the verifier holds has no facts list:** it backs a verification
   proof, never a facts proof. The list comes only with the answer that signed it, within its hour.
+- **No verifier says which of its facts is a name:** its `GET /` names each key's facts, not which
+  is a person's name, so a check gives every fact as it is, and a screen that shows a name has to
+  know the verifier's names for its facts (the Forest verifier's ID and strong keys list
+  `full_name`, `first_name` and `last_name`; its face key, none). They are to be a setting beside
+  each trusted verifier key, with the connect flow.
+- **A device clock more than ten minutes off makes proofs every reader refuses.**
+- **The time rule rests on the host's word for when a message came,** so a host that lies about it
+  can make an old proof read as fresh. Our host is the only one today.
+- **A proof is checked against the writer's profile entry as the read gives it,** a kept copy
+  included, so it still reads as shown after the writer deleted their folder: it says what was
+  shown then.
+- **No browser test makes or checks a proof for one reader:** they run in the worker a profile's
+  proofs run in, which the test page drives, but no page calls them yet.
 - **For a gift's hour, whoever runs both the verifier and the host can tie the Profiles folder to a
   check** (the verifier's Limits).
 - **The host's client is written against services' own pin of the standards** and runs here on
@@ -900,7 +1025,7 @@ https://forest.foundation, and runs no script.
 The test page, `test/index.html`, at `/test`, is one bare page for a phone, and asks not to be
 indexed. Its first line says that Forest is being rebuilt and that this is a test page. It reads
 top to bottom in the order to do things: the passkey, then the first run, then the ID check, then
-credits, then a verified profile, then other checks.
+credits, then a verified profile, then listings, then other checks.
 
 **The passkey** (`test-page/getting-in.ts`) has two buttons, in the words the real Start will use.
 "I already use Forest" asks for the passkeys this device used. Knowing none, or when those did not
@@ -1024,7 +1149,17 @@ label. Start here sends none, so a host refuses it; Start says where to go when 
 and Make when the folder is not started. The signatures it proves from are those the first run
 kept.
 
-**Other checks**, below the verified profile, write to no host: the first of the 24 words, the keys
+**Listings** (`test-page/listings.ts`), bare: a market profile picked from the labels the shapes
+name, started under Credits, above, with the same label; the fields its market asks of that role as
+plain inputs, in the format's order, each under the format's question with its `takes` as the
+placeholder: a choice a select, a photo a file input, a text, a link and a number as typed, and a
+price, a place, a date or a list of texts typed as JSON. An input left empty leaves its field out.
+Post writes the listing under the id in its box, a new one when the box is empty, so posting again
+changes it; List reads the profile's listings, each with whether it fits and why not, and each
+photo read back by its hash; Remove writes a delete at the id. Posting and removing write to the
+host, funded from the stock where the host asks. Nothing of it is kept on the device.
+
+**Other checks**, below the listings, write to no host: the first of the 24 words, the keys
 for a label with each step timed, a signed profile entry and a locked entry built and checked in the page,
 and `GET /` of the hosts.
 
@@ -1136,28 +1271,31 @@ Node 24.
 ```
 ./standard.sh                  # the standards' keys, hosts, verifiers and conversations at
                                # STANDARD, into standard/, built; the host's client from services
-                               # at SERVICES, into host/; the shapes' check at SHAPES, into
-                               # format/
+                               # at SERVICES, into host/; the shapes' code and files at
+                               # SHAPES, into format/
 ./services.sh                  # the host and the verifier from services at SERVICES, into
                                # services/, for the tests
 npm ci
 npx playwright install chromium
 npm run check                  # the types
 npm test                       # node:test: getting in, the hold, the keys, the deploy settings,
-                               # the folders, the list, the backup and conversations against the
-                               # host on loopback, with its pieces, credits there, its packs
-                               # paid at its Stripe stand-in, the checks against the
-                               # verifier, with its own stand-ins, beside it, a profile's
-                               # verification proofs made, kept and checked there, and the
-                               # connector with a stand-in AI app, its message tools, and its
-                               # guard
+                               # the folders, the list, the backup and conversations, with their
+                               # handshakes, against the host on loopback, with its pieces, credits
+                               # there, its packs paid at its Stripe stand-in, the checks against
+                               # the verifier, with its own stand-ins, beside it, a profile's
+                               # verification proofs made, kept and checked there, proofs for one
+                               # reader made, sent in a message and checked by that reader, a
+                               # market profile's listings posted, funded, read and removed
+                               # there, and the connector with a stand-in AI app, its message
+                               # tools, and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
                                # host's client against the host on loopback, the first run
                                # and the ID check against the verifier and the host there, with
                                # the verifier's stand-in for Stripe, and its credits, a pack
-                               # paid on Stripe's page answered here, a profile's proofs made
+                               # paid on Stripe's page answered here, a listing posted with a
+                               # photo, changed and removed, a profile's proofs made
                                # in the inside's worker and read back, each proof made and
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to

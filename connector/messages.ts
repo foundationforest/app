@@ -137,7 +137,7 @@ function readUpTo(seen: Seen, me: Speaker, at: number | null): number {
 
 /** What a message's other fields are, by name only: what the AI cannot see here. */
 function alsoIn(m: Message): string | undefined {
-  const named = [m.shown.listing && 'a listing', m.unchecked.handshake && 'a handshake', m.unchecked.connect && 'a connect', (m.unchecked.verificationProof || m.unchecked.factsProof) && 'a proof'].filter((n): n is string => !!n)
+  const named = [m.shown.listing && 'a listing', m.handshake && 'a handshake', m.unchecked.connect && 'a connect', (m.unchecked.verificationProof || m.unchecked.factsProof) && 'a proof'].filter((n): n is string => !!n)
   if (!named.length) return undefined
   const list = named.length === 1 ? named[0] : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`
   return `${list}: open the Forest app to see ${named.length === 1 ? 'it' : 'them'}`

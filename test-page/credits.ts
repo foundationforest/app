@@ -32,7 +32,7 @@ const NAME_TEXT = 'forest-test/credits-name'
 const turns = takingTurns()
 
 /** Where the credits part's locked text is kept for `seed`: localStorage, under a name made from the seed, each change in its turn. */
-async function keeperOf(seed: Uint8Array): Promise<Keeper> {
+export async function keeperOf(seed: Uint8Array): Promise<Keeper> {
   const at = `forest-test/credits/${base64urlnopad.encode(await hkdf(seed, NAME_TEXT, 16))}`
   const locks = globalThis.navigator?.locks
   return {

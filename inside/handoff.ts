@@ -45,7 +45,7 @@ export const isRowId = (text: unknown): text is string => isHex(text, ROW_ID_BYT
 export const isRowSize = (bytes: number): boolean => bytes >= ROW_PAGE && bytes <= MAX_ROW_BYTES && bytes % ROW_PAGE === 0
 
 /** Whether `text` is a folder id: 32 bytes in base58, in its one spelling. */
-function isFolderId(text: unknown): boolean {
+export function isFolderId(text: unknown): text is string {
   if (typeof text !== 'string') return false
   try {
     const bytes = base58.decode(text)

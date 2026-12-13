@@ -279,9 +279,10 @@ no token, a row no call used for 90 days, and every request past its time.
 - **Each call that checks a member reads the verifier,** and keeps its keys only for that call. One
   that does not answer fails the call, in plain words, and nothing is missed. A member's proofs are
   read at the conversation's host and the profile's own, and each is checked, a trusted key's or not.
-- **Checking a proof builds snarkjs's curve, and its threads,** at each call that checks one; they
-  end when the call's checks end. Checks on one thread wait for the one before them until the curve
-  is built, as two building it at once would leave one's threads running (`../inside/prover.ts`).
+- **Proof checks take turns across the whole connector** (`inTurn`, `../inside/proving.ts`): one
+  member is checked at a time, for every connection, each turn building snarkjs's curve and its
+  threads and ending them. A call's 20 seconds bound only its reads, so with many calls at once, one
+  can wait its turn past them.
 
 ### What a host can see
 
