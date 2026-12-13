@@ -1,7 +1,7 @@
 // What the browser test runs on both sides, in Node and in Chromium (harness.ts), so the two can be
 // compared: a profile's keys and words for a seed, entries made on one side and checked on the
-// other, and message bodies checked and read by the shapes package, which the harness's bundle
-// carries. Values that hold a secret are compared by their SHA-256, never printed.
+// other, and message bodies checked and read by the shapes' check (format/shapes.ts), which the
+// harness's bundle carries. Values that hold a secret are compared by their SHA-256, never printed.
 
 import { signText } from '@foundationforest/conversations'
 import { type Body as Json, checkProfileSignature, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
@@ -55,8 +55,8 @@ export async function entriesChecked(seedHex: string, label: string, start: numb
 }
 
 /**
- * Message bodies as the inside writes and reads them, by the shapes package: why each body to send is
- * refused, or null where it fits; and what each body read shows, and the names it skips. The first
+ * Message bodies as the inside writes and reads them, by the shapes' check: why each body to send is
+ * refused, or null where it fits; and each body read in its three parts. The first
  * holds every field the format names, a handshake among them, given by one profile of the seed to another.
  */
 export async function bodies(seedHex: string, time: number) {

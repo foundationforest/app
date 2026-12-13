@@ -1,11 +1,13 @@
 This repo is `app`: the Forest app, a web app at https://app.forest.foundation, with its connector,
 being rebuilt as one product on the new standards (github.com/foundationforest/standards, at the
-commit in `STANDARD`, fetched by `./standard.sh`). For now the address serves a test page.
+commit in `STANDARD`) and the shapes' format of a message's body (github.com/foundationforest/shapes,
+at the commit in `SHAPES`), both fetched by `./standard.sh`. For now the address serves a test page.
 
 ## Before any task
 
 Read `README.md`, then the standards at the commit in `STANDARD`: `README.md`, `keys/README.md` and
-`hosts/README.md` whole, and of `conversations/README.md` only "What it is".
+`hosts/README.md` whole, and of `conversations/README.md` only "What it is". For a task on message
+bodies, the shapes at the commit in `SHAPES`: of `format/README.md`, "Messages".
 
 ## How to work
 
@@ -19,7 +21,7 @@ Read `README.md`, then the standards at the commit in `STANDARD`: `README.md`, `
   what.
 - Small modules, one job each.
 - Keep `README.md` true; each pull request lists the README lines not yet true.
-- Tests, after `./standard.sh`, `./shapes.sh`, `./services.sh` and `npm ci`, on Node 24: `npm run check`, `npm test` and `npm run
+- Tests, after `./standard.sh`, `./services.sh` and `npm ci`, on Node 24: `npm run check`, `npm test` and `npm run
   test:browser`. CI runs them (`.github/workflows/checks.yml`); a skipped test fails.
 - The app's design lives in Forest's design system in Claude, outside this repo; each task brings
   the part it needs.
