@@ -133,8 +133,9 @@ export function peoplePart({ current, withSeed }: Seeds): void {
   step('people-remove', (steps) =>
     withKeeper(async (seed, keeper) => {
       const other = otherFolder()
-      const removed = await steps.time('remove your connection: a delete at its path', () => removeConnection(seed, keeper, other, HOSTS))
-      steps.say(`removed: ${connectionPath(other)}${removed.entries.length ? '' : ', which was removed already'}`)
+      const { conversations } = await conversationsOf(steps, seed)
+      const removed = await steps.time('remove your connection: a delete at its path, dated after every ask read', () => removeConnection(seed, keeper, conversations, other, HOSTS))
+      steps.say(`removed: ${connectionPath(other)}${removed.entries.length ? '' : ', which was not there: nothing sent'}`)
       steps.say(fundedLine(removed))
       steps.say('they are told nothing')
     }),

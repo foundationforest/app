@@ -1889,7 +1889,9 @@ test('People, two people each on a device of their own: each starts People; one 
     // Ada removes hers: a delete at its path. Bea is told nothing: hers stays, and Ada no longer holds one.
     const removed = await runStep(ada.page, 'people-remove')
     assert.deepEqual([lineOf(removed, 'removed: '), removed.includes('they are told nothing')], [connectionPath(beaFolder), true])
-    assert.equal(lineOf(await runStep(ada.page, 'people-remove'), 'removed: '), `${connectionPath(beaFolder)}, which was removed already`)
+    writes = entriesSent()
+    assert.equal(lineOf(await runStep(ada.page, 'people-remove'), 'removed: '), `${connectionPath(beaFolder)}, which was not there: nothing sent`)
+    assert.equal(entriesSent(), writes, 'nothing sent to remove what is not there')
     const adaAfter = await runStep(ada.page, 'people-asks')
     assert.equal(lineOf(adaAfter, `${beaFolder}: `), 'removed')
     assert.match(lineOf(adaAfter, '  removed by you at ')!, /^\d{4}-\d\d-\d\dT[\d:.]+Z$/)

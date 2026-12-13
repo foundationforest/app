@@ -6,9 +6,12 @@
 // verifier, a face-only ask its words with no mark, and a name proof made for someone else no mark.
 // Both asked: each writes its own connection, naming the other by profile id when their folder shows
 // one under a trusted key, by folder when not, and by profile id once it does. Removing: a delete,
-// the other told nothing; after it an old ask brings nothing back, and a new one does. Only between
+// the other told nothing; after it an old ask brings nothing back, and a new one does; dated after
+// every ask read, so a slow clock brings none back; sent only over a connection there. A write
+// decides in its own turn, so a removal made while it looked up the subject stands. Only between
 // two People profiles: a market profile neither asks nor is asked, and no one connects with
-// themselves. A write tried again after a lost answer pays once. After each test, every profile
+// themselves, by folder or by profile id. Their connection about me is held only where the format's
+// check takes it. A write tried again after a lost answer pays once. After each test, every profile
 // entry the inside sent through a recorded reach goes through the standard's own checks.
 
 import assert from 'node:assert/strict'
@@ -17,8 +20,8 @@ import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, afterEach, before, test } from 'node:test'
 import { type Body, folderIdOf } from '@foundationforest/hosts'
-import { newSeed, profileId, verifierNumber } from '@foundationforest/keys'
-import { type Fact, type VerifierKey, factsNumber, newFact, signPerson, signaturePath, verifierKey } from '@foundationforest/verifiers'
+import { mainKey, newSeed, profileId, profileIdNumber, verifierNumber } from '@foundationforest/keys'
+import { type Fact, VERIFICATION_PATH, VERIFICATION_VERSION, type VerifierKey, factsNumber, newFact, signPerson, signaturePath, verifierKey } from '@foundationforest/verifiers'
 
 import {
   ConnectRefused,
@@ -53,6 +56,9 @@ import {
   writeEntries,
   writeMessage,
 } from '../inside/index.ts'
+import { shapes } from '../inside/markets.ts'
+import { prove } from '../standard/verifiers/dist/proof.js'
+import { madeForOf, secretNumber, signatureFor, verificationInput } from '../standard/verifiers/dist/verification.js'
 import { type Hosts, startHosts } from './host.ts'
 import { checkEverySent, newMain, reachOf } from './world.ts'
 
@@ -111,7 +117,7 @@ function memoryKeeper(): Keeper {
   return { update: (change) => turn(async () => void (text = (await change(text)) ?? text)) }
 }
 
-type Person = { seed: Uint8Array; keeper: Keeper; folder: string; me: Speaker; pieces(): Promise<number> }
+type Person = { seed: Uint8Array; keeper: Keeper; folder: string; me: Speaker; pieces(): Promise<number>; signature?: ReturnType<typeof signPerson> }
 
 /**
  * A person: their Profiles folder started at the host with credits, a signature by `signed`'s key
@@ -123,16 +129,13 @@ async function person(signed?: { key: { name: string; key: VerifierKey }; list: 
   const profiles = await newMain('', seed)
   await hosts.gift(folderIdOf(profiles.publicKey), 10, [host])
   await startFolder(profiles, '', { hosts: [host] })
-  if (signed) {
-    const { key, list } = signed
-    const signature = signPerson(key.key, { name: key.name, number: await verifierNumber(seed, key.name), facts: factsNumber(list), factList: list })
-    await writeEntries(profiles, [{ path: signaturePath(), body: signature as unknown as Body, locked: true }], [host])
-  }
+  const signature = signed && signPerson(signed.key.key, { name: signed.key.name, number: await verifierNumber(seed, signed.key.name), facts: factsNumber(signed.list), factList: signed.list })
+  if (signature) await writeEntries(profiles, [{ path: signaturePath(), body: signature as unknown as Body, locked: true }], [host])
   const keeper = memoryKeeper()
   await refillStock(seed, keeper, host)
   await startPeople(seed, keeper, [host])
   const me = await peopleSpeaker(seed, [host])
-  return { seed, keeper, folder: me.folder, me, pieces: async () => (await stockAt(seed, keeper, host)).pieces }
+  return { seed, keeper, folder: me.folder, me, pieces: async () => (await stockAt(seed, keeper, host)).pieces, ...(signature && { signature }) }
 }
 
 /** `p`'s People folder showing a verification proof, made from the signature kept in their Profiles folder. */
@@ -168,6 +171,24 @@ const losing = (path: string, nth: number): Reach & { posts: number } => {
   }
   return counted
 }
+
+/** Entries written into `p`'s People folder with its main key, around the inside, funded first. */
+async function writtenInto(p: Person, entries: { path: string; body: unknown }[]): Promise<void> {
+  await hosts.gift(p.folder, 1, [host])
+  await writeEntries(await mainKey(p.seed, PEOPLE), entries.map((e) => ({ path: e.path, body: e.body as Body })), [host])
+}
+
+/** Two new people who have both asked. */
+async function bothAsked(signed?: Parameters<typeof person>[0]): Promise<[Person, Person]> {
+  const [p, q] = [await person(signed), await person()]
+  await ask(p, q)
+  await ask(q, p)
+  return [p, q]
+}
+
+/** The newest ask's host time between `p` and `other`, from `p`'s conversations. */
+const newestAskTime = async (p: Person, other: string) =>
+  Math.max(...(await conversationsOf(p)).filter((c) => c.members.includes(other)).flatMap((c) => c.messages.filter((m) => m.unchecked.connect === true).map((m) => m.time)))
 
 /** A reach that counts every request, and answers none. */
 const counting = () => {
@@ -279,9 +300,9 @@ test('both asked: each writes its own connection, naming the other by profile id
 
 test('after I remove, reading again writes nothing, and a new ask of mine brings it back; the other side is told nothing', async () => {
   const told = (await conversationsOf(bob)).flatMap((c) => c.messages).length
-  const removed = await removeConnection(ada.seed, ada.keeper, bob.folder, [host])
+  const removed = await removeConnection(ada.seed, ada.keeper, await conversationsOf(ada), bob.folder, [host])
   assert.deepEqual(removed.entries.map((e) => [e.fields.path, e.fields.body]), [[connectionPath(bob.folder), undefined]], 'a delete at its path')
-  assert.deepEqual((await removeConnection(ada.seed, ada.keeper, bob.folder, [host])).entries, [], 'removing again writes nothing')
+  assert.deepEqual((await removeConnection(ada.seed, ada.keeper, await conversationsOf(ada), bob.folder, [host])).entries, [], 'removing again writes nothing')
   assert.equal((await conversationsOf(bob)).flatMap((c) => c.messages).length, told, 'no message')
 
   const now = await standing(ada, bob.folder)
@@ -325,8 +346,8 @@ test('no one connects with themselves, nor with what is no folder id: refused be
   await assert.rejects(askToConnect(ada.seed, ada.keeper, { folder: ada.folder, hosts: [host] }, {}, { trusted: TRUSTED, proving: proving('facts') }, [host], reach), refused(/your own People folder/))
   await assert.rejects(connectionWith(ada.seed, seen, ada.folder, [host], reach), refused(/your own/))
   await assert.rejects(writeConnection(ada.seed, ada.keeper, seen, ada.folder, TRUSTED, [host], reach), refused(/your own/))
-  await assert.rejects(removeConnection(ada.seed, ada.keeper, ada.folder, [host], reach), refused(/your own/))
-  await assert.rejects(removeConnection(ada.seed, ada.keeper, 'not-a-folder', [host], reach), refused(/no folder id/))
+  await assert.rejects(removeConnection(ada.seed, ada.keeper, seen, ada.folder, [host], reach), refused(/your own/))
+  await assert.rejects(removeConnection(ada.seed, ada.keeper, seen, 'not-a-folder', [host], reach), refused(/no folder id/))
   assert.equal(reach.asked, 0)
 })
 
@@ -349,4 +370,91 @@ test('a write tried again after a lost answer pays once', async () => {
   assert.deepEqual([again.written?.entries, again.written?.funded], [[], {}], 'held already: nothing sent, nothing funded')
   assert.equal(stocked - (await erin.pieces()), funded, 'paid once')
   assert.equal((await standing(erin, fay.folder)).stands, 'connected')
+})
+
+test('a write paused while it looks up the subject, a removal, the write resumed: it stays removed', async () => {
+  const [gil, hal] = await bothAsked()
+  await write(gil, hal.folder)
+  assert.equal((await standing(gil, hal.folder)).stands, 'connected')
+
+  // Gil's next write stops at its read of Hal's verification proofs, until let go.
+  let paused!: () => void
+  let letGo!: () => void
+  const reached = new Promise<void>((resolve) => (paused = resolve))
+  const released = new Promise<void>((resolve) => (letGo = resolve))
+  const gated: Reach = {
+    fetch: async (input, init) => {
+      const body = typeof init?.body === 'string' ? init.body : ''
+      if (pathOf(input) === '/v1/folder' && body.includes(hal.folder) && body.includes(VERIFICATION_PATH)) {
+        paused()
+        await released
+      }
+      return fetch(input, init)
+    },
+  }
+  const writing = write(gil, hal.folder, gated)
+  await reached
+  const removed = await removeConnection(gil.seed, gil.keeper, await conversationsOf(gil), hal.folder, [host])
+  assert.equal(removed.entries.length, 1, 'removed while the write waits')
+  letGo()
+
+  const resumed = await writing
+  assert.deepEqual([resumed.standing.stands, resumed.written], ['removed', null], 'decided again in its turn: nothing written')
+  const now = await standing(gil, hal.folder)
+  assert.deepEqual([now.stands, now.written, now.removed], ['removed', null, removed.entries[0]!.fields.time])
+})
+
+test('a removal on a clock two minutes slow is dated after every ask read: old asks do not bring it back', async () => {
+  const [ivy, jon] = await bothAsked()
+  const slow: Reach = { now: () => Date.now() - 120_000 }
+  await write(ivy, jon.folder, slow)
+  assert.equal((await standing(ivy, jon.folder)).stands, 'connected')
+
+  const asked = await newestAskTime(ivy, jon.folder)
+  const removed = await removeConnection(ivy.seed, ivy.keeper, await conversationsOf(ivy), jon.folder, [host], slow)
+  assert.ok(removed.entries[0]!.fields.time > asked, 'dated after the newest ask, not by the slow clock')
+  assert.ok(removed.entries[0]!.fields.time > Date.now() - 120_000 + 1_000, 'later than the slow clock')
+
+  const again = await write(ivy, jon.folder, slow)
+  assert.deepEqual([again.standing.stands, again.written], ['removed', null], 'her old ask brings nothing back')
+  const now = await standing(ivy, jon.folder)
+  assert.deepEqual([now.stands, now.mine === null], ['removed', true])
+})
+
+test('no one connects with themselves by profile id either: a folder showing my own People profile id is refused, and nothing is written', async () => {
+  // Kim's proof secret and signature, driven through the circuit for Lee's folder: the library makes
+  // a proof only for the seed's own folder, but the circuit takes any, so Kim, holding a second seed,
+  // could put one there.
+  const [kim, lee] = await bothAsked({ key: ID, list: ADA })
+  const id = await profileId(kim.seed, PEOPLE)
+  const { input, publicNumbers } = verificationInput(await secretNumber(kim.seed), await signatureFor(kim.seed, kim.signature!), PEOPLE, profileIdNumber(id), madeForOf(lee.folder))
+  const proof = await prove(input, publicNumbers, { wasm: FILES['/verification.wasm']!, zkey: FILES['/verification.zkey']! })
+  await writtenInto(lee, [{ path: `${VERIFICATION_PATH}/${ID.key.key}`, body: { name: ID.name, profileId: id, version: VERIFICATION_VERSION, proof } }])
+
+  const { reach, sent } = reachOf()
+  await assert.rejects(write(kim, lee.folder, reach), (err) => err instanceof ConnectRefused && /your own People profile id/.test(err.why))
+  assert.ok(!sent.some((r) => r.path === '/v1/entries'), 'nothing sent')
+  assert.equal((await standing(kim, lee.folder)).written, null)
+})
+
+test('they hold one about me only where their entry passes the format’s check: one with a field the format does not name is not held', async () => {
+  const [mia, ned] = await bothAsked()
+  await writtenInto(ned, [{ path: connectionPath(mia.folder), body: { subject: { folder: mia.folder }, note: 'a field no connection holds' } }])
+  assert.ok(shapes.checkEntry(PEOPLE, 'connection', { subject: { folder: mia.folder }, note: 'x' }), 'the format refuses it')
+  assert.equal((await standing(mia, ned.folder)).held, false)
+
+  await write(ned, mia.folder)
+  assert.equal((await standing(mia, ned.folder)).held, true, 'the one his app writes is')
+})
+
+test('removing what is not there sends nothing and pays nothing: no public delete names a folder never connected', async () => {
+  const [ola, pia] = await bothAsked()
+  const stocked = await ola.pieces()
+  const { reach, sent } = reachOf()
+  const removed = await removeConnection(ola.seed, ola.keeper, await conversationsOf(ola), pia.folder, [host], reach)
+  assert.deepEqual([removed.entries, removed.funded], [[], {}])
+  assert.ok(!sent.some((r) => r.path === '/v1/entries'), 'nothing sent')
+  assert.equal(await ola.pieces(), stocked, 'nothing paid')
+  const now = await standing(ola, pia.folder)
+  assert.deepEqual([now.stands, now.removed], ['both asked', null], 'no removal: her ask still counts')
 })

@@ -6,10 +6,10 @@
 // each app writes its own connection, a public entry at connection/<id> in its People folder, its
 // body the subject alone: the other by the profile id their folder shows, by a verification proof
 // under a key trusted here, or else by their folder. A connection counts when both hold one, which an
-// index checks. Removing is a delete at the same path, and the other side is told nothing. Reading
-// says where two people stand, and writes nothing: the write is a call of its own, made with the
-// seed in hand. A name is checked only when a screen asks. Not inside/connections.ts, which is the AI
-// apps'. See README.md, People.
+// index checks. Removing is a delete at the same path, sent only over one written, and the other side
+// is told nothing. Reading says where two people stand, and writes nothing: the write is a call of
+// its own, made with the seed in hand. A name is checked only when a screen asks. Not
+// inside/connections.ts, which is the AI apps'. See README.md, People.
 
 import { type Entry, folderIdOf, isDelete } from '@foundationforest/hosts'
 import { mainKey, profileId } from '@foundationforest/keys'
@@ -27,7 +27,7 @@ import { shapes } from './markets.ts'
 import { type Proving, type Trusted, readVerificationProofs } from './proofs.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
 import { checkMessageProofs, makeFactsProofFor } from './reader-proofs.ts'
-import type { Reach } from './send.ts'
+import { type Reach, oneAtATime } from './send.ts'
 import { withStock } from './stock.ts'
 
 export { PEOPLE }
@@ -175,6 +175,11 @@ export type Standing = {
   failed: Failed[]
 }
 
+/** The conversations given that are of exactly `me` and `other`, both People profiles as the read gives their entries: the only ones whose asks count. */
+function between(conversations: readonly Opened[], me: string, other: string): Opened[] {
+  return conversations.filter((c) => c.members.length === 2 && c.members.includes(me) && c.members.includes(other) && labelOf(c.profiles.get(me)) === PEOPLE && labelOf(c.profiles.get(other)) === PEOPLE)
+}
+
 /** The newest message by `folder`, in the conversations given, that asks to connect and counts: from a People profile, newer than `after`. */
 function newestAsk(conversations: readonly Opened[], folder: string, after: number): ConnectAsk | null {
   let newest: ConnectAsk | null = null
@@ -199,11 +204,12 @@ function aboutMe(body: unknown, me: string, id: string): boolean {
  * nothing. The asks count only in conversations of exactly the two of them, both People profiles as
  * the read gives their entries, every such conversation together, so two started at once both count:
  * the other's newest, whenever it came; this person's newest after their last removal, which is the
- * delete their People folder holds, so an old ask never brings back a connection they removed. Asks
- * are compared by the host's time of each message, a removal by this device's time of its delete.
- * Whether the other holds one about this person is read from the other's folder, by this person's
- * folder or People profile id. ConnectRefused for their own folder, or one that is no People profile;
- * NotStarted before this person's People folder is.
+ * delete their People folder holds. Asks are compared by the host's time of each message; a removal
+ * is dated after every ask the removing device had read (removeConnection), so none of those counts
+ * again. Whether the other holds one about this person is read from the other's folder: a connection
+ * entry there, not deleted, that the format's checkEntry takes as a connection and that names this
+ * person by their folder or People profile id. ConnectRefused for their own folder, or one that is no
+ * People profile; NotStarted before this person's People folder is.
  */
 export async function connectionWith(seed: Uint8Array, conversations: readonly Opened[], other: string, hosts: readonly string[], reach: Reach = {}): Promise<Standing> {
   const { me, path } = await someoneElse(seed, other)
@@ -216,10 +222,11 @@ export async function connectionWith(seed: Uint8Array, conversations: readonly O
   const current = mine.current.get(path)
   const removed = current && isDelete(current) ? current.fields.time : null
   const written = current && !isDelete(current) ? ((current.fields.body as { subject?: Subject } | undefined)?.subject ?? null) : null
-  const between = conversations.filter((c) => c.members.length === 2 && c.members.includes(me) && c.members.includes(other) && labelOf(c.profiles.get(me)) === PEOPLE && labelOf(c.profiles.get(other)) === PEOPLE)
-  const asked = { mine: newestAsk(between, me, removed ?? -1), theirs: newestAsk(between, other, -1) }
+  const two = between(conversations, me, other)
+  const asked = { mine: newestAsk(two, me, removed ?? -1), theirs: newestAsk(two, other, -1) }
   const id = await profileId(seed, PEOPLE)
-  const held = theirs.profile ? [...theirs.current].some(([p, e]) => p.startsWith(`${CONNECTION}/`) && !isDelete(e) && aboutMe(e.fields.body, me, id)) : theirs.failed.length ? null : false
+  const about = (p: string, e: Entry) => p.startsWith(`${CONNECTION}/`) && !isDelete(e) && shapes.checkEntry(PEOPLE, CONNECTION, e.fields.body) === null && aboutMe(e.fields.body, me, id)
+  const held = theirs.profile ? [...theirs.current].some(([p, e]) => about(p, e)) : theirs.failed.length ? null : false
   const stands: Stands = written ? 'connected' : asked.mine && asked.theirs ? 'both asked' : asked.mine ? 'I asked' : removed !== null ? 'removed' : asked.theirs ? 'they asked' : 'nobody asked'
   return { other, stands, ...asked, written, removed, held, failed: [...mine.failed, ...theirs.failed] }
 }
@@ -241,11 +248,18 @@ export async function theirName(me: { folder: string }, conversation: Pick<Conve
   return null
 }
 
-/** The other named as a subject: by the profile id their folder shows, by a verification proof that checks under a trusted key, the first by its path; else by their folder. ConnectRefused unless their folder states the label people. */
-async function subjectOf(other: string, hosts: readonly string[], trusted: readonly Trusted[], reach: Reach): Promise<Subject> {
+/**
+ * The other named as a subject: by the profile id their folder shows, by a verification proof that
+ * checks under a trusted key, the first by its path; else by their folder. ConnectRefused unless their
+ * folder states the label people, and where the profile id it shows is this person's own People
+ * profile id: a connection is with someone else, by folder or by profile id, and an index refuses
+ * one whose subject is its writer.
+ */
+async function subjectOf(seed: Uint8Array, other: string, hosts: readonly string[], trusted: readonly Trusted[], reach: Reach): Promise<Subject> {
   const read = await readVerificationProofs(other, hosts, trusted, reach)
   if (read.label !== PEOPLE) throw new ConnectRefused('that folder is no People profile')
   const shown = read.proofs.find((p) => p.checks && p.trusted !== null && p.profileId !== undefined)
+  if (shown && shown.profileId === (await profileId(seed, PEOPLE))) throw new ConnectRefused('that folder shows your own People profile id, and a connection is with someone else')
   return shown ? { profileId: shown.profileId! } : { folder: other }
 }
 
@@ -255,8 +269,12 @@ async function subjectOf(other: string, hosts: readonly string[], trusted: reado
  * subject alone (subjectOf), so a later write names the other by a profile id their folder shows by
  * then. Checked with the format's checkEntry, then paid as a listing is (writePaid): tried first,
  * funded only where a host refuses it for lack of credits. A connection every host holds already, as
- * it is, is not written again, so a write tried again after a lost answer pays once. Nothing is
- * written until both have asked: then `written` is null, with where they stand.
+ * it is, is not written again, so a write tried again after a lost answer pays once, while the
+ * subject stays the same. Nothing is written until both have asked: then `written` is null, with
+ * where they stand. The decision is made in the write's own turn (oneAtATime): where they stand is
+ * read again there, then written, so a removal that ran while the subject was looked up stands. The
+ * subject is looked up before that turn, since its proofs are checked in the prover's turn, which
+ * makeVerificationProofs holds while it waits for a write's turn.
  */
 export async function writeConnection(
   seed: Uint8Array,
@@ -267,17 +285,29 @@ export async function writeConnection(
   hosts: readonly string[],
   reach: Reach = {},
 ): Promise<{ standing: Standing; subject: Subject | null; written: PaidWrite | null }> {
-  const standing = await connectionWith(seed, conversations, other, hosts, reach)
-  if (!standing.mine || !standing.theirs) return { standing, subject: null, written: null }
-  const subject = await subjectOf(other, hosts, trusted, reach)
+  const first = await connectionWith(seed, conversations, other, hosts, reach)
+  if (!first.mine || !first.theirs) return { standing: first, subject: null, written: null }
+  const subject = await subjectOf(seed, other, hosts, trusted, reach)
   const body = { subject }
   const why = shapes.checkEntry(PEOPLE, CONNECTION, body)
   if (why) throw new ConnectRefused(why)
-  return { standing, subject, written: await writePaid(seed, keeper, PEOPLE, { path: connectionPath(other), body }, [], hosts, reach) }
+  return oneAtATime(reach, async (reach) => {
+    const standing = await connectionWith(seed, conversations, other, hosts, reach)
+    if (!standing.mine || !standing.theirs) return { standing, subject: null, written: null }
+    return { standing, subject, written: await writePaid(seed, keeper, PEOPLE, { path: connectionPath(other), body }, [], hosts, reach) }
+  })
 }
 
-/** This person's connection with `other` removed: a delete at its path in their People folder, paid as a write is (writePaid). The other is told nothing. Removing it again writes nothing. */
-export async function removeConnection(seed: Uint8Array, keeper: Keeper, other: string, hosts: readonly string[], reach: Reach = {}): Promise<PaidWrite> {
-  const { path } = await someoneElse(seed, other)
-  return writePaid(seed, keeper, PEOPLE, { path, body: null }, [], hosts, reach)
+/**
+ * This person's connection with `other` removed: a delete at its path in their People folder, paid as
+ * a write is (writePaid), and sent only where a connection is there to remove: removing again, or
+ * removing one never written, sends nothing and pays nothing. The other is told nothing. The delete is
+ * dated after every ask between the two in the conversations given, by the later of this device's
+ * clock and the newest ask's host time and one, so a slow clock never lets an old ask count again.
+ */
+export async function removeConnection(seed: Uint8Array, keeper: Keeper, conversations: readonly Opened[], other: string, hosts: readonly string[], reach: Reach = {}): Promise<PaidWrite> {
+  const { me, path } = await someoneElse(seed, other)
+  const two = between(conversations, me, other)
+  const newest = Math.max(-1, ...[newestAsk(two, me, -1), newestAsk(two, other, -1)].map((a) => a?.message.time ?? -1))
+  return writePaid(seed, keeper, PEOPLE, { path, body: null, ...(newest >= 0 && { after: newest }) }, [], hosts, reach)
 }

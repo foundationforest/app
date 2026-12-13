@@ -716,7 +716,9 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
   is given back as it is; one not yet started starts from what the first try funded. A closed folder
   is `AlreadyStarted`: it is started again, not started. A listing's write and a connection's are
-  funded by the same code (`writePaid`, `fundRefused`, `inside/funding.ts`; Listings, People).
+  funded by the same code (`writePaid`, `fundRefused`, `inside/funding.ts`; Listings, People). A
+  delete goes through it only where some host holds an entry at its path: removing what is not there
+  sends nothing and pays nothing.
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
@@ -767,7 +769,8 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
   and kept before the first try, so a write tried again after its answer was lost is the same
   listing; on one host it pays once, its photos offered again at no charge (Limits).
 - **Changing** a listing writes its id again; **removing** one writes a delete at its path
-  (`removeListing`), free over a live entry at our host. Removing it again sends nothing.
+  (`removeListing`), free over a live entry at our host. Removing it again, or one never posted,
+  sends nothing.
 - **Reading** (`readListings`): a profile's own listings from its folder, the newest first, each
   checked with `checkEntry` again. One that does not fit is given with why, never left out; a locked
   one does not fit, since a listing is public. A removed one is not given. A photo is read by its
@@ -802,16 +805,19 @@ The code is `inside/people.ts`; `inside/connections.ts` is the AI apps'.
   kept signature holding any of them: those it holds, in the setting's order.
 - **Only between two People profiles,** never with oneself. Refused (`ConnectRefused`) before
   anything is read: one's own People folder, and what is no folder id. Then the other's profile
-  entry is read at the hosts given, and must state the label `people`, before any proof is made.
+  entry is read at the hosts given, and must state the label `people`, before any proof is made. A
+  write is refused too where the other's folder shows my own People profile id, by a verification
+  proof that checks: an index refuses a connection whose subject is its writer.
 - **Where two stand** (`connectionWith`): from the conversations of the People profile, as
   `readConversations` gives them, and from both People folders, read at the hosts given; it writes
   nothing. In a word, nobody asked, I asked, they asked, both asked, connected (mine written), or
   removed (by me, with no ask of mine since); with the asks that count, my connection as written,
-  when I removed it, and whether the other's folder holds one about me, by my folder or my People
+  when I removed it, and whether the other's folder holds one about me: an entry under
+  `connection/`, not deleted, that the format's `checkEntry` takes, naming my folder or my People
   profile id. Asks count only in conversations of exactly the two, both People profiles, every such
   conversation together, as both may start one at once: the other's newest, whenever it came; mine,
-  only one newer than my last removal of this connection, so an old ask of mine never brings back a
-  connection I removed.
+  only one newer than my last removal of this connection, by the host's time of the ask and the
+  removal's own time (Removing).
 - **Their name** (`theirName`) is checked when a screen asks for it, never on a read: the facts
   proof in their ask that holds, made for me under a trusted key, gives the facts that key's setting
   calls a name, with the verifier behind it. Without one, their words stand with no mark; a proof
@@ -822,11 +828,16 @@ The code is `inside/people.ts`; `inside/connections.ts` is the AI apps'.
   is the subject alone: the profile id the other's folder shows by a verification proof that checks
   under a trusted key, or else their folder; so once they show a profile id, the next write names
   them by it. Checked with the format's `checkEntry` before it is sent, then paid as a listing is
-  (`writePaid`): tried first, funded only where a host refuses it for lack of credits. A connection
-  every host holds already, as it is, is not sent again, so a write tried again after a lost answer
-  pays once.
-- **Removing** (`removeConnection`): a delete at its path, paid the same way. The other is told
-  nothing. Removing it again sends nothing.
+  (`writePaid`): tried first, funded only where a host refuses it for lack of credits. Where the two
+  stand is read again in the write's own turn, then the write is decided and sent there, so a removal
+  made while the subject was looked up stands. A connection every host holds already, as it is, is
+  not sent again, so a write tried again after a lost answer pays once, while its subject stays the
+  same (Limits).
+- **Removing** (`removeConnection`): a delete at its path, paid the same way, and sent only where a
+  connection is there: removing it again, or one never written, sends nothing and pays nothing. It
+  is dated by the later of the device's clock and the newest ask between the two in the
+  conversations given, and one, so no ask the device had read counts again after it, however slow
+  its clock. The other is told nothing.
 
 Not built yet: private names for contacts, reports, trust numbers, a link or QR code to share a
 People profile, the connector's tools for it, and connecting from a market conversation.
@@ -1057,13 +1068,19 @@ for up to a year, as long as it chooses to (The proofs page).
   proofs run in, and the test page's People section calls them, but its browser test asks with a
   face check alone, which holds no name, so nothing is made or checked there.
 - **A removed connection still names the other.** Its delete stays current at `connection/<id>`,
-  and the id is the other's folder id, so anyone who reads a People folder sees whom it once
-  connected with. A hash of the id would hide nothing: anyone can hash a folder id they know.
-- **A removal and a new ask are timed by two clocks:** the ask by the host's time of its message,
-  the removal by the device's time of its delete. A device clock ahead makes an ask sent sooner after
-  the removal than it is ahead read as older, so it brings nothing back until a later one; a clock
-  behind lets an ask sent that much before the removal count after it. A host holds back entries
-  dated more than ten minutes ahead, and a step stops on a clock more than ten minutes behind.
+  and the id is the other's folder id, so anyone who reads a People folder sees that it once held a
+  connection with that folder: this app sends a delete only over one it finds there. A delete proves
+  no more: never that the other held one too, and another app may write one over nothing. A hash of
+  the id would hide nothing: anyone can hash a folder id they know.
+- **A device clock ahead makes a new ask wait after a removal:** the removal is dated by that clock
+  where it is later than the asks read, and an ask counts only once the host's time of it passes
+  the removal's, so one sent sooner brings nothing back until a later one. A host holds back entries
+  dated more than ten minutes ahead, so the wait is ten minutes at most. An ask of mine this device
+  had not read, sent from another device less than its clock is behind before the removal, still
+  counts after it.
+- **A connection written again after a lost answer pays twice when its subject changed between the
+  tries:** where the other's folder shows a profile id by then that it did not before, the second
+  try names them by it, which no host holds yet.
 - **The other's People folder is read only at the hosts the caller gives,** our one host today: a
   folder held elsewhere reads as holding no connection, and a write with it is refused as no People
   profile.
