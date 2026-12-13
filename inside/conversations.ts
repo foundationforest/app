@@ -2,7 +2,8 @@
 // conversation is items at one host, locked with a key its two members share; a knock at every host
 // each member's folder names tells it the conversation is there; a flag on those knocks after each
 // message tells it there is news. A message's body is the shapes format's (bodies.ts): checked before
-// anything is sent or paid, and read field by field.
+// anything is sent or paid, and read field by field, a handshake in it checked as an index will
+// (handshakes.ts).
 //
 // Every function works with one access key of the profile and what its note opens, never with the
 // seed or the main key: the app passes its own key, an AI app's connector the key it was handed, the
@@ -44,6 +45,7 @@ import { newKey } from '@foundationforest/keys'
 import * as credits from '../host/client.ts'
 import { type BodyShown, type BodyUnchecked, type MessageBody, bodyToSend, readBody } from './bodies.ts'
 import { NotStarted, NotTaken } from './folders.ts'
+import { type Handshake, handshakeFrom, readHandshake } from './handshakes.ts'
 import { NeedsPieces, type Pieces, enough, withPiece } from './pieces.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
 import { type Reach, nowOf, oneAtATime } from './send.ts'
@@ -78,8 +80,10 @@ export type Message = {
   key: string
   /** What a screen shows of its body: its text, place and listing, each that fits the format; a listing by where it is, not read yet. */
   shown: BodyShown
-  /** Its connect, handshake and proofs, each that fits the format, exactly as sent: for the functions that check them, never for a screen. */
-  unchecked: BodyUnchecked
+  /** Its connect and proofs, each that fits the format, exactly as sent: for the functions that check them, never for a screen. */
+  unchecked: Omit<BodyUnchecked, 'handshake'>
+  /** Its handshake, where it holds one that fits the format, checked for this profile: it holds, or why not (handshakes.ts). */
+  handshake?: Handshake
   /** The names of its body's other fields, ones this app does not know or that do not fit: for a notice that a newer app may show more, never as the writer's words. */
   skipped: string[]
   /** The writer's profile entry it was checked against, for the caller to keep. */
@@ -333,6 +337,19 @@ export async function writeMessage(me: Speaker, conversation: Conversation, body
 }
 
 /**
+ * A handshake given to the other member of a conversation, sent as a message's handshake, with
+ * `text` if given: signed by this access key, which this profile's entry, as last read, lists with
+ * `write`, and for the other member's folder. Nothing is written to any folder: the conversation
+ * holds it. Paid and flagged as writeMessage writes.
+ */
+export async function giveHandshake(me: Speaker, conversation: Conversation, body: { text?: string } = {}, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
+  const other = conversation.members.find((m) => m !== me.folder)
+  if (!other || !conversation.members.includes(me.folder)) throw new NotMember()
+  if (!listedWith(conversation.profiles.get(me.folder), me.id, 'write')) throw new NoRight('write')
+  return writeMessage(me, conversation, { ...body, handshake: handshakeFrom(me, other, nowOf(reach)) }, pieces, reach)
+}
+
+/**
  * A member of a conversation the caller holds knocked again, as at its start, for a knock a host did
  * not take: the member's profile entry read again, from the hosts it named when last read, and one
  * knock left at every host it names now, each paid with one of that host's pieces.
@@ -403,20 +420,27 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
   if (!members.includes(me.folder)) throw new NotMember()
 
   const reads: MemberRead[] = []
+  // Each member's profile entry as read now, before any kept copy stands in: what a handshake is checked against.
+  const readNow = new Map<string, Entry | null>()
   const profileOf: ProfileOf = async (folder) => {
     const read = await member(folder)
     reads.push(read)
     const found = read.profile
+    readNow.set(folder, found)
     const keptOne = kept.get(folder)
     if (!keptOne) return found
     return !found || isDelete(found) || isNewer(keptOne, found) ? keptOne : found
   }
   const view = await viewConversation(host, rows, key, profileOf)
   if (!view.start) throw new Error('its start does not count at the host it names')
+  // Every item viewConversation gives counts, and the members are two.
+  const now = nowOf(reach)
   const messages = view.items.flatMap((row): Message[] => {
     if (row.opened.kind !== 'message') return []
     const f = row.opened.fields as MessageFields
-    return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, ...readBody(f.body), profile: view.profiles.get(f.folder)! }]
+    const { shown, unchecked: { handshake, ...unchecked }, skipped } = readBody(f.body)
+    const checked = handshake === undefined ? {} : { handshake: readHandshake(handshake, f, me, readNow.get(f.folder) ?? null, now) }
+    return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, shown, unchecked, ...checked, skipped, profile: view.profiles.get(f.folder)! }]
   })
   const profiles = new Map(await Promise.all(members.map(async (m): Promise<[string, Entry | null]> => [m, view.profiles.get(m) ?? (await profileOf(m)) ?? null])))
   return {
