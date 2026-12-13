@@ -987,7 +987,11 @@ for up to a year, as long as it chooses to (The proofs page).
   host holds the counts, so a start at folder key 1 and knock key 1 would be open to keys of an
   earlier life that held them (the hosts README, Limits). No app deletes one today.
 - **A review or a report tried again after the other member gave a newer handshake pays again,**
-  since the entry changes.
+  since the entry changes; so does one whose subject changed between the tries, where their folder
+  shows a profile id by then that it did not before.
+- **A removed review or report still names its folder:** a delete stays at its path, the other
+  folder's id in hex, and is sent only over one that is there, so anyone who reads the folder sees
+  that it once held one about that folder.
 - **A write can lose to a copy on a host it could not read.** A write goes on when some host the
   folder names does not answer, and says which: an entry that host holds at the same path, dated
   later, still wins there and wherever it is copied.
