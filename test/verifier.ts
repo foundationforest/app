@@ -41,9 +41,12 @@ const fakes = (await import(at('test/fakes.ts').href)) as {
   namedFaces(): object
   passed(person: string, over?: object): Decision
   passedId(person: string, document?: object, over?: object): Decision
-  doc(lastName: string): object
+  doc(lastName: string, over?: object): object
   secretJson(): { json: string; bytes: Uint8Array }
 }
+
+/** A document as Didit reads one, Ada `lastName`'s British passport, with any field in `over`. */
+export const doc = (lastName: string, over: object = {}): object => fakes.doc(lastName, over)
 
 /** A verifier's secret, made before it starts; its sponsor key's public key, which a host takes tickets from; and its face key, as it derives it, for a test to sign what it would not. */
 export async function verifierSecret(): Promise<{ json: string; sponsor: string; faceKey: VerifierKey }> {
@@ -57,8 +60,8 @@ export type Verifier = {
   address: string
   /** The face check of `sessionId` came to `status` at Didit, Approved unless told, as `person`'s face. */
   face(sessionId: string, person: string, status?: string): void
-  /** The ID check of `sessionId` passed, on the photo way, as `person`'s face and passport; or, given Didit's `risks`, Declined for them. */
-  id(sessionId: string, person: string, risks?: string[]): void
+  /** The ID check of `sessionId` passed, on the photo way, as `person`'s face and passport, or `document`; or, given Didit's `risks`, Declined for them. */
+  id(sessionId: string, person: string, how?: { risks?: string[]; document?: object }): void
   /** The payment paid at Stripe, its price held, by its Checkout Session's id or as the verifier answered it. */
   pay(payment: string): void
   /** What became of a payment's hold at Stripe: held, taken or cancelled; undefined for none. */
@@ -102,7 +105,7 @@ export async function startVerifier(secret: { json: string }, hostUrl: string, e
   return {
     address: verifier.url,
     face: (sessionId, person, status = 'Approved') => faces.set(sessionId, fakes.passed(person, { status })),
-    id: (sessionId, person, risks) => ids.set(sessionId, risks ? fakes.passedId(person, fakes.doc(person), { status: 'Declined', risks }) : fakes.passedId(person)),
+    id: (sessionId, person, { risks, document = fakes.doc(person) } = {}) => ids.set(sessionId, fakes.passedId(person, document, risks && { status: 'Declined', risks })),
     pay: (payment) => payments.pay(payment),
     hold: (payment) => payments.state(payment),
     later(ms) {

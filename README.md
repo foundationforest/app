@@ -289,8 +289,10 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   means); whether the ID check is for sale, at what price and for how many tries; the strong way's
   countries, each with its government step; and, with gifts, their host and each check's credits.
   The photo way takes a document of any country the verifier's provider reads, so it lists none.
-  Taken only in its form: each key's facts a list of texts, and a gift's host an origin, its three
-  amounts numbers from zero up and its sponsor text.
+  Taken only in its form: each key's facts a list of texts; the ID check for sale and in test mode
+  yes or no, its tries a whole number from one, its price none or an amount and a currency; each
+  strong way a country with one government step, and any tries of its own a whole number from one;
+  and a gift's host an origin, its three amounts numbers from zero up and its sponsor text.
 - **A verifier is taken only under its own name:** the host of its address
   (`verifier.forest.foundation` at https://verifier.forest.foundation), or the name the caller says
   it expects. A verifier answering another's name would learn the person's number there, and
@@ -620,7 +622,9 @@ its facts list, and the gift's ticket, as JSON, locked with the standard's `lock
 HKDF makes from the seed alone with the app's text `forest-app/finished-check`, in base64url. A
 facts list holds the face's numbers, and every signature the person's number at the verifier. Any
 device holding the seed opens it (`openFinished`); another seed, or a changed text, gives
-`FinishedNotOpened`. The face check and the ID check use the same two.
+`FinishedNotOpened`. The face check and the ID check use the same two. A check under way is locked
+the same way under a text of its own, `forest-app/check-under-way` (`lockUnderWay`,
+`openUnderWay`, `UnderWayNotOpened`), so neither opens as the other.
 
 The test page's first run keeps, in the browser's local storage, what must survive the trip to the
 check's page (`test-page/kept.ts`), and nothing else:
@@ -641,15 +645,17 @@ The test page's ID check keeps its own, under keys of its own (`test-page/id-kep
 
 | Kept | From | Removed |
 |---|---|---|
-| The payment, `{ payment, salt }`, the way and the country picked, and the tries it has left | Before Stripe's page opens | When the ID check ends |
-| The check under way, its `sessionId`, beside the payment | When it opens | When a refusal ends that check, or the ID check ends |
-| What the check gave back, locked: the signatures with their facts lists, and the gift's ticket until it is redeemed | The finish, the moment it arrives | When the ID check ends |
+| The step to take next | Before Stripe's page opens | When the ID check ends |
+| The check under way, locked: the payment, `{ payment, salt }`, the way and the country picked, the tries it has left and the strong ones used, by country; once a check opens, its `sessionId` and its page | Before Stripe's page opens | When its finish is kept, or the ID check ends |
+| What the check gave back, locked: the signatures with their facts lists until they are kept, and the gift's ticket until it is redeemed | The finish, the moment it arrives; or the signatures the verifier holds, with no lists | When the ID check ends |
 | The ID check's passkey, its id and kind | With the payment | When the ID check ends |
 
-The ID check ends when its signatures are kept in the Profiles folder, or when Cancel cancels its
-payment or finds nothing more to get from it. Once it is finished, nothing in the browser's storage
-holds the person's number, a signature, a fact or the ticket in the clear, but the way and the
-country the person picked, which its facts list repeats (the browser test reads it).
+The ID check ends when its signatures are kept in the Profiles folder and its gift is redeemed, when
+Cancel cancels its payment or finds nothing more to get from it, or when the person forgets it.
+Nothing in the browser's storage holds any of it in the clear but the step to take next, and its
+passkey's id and kind, which the page's list of passkeys holds anyway: not the payment, the way or
+the country, the session, the person's number, a signature, a fact or the ticket (the browser test
+reads it).
 
 While a run on several threads is under way, the caller keeps the inside's mark (Proofs), one bit:
 set while it runs, cleared when it ends or the page is hidden. Found set, the device proves on one
@@ -819,25 +825,34 @@ Stripe (`test-page/id-check.ts`). One button for each step, as the first run has
    asks it.
 2. Once both lines are ticked and a country picked, pay on Stripe's own page, which sends the person
    back here.
-3. Open the check, on the way and country picked, and go to its page.
-4. Back on the page, finish the check.
+3. Open the check, on the way and country picked, and go to its page. They can change before each
+   check opens: the verifier takes them with each check, not with the payment. While a check is
+   open, 3 is refused, as opening another would delete it at the verifier's provider, passed or
+   not, and use a try; Back to the check's page goes to it again.
+4. Back on the page, finish the check. Its answer lost and asked for again over an hour later is
+   `session_used`: the page then keeps the signatures the verifier holds for the person, and says
+   their facts lists and the gift are gone.
 5. Redeem the gift at https://host.forest.foundation, into the Profiles folder.
-6. Keep the signatures there, which ends the ID check.
+6. Keep the signatures there, whether the gift is redeemed or not: one left is kept alone for 5.
 
-A last button, Cancel this ID check, cancels a payment whose price was not taken, which releases its
-hold at Stripe, and forgets the ID check on the device; a payment that holds nothing is forgotten
-too. A check that gave a new signature had its price taken: Cancel says so and keeps what it gave
-back.
+Cancel this ID check cancels a payment whose price was not taken, which releases its hold at
+Stripe, and forgets the ID check on the device; a payment that holds nothing is forgotten too. Once
+a check gave a new signature, its price is taken: Cancel says so, and to finish an open one. Forget
+this check clears the device, after a first tap that says what it loses, as the first run's does;
+nothing changes at the verifier, which cancels a hold no check used on its own, later.
 
-The payment and the choice are kept before Stripe's page opens, and the rest as the first run keeps
-its own (What a device keeps). Nothing kept is replaced: paying opens nothing while an ID check is
-kept. A line above the buttons says which step is next and how many tries the payment has left,
-counted on the device from the checks it opened: the verifier says none, and its own count wins.
-Every refusal shows its code and, under it, what the person can do (`test-page/id-refusals.ts`):
-try again; wait and ask again, `not_approved`; start a new check, after a refusal another try can
-pass, on the same payment while it has a try, else by cancelling and paying again; or nothing more,
-as when the verifier counts the person already on another seed. The way and the country go with the
-payment: a refusal that needs others says to cancel and pay again.
+The payment and the choice are kept, locked, before Stripe's page opens (What a device keeps), and
+the address the person comes back to loses what Stripe's page or the check's page added to it.
+Nothing kept is replaced: paying is refused while an ID check is kept. A line above the buttons
+says which step is next and, once a step has asked for the passkey, how many tries are left: the
+payment's, or fewer where the verifier gives a country's strong way its own, counted on the device
+from the checks it opened: the verifier says none, and its own count wins. All the section's buttons
+are off while one of its steps runs. Every refusal shows its code and, under it, what the person can
+do (`test-page/id-refusals.ts`): try again; wait and ask again, `not_approved`; start a new check,
+after a refusal another try can pass, on the same payment while it has a try, on another way or
+country once the picked way has none, else by cancelling and paying again; or nothing more, as when
+the verifier counts the person already on another seed. `known_name` is not that: another document
+may pass. When the verifier sells no ID check, step 1 says so, and nothing can be paid for.
 
 The Profiles folder is the one the first run started: keeping before it is started is `NotStarted`,
 and the page says the first run's 5 starts it. An ID check opens only from

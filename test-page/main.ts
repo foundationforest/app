@@ -29,6 +29,10 @@ import { known } from './known.ts'
 import { $, button } from './steps.ts'
 import { verifiedProfile } from './verified.ts'
 
+// Stripe's page and a check's page send the person back with what they add to the address: it is
+// dropped, as the steps keep what they need on the device.
+if (location.search) history.replaceState(null, '', location.pathname)
+
 /**
  * Getting in: the passkey in use, which asks for its seed again once the hold ends; on a fresh page,
  * the one an ID check under way began with, else a first run's, as the person comes back from Stripe

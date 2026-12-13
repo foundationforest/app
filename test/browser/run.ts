@@ -36,8 +36,9 @@
 //    preflights for /connect and /end reach the connector, each before its POST.
 // 8. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
 //    asks the passkey again once 15 minutes pass.
-// 9. With no passkey in use, a step pressed, of the first run, the ID check or the other checks,
-//    shows the line from the top, pointing at the two buttons, and no error; nothing is asked or made.
+// 9. With no passkey in use, a step pressed, of the first run or the other checks, shows the line
+//    from the top, pointing at the two buttons, and no error; the ID check's, with nothing of it
+//    kept, say so; nothing is asked or made.
 // 10. The old app's leaving: on a device whose root the old app's worker holds, sw.js takes over,
 //    deletes every cache, unregisters itself and reloads the page, which ends with no worker. The
 //    page registers none.
@@ -76,22 +77,31 @@
 // 17. The ID check, on a device of its own, against the same test verifier and its stand-in for
 //    Stripe, whose page is answered here: nothing paid till step 1 is read, both lines ticked and a
 //    country picked; every country listed, photo anywhere, strong where the verifier lists the
-//    country; paid on Stripe's page, the seed held; back on a fresh page, the payment and the choice
-//    kept, 3 tries left, paying again refused; the check opened and finished, the passkey asked on
-//    the tap: a face and an ID signature, a ticket, the price taken, and nothing in the browser's
-//    storage in the clear but the way and the country picked; Cancel then says the price was taken
-//    and keeps the finished check; the gift redeemed, 100 credits; keeping refused, NotStarted, with
-//    what to do, till the first run's 5 starts the Profiles folder; the two signatures kept, and
-//    nothing of the ID check kept.
-// 18. The page closed on Stripe's page after paying: in a new tab, the payment and the choice are
-//    there, and the check opens on them with no passkey asked.
-// 19. A check refused, id_unclear, says what to do and is dropped, its payment kept with 2 tries;
-//    the next check opens on it, and passes.
-// 20. Cancel releases a payment's hold and forgets the ID check; one never paid holds nothing,
-//    not_paid, and is forgotten too.
-// 21. At localhost, no ID check is paid for: the verifier sends no one back there, and nothing is
+//    country, with a country's own tries; reading again keeps the way picked; paid on Stripe's page,
+//    the seed held; back on a fresh page, the step in the clear and the payment and the choice
+//    locked, paying again refused; the check opened, the passkey asked, the address left as the
+//    page's own; finished: a face and an ID signature, a ticket, the price taken, the check under way
+//    removed, and nothing of it in the browser's storage in the clear but the step; Cancel then
+//    says the check ended its payment; keeping refused, NotStarted, with what to do, nothing
+//    dropped; the gift redeemed, 100 credits; the Profiles folder started with it; the two
+//    signatures kept, and nothing of the ID check kept.
+// 18. The page closed after paying, before the check: opened again, the check opens on the payment
+//    and the choice kept, the passkey asked, and passes.
+// 19. After a first run, a check refused, id_unclear, says what to do and is dropped, its payment
+//    kept with 2 tries, the line saying so; the next check opens on it and passes, with no face
+//    signature; its signature kept before its gift, which is kept alone, then redeemed.
+// 20. After a first run, a check passed at Didit: step 3 refused, no check opened, and Back to the
+//    check's page goes to its own; its finish's answer lost, then, over an hour later,
+//    session_used: the signatures the verifier holds kept, without their facts lists and the gift,
+//    and then in the Profiles folder.
+// 21. known_name, for a person counted before in Node who deleted their face, 28 days on: not
+//    final, the payment held with 2 tries left.
+// 22. Cancel releases a payment's hold and forgets the ID check; one never paid holds nothing,
+//    not_paid, and is forgotten too; Forget this check says what is lost, then, pressed again,
+//    clears it, the hold left to the verifier.
+// 23. At localhost, no ID check is paid for: the verifier sends no one back there, and nothing is
 //    kept.
-// 22. A verified profile, at localhost, whose own verifier takes it: the first run through, then a
+// 24. A verified profile, at localhost, whose own verifier takes it: the first run through, then a
 //    label whose folder is not started, which Make and Start say need credits; given them, started;
 //    its proof made in the inside's worker, on the threads the rule gives this device, snarkjs's own
 //    started from it, the verification setup fetched then, alone, and the proof kept in one write;
@@ -117,7 +127,7 @@ import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { folderIdOf } from '@foundationforest/hosts'
-import { mainKey } from '@foundationforest/keys'
+import { mainKey, newSeed } from '@foundationforest/keys'
 import { base58, base64urlnopad as b64u } from '@scure/base'
 import { type Browser, type BrowserContext, type BrowserContextOptions, type CDPSession, type Page, chromium } from 'playwright'
 import { build } from 'vite'
@@ -127,11 +137,11 @@ import { type Connector, createConnector } from '../../connector/server.ts'
 import { keysOf, signRequest } from '../../connector/tokens.ts'
 import * as client from '../../host/client.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
-import { type VerifierSignature, startFolder, writeStarted } from '../../inside/index.ts'
+import { type VerifierSignature, deleteFace, finishIdCheck, openIdCheck, payIdCheck, readVerifier, startFolder, writeStarted } from '../../inside/index.ts'
 import { CONNECTORS } from '../../test-page/connectors.ts'
 import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { startHosts } from '../host.ts'
-import { startVerifier, verifierSecret } from '../verifier.ts'
+import { type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Person, Shared } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
@@ -750,19 +760,19 @@ test('the seed is held 15 minutes, then the passkey is asked again', async () =>
   assert.equal(device.asked, asked + 1, 'dropped: the passkey asked again')
 })
 
-test('with no passkey in use, a step pressed, of the first run, the ID check or the other checks, shows the line that points at the two buttons, and no error', async () => {
+test('with no passkey in use, a step pressed, of the first run or the other checks, shows the line that points at the two buttons, and no error; the ID check’s, with nothing of it kept, say so and ask for nothing', async () => {
   const d = await newDevice()
   try {
     await open('app.forest.foundation', d.page)
     for (const [button, out] of [
       ['run-finish', 'run-finish-out'],
       ['run-show', 'run-show-out'],
-      ['id-finish', 'id-finish-out'],
-      ['id-keep', 'id-keep-out'],
       ['word', 'first-word'],
     ] as const) {
       assert.deepEqual(await press(button, out, { page: d.page }), [NONE_STEP], button)
     }
+    assert.deepEqual(await press('id-finish', 'id-finish-out', { page: d.page }), [`No check is open on this device. Next: ${ID_NONE}`])
+    assert.deepEqual(await press('id-keep', 'id-keep-out', { page: d.page }), [`No finished ID check is kept on this device. Next: ${ID_NONE}`])
     assert.deepEqual(await stood(d.page), [NONE, ''])
     assert.deepEqual([d.asked, d.made], [0, 0], 'nothing asked, nothing made')
   } finally {
@@ -1170,7 +1180,38 @@ const nextId = async (page: Page) => (await page.textContent('#id-next'))!.repla
 /** What the ID check keeps on the device, by name, as it is kept. */
 const idKeptOn = (page: Page) => keptOn(page, 'forest-test/id/')
 const ID_NONE = '1, read the verifier, pick a country and a way, then 2, pay. Nothing is kept from an ID check.'
-const ID_FINISHED = '5, redeem the gift (if one is left), then 6, keep the signatures.'
+const TRIES_LOCKED = 'Its tries left show once a step here has asked for its passkey.'
+const ID_OPEN = `3, open the check and go to its page. ${TRIES_LOCKED}`
+const ID_FINISH = `4, finish the check once it is done on its page. ${TRIES_LOCKED}`
+const ID_FINISHED = '5, redeem the gift, and 6, keep the signatures.'
+const DAY_MS = 86_400_000
+/** How many ID checks the page opened at the verifier. */
+const idOpened = () => sent.filter((r) => r === `POST ${VERIFIER}/id/session`).length
+/** Everything in the browser's storage, each key and its value, as one text. */
+const storedOn = (page: Page) => page.evaluate(() => [localStorage, sessionStorage].flatMap((at) => Object.keys(at).map((k) => `${k}=${at.getItem(k)}`)).join('\n'))
+
+/**
+ * What the ID check keeps in the clear: `next`, the step that is next, and its passkey's id and kind,
+ * which this device's list of its passkeys holds anyway; all else locked, a base64url text. A value
+ * kept in the clear would show its JSON quotes, which base64url has none of.
+ */
+async function onlyTheStepInTheClear(page: Page, next: string, secrets: [string, string][]) {
+  const kept = await idKeptOn(page)
+  assert.equal(kept.next, next)
+  assert.deepEqual(Object.keys(kept.passkey).sort(), ['id', 'kind'])
+  for (const [name, value] of Object.entries(kept)) if (name !== 'next' && name !== 'passkey') assert.match(value, /^[\w-]+$/, `${name} is kept locked`)
+  const stored = await storedOn(page)
+  for (const [what, value] of secrets) assert.ok(!stored.includes(value), `${what} is kept in the clear`)
+}
+
+/** The first run through on `page`, as `person`: its face signature kept, the Profiles folder started with its gift. The path it kept the signature at. */
+async function firstRunThrough(page: Page, verifier: Verifier, person: string) {
+  await readAndTick(page)
+  verifier.face(await openCheck(page), person)
+  await open('app.forest.foundation', page)
+  for (const step of ['run-finish', 'run-redeem', 'run-start']) await runStep(page, step)
+  return lineOf(await runStep(page, 'run-keep'), 'kept in the Profiles folder at: ')!
+}
 
 /** Step 1 read, `country` and the photo way picked, and both lines ticked: its lines. */
 async function readAndPick(page: Page, country = 'GBR') {
@@ -1183,22 +1224,22 @@ async function readAndPick(page: Page, country = 'GBR') {
 }
 
 /** Step 2 pressed, which goes to Stripe's page: its Checkout Session's id, which the stand-in pays by unless `paid` is false. */
-async function payOnStripe(page: Page, verifier: { pay(payment: string): void }, paid = true) {
+async function payOnStripe(page: Page, verifier: Verifier, paid = true) {
   await Promise.all([page.waitForURL(`${STRIPE_PAGE}/**`), page.click('#id-pay')])
   const checkout = new URL(page.url()).pathname.split('/').at(-1)!
   if (paid) verifier.pay(checkout)
   return checkout
 }
 
-/** The ID check's page, back from Didit's: a check opened by step 3 passed, or was refused for `risks`, as `person`; then the test page opened afresh. */
-async function takeCheck(page: Page, verifier: { id(sessionId: string, person: string, risks?: string[]): void }, person: string, risks?: string[]) {
+/** A check opened by step 3, which goes to its page; there, passed as `person`, or as `how` says; then the test page opened afresh, with what Didit adds to the address. */
+async function takeCheck(page: Page, verifier: Verifier, person: string, how?: Parameters<Verifier['id']>[2]) {
   const sessionId = await openCheck(page, '#id-open')
-  verifier.id(sessionId, person, risks)
-  await open('app.forest.foundation', page, `/test?verificationSessionId=${sessionId}&status=${risks ? 'Declined' : 'Approved'}`)
+  verifier.id(sessionId, person, how)
+  await open('app.forest.foundation', page, `/test?verificationSessionId=${sessionId}&status=${how?.risks ? 'Declined' : 'Approved'}`)
   return sessionId
 }
 
-test('the ID check: a country and a way picked, paid on Stripe’s page, the check taken, its signatures and its gift of 100 credits, what must survive kept on the device, locked once finished, and the price taken', async () => {
+test('the ID check: a country and a way picked, paid on Stripe’s page, the check taken, its signatures and its gift of 100 credits, nothing of it kept in the clear but the step, and the price taken', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
@@ -1213,16 +1254,19 @@ test('the ID check: a country and a way picked, paid on Stripe’s page, the che
     assert.equal(lineOf(read, 'for sale: '), '$5.00, for 3 tries')
     assert.ok(read.includes("Stripe is in test mode: no card is charged, and Stripe's test card pays: 4242 4242 4242 4242, any date ahead, any CVC"), read.join('\n'))
     assert.equal(lineOf(read, 'gift: '), `100 credits for a new ID signature, 100 for a new strong one, at ${HOST}`)
-    assert.match(lineOf(read, "the strong way's countries: ")!, /^ARG, BEL, BRA, /)
+    assert.match(lineOf(read, "the strong way's countries: ")!, /^ARG, BEL, BRA, .*, ZAF \(1 try\)/)
     assert.equal(await page.textContent('#id-consent'), s.offer.consent)
     assert.equal(await page.textContent('#id-agree-text'), s.offer.agree)
     assert.equal(await page.textContent('#id-cancel-right-text'), s.offer.id.cancelRight)
 
-    // Every country, photo anywhere, strong where the verifier lists the country.
+    // Every country, photo anywhere, strong where the verifier lists the country; reading again keeps the way picked.
     assert.equal(await page.locator('#id-country option').count(), 250, 'the 249 countries of ISO 3166-1, and none picked')
     const ways = () => page.locator('#id-way option').allTextContents()
     await page.selectOption('#id-country', 'ARG')
     assert.deepEqual(await ways(), ['photo: a photo of the document', 'strong: the photo, then the register, arg_renaper'])
+    await page.selectOption('#id-way', 'strong')
+    await runStep(page, 'id-read')
+    assert.deepEqual([await page.inputValue('#id-country'), await page.inputValue('#id-way')], ['ARG', 'strong'], 'the way picked kept')
     await page.selectOption('#id-country', 'EST')
     assert.deepEqual(await ways(), ['photo: a photo of the document', 'strong: the photo, then an identity app: smart_id, mobile_id'])
     await page.selectOption('#id-country', '')
@@ -1236,66 +1280,65 @@ test('the ID check: a country and a way picked, paid on Stripe’s page, the che
     const checkout = await payOnStripe(page, s.verifier)
     assert.equal(d.asked, asked, 'the seed held since the passkey was made: nothing asked')
     assert.equal(s.verifier.hold(checkout), 'held')
+    const payment = (JSON.parse(answered.findLast((a) => a.path === '/id/payment')!.body) as { payment: string }).payment
 
-    // Back from Stripe's page, on a fresh page: what was kept before leaving.
+    // Back from Stripe's page, on a fresh page: the step in the clear, the payment and the choice locked.
     await open('app.forest.foundation', page)
-    assert.equal(await nextId(page), '3, open the check and go to its page. This payment has 3 tries left.')
+    assert.equal(await nextId(page), ID_OPEN)
     assert.equal(await page.textContent('#id-passkey'), '', 'the ID check uses the passkey in use')
-    const paid = await idKeptOn(page)
-    assert.deepEqual(Object.keys(paid).sort(), ['passkey', 'run'])
-    assert.deepEqual({ way: paid.run.way, country: paid.run.country, left: paid.run.left, opened: 'sessionId' in paid.run.check }, { way: 'photo', country: 'GBR', left: 3, opened: false })
-    assert.deepEqual(await runStep(page, 'id-pay', true), [`This device keeps an ID check. Next: 3, open the check and go to its page. This payment has 3 tries left. To pay for a new one, cancel this one first.`])
+    assert.deepEqual(Object.keys(await idKeptOn(page)).sort(), ['next', 'passkey', 'run'])
+    await onlyTheStepInTheClear(page, 'open', [
+      ['the payment', payment],
+      ['the way', '"photo"'],
+      ['the country', '"GBR"'],
+    ])
+    assert.deepEqual(await runStep(page, 'id-pay', true), ['This device keeps an ID check. Next: 3, open the check and go to its page. To pay for a new one, cancel this one first.'])
 
     const sessionId = await takeCheck(page, s.verifier, 'ida')
-    assert.equal(await nextId(page), '4, finish the check. This payment has 2 tries left after this one.')
-    assert.equal((await idKeptOn(page)).run.check.sessionId, sessionId)
+    assert.equal(d.asked, asked + 1, 'step 3 asked for the passkey, to open what is kept')
+    assert.equal(page.url(), at('app.forest.foundation', '/test'), 'what the check’s page added to the address dropped')
+    assert.equal(await nextId(page), ID_FINISH)
 
     const finished = await runStep(page, 'id-finish')
-    assert.equal(d.asked, asked + 1, 'the passkey asked on the tap')
+    assert.equal(d.asked, asked + 2, 'the passkey asked on the tap')
     assert.match(lineOf(finished, 'finish the check took ')!, /ms$/)
     const signed = finished.filter((l) => l.startsWith('signature: '))
     assert.equal(signed.length, 2, finished.join('\n'))
     assert.match(signed[0]!, /^signature: by the face key, for this person's number, with \d+ facts$/)
     assert.match(signed[1]!, /^signature: by the ID key, for this person's number, with \d+ facts$/)
     assert.equal(lineOf(finished, 'gift: '), `a ticket for ${HOST}`)
-    assert.ok(finished.includes('kept on this device, locked: the signatures with their facts lists, and the gift'), finished.join('\n'))
+    assert.ok(finished.includes('kept on this device, locked: the signatures with their facts lists, and the gift; the check under way removed'), finished.join('\n'))
     assert.equal(await nextId(page), ID_FINISHED)
     assert.equal(s.verifier.hold(checkout), 'taken', 'its price taken, as the check gave a new signature')
 
-    // Nothing in the browser's storage holds what the check gave back in the clear, but the way and
-    // the country the person picked, kept beside the payment before it.
+    // Nothing in the browser's storage holds the check or what it gave back in the clear.
+    assert.deepEqual(Object.keys(await idKeptOn(page)).sort(), ['finished', 'next', 'passkey'], 'the check under way removed once its finish is kept')
     const answer = JSON.parse(answered.findLast((a) => a.path === '/id/signature')!.body) as { face: VerifierSignature; id: VerifierSignature; gift: { ticket: string } }
-    const stored = await page.evaluate(() => [localStorage, sessionStorage].flatMap((at) => Object.keys(at).map((k) => `${k}=${at.getItem(k)}`)).join('\n'))
-    const facts = answer.id.factList!.filter((f) => !['photo', 'GBR'].includes(f.value as string))
-    assert.deepEqual(answer.id.factList!.filter((f) => !facts.includes(f)).map((f) => f.name), ['issuing_state', 'confirmed_by'])
-    const secrets: [string, string][] = [
+    await onlyTheStepInTheClear(page, 'redeem', [
+      ['the payment', payment],
+      ['the session', sessionId],
       ["the person's number", answer.id.number],
       ['the face signature', answer.face.signature],
       ['the ID signature', answer.id.signature],
       ['the ticket', answer.gift.ticket],
-      ...facts.map((f): [string, string] => [`the fact ${f.name}`, JSON.stringify(f.value)]),
+      ...answer.id.factList!.map((f): [string, string] => [`the fact ${f.name}`, JSON.stringify(f.value)]),
       ...answer.id.factList!.map((f): [string, string] => [`the salt of ${f.name}`, f.salt]),
       ...answer.id.factList!.map((f): [string, string] => [`the facts list, by the name ${f.name}`, `"${f.name}"`]),
-    ]
-    for (const [what, value] of secrets) assert.ok(!stored.includes(value), `${what} is kept in the clear`)
+    ])
 
-    // Cancel, once the price is taken: nothing to cancel, and the finished check stays.
-    const cancelled = await runStep(page, 'id-cancel')
-    assert.ok(cancelled.includes('nothing to cancel: its price was taken, as the check gave a new signature (payment_used)'), cancelled.join('\n'))
-    assert.ok(cancelled.includes(`this device still keeps the finished check. Next: ${ID_FINISHED}`), cancelled.join('\n'))
-    assert.deepEqual(Object.keys(await idKeptOn(page)).sort(), ['finished', 'passkey', 'run'])
-
-    await open('app.forest.foundation', page)
-    assert.deepEqual(await runStep(page, 'id-keep', true).then((l) => l.slice(-1)), ['Its gift is not redeemed yet: redeem it first (5), since keeping the signatures ends the ID check.'])
-    const redeemed = await runStep(page, 'id-redeem')
-    assert.equal(lineOf(redeemed, 'added: '), '100 credits')
-    assert.ok((await runStep(page, 'id-redeem')).includes('no gift is left in what this device keeps: it was redeemed, or the check gave none'))
+    // Cancel, once the check finished: nothing to cancel, nothing asked, nothing changed.
+    assert.deepEqual(await runStep(page, 'id-cancel'), [`nothing to cancel: the check finished, which ended its payment. Next: ${ID_FINISHED}`])
 
     // This person has no first run: their Profiles folder is not started, so keeping waits for it.
+    await open('app.forest.foundation', page)
     const early = await runStep(page, 'id-keep', true)
     assert.ok(early.includes("what you can do: try again once the Profiles folder is started: the first run's 5 starts it"), early.join('\n'))
     assert.ok(early.some((l) => l.startsWith('ERROR NotStarted')), early.join('\n'))
-    assert.deepEqual(Object.keys(await idKeptOn(page)).sort(), ['finished', 'passkey', 'run'], 'nothing kept is dropped')
+    assert.equal(await nextId(page), ID_FINISHED, 'nothing kept is dropped')
+    const redeemed = await runStep(page, 'id-redeem')
+    assert.equal(lineOf(redeemed, 'added: '), '100 credits')
+    assert.equal(await nextId(page), '6, keep the signatures.')
+    assert.deepEqual(await runStep(page, 'id-redeem'), ['No gift is kept on this device. Next: 6, keep the signatures.'])
     assert.equal(lineOf(await runStep(page, 'run-start'), 'taken by: '), HOST, 'started with the ID check’s gift')
 
     const kept = await runStep(page, 'id-keep')
@@ -1306,58 +1349,30 @@ test('the ID check: a country and a way picked, paid on Stripe’s page, the che
     assert.deepEqual(await idKeptOn(page), {}, 'nothing kept once the signatures are')
     assert.equal(await nextId(page), ID_NONE)
     assert.equal(lineOf(await runStep(page, 'run-show'), 'the verifier holds: '), 'a face signature yes, ID signatures 1, strong ones 0')
-    assert.deepEqual(await runStep(page, 'id-cancel'), [`no paid ID check is kept on this device: nothing to cancel. Next: ${ID_NONE}`])
+    assert.deepEqual(await runStep(page, 'id-cancel'), ['no ID check is kept on this device: nothing to cancel'])
   } finally {
     await d.context.close()
     await s.stop()
   }
 })
 
-test('the page closed on Stripe’s page, after paying: in a new tab, the payment and the choice are there, and the check opens on them with no passkey asked', async () => {
-  const s = await services()
-  const d = await withPasskey('app.forest.foundation')
-  try {
-    await readAndPick(d.page, 'GBR')
-    await payOnStripe(d.page, s.verifier)
-    await d.page.close()
-    // A new tab, with no passkey: Chrome's virtual authenticator stays with the tab it was made in,
-    // its PRF secret with it, so this test stops before finishing, which asks for it. The first ID
-    // check test finishes on a fresh page, the passkey asked on the tap.
-    const page = await d.context.newPage()
-    await open('app.forest.foundation', page)
-    assert.equal(await nextId(page), '3, open the check and go to its page. This payment has 3 tries left.')
-    const { run } = await idKeptOn(page)
-    assert.deepEqual([run.way, run.country], ['photo', 'GBR'])
-    // Didit's page reached from a tab with no authenticator: no passkey was asked, as one asked there never answers.
-    const sessionId = await takeCheck(page, s.verifier, 'ines')
-    assert.equal((await idKeptOn(page)).run.check.sessionId, sessionId)
-    assert.equal(await nextId(page), '4, finish the check. This payment has 2 tries left after this one.')
-  } finally {
-    await d.context.close()
-    await s.stop()
-  }
-})
-
-test('a check refused leaves its payment good for another: what the person can do, the next check opened on the same payment, and passed', async () => {
+test('the page closed after paying, before the check: opened again, the payment and the choice are there, and the check opens on them, the passkey asked, and passes', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
   try {
-    await readAndPick(page)
+    await readAndPick(page, 'GBR')
     const checkout = await payOnStripe(page, s.verifier)
+    // Closed: nothing of the page is left, nor the seed it held. Opened again in the same tab, as
+    // Chrome's virtual authenticator stays with the tab it was made in, its PRF secret with it.
+    await page.goto('about:blank')
     await open('app.forest.foundation', page)
-    const first = await takeCheck(page, s.verifier, 'ivo', ['IMAGE_TOO_BLURRY'])
-    const refused = await runStep(page, 'id-finish', true)
-    assert.ok(refused.includes('ERROR VerifierSaid id_unclear: The verifier answered id_unclear.'), refused.join('\n'))
-    assert.ok(refused.includes('what you can do: start a new check: open one (3) and take it again; this payment has 2 tries left'), refused.join('\n'))
-    assert.equal(await nextId(page), '3, open the check and go to its page. This payment has 2 tries left.')
-    assert.ok(!('sessionId' in (await idKeptOn(page)).run.check), 'the refused check gone from what is kept')
-    assert.equal(s.verifier.hold(checkout), 'held', 'its price not taken')
-
-    const second = await takeCheck(page, s.verifier, 'ivo')
-    assert.notEqual(second, first, 'a new check')
-    assert.equal(await nextId(page), '4, finish the check. This payment has 1 try left after this one.')
+    assert.equal(await nextId(page), ID_OPEN)
+    const asked = d.asked
+    // Opened on GBR, as picked before paying: on any other country Didit's GBR passport would be wrong_country.
+    await takeCheck(page, s.verifier, 'ines')
     const finished = await runStep(page, 'id-finish')
+    assert.equal(d.asked, asked + 2, 'the passkey asked by step 3, then on the fresh page by step 4')
     assert.equal(finished.filter((l) => l.startsWith('signature: ')).length, 2, finished.join('\n'))
     assert.equal(s.verifier.hold(checkout), 'taken')
   } finally {
@@ -1366,7 +1381,143 @@ test('a check refused leaves its payment good for another: what the person can d
   }
 })
 
-test('Cancel: a payment held is cancelled, its hold released, and the ID check forgotten; one never paid holds nothing and is forgotten too', async () => {
+test('a check refused leaves its payment good for another, the tries left said; the next passes, and its signatures are kept before its gift is redeemed', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    await firstRunThrough(page, s.verifier, 'ivo')
+    await readAndPick(page)
+    const checkout = await payOnStripe(page, s.verifier)
+    await open('app.forest.foundation', page)
+    const first = await takeCheck(page, s.verifier, 'ivo', { risks: ['IMAGE_TOO_BLURRY'] })
+    const refused = await runStep(page, 'id-finish', true)
+    assert.ok(refused.includes('ERROR VerifierSaid id_unclear: The verifier answered id_unclear.'), refused.join('\n'))
+    assert.ok(refused.includes('what you can do: start a new check: open one (3) and take it again; this payment has 2 tries left'), refused.join('\n'))
+    assert.equal(await nextId(page), '3, open the check and go to its page. This payment has 2 tries left for the photo way and GBR.')
+    assert.equal(s.verifier.hold(checkout), 'held', 'its price not taken')
+
+    const second = await takeCheck(page, s.verifier, 'ivo')
+    assert.notEqual(second, first, 'a new check')
+    const finished = await runStep(page, 'id-finish')
+    const signed = finished.filter((l) => l.startsWith('signature: '))
+    assert.equal(signed.length, 1, 'no face signature: the first run gave this number one')
+    assert.match(signed[0]!, /^signature: by the ID key, for this person's number, with \d+ facts$/)
+    assert.equal(s.verifier.hold(checkout), 'taken')
+
+    // Keeping waits on no gift: the signatures kept, the gift kept alone till it is redeemed.
+    const kept = await runStep(page, 'id-keep')
+    assert.equal(lineOf(kept, 'kept in the Profiles folder at: ')!.split(', ').length, 1)
+    assert.ok(kept.includes('the gift is not redeemed yet: this device keeps it alone, locked; redeem it (5)'), kept.join('\n'))
+    assert.equal(await nextId(page), '5, redeem the gift: the signatures are kept.')
+    assert.deepEqual(await runStep(page, 'id-keep'), ['The signatures are kept already. Next: 5, redeem the gift: the signatures are kept.'])
+    const redeemed = await runStep(page, 'id-redeem')
+    assert.equal(lineOf(redeemed, 'added: '), '100 credits')
+    assert.ok(redeemed.includes('the ID check ends: nothing of it is kept on this device now'), redeemed.join('\n'))
+    assert.deepEqual(await idKeptOn(page), {})
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('a check passed at Didit: step 3 refused, no check opened and no try used, and Back to the check’s page; its finish’s answer lost, then over an hour later session_used, and the signatures the verifier holds kept instead', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    const face = await firstRunThrough(page, s.verifier, 'ola')
+    await readAndPick(page)
+    const checkout = await payOnStripe(page, s.verifier)
+    await open('app.forest.foundation', page)
+    const sessionId = await takeCheck(page, s.verifier, 'ola')
+
+    const opened = idOpened()
+    assert.deepEqual(await runStep(page, 'id-open'), [
+      "A check is open, and it may have passed: opening another would delete it at Didit and use a try. Go back to its page (Back to the check's page), then finish it (4).",
+    ])
+    assert.ok(await page.isVisible('#id-back'), 'the way back to its page')
+    await Promise.all([page.waitForURL(`${CHECK_PAGE}/**`), page.click('#id-back')])
+    assert.equal(new URL(page.url()).pathname.split('/').at(-1), sessionId, 'its own page')
+    assert.equal(idOpened(), opened, 'no check opened')
+    await open('app.forest.foundation', page)
+
+    // The finish's answer lost on its way back: the verifier signed, and the page never heard.
+    await page.route(`${VERIFIER}/id/signature`, async (route) => {
+      await route.fetch({ url: `${s.verifier.address}/id/signature` })
+      await route.abort('connectionreset')
+    })
+    const lost = await runStep(page, 'id-finish', true)
+    await page.unroute(`${VERIFIER}/id/signature`)
+    assert.ok(lost.includes('what you can do: try again: no answer came'), lost.join('\n'))
+    assert.equal(await nextId(page), '4, finish the check once it is done on its page. This payment has 2 tries left after this one.')
+    assert.equal(s.verifier.hold(checkout), 'taken', 'the verifier signed: the price taken')
+
+    s.verifier.later(61 * 60_000)
+    const late = await runStep(page, 'id-finish', true)
+    for (const line of [
+      'ERROR VerifierSaid session_used: The verifier answered session_used.',
+      "kept on this device, locked, from what the verifier holds for this person's number: 1 ID or strong signature and the face one",
+      "gone: their facts lists and the gift, which came only with the check's answer, and the verifier gives that again only within the hour after it signed",
+      'what you can do: keep the signatures (6)',
+    ]) {
+      assert.ok(late.includes(line), late.join('\n'))
+    }
+    assert.equal(await nextId(page), '6, keep the signatures.')
+    assert.deepEqual(Object.keys(await idKeptOn(page)).sort(), ['finished', 'next', 'passkey'])
+
+    const kept = await runStep(page, 'id-keep')
+    const paths = lineOf(kept, 'kept in the Profiles folder at: ')!.split(', ')
+    assert.equal(paths.length, 2)
+    assert.ok(paths.includes(face), 'the face signature kept once, by the first run')
+    assert.ok(kept.includes('the ID check ends: nothing of it is kept on this device now'), kept.join('\n'))
+    assert.equal(lineOf(await runStep(page, 'run-show'), 'the verifier holds: '), 'a face signature yes, ID signatures 1, strong ones 0')
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('known_name, the name and birth date of a person counted before whose face is no longer held, is not final: the payment keeps its tries for another document', async () => {
+  const s = await services()
+  // Ada, counted before on a seed of her own, her ID check taken in Node; then she deleted her face,
+  // and 28 days on the verifier holds none of it.
+  const offer = await readVerifier(s.verifier.address, { name: new URL(VERIFIER).host })
+  const ada = newSeed()
+  const returnUrl = at('app.forest.foundation', '/test')
+  const paid = await payIdCheck(ada, offer, { returnUrl })
+  s.verifier.pay(paid.check.payment)
+  const { check } = await openIdCheck(offer, paid.check, { way: 'photo', country: 'GBR', returnUrl })
+  s.verifier.id(check.sessionId!, 'ada', { document: doc('Lovelace') })
+  await finishIdCheck(ada, offer, check)
+  await deleteFace(ada, offer)
+  s.verifier.later(29 * DAY_MS)
+  await s.verifier.sweep()
+
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    await readAndPick(page)
+    const checkout = await payOnStripe(page, s.verifier)
+    await open('app.forest.foundation', page)
+    await takeCheck(page, s.verifier, 'ada', { document: doc('Lovelace', { document_number: 'DL0000001' }) })
+    const refused = await runStep(page, 'id-finish', true)
+    assert.ok(refused.includes('ERROR VerifierSaid known_name: The verifier answered known_name.'), refused.join('\n'))
+    assert.ok(
+      refused.includes(
+        'what you can do: start a new check: the name and birth date on this document match a person counted before, whose face the verifier no longer holds; another document may pass, as one that shows a national number tells two people apart: open one (3) with it; this payment has 2 tries left',
+      ),
+      refused.join('\n'),
+    )
+    assert.equal(await nextId(page), '3, open the check and go to its page. This payment has 2 tries left for the photo way and GBR.')
+    assert.equal(s.verifier.hold(checkout), 'held', 'the payment not ended')
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('Cancel releases a payment held and forgets the ID check, one never paid too; Forget this check says what is lost, then clears it, leaving the hold to the verifier', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
@@ -1390,6 +1541,22 @@ test('Cancel: a payment held is cancelled, its hold released, and the ID check f
     assert.ok(unpaid.includes('nothing to cancel: this payment holds no money at Stripe (not_paid)'), unpaid.join('\n'))
     assert.ok(unpaid.includes('the ID check is forgotten on this device'), unpaid.join('\n'))
     assert.deepEqual(await idKeptOn(page), {})
+
+    // Forget this check: the first tap says what is lost, the second clears it.
+    await readAndPick(page)
+    const held = await payOnStripe(page, s.verifier)
+    await open('app.forest.foundation', page)
+    assert.deepEqual(await runStep(page, 'id-forget'), [
+      'tap again within 10 seconds to forget this check; this device then loses:',
+      '- the payment: this device can no longer open a check with it, or cancel it; the verifier cancels its hold later on its own, its price not taken',
+      'nothing changes at the verifier, at Stripe or at the host',
+    ])
+    assert.equal(await page.textContent('#id-forget'), 'Tap again to forget this check')
+    assert.deepEqual(Object.keys(await idKeptOn(page)).sort(), ['next', 'passkey', 'run'], 'nothing forgotten yet')
+    assert.deepEqual(await runStep(page, 'id-forget'), ['forgotten: nothing of an ID check is kept on this device'])
+    assert.deepEqual(await idKeptOn(page), {})
+    assert.equal(await nextId(page), ID_NONE)
+    assert.equal(s.verifier.hold(held), 'held', 'nothing changed at the verifier')
   } finally {
     await d.context.close()
     await s.stop()
