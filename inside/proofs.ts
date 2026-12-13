@@ -9,14 +9,8 @@
 // this profile's id, the call stops there, with no worker and no setup. Otherwise the proofs there
 // are checked on one thread, and the missing ones made on the threads the rule gives (threads.ts),
 // from the setup fetched through the caller's reach and handed to the worker, and kept in one write.
-// Runs take turns: in one page or process always, in a queue of the inside's own, and across a
-// device's tabs where the browser has navigator.locks. A call made while another runs waits for it,
-// then finds what it kept.
-//
-// In a browser the checking and the proving run in a worker of the inside's own
-// (prover-worker.ts), started for one step and ended after it, off the page's thread: snarkjs holds
-// the thread it runs on for as long as a proof takes, and starts its threads from there, from blob:
-// URLs. In Node both run in the process (prover.ts).
+// Runs take turns, and in a browser check and prove in a worker of the inside's own (proving.ts). A
+// call made while another runs waits for it, then finds what it kept.
 //
 // Any reader checks a folder's proofs from the folder id alone, at the hosts it names: the label
 // from the folder's profile entry, each proof by the standard's own check, and whether its key is
@@ -28,10 +22,10 @@ import type { VerifierSignature } from '@foundationforest/verifiers'
 
 import { keptSignatures } from './checks.ts'
 import { NotStarted, appWriter, writeEntries } from './folders.ts'
-import { type Prover, type ProverAnswer, type ProverCall, type ProverStart, ProverStopped, proverHere } from './prover.ts'
+import { inTurn, withProver } from './proving.ts'
 import { type Failed, NotAnswered, type Read, readFolderAt } from './read.ts'
 import type { Reach, Sent } from './send.ts'
-import { type SetupBytes, type SetupUrls, fetchSetup } from './setups.ts'
+import { type SetupUrls, fetchSetup } from './setups.ts'
 import { type Mark, provingThreads, underWay } from './threads.ts'
 
 /**
@@ -41,12 +35,10 @@ import { type Mark, provingThreads, underWay } from './threads.ts'
  */
 export const VERIFICATION = 'proof/verification'
 const VERSION = '2'
-/** The lock runs take turns by, on this device. */
-const TURN = 'forest-app/proving'
 
-/** What making a profile's proofs takes besides the seed, the label and its folder's hosts. */
+/** What making a proof takes besides the seed and the label: a profile's proofs here, and one for a reader (reader-proofs.ts). */
 export type Proving = {
-  /** Where the verification proof's two setup files are: the app's own address. */
+  /** Where the proof's two setup files are, at the app's own address: the verification setup, or for a facts proof the facts setup. */
   setup: SetupUrls
   /** The mark this device keeps while a run on several threads is under way (threads.ts). */
   mark: Mark
@@ -68,74 +60,6 @@ export type Trusted = { key: string; name: string }
  */
 export type Shown = { path: string; key: string; checks: boolean; profileId?: string; unknownVersion?: string; trusted: string | null }
 
-/** A prover in a worker of the inside's own, on `threads` threads, with the setup's bytes (null where it only checks), handed over, not copied. */
-function proverInWorker(setup: SetupBytes | null, threads: number): Prover {
-  const worker = new Worker(new URL('./prover-worker.ts', import.meta.url), { type: 'module' })
-  const waiting = new Map<number, { resolve(value: unknown): void; reject(err: Error): void }>()
-  let next = 0
-  let stopped: ProverStopped | undefined
-  const stop = (err: ProverStopped) => {
-    stopped ??= err
-    worker.terminate()
-    for (const w of waiting.values()) w.reject(err)
-    waiting.clear()
-  }
-  worker.addEventListener('message', ({ data }: MessageEvent<ProverAnswer>) => {
-    const w = waiting.get(data.id)
-    waiting.delete(data.id)
-    if (!data.error) return w?.resolve(data.value)
-    // A RangeError stays one: the mark reads it (threads.ts).
-    w?.reject(data.error.name === 'RangeError' ? new RangeError(data.error.message) : Object.assign(new Error(data.error.message), { name: data.error.name }))
-  })
-  worker.addEventListener('error', (e) => {
-    e.preventDefault()
-    stop(new ProverStopped(e.message || 'it gave no reason'))
-  })
-  worker.addEventListener('messageerror', () => stop(new ProverStopped('a message from it could not be read')))
-  worker.postMessage({ setup, threads } satisfies ProverStart, setup ? [setup.wasm.buffer, setup.zkey.buffer] : [])
-  const call = <T>(method: ProverCall['method'], args: unknown[]) =>
-    new Promise<T>((resolve, reject) => {
-      if (stopped) return reject(stopped)
-      const id = next++
-      waiting.set(id, { resolve: resolve as (value: unknown) => void, reject })
-      worker.postMessage({ id, method, args } satisfies ProverCall)
-    })
-  return {
-    check: (entry, folder, label) => call('check', [entry, folder, label]),
-    prove: (seed, signature, label) => call('prove', [seed, signature, label]),
-    async end() {
-      stop(new ProverStopped('it was ended'))
-    },
-  }
-}
-
-/** The prover for where the inside runs: in a page, a worker of its own; elsewhere, this thread. */
-const proverFor = (setup: SetupBytes | null, threads: number): Prover =>
-  typeof document === 'object' && typeof Worker === 'function' ? proverInWorker(setup, threads) : proverHere(setup)
-
-/** `step` with a prover, ended after it, whatever happened. */
-async function withProver<T>(setup: SetupBytes | null, threads: number, step: (prover: Prover) => Promise<T>): Promise<T> {
-  const prover = proverFor(setup, threads)
-  try {
-    return await step(prover)
-  } finally {
-    await prover.end()
-  }
-}
-
-/** The last run this page or process queued, ended or not. */
-let queued: Promise<unknown> = Promise.resolve()
-
-/** `run` in its turn: after every run this page or process queued before it, and, where the browser has navigator.locks, after any other tab's. */
-function inTurn<T>(run: () => Promise<T>): Promise<T> {
-  const turn = queued.then(async (): Promise<T> => {
-    const locks = globalThis.navigator?.locks
-    return locks ? await locks.request(TURN, run) : run()
-  })
-  queued = turn.catch(() => undefined)
-  return turn
-}
-
 /** A folder's proofs, at their paths: each current entry under `proof/verification/`, not a delete, with the verifier key its path names. */
 const proofsIn = (read: Read) =>
   [...read.current]
@@ -153,7 +77,7 @@ async function readProofs(folder: string, hosts: readonly string[], reach: Reach
 /** One signature for each verifier key, the first by its path: any one makes the same proof. */
 async function signaturesByKey(seed: Uint8Array, profiles: readonly string[], reach: Reach): Promise<Map<string, VerifierSignature>> {
   const each = new Map<string, VerifierSignature>()
-  for (const k of (await keptSignatures(seed, profiles, reach)).sort((a, b) => (a.path < b.path ? -1 : 1))) if (!each.has(k.signature.key)) each.set(k.signature.key, k.signature)
+  for (const k of await keptSignatures(seed, profiles, reach)) if (!each.has(k.signature.key)) each.set(k.signature.key, k.signature)
   return each
 }
 
@@ -216,8 +140,8 @@ export function makeVerificationProofs(seed: Uint8Array, label: string, hosts: r
 /**
  * A folder's verification proofs, read from the hosts the caller names and no other, and each
  * checked as any reader's app would, from the folder id alone: the label its profile entry states,
- * the standard's own check, and whether its key is one of `trusted`, whose name alone names its
- * verifier. Gives back the hosts a copy names that were not asked. NotStarted where no host asked
+ * the standard's own check, in its turn with every other run and check, and whether its key is one
+ * of `trusted`, whose name alone names its verifier. Gives back the hosts a copy names that were not asked. NotStarted where no host asked
  * holds the folder; a closed folder states no label, so none of its proofs checks.
  */
 export async function readVerificationProofs(
@@ -234,16 +158,18 @@ export async function readVerificationProofs(
   const out =
     label === undefined || !proofs.length
       ? proofs.map(({ key, entry }) => shown(key, entry.path))
-      : await withProver(null, 1, async (checker) => {
-          const each: Shown[] = []
-          for (const { key, entry } of proofs) {
-            const checked = await checker.check(entry, folder, label)
-            if (!checked) each.push(shown(key, entry.path))
-            else if ('unknownVersion' in checked) each.push({ ...shown(key, entry.path), unknownVersion: checked.unknownVersion })
-            else each.push({ ...shown(key, entry.path), checks: true, profileId: checked.profileId })
-          }
-          return each
-        })
+      : await inTurn(() =>
+          withProver(null, 1, async (checker) => {
+            const each: Shown[] = []
+            for (const { key, entry } of proofs) {
+              const checked = await checker.check(entry, folder, label)
+              if (!checked) each.push(shown(key, entry.path))
+              else if ('unknownVersion' in checked) each.push({ ...shown(key, entry.path), unknownVersion: checked.unknownVersion })
+              else each.push({ ...shown(key, entry.path), checks: true, profileId: checked.profileId })
+            }
+            return each
+          }),
+        )
   const held = [...new Set([...read.copies.values()].flatMap((v) => v.hosts))].filter((h) => !read.asked.includes(h))
   return { label, proofs: out, failed: read.failed, held }
 }
