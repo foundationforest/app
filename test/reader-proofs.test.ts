@@ -3,14 +3,18 @@
 // kept locked in the person's Profiles folder as a check's app keeps one. A name shown to one reader:
 // a facts proof made on this device for the reader's folder id, written into a conversation as it is,
 // read back and checked by that reader under the key it trusts; the same proof sent on to a third
-// folder, by its maker or by its reader, fails there, and so does one whose reader is rewritten. A
-// key the reader does not trust; a proof dated more than ten minutes after the host's time of its
-// message, or before it; a version this app does not know. Nothing is checked in a conversation that
-// has not two members, in a message not the other member's, or from a folder that states no label.
-// Making is refused before the setup is fetched: no signature by the key, none kept with its facts
-// list, facts no list holds, more than the standard's eight. The setups are served on loopback and
-// counted: the one a proof needs, once a call, only when it is made. After each test, every profile
-// entry the inside sent goes through the standard's own checks.
+// folder, by its maker or by its reader, fails there, and so does one whose reader is rewritten, and
+// one made for that folder sent from another. A key the reader does not trust; ten minutes either
+// side of the host's time of its message, exactly ten holding and one ms past failing; a version this
+// app does not know; a field that is not a proof object, and reasons read only from fields of the
+// right type. Nothing is checked in a conversation that has not two members, in a message not the
+// other member's, or from a folder that states no label. Two checks at once take turns. Making is
+// refused before the setup is fetched, the mark as it was: a reader that is not a folder id, a time
+// that is not whole milliseconds, no signature by the key, none kept with its facts list, facts no
+// list holds, more than the standard's eight; a clock that gives no time is refused before the mark
+// is touched. The setups are served on loopback and counted: the one a proof needs, once a call, only
+// when it is made. After each test, every profile entry the inside sent goes through the standard's
+// own checks.
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -88,8 +92,8 @@ after(async () => {
 afterEach(checkEverySent)
 
 /** A mark kept in memory, as a caller keeps it in local storage, and each time it was set or cleared. */
-const markOf = () => {
-  const mark = { on: false, sets: [] as boolean[], isSet: () => mark.on, set: (v: boolean) => void ((mark.on = v), mark.sets.push(v)) }
+const markOf = (on = false) => {
+  const mark = { on, sets: [] as boolean[], isSet: () => mark.on, set: (v: boolean) => void ((mark.on = v), mark.sets.push(v)) }
   return mark satisfies Mark
 }
 
@@ -167,7 +171,7 @@ test('a name shown to one reader: a facts proof made on this device for their fo
   assert.deepEqual(await checkMessageProofs(ada.me, own.c, own.m, TRUSTED), [{ field: 'factsProof', holds: false, why: 'not theirs' }])
 })
 
-test('the same proof read from a third folder fails: sent on by its maker or by its reader, or its reader rewritten', async () => {
+test('the same proof read from a third folder fails: sent on by its maker or by its reader, or its reader rewritten; and one made for that folder fails sent from another', async () => {
   const carol = await person('tutoring/student')
   const reach = reachOf().reach
   await startConversation(ada.me, { folder: carol.me.folder, hosts: [host] }, made, await piecesOf(3), reach)
@@ -181,6 +185,13 @@ test('the same proof read from a third folder fails: sent on by its maker or by 
   // Its `to` rewritten to Carol's folder id: the proof was made for Bob's, so the standard's check refuses it.
   const rewritten = await sent(ada, carol, { factsProof: { ...made.factsProof, to: carol.me.folder } })
   assert.deepEqual(await checkMessageProofs(carol.me, rewritten.c, rewritten.m, TRUSTED), [{ field: 'factsProof', holds: false, why: 'does not hold' }])
+
+  // One Ada made for Carol holds from Ada's folder, and fails sent to Carol from Bob's: it is checked against its writer's folder.
+  const forCarol = await makeVerificationProofFor(ada.seed, ada.label, { key: ID.key, to: carol.me.folder }, proving('verification'))
+  const fromItsMaker = await sent(ada, carol, forCarol)
+  assert.deepEqual((await checkMessageProofs(carol.me, fromItsMaker.c, fromItsMaker.m, TRUSTED)).map((p) => [p.field, p.holds]), [['verificationProof', true]])
+  const fromAnother = await sent(bob, carol, forCarol)
+  assert.deepEqual(await checkMessageProofs(carol.me, fromAnother.c, fromAnother.m, TRUSTED), [{ field: 'verificationProof', holds: false, why: 'does not hold' }])
 })
 
 test('a key the reader does not trust: the proof holds, and is not taken', async () => {
@@ -190,19 +201,25 @@ test('a key the reader does not trust: the proof holds, and is not taken', async
   assert.deepEqual(await checkMessageProofs(bob.me, seen.c, seen.m, byName), [{ field: 'factsProof', holds: false, why: 'untrusted', key: ID.key }])
 })
 
-test("a proof dated more than ten minutes after the host's time of its message is refused, as is one dated more than ten minutes before it", async () => {
-  const each = async (offset: number) => {
-    const proof = await makeVerificationProofFor(ada.seed, ada.label, { key: ID.key, to: bob.me.folder, time: Date.now() + offset }, proving('verification'))
-    const { c, m } = await sent(ada, bob, proof)
-    return checkMessageProofs(bob.me, c, m, TRUSTED)
-  }
+test("ten minutes, 600,000 ms, either side of the host's time of its message: exactly ten minutes holds on both sides, one ms past fails; one its maker dated well ahead is refused", async () => {
+  assert.equal(LEEWAY, 600_000)
   const before = served.length
-  // Five minutes past each edge, so a slow proof does not move the host's time across it.
-  assert.deepEqual(await each(LEEWAY + 5 * 60_000), [{ field: 'verificationProof', holds: false, why: 'too late' }])
-  assert.deepEqual(await each(-LEEWAY - 5 * 60_000), [{ field: 'verificationProof', holds: false, why: 'too old' }])
-  const near = await each(LEEWAY - 60_000)
-  assert.deepEqual(near.map((p) => [p.field, p.holds, p.holds && p.shown]), [['verificationProof', true, []]], 'within ten minutes ahead it holds, and shows no fact')
-  assert.deepEqual(served.slice(before).sort(), ['/verification.wasm', '/verification.wasm', '/verification.wasm', '/verification.zkey', '/verification.zkey', '/verification.zkey'], 'the verification setup, once a call')
+  const proof = await makeVerificationProofFor(ada.seed, ada.label, { key: ID.key, to: bob.me.folder }, proving('verification'))
+  const { c, m } = await sent(ada, bob, proof)
+  const time = proof.verificationProof.time
+  const read = async (message: Message) => (await checkMessageProofs(bob.me, c, message, TRUSTED)).map((p) => (p.holds ? `holds, ${p.shown.length} facts` : p.why))
+  assert.deepEqual(await read(m), ['holds, 0 facts'], 'as read: a verification proof shows no fact')
+  // The same message, its host's time put where each edge falls.
+  assert.deepEqual(await read({ ...m, time: time - LEEWAY }), ['holds, 0 facts'], 'dated exactly ten minutes after')
+  assert.deepEqual(await read({ ...m, time: time - LEEWAY - 1 }), ['too late'], 'one ms more')
+  assert.deepEqual(await read({ ...m, time: time + LEEWAY }), ['holds, 0 facts'], 'dated exactly ten minutes before')
+  assert.deepEqual(await read({ ...m, time: time + LEEWAY + 1 }), ['too old'], 'one ms more')
+
+  // Dated by its maker five minutes past the edge, and sent: refused by the host's own time.
+  const ahead = await makeVerificationProofFor(ada.seed, ada.label, { key: ID.key, to: bob.me.folder, time: Date.now() + LEEWAY + 5 * 60_000 }, proving('verification'))
+  const late = await sent(ada, bob, ahead)
+  assert.deepEqual(await read(late.m), ['too late'])
+  assert.deepEqual(served.slice(before).sort(), ['/verification.wasm', '/verification.wasm', '/verification.zkey', '/verification.zkey'], 'the verification setup, once a call')
 })
 
 test('a version this app does not know is not a yes: each proof in a message given back with it', async () => {
@@ -212,6 +229,49 @@ test('a version this app does not know is not a yes: each proof in a message giv
     { field: 'verificationProof', holds: false, why: 'unknown version', unknownVersion: '3' },
     { field: 'factsProof', holds: false, why: 'unknown version', unknownVersion: '2' },
   ])
+})
+
+test('a field that is not a proof object does not hold, with no throw; why one does not hold is read only from fields of the right type', async () => {
+  const { c, m } = seen
+  const read = async (unchecked: object) =>
+    (await checkMessageProofs(bob.me, c, { ...m, unchecked: unchecked as Message['unchecked'] }, TRUSTED)).map((p) => [p.field, p.holds ? 'holds' : p.why])
+  assert.deepEqual(await read({ factsProof: null, verificationProof: [] }), [['verificationProof', 'does not hold'], ['factsProof', 'does not hold']])
+  assert.deepEqual(await read({ factsProof: 'a proof' }), [['factsProof', 'does not hold']])
+  // Each fails the standard's check; only a `to` that is text and a time that is whole milliseconds name why.
+  assert.deepEqual(await read({ factsProof: { ...made.factsProof, to: OTHER.key } }), [['factsProof', 'another reader']])
+  assert.deepEqual(await read({ factsProof: { ...made.factsProof, to: 7 } }), [['factsProof', 'does not hold']])
+  assert.deepEqual(await read({ factsProof: { ...made.factsProof, time: 0 } }), [['factsProof', 'too old']])
+  assert.deepEqual(await read({ factsProof: { ...made.factsProof, time: '0' } }), [['factsProof', 'does not hold']])
+  assert.deepEqual(await read({ factsProof: { ...made.factsProof, time: -1 } }), [['factsProof', 'does not hold']])
+})
+
+test('two checks at once take turns, one after the other, as every run does', async () => {
+  const log: string[] = []
+  const before = navigator.locks
+  const locks = Object.getOwnPropertyDescriptor(navigator, 'locks')
+  // A lock that only records, and holds nothing back: the turns seen are the inside's own queue's, which holds with or without navigator.locks.
+  const recording = {
+    request: async (name: string, run: () => Promise<unknown>) => {
+      log.push(`in ${name}`)
+      try {
+        return await run()
+      } finally {
+        log.push(`out ${name}`)
+      }
+    },
+  }
+  // One check that holds, and one whose proof fails before snarkjs builds anything: two that build it at once in one process hang it, so a check out of turn fails here, not hangs.
+  const unreadable = { ...seen.m, unchecked: { factsProof: { ...made.factsProof, to: 7 } } as Message['unchecked'] }
+  Object.defineProperty(navigator, 'locks', { value: recording, configurable: true })
+  try {
+    const both = await Promise.all([checkMessageProofs(bob.me, seen.c, seen.m, TRUSTED), checkMessageProofs(bob.me, seen.c, unreadable, TRUSTED)])
+    assert.deepEqual(both.map((each) => each.map((p) => (p.holds ? 'holds' : p.why))), [['holds'], ['does not hold']])
+  } finally {
+    if (locks) Object.defineProperty(navigator, 'locks', locks)
+    else delete (navigator as { locks?: unknown }).locks
+  }
+  assert.equal(navigator.locks, before, 'navigator.locks as it was')
+  assert.deepEqual(log, ['in forest-app/proving', 'out forest-app/proving', 'in forest-app/proving', 'out forest-app/proving'])
 })
 
 test('nothing is checked in a conversation that has not two members, in a message not the other member, or from a folder that states no label', async () => {
@@ -227,7 +287,7 @@ test('nothing is checked in a conversation that has not two members, in a messag
   assert.deepEqual(await checkMessageProofs(bob.me, c, { ...m, unchecked: {} }, TRUSTED), [], 'a message with no proof gives none')
 })
 
-test("making is refused before the setup is fetched: no signature by the key, none kept with its facts list, facts no list holds, more than the standard's eight", async () => {
+test("making is refused before the setup is fetched, the mark as it was: a reader that is not a folder id, a time that is not whole milliseconds, no signature by the key, none kept with its facts list, facts no list holds, more than the standard's eight; a clock that gives no time, before the mark is touched", async () => {
   const dee = await person('tutoring/tutor', [newFact('full_name', 'Dee Dee')], false)
   const to = { key: ID.key, to: bob.me.folder }
   const before = served.length
@@ -238,5 +298,21 @@ test("making is refused before the setup is fetched: no signature by the key, no
   const nine = Array.from({ length: FACTS_SHOWN + 1 }, () => NAME)
   await assert.rejects(makeFactsProofFor(ada.seed, ada.label, to, nine, proving('facts')), new RegExp(`up to ${FACTS_SHOWN} facts`))
   await assert.rejects(makeVerificationProofFor(ada.seed, '', to, proving('verification')), /no profile id/)
+
+  const bad = [{ ...to, to: 'not a folder id' }, { ...to, to: '' }, { ...to, to: ` ${bob.me.folder}` }, ...[-1, 1.5, Number.NaN, 2 ** 53, '1'].map((time) => ({ ...to, time: time as number }))]
+  for (const on of [false, true]) {
+    const mark = markOf(on)
+    for (const reader of bad) {
+      await assert.rejects(makeVerificationProofFor(ada.seed, ada.label, reader, proving('verification', mark)), /folder id|whole milliseconds/)
+      await assert.rejects(makeFactsProofFor(ada.seed, ada.label, reader, [NAME], proving('facts', mark)), /folder id|whole milliseconds/)
+    }
+    assert.deepEqual([mark.on, mark.sets], [on, []], 'the mark as it was')
+  }
   assert.deepEqual(served.slice(before), [], 'nothing fetched')
+
+  // The clock is read when proving starts, after the setup is fetched: one that gives no proof's time is refused before the mark is touched.
+  const mark = markOf()
+  // Half a millisecond past now: the reads before take it, as it is near enough, and the proof does not.
+  await assert.rejects(makeVerificationProofFor(ada.seed, ada.label, to, proving('verification', mark), { now: () => Date.now() + 0.5 }), /clock gave \d+\.5,/)
+  assert.deepEqual(mark.sets, [])
 })

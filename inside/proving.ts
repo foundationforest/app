@@ -79,6 +79,7 @@ export function inTurn<T>(run: () => Promise<T>): Promise<T> {
     const locks = globalThis.navigator?.locks
     return locks ? await locks.request(TURN, run) : run()
   })
-  queued = turn.catch(() => undefined)
+  // Only to wait on: the last run's value is not kept alive here.
+  queued = turn.then(() => undefined, () => undefined)
   return turn
 }

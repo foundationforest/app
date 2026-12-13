@@ -410,7 +410,7 @@ async function keptIn(seed: Uint8Array, main: Awaited<ReturnType<typeof mainKey>
   }
 }
 
-/** The signatures kept in the person's Profiles folder: any device holding the seed reads them. NotAnswered when no host answered. */
+/** The signatures kept in the person's Profiles folder, by their paths: any device holding the seed reads them. NotAnswered when no host answered. */
 export async function keptSignatures(seed: Uint8Array, hosts: readonly string[], reach: Reach = {}): Promise<Kept[]> {
   const main = await mainKey(seed, '')
   const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [SIGNATURES])
@@ -421,7 +421,7 @@ export async function keptSignatures(seed: Uint8Array, hosts: readonly string[],
     const signature = await keptIn(seed, main, e)
     if (signature) kept.push({ path, signature })
   }
-  return kept
+  return kept.sort((a, b) => (a.path < b.path ? -1 : 1))
 }
 
 /**

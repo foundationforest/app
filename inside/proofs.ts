@@ -77,7 +77,7 @@ async function readProofs(folder: string, hosts: readonly string[], reach: Reach
 /** One signature for each verifier key, the first by its path: any one makes the same proof. */
 async function signaturesByKey(seed: Uint8Array, profiles: readonly string[], reach: Reach): Promise<Map<string, VerifierSignature>> {
   const each = new Map<string, VerifierSignature>()
-  for (const k of (await keptSignatures(seed, profiles, reach)).sort((a, b) => (a.path < b.path ? -1 : 1))) if (!each.has(k.signature.key)) each.set(k.signature.key, k.signature)
+  for (const k of await keptSignatures(seed, profiles, reach)) if (!each.has(k.signature.key)) each.set(k.signature.key, k.signature)
   return each
 }
 
@@ -140,8 +140,8 @@ export function makeVerificationProofs(seed: Uint8Array, label: string, hosts: r
 /**
  * A folder's verification proofs, read from the hosts the caller names and no other, and each
  * checked as any reader's app would, from the folder id alone: the label its profile entry states,
- * the standard's own check, and whether its key is one of `trusted`, whose name alone names its
- * verifier. Gives back the hosts a copy names that were not asked. NotStarted where no host asked
+ * the standard's own check, in its turn with every other run and check, and whether its key is one
+ * of `trusted`, whose name alone names its verifier. Gives back the hosts a copy names that were not asked. NotStarted where no host asked
  * holds the folder; a closed folder states no label, so none of its proofs checks.
  */
 export async function readVerificationProofs(
@@ -158,16 +158,18 @@ export async function readVerificationProofs(
   const out =
     label === undefined || !proofs.length
       ? proofs.map(({ key, entry }) => shown(key, entry.path))
-      : await withProver(null, 1, async (checker) => {
-          const each: Shown[] = []
-          for (const { key, entry } of proofs) {
-            const checked = await checker.check(entry, folder, label)
-            if (!checked) each.push(shown(key, entry.path))
-            else if ('unknownVersion' in checked) each.push({ ...shown(key, entry.path), unknownVersion: checked.unknownVersion })
-            else each.push({ ...shown(key, entry.path), checks: true, profileId: checked.profileId })
-          }
-          return each
-        })
+      : await inTurn(() =>
+          withProver(null, 1, async (checker) => {
+            const each: Shown[] = []
+            for (const { key, entry } of proofs) {
+              const checked = await checker.check(entry, folder, label)
+              if (!checked) each.push(shown(key, entry.path))
+              else if ('unknownVersion' in checked) each.push({ ...shown(key, entry.path), unknownVersion: checked.unknownVersion })
+              else each.push({ ...shown(key, entry.path), checks: true, profileId: checked.profileId })
+            }
+            return each
+          }),
+        )
   const held = [...new Set([...read.copies.values()].flatMap((v) => v.hosts))].filter((h) => !read.asked.includes(h))
   return { label, proofs: out, failed: read.failed, held }
 }
