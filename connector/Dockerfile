@@ -7,10 +7,11 @@
 # Node's official image from Google's Docker Hub mirror, as our services take it: Docker Hub's pull
 # limit failed their builds. The first stage fetches the standards at STANDARD, the host's client at
 # SERVICES and the shapes' check at SHAPES (./standard.sh, which needs git), and installs the
-# production dependencies. The second takes only what the connector runs: its own files, the inside
-# (but its message bodies: .dockerignore) and the host's client it sits beside, the two standard
-# packages it imports (keys and hosts, each built) and the production dependencies; then loads every
-# file the connector imports, so a file left out fails the build, not the start. It runs as the node
+# production dependencies. The second takes only what the connector runs: its own files, the inside,
+# the host's client and the shapes' check it sits beside, the four standard packages it imports
+# (keys, hosts, conversations and verifiers, each built) and the production dependencies; then loads
+# every file the connector imports, and the verifiers package and snarkjs, which load only when a
+# proof is first checked, so a file left out fails the build, not a call. It runs as the node
 # user, its key and table in /data, which is its alone (0700, set again at every start:
 # connector/server.ts).
 
@@ -31,10 +32,16 @@ COPY --from=build /app/standard/keys/node_modules standard/keys/node_modules/
 COPY --from=build /app/standard/hosts/package.json standard/hosts/
 COPY --from=build /app/standard/hosts/dist standard/hosts/dist/
 COPY --from=build /app/standard/hosts/node_modules standard/hosts/node_modules/
+COPY --from=build /app/standard/conversations/package.json standard/conversations/
+COPY --from=build /app/standard/conversations/dist standard/conversations/dist/
+COPY --from=build /app/standard/conversations/node_modules standard/conversations/node_modules/
+COPY --from=build /app/standard/verifiers/package.json standard/verifiers/
+COPY --from=build /app/standard/verifiers/dist standard/verifiers/dist/
 COPY --from=build /app/host host/
+COPY --from=build /app/format format/
 COPY inside/ inside/
 COPY connector/ connector/
-RUN node --disable-warning=ExperimentalWarning --input-type=module -e "await import('/app/connector/server.ts'); await import('/app/connector/http.ts')" \
+RUN node --disable-warning=ExperimentalWarning --input-type=module -e "await import('/app/connector/server.ts'); await import('/app/connector/http.ts'); await import('@foundationforest/verifiers'); await import('snarkjs')" \
   && mkdir -m 0700 /data && chown node:node /data
 USER node
 ENV DATA_DIR=/data BIND=0.0.0.0 PORT=8080

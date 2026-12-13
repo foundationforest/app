@@ -129,6 +129,14 @@ export class NotMember extends Error {
   }
 }
 
+/** The knock leads to no conversation that counts: no start, a start that does not count, or one that does not name two members. It never will. */
+export class CountsForNothing extends Error {
+  constructor(why: string) {
+    super(why)
+    this.name = 'CountsForNothing'
+  }
+}
+
 /**
  * Starting went part way: a piece went into the new conversation's balance, then a step failed
  * (`cause`). The caller goes on with `conversation`: reads it to see what its host took, writes the
@@ -409,14 +417,16 @@ async function membersOf(rows: ItemRow[], key: Uint8Array): Promise<string[] | n
  * The conversation at `host` under `key`, read whole, with only the items that count. Its start must
  * name two members, this profile one of them, before any member's profile entry is read. A member
  * whose entry is not found, or is a delete, is checked against the one in `kept`; one older than the
- * one kept is too. Throws, with why, where it counts for nothing with this profile in it.
+ * one kept is too. Throws CountsForNothing, with why, where it counts for nothing, NotMember where
+ * this profile is not in it, and NotAnswered where its start does not count and a member's entry
+ * could not be read now: not known to count for nothing.
  */
 async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folder: string) => Promise<MemberRead>, kept: Map<string, Entry>, reach: Reach): Promise<Opened> {
   const address = await addressOf(key)
   const { rows } = await readItems(host, address, how(reach))
   const members = await membersOf(rows, key)
-  if (!members) throw new Error('the conversation it leads to has no start')
-  if (members.length !== 2 || members[0] === members[1]) throw new Error('its start does not name two members: a conversation here is between two')
+  if (!members) throw new CountsForNothing('the conversation it leads to has no start')
+  if (members.length !== 2 || members[0] === members[1]) throw new CountsForNothing('its start does not name two members: a conversation here is between two')
   if (!members.includes(me.folder)) throw new NotMember()
 
   const reads: MemberRead[] = []
@@ -432,7 +442,9 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
     return !found || isDelete(found) || isNewer(keptOne, found) ? keptOne : found
   }
   const view = await viewConversation(host, rows, key, profileOf)
-  if (!view.start) throw new Error('its start does not count at the host it names')
+  // A start that does not count, where a member's entry could not be read now, is not known not to.
+  const failed = reads.flatMap((r) => r.failed)
+  if (!view.start) throw failed.length ? new NotAnswered(byHost(failed)) : new CountsForNothing('its start does not count at the host it names')
   // Every item viewConversation gives counts, and the members are two.
   const now = nowOf(reach)
   const messages = view.items.flatMap((row): Message[] => {
@@ -465,14 +477,46 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
  */
 export async function readConversations(me: Speaker, options: { follow?: readonly string[] } = {}, reach: Reach = {}): Promise<{ conversations: Opened[]; held: Held[]; unopened: Unopened[]; failed: Failed[] }> {
   const mine = await own(me, 'read-conversations', reach)
+  const listed = await listedAfter(me, mine, {}, reach)
+  const follow = options.follow ?? []
+  const member = membersAt(me, mine, follow, reach)
+  type Outcome = { conversation: Opened } | { held: Held } | { unopened: Unopened }
+  const outcomes = await Promise.all(
+    listed.leads.map(async (lead): Promise<Outcome> => {
+      if (!mine.hosts.includes(lead.host) && !follow.includes(lead.host)) return { held: { knock: lead.knock, host: lead.host } }
+      try {
+        return { conversation: await openAt(me, lead.host, lead.key, (folder) => member(lead.host, folder), new Map(), reach) }
+      } catch (err) {
+        return { unopened: { knock: lead.knock, error: (err as Error).message } }
+      }
+    }),
+  )
+  // In the order the hosts list them: the knock flagged last comes last.
+  const conversations = outcomes.flatMap((o) => ('conversation' in o ? [o.conversation] : []))
+  const held = outcomes.flatMap((o) => ('held' in o ? [o.held] : []))
+  const unopened = [...listed.unopened, ...outcomes.flatMap((o) => ('unopened' in o ? [o.unopened] : []))]
+  return { conversations, held, unopened, failed: listed.failed }
+}
+
+/** One of the profile's knocks, opened: its knock id, and the conversation it leads to, by its host and key. Nothing is read there yet. */
+export type Lead = { knock: string; host: string; key: Uint8Array }
+
+/** What listing a profile's knocks after a cursor came to (knocksAfter). */
+export type KnocksListed = { leads: Lead[]; flagged: string[]; unopened: Unopened[]; cursor: Cursor; failed: Failed[] }
+
+/** The profile's knocks listed after `cursor` at the hosts its profile entry names, as knocksAfter says, with its entry read already. */
+async function listedAfter(me: Speaker, mine: { hosts: string[]; listed: ListedKey }, cursor: Cursor, reach: Reach): Promise<KnocksListed> {
   if (!mine.listed.note) throw new NoRight('read-conversations')
   const { knockKeys } = await openNote(me.key, mine.listed.note)
   const now = nowOf(reach)
+  const next: Cursor = { ...cursor }
   const failed: Failed[] = []
   const pages = await Promise.all(
     mine.hosts.map(async (host) => {
       try {
-        return (await listKnocks(host, me, now, how(reach))).rows.flatMap((row) => (row.kind === 'knock' ? [row.knock] : []))
+        const page = await listKnocks(host, me, now, { ...how(reach), after: cursor[host] ?? 0 })
+        next[host] = page.cursor
+        return page.rows
       } catch (err) {
         failed.push({ host, error: (err as Error).message })
         return []
@@ -480,28 +524,37 @@ export async function readConversations(me: Speaker, options: { follow?: readonl
     }),
   )
   // A knock id is one conversation: its knock at the first of the profile's hosts that holds one.
-  const knocks = new Map<string, Knock>()
-  for (const k of pages.flat()) if (!knocks.has(k.fields.knock)) knocks.set(k.fields.knock, k)
+  const whole = new Map<string, Knock>()
+  const flags = new Set<string>()
+  for (const row of pages.flat()) {
+    if (row.kind === 'flag') flags.add(row.id)
+    else if (!whole.has(row.knock.fields.knock)) whole.set(row.knock.fields.knock, row.knock)
+  }
+  const leads: Lead[] = []
+  const unopened: Unopened[] = []
+  for (const [knock, k] of whole) {
+    try {
+      const { fields, conversationKey } = await unlockKnock(k, knockKeys)
+      leads.push({ knock, host: fields.host, key: conversationKey })
+    } catch (err) {
+      unopened.push({ knock, error: (err as Error).message })
+    }
+  }
+  return { leads, flagged: [...flags].filter((id) => !whole.has(id)), unopened, cursor: next, failed: byHost(failed) }
+}
 
-  const follow = options.follow ?? []
-  const member = membersAt(me, mine, follow, reach)
-  type Outcome = { conversation: Opened } | { held: Held } | { unopened: Unopened }
-  const outcomes = await Promise.all(
-    [...knocks].map(async ([id, k]): Promise<Outcome> => {
-      try {
-        const { fields, conversationKey } = await unlockKnock(k, knockKeys)
-        if (!mine.hosts.includes(fields.host) && !follow.includes(fields.host)) return { held: { knock: id, host: fields.host } }
-        return { conversation: await openAt(me, fields.host, conversationKey, (folder) => member(fields.host, folder), new Map(), reach) }
-      } catch (err) {
-        return { unopened: { knock: id, error: (err as Error).message } }
-      }
-    }),
-  )
-  // In the order the hosts list them: the knock flagged last comes last.
-  const conversations = outcomes.flatMap((o) => ('conversation' in o ? [o.conversation] : []))
-  const held = outcomes.flatMap((o) => ('held' in o ? [o.held] : []))
-  const unopened = outcomes.flatMap((o) => ('unopened' in o ? [o.unopened] : []))
-  return { conversations, held, unopened, failed: byHost(failed) }
+/**
+ * The profile's knocks listed at every host its profile entry names, after `cursor` (each host's
+ * place, from the start where it names none), each knock a host gives whole opened with the knock
+ * secrets the key's note holds: the conversations they lead to (`leads`), by their host and key, in
+ * the order the hosts list them, the knock flagged last last. A knock id is one conversation: of
+ * knocks under one id, the first listed is the one opened. A knock a host gives by its flag alone, as
+ * one it gave whole before the cursor, is in `flagged`, by id; one that does not open is in
+ * `unopened`. A host that does not list keeps its place in the cursor given back, and is in `failed`.
+ * Nothing at a conversation's host is read: a knock to any host is listed, for the caller to choose.
+ */
+export async function knocksAfter(me: Speaker, cursor: Cursor = {}, reach: Reach = {}): Promise<KnocksListed> {
+  return listedAfter(me, await own(me, 'read-conversations', reach), cursor, reach)
 }
 
 /**
