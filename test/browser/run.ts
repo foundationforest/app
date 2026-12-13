@@ -73,7 +73,8 @@
 //    the pack redeemed first, and not bought again above five; a market profile its host asked to
 //    fund, funded from the stock at its rates and started, its balance shown, and started again
 //    giving it back; what the credits part keeps, one locked text. Then listings, in a market profile
-//    of the shapes' own started the same way: its fields the format's ask, in order; one posted with a
+//    of the shapes' own started the same way: its fields the format's ask, in order, each with when it
+//    applies where the format's when says; one posted with a
 //    photo, funded from the stock, the photo sent as a file and read back by its hash; changed under
 //    the same id; refused in the format's words with nothing sent; and removed.
 // 15. A check refused by Didit uses the free try; Forget this run says what is lost, then, pressed
@@ -1168,7 +1169,7 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(millionthsIn(funded, `its balance at ${HOST}: `), left + 100_000)
     assert.equal(lineOf(funded, `pieces at ${HOST}: `), '11')
 
-    // Listings, in a market profile of the shapes' own, started from the stock: its fields the format's ask, in its order and words.
+    // Listings, in a market profile of the shapes' own, started from the stock: its fields the format's ask, in its order and words, each with when it applies.
     const SELLER = 'goods-selling/seller'
     await page.fill('#credits-label', SELLER)
     assert.equal(lineOf(await runStep(page, 'credits-start'), `pieces at ${HOST}: `), '9')
@@ -1176,6 +1177,11 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     const sellerAsks = listingFields(SELLER)
     assert.deepEqual(await page.$$eval('#listing-fields label', (ls) => ls.map((l) => l.textContent)), sellerAsks.map((f) => f.question), "the format's ask, in its order and words")
     assert.equal(await page.getAttribute('#listing-field-title', 'placeholder'), sellerAsks.find((f) => f.name === 'title')!.takes)
+    // Beside a question, when it applies, from the format's when, in its labels; none where it always does.
+    assert.equal(await page.locator('#listing-fields .when').count(), sellerAsks.filter((f) => f.when).length)
+    assert.equal(await page.textContent('#listing-when-shipTo'), 'only when Delivery includes Shipped')
+    assert.equal(await page.textContent('#listing-when-age'), 'only when Kind is Clothes and Made for includes Children')
+    assert.equal(await page.$('#listing-when-title'), null)
 
     // Posted with a photo, the stock funding what the write needs where the host refuses it: the entry and its file, at the host's rates, one piece.
     const photo = randomBytes(60_000)

@@ -1172,7 +1172,9 @@ kept.
 **Listings** (`test-page/listings.ts`), bare: a market profile picked from the labels the shapes
 name, started under Credits, above, with the same label; the fields its market asks of that role as
 plain inputs, in the format's order, each under the format's question with its `takes` as the
-placeholder: a choice a select, a photo a file input, a text, a link and a number as typed, and a
+placeholder, and, where the format's `when` makes a field apply only for some answers, a line under
+the question saying so in the format's labels, such as "only when Subjects includes Languages": a
+choice a select, a photo a file input, a text, a link and a number as typed, and a
 price, a place, a date or a list of texts typed as JSON. An input left empty leaves its field out.
 Post writes the listing under the id in its box, a new one when the box is empty, so posting again
 changes it; List reads the profile's listings, each with whether it fits and why not, and each
