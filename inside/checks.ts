@@ -111,6 +111,18 @@ class Wrong extends Error {}
 type Said = { [field: string]: unknown }
 const isObject = (v: unknown): v is Said => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isText = (v: unknown): v is string => typeof v === 'string' && v !== ''
+const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
+/** A price as Stripe's Price gives it: a whole amount in the currency's smallest unit, and its three-letter currency. */
+const isPrice = (v: unknown) => isObject(v) && isCount(v.amount) && isText(v.currency) && /^[a-z]{3}$/i.test(v.currency)
+/** A strong way: a country, three capitals, with one government step, a register or identity apps, and any tries of its own, a whole number from one up. */
+const isWay = (v: unknown) =>
+  isObject(v) &&
+  typeof v.country === 'string' &&
+  /^[A-Z]{3}$/.test(v.country) &&
+  (isText(v.register) !== (Array.isArray(v.wallets) && v.wallets.length > 0 && v.wallets.every(isText))) &&
+  (v.register === undefined || isText(v.register)) &&
+  (v.wallets === undefined || Array.isArray(v.wallets)) &&
+  (v.tries === undefined || (isCount(v.tries) && v.tries >= 1))
 
 /** A field the step needs, as text. */
 function text(said: Said, field: string): string {
@@ -169,6 +181,12 @@ export async function readVerifier(address: string, expect: { name?: string } = 
       if (!isObject(key) || !isText(key.key)) throw new Wrong(`no ${kind} key`)
       if (!Array.isArray(key.facts) || !key.facts.every(isText)) throw new Wrong(`${kind} facts that are no list of texts`)
     }
+    const id = said.id as Said
+    if (typeof id.forSale !== 'boolean' || typeof id.testPayments !== 'boolean') throw new Wrong('an ID check neither for sale nor not')
+    if (!isCount(id.tries) || id.tries < 1) throw new Wrong('ID tries that are no whole number from one up')
+    if (id.price !== null && !isPrice(id.price)) throw new Wrong('a price that is neither null nor an amount and a currency')
+    const ways = (said.strong as Said).ways
+    if (!Array.isArray(ways) || !ways.every(isWay)) throw new Wrong('strong ways that are no list of countries, each with one government step')
     if (said.gift !== undefined) {
       const gift = said.gift
       if (!isObject(gift)) throw new Wrong('a gift that is no object')
@@ -275,9 +293,16 @@ export async function payIdCheck(seed: Uint8Array, offer: Offer, options: { retu
 /** How an ID check is taken: its way, the document's country (ISO 3166-1 alpha-3), and, when the person picks one, its type: `P`, `ID`, `DL` or `RP`. */
 export type IdHow = { way: 'photo' | 'strong'; country: string; documentType?: string; returnUrl?: string }
 
-/** An ID check's session opened with its payment: the page the person goes to, and the check to keep, its session added. A payment opens up to the tries `GET /` says. */
-export async function openIdCheck(offer: Offer, check: IdCheck, how: IdHow, reach: Reach = {}): Promise<{ check: IdCheck; url: string }> {
-  return ask(offer.address, '/id/session', { payment: check.payment, ...how }, reach, (said) => ({ check: { ...check, sessionId: text(said, 'sessionId') }, url: page(said) }))
+/**
+ * An ID check's session opened with its payment: the page the person goes to, the check to keep, its session added, and
+ * the tries the payment has left after it, as the verifier counts them, a whole number from zero up (`bad_answer` else).
+ * A payment opens up to the tries `GET /` says.
+ */
+export async function openIdCheck(offer: Offer, check: IdCheck, how: IdHow, reach: Reach = {}): Promise<{ check: IdCheck; url: string; triesLeft: number }> {
+  return ask(offer.address, '/id/session', { payment: check.payment, ...how }, reach, (said) => {
+    if (!isCount(said.triesLeft)) throw new Wrong('tries left that are no whole number from zero up')
+    return { check: { ...check, sessionId: text(said, 'sessionId') }, url: page(said), triesLeft: said.triesLeft }
+  })
 }
 
 /**

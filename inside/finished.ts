@@ -3,7 +3,8 @@
 // face's numbers, and every signature the person's number at the verifier, so the device keeps them
 // locked, as one text, with the device lock (device.ts) under the app's own text for it. Any device
 // holding the seed opens it; nothing else does. The face check and the ID check use the same two
-// functions. See README.md, What a device keeps.
+// functions. A check under way is kept locked the same way, under a text of its own: an ID check's
+// payment, its gift's salt and its session. See README.md, What a device keeps.
 
 import type { Ticket, VerifierSignature } from './checks.ts'
 import { lockOnDevice, openOnDevice } from './device.ts'
@@ -25,4 +26,17 @@ export function lockFinished(seed: Uint8Array, finished: Finished): Promise<stri
 /** A locked text opened again with the seed that locked it; NotOpened (device.ts) with any other, or once changed. */
 export async function openFinished(seed: Uint8Array, locked: string): Promise<Finished> {
   return (await openOnDevice(seed, TEXT, locked, 'a finished check')) as Finished
+}
+
+/** The text the key for a check under way is made with, from the seed. Its bytes never change either. */
+const UNDER_WAY_TEXT = 'forest-app/check-under-way'
+
+/** A check under way, as one locked text for the device to keep, as `lockFinished` locks, under a key of its own. */
+export function lockUnderWay(seed: Uint8Array, underWay: object): Promise<string> {
+  return lockOnDevice(seed, UNDER_WAY_TEXT, underWay)
+}
+
+/** A check under way opened again with the seed that locked it, as the caller kept it; NotOpened (device.ts) with any other seed, or once changed. */
+export async function openUnderWay<T extends object>(seed: Uint8Array, locked: string): Promise<T> {
+  return (await openOnDevice(seed, UNDER_WAY_TEXT, locked, 'a check under way')) as T
 }
