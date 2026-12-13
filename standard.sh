@@ -8,8 +8,11 @@
 # services' host does, so run `npm ci` here after this. Then it takes the host's own client, the
 # buyer's side of credits at a host (host/client/client.ts), from foundationforest/services at the
 # commit in SERVICES, into host/client.ts (not committed): the inside imports it from there, so its
-# packages are the app's own, from standard/. Moving a pin is a one-line change to STANDARD or
-# SERVICES. Needs git, Node and the network.
+# packages are the app's own, from standard/. Last, the shapes' one file of code,
+# format/src/shapes.ts in foundationforest/shapes at the commit in SHAPES, into format/shapes.ts (not
+# committed): it imports nothing, and the inside checks message bodies with its checkMessage
+# (inside/bodies.ts). Moving a pin is a one-line change to STANDARD, SERVICES or SHAPES. Needs git,
+# Node and the network.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -38,3 +41,8 @@ pinned services "${SERVICES_REPO:-https://github.com/foundationforest/services}"
 mkdir -p host
 cp services/host/client/client.ts host/client.ts
 echo "host/client.ts from services at $(tr -d '[:space:]' < SERVICES)"
+
+pinned shapes "${SHAPES_REPO:-https://github.com/foundationforest/shapes}" "$(tr -d '[:space:]' < SHAPES)"
+mkdir -p format
+cp shapes/format/src/shapes.ts format/shapes.ts
+echo "format/shapes.ts from shapes at $(tr -d '[:space:]' < SHAPES)"

@@ -5,19 +5,20 @@
 #   docker run -p 8080:8080 -v forest-connector:/data -e PUBLIC_URL=https://... -e APP_URL=https://... forest-connector
 #
 # Node's official image from Google's Docker Hub mirror, as our services take it: Docker Hub's pull
-# limit failed their builds. The first stage fetches the standards at STANDARD and the host's client
-# at SERVICES (./standard.sh, which needs git) and installs the production dependencies. The second
-# takes only what the connector runs: its own files, the inside and the host's client it sits
-# beside, the two standard packages it imports (keys and hosts, each built) and the production
-# dependencies; then loads every file the connector imports, so a file left out fails the build,
-# not the start. It runs as the node user, its key and table in /data, which is its alone (0700,
-# set again at every start: connector/server.ts).
+# limit failed their builds. The first stage fetches the standards at STANDARD, the host's client at
+# SERVICES and the shapes' check at SHAPES (./standard.sh, which needs git), and installs the
+# production dependencies. The second takes only what the connector runs: its own files, the inside
+# (but its message bodies: .dockerignore) and the host's client it sits beside, the two standard
+# packages it imports (keys and hosts, each built) and the production dependencies; then loads every
+# file the connector imports, so a file left out fails the build, not the start. It runs as the node
+# user, its key and table in /data, which is its alone (0700, set again at every start:
+# connector/server.ts).
 
 FROM mirror.gcr.io/library/node:24.23.0-bookworm-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY STANDARD SERVICES standard.sh package.json package-lock.json ./
+COPY STANDARD SERVICES SHAPES standard.sh package.json package-lock.json ./
 RUN ./standard.sh && npm ci --omit=dev --no-audit --no-fund
 
 FROM mirror.gcr.io/library/node:24.23.0-bookworm-slim

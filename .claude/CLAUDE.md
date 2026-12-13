@@ -1,11 +1,13 @@
 This repo is `app`: the Forest app, a web app at https://app.forest.foundation, with its connector,
 being rebuilt as one product on the new standards (github.com/foundationforest/standards, at the
-commit in `STANDARD`, fetched by `./standard.sh`). For now the address serves a test page.
+commit in `STANDARD`) and the shapes' format of a message's body (github.com/foundationforest/shapes,
+at the commit in `SHAPES`), both fetched by `./standard.sh`. For now the address serves a test page.
 
 ## Before any task
 
 Read `README.md`, then the standards at the commit in `STANDARD`: `README.md`, `keys/README.md` and
-`hosts/README.md` whole, and of `conversations/README.md` only "What it is".
+`hosts/README.md` whole, and of `conversations/README.md` only "What it is". For a task on message
+bodies, the shapes at the commit in `SHAPES`: of `format/README.md`, "Messages".
 
 ## How to work
 

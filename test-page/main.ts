@@ -4,13 +4,15 @@
 // passkey, with its two buttons and the line that says where the person stands (getting-in.ts); then
 // the first run (first-run.ts), which takes one real face check at the verifier in hosts.ts and
 // starts the Profiles folder at those hosts with its gift; then the ID check (id-check.ts), paid at
-// Stripe, whose gift goes into that folder; then the other checks. Getting in and the other checks
-// write to no host; they read GET / of the hosts in hosts.ts, and a backup passkey's folder there.
-// The page keeps the ids of the passkeys used here and their kinds, which are not secret: asking
-// names those, and making excludes them; and, for the first run and the ID check, what each keeps
-// between its steps (kept.ts, id-kept.ts), what a finished check gave back locked. The seed is held
-// in the page (inside/hold.ts), and every key is made from it inside the action that needs it and
-// kept by nothing after it. Their bytes, and the words, are never
+// Stripe, whose gift goes into that folder; then the verified profile (verified.ts), which makes a
+// profile's verification proofs and keeps them in its folder, and reads any folder's back; then the
+// other checks. Getting in and the other checks write to no host; they read GET / of the hosts in
+// hosts.ts, and a backup passkey's folder there. The page keeps the ids of the passkeys used here and
+// their kinds, which are not secret: asking names those, and making excludes them; for the first run
+// and the ID check, what each keeps between its steps (kept.ts, id-kept.ts), what a finished check
+// gave back locked; and the mark while a run on several threads is under way (verified.ts). The seed
+// is held in the page (inside/hold.ts), and every key is made from it inside the action that needs it
+// and kept by nothing after it. Their bytes, and the words, are never
 // wiped: they stay in memory until the browser reuses it (README.md, Limits).
 
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
@@ -25,6 +27,7 @@ import { idKept } from './id-kept.ts'
 import { kept } from './kept.ts'
 import { known } from './known.ts'
 import { $, button } from './steps.ts'
+import { verifiedProfile } from './verified.ts'
 
 /**
  * Getting in: the passkey in use, which asks for its seed again once the hold ends; on a fresh page,
@@ -120,5 +123,7 @@ button('host', 'host-out', async (steps) => {
 const seeds = { current: way.current, withSeed: <T>(k: Known | null, action: (seed: Uint8Array) => Promise<T>) => withSeed(action, k) }
 const run = firstRun(seeds)
 const id = idCheck(seeds)
+
+verifiedProfile({ withSeed: (action) => withSeed(action) })
 
 void about()

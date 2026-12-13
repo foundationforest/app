@@ -8,7 +8,8 @@
 //
 // 1. The key functions: a profile's keys and words made in Chromium are, byte for byte, those Node
 //    makes for the same seeds; a profile entry and a locked entry made on one side check and open on
-//    the other.
+//    the other. Message bodies, by the shapes' check in the harness's bundle, are refused and read
+//    in Chromium as in Node.
 // 2. The test page at app.forest.foundation/test, on a device with no passkey: the line under the two
 //    buttons says none is in use and which to tap; I already use Forest, knowing none, opens the
 //    browser's own window, and with none there the line says nothing happened, and nothing is made;
@@ -90,10 +91,18 @@
 //    not_paid, and is forgotten too.
 // 21. At localhost, no ID check is paid for: the verifier sends no one back there, and nothing is
 //    kept.
-// Throughout, the pages send no request but GETs, but the first run's and the ID check's to the
-// verifier and the host, nothing leaves this machine, and the CSP refuses nothing, in the proofs'
-// worker either; the client's own context, 12, posts to the test host on loopback alone, and 7b's
-// browser reaches loopback alone. Chromium is started without the proxy the environment may name.
+// 22. A verified profile, at localhost, whose own verifier takes it: the first run through, then a
+//    label whose folder is not started, which Make and Start say need credits; given them, started;
+//    its proof made in the inside's worker, on the threads the rule gives this device, snarkjs's own
+//    started from it, the verification setup fetched then, alone, and the proof kept in one write;
+//    made again, nothing, with no worker started; read by its folder id in another browser, with no
+//    passkey, and checked by the verifier's face key, a key the page trusts. With the mark found set,
+//    another profile's proof made on one thread, and the mark stays.
+// Throughout, the pages send no request but GETs, but the first run's, the ID check's and the
+// verified profile's to the verifier and the host, nothing leaves this machine, and the CSP refuses
+// nothing, in the workers either; the client's own context, 12, posts to the test host on loopback
+// alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy the
+// environment may name.
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -124,7 +133,7 @@ import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { startHosts } from '../host.ts'
 import { startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Person, Shared } from './harness.ts'
-import { entriesChecked, entriesMade, summary } from './shared.ts'
+import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const root = join(here, '..', '..')
@@ -299,7 +308,7 @@ const ANY = "the browser's own window, for any Forest passkey"
 const named = (lines: string[]) => `Your main passkey (${lineOf(lines, 'passkey id: ')!.split(',')[0]})`
 const inUse = (lines: string[]) => `${named(lines)} is in use.`
 
-test('the key functions in Chromium make what Node makes, and entries made on one side check on the other', async () => {
+test('the key functions in Chromium make what Node makes, entries made on one side check on the other, and message bodies are refused and read alike', async () => {
   const { page } = device
   await page.goto(at('localhost', '/harness/harness.html'))
   await page.waitForFunction(() => document.title === 'ready')
@@ -321,6 +330,28 @@ test('the key functions in Chromium make what Node makes, and entries made on on
   assert.equal(pinned.app.id, '781cd8d8b7fd50ebe5e7bb7db807e6ac')
   assert.equal(pinned.spare?.id, '281a7b91d41739a51d6ee560bfa49efe')
   assert.deepEqual(pinned.whose, { '781cd8d8b7fd50ebe5e7bb7db807e6ac': { family: 'app', count: 1 }, '281a7b91d41739a51d6ee560bfa49efe': { family: 'handed', count: 1 } })
+
+  // The shapes' check, built into the harness's bundle, runs in Chromium as in Node.
+  const time = Date.now()
+  const inNode = await bodies(seeds[0]!, time)
+  assert.deepEqual(await inPage('bodies', seeds[0]!, time), inNode)
+  assert.deepEqual(
+    inNode.sent.map((why) => why === null),
+    [true, false, false, false, false, false],
+    'only the body of every field fits',
+  )
+  assert.deepEqual(
+    inNode.read.map((r) => r.skipped),
+    [[], ['mood', 'connect'], ['place']],
+  )
+  assert.deepEqual(
+    [Object.keys(inNode.read[0]!.shown), Object.keys(inNode.read[0]!.unchecked)],
+    [
+      ['text', 'place', 'listing'],
+      ['handshake', 'connect', 'factsProof', 'verificationProof'],
+    ],
+  )
+  assert.deepEqual(inNode.read[2], { shown: { listing: { folder: inNode.read[0]!.shown.listing!.folder, id: 'maths-1' } }, unchecked: {}, skipped: ['place'] })
 })
 
 /** What the first passkey gave, to compare with later visits. */
@@ -330,7 +361,7 @@ test("the test page at app.forest.foundation, on a device with none: the line sa
   const about = await open('app.forest.foundation')
   assert.equal(await device.page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
   for (const line of ['relying party: app.forest.foundation', 'a new passkey is named: Forest', 'passkeys work here: true', 'passkeys this device knows: 0']) assert.ok(about.includes(line), `${line}\n${about.join('\n')}`)
-  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'ID check', 'Other checks'], 'the order to do things')
+  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'ID check', 'A verified profile', 'Other checks'], 'the order to do things')
   assert.deepEqual(await stood(), [NONE, ''])
 
   const none = await press('in-use', 'passkey')
@@ -899,14 +930,14 @@ const nextStep = async (page: Page) => (await page.textContent('#run-next'))!.re
 const keptOn = (page: Page, at = 'forest-test/run/') =>
   page.evaluate((at) => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith(at)).map((k) => [k.slice(at.length), JSON.parse(localStorage.getItem(k)!)])), at)
 
-/** The test verifier and host, standing in for the real ones, the verifier taking the page's own origin at app.forest.foundation alone. */
-async function services() {
+/** The test verifier and host, standing in for the real ones, the verifier taking the page's own origin at app.forest.foundation alone, unless told others. */
+async function services(origins: readonly string[] = [at('app.forest.foundation', '')]) {
   const secret = await verifierSecret()
   const hosts = await startHosts(1, [secret.sponsor], [HOST])
-  const verifier = await startVerifier(secret, HOST, { VERIFIER_NAME: new URL(VERIFIER).host, APP_ORIGINS: at('app.forest.foundation', '') })
+  const verifier = await startVerifier(secret, HOST, { VERIFIER_NAME: new URL(VERIFIER).host, APP_ORIGINS: origins.join(',') })
   standIns.set(HOST, hosts.urls[0]!)
   standIns.set(VERIFIER, verifier.address)
-  const offer = (await (await fetch(`${verifier.address}/`)).json()) as { face: { consent: string; deletion: string }; agree: string; consent: string; id: { cancelRight: string } }
+  const offer = (await (await fetch(`${verifier.address}/`)).json()) as { face: { key: string; consent: string; deletion: string }; agree: string; consent: string; id: { cancelRight: string } }
   return {
     verifier,
     hosts,
@@ -1383,7 +1414,92 @@ test('anywhere but the app’s own page the ID check is not paid for: the verifi
   }
 })
 
-test('nothing was written but by the first run and the ID check, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier and the host, all answered here, none refused by the CSP', () => {
+/** What the verified profile keeps on the device: the inside's mark, set while a run on several threads is under way. */
+const markOn = (page: Page) => page.evaluate(() => localStorage.getItem('forest-test/proving'))
+
+test('a verified profile: refused while its folder is not started, then its proof made in the inside’s worker, on the threads the rule gives, kept in its folder, made once, and read by its folder id with no passkey and checked by a key the page trusts; one thread where the mark is found set', async () => {
+  // At localhost, as the proofs page: a worker at app.forest.foundation, taken as secure by a flag
+  // alone, has no crypto.subtle, which the keys are made with. The verifier takes this origin too.
+  const s = await services([at('localhost', '')])
+  const d = await withPasskey('localhost')
+  const { page } = d
+  const stranger = await newDevice()
+  try {
+    // The first run, through: the face signature kept in the Profiles folder.
+    await readAndTick(page)
+    const sessionId = await openCheck(page)
+    s.verifier.face(sessionId, 'cy')
+    await open('localhost', page, `/test?verificationSessionId=${sessionId}&status=Approved`)
+    for (const step of ['run-finish', 'run-redeem', 'run-start', 'run-keep']) await runStep(page, step)
+
+    // Its folder not started: Make says so, as Start does when the host wants credits.
+    assert.equal(await page.inputValue('#verified-label'), 'test/verified')
+    const unstarted = await runStep(page, 'verified-make', true)
+    assert.ok(unstarted.some((l) => l.startsWith("its folder is not started: starting a market profile's folder needs credits")) && unstarted.includes('ERROR NotStarted: No host asked holds this folder.'), unstarted.join('\n'))
+    const refusedStart = await runStep(page, 'verified-start', true)
+    const folder = lineOf(refusedStart, 'folder id: ')!
+    assert.ok(refusedStart.some((l) => l.startsWith("not started: starting a market profile's folder needs credits")) && refusedStart.some((l) => l.startsWith('ERROR NotTaken')), refusedStart.join('\n'))
+    await s.hosts.gift(folder)
+    assert.ok((await runStep(page, 'verified-start')).includes('started'))
+
+    // Made, in the inside's worker, on the threads the rule gives this device.
+    const device = await page.evaluate(() => ({ cores: navigator.hardwareConcurrency, memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory }))
+    const threads = device.memory !== undefined && device.memory < 4 ? 1 : Math.min(4, device.cores)
+    const workers: string[] = []
+    page.on('worker', (worker) => void workers.push(worker.url()))
+    let requested = sent.length
+    const made = await runStep(page, 'verified-make')
+    assert.equal(lineOf(made, 'proves on '), `${threads} thread${threads === 1 ? '' : 's'}: ${threads === 1 ? 'the browser says this device has less than 4 GB of memory' : 'up to four, never more than the cores'}`)
+    assert.equal(lineOf(made, 'made and kept: '), `${s.offer.face.key.slice(0, 8)}…`)
+    assert.equal(lineOf(made, 'on '), `${threads} thread${threads === 1 ? '' : 's'}`)
+    assert.equal(lineOf(made, 'left: '), 'none')
+    assert.equal(lineOf(made, 'taken by: '), HOST)
+    assert.equal(workers.filter((u) => /\/assets\/prover-worker-[\w-]+\.js$/.test(new URL(u).pathname)).length, 1, workers.join('\n'))
+    assert.equal(workers.filter((u) => u.startsWith('blob:')).length, threads === 1 ? 0 : threads, 'snarkjs’s threads, started from the inside’s worker')
+    const setups = sent.slice(requested).filter((r) => new URL(r.slice(r.indexOf(' ') + 1)).pathname.startsWith('/setups/'))
+    assert.deepEqual(setups.map((r) => new URL(r.slice(4)).pathname.replace(/-[\w-]+\./, '.')).sort(), ['/setups/verification.wasm', '/setups/verification.zkey'], 'the verification setup alone, when first needed')
+    assert.equal(sent.slice(requested).filter((r) => r === `POST ${HOST}/v1/entries`).length, 1, 'kept in one write')
+    assert.equal(await markOn(page), null, 'the run finished: no mark')
+
+    // Again: it stops at the folder. Nothing made, no worker, nothing fetched, nothing written.
+    requested = sent.length
+    workers.length = 0
+    const again = await runStep(page, 'verified-make')
+    assert.equal(lineOf(again, 'made and kept: '), 'none')
+    assert.equal(lineOf(again, 'left: '), `${s.offer.face.key.slice(0, 8)}…`)
+    assert.equal(workers.length, 0, workers.join('\n'))
+    assert.deepEqual(sent.slice(requested).filter((r) => r.includes('/setups/') || r === `POST ${HOST}/v1/entries`), [])
+    assert.equal(await page.inputValue('#verified-folder'), folder, 'Make put its folder id where Read takes it')
+
+    // Read in another browser, which holds no passkey: the folder id alone, checked by the verifier's
+    // face key, a key the page trusts.
+    await open('localhost', stranger.page)
+    await stranger.page.fill('#verified-folder', folder)
+    const read = await runStep(stranger.page, 'verified-read')
+    assert.equal(lineOf(read, 'reads folder '), `${folder} at ${HOST}, with no passkey, as anyone's app would`)
+    assert.equal(lineOf(read, 'its profile entry states the label: '), 'test/verified')
+    assert.match(lineOf(read, "by verifier.forest.foundation's face key: ")!, new RegExp(`^checks, profile id \\S+ \\(proof/verification/${s.offer.face.key}\\)$`))
+    assert.ok(!read.some((l) => l.startsWith('by a key this page does not trust')), read.join('\n'))
+
+    // The mark found set: the next run proves on one thread, and the mark stays.
+    await page.fill('#verified-label', 'test/verified-2')
+    await s.hosts.gift(lineOf(await runStep(page, 'verified-start', true), 'folder id: ')!)
+    await runStep(page, 'verified-start')
+    await page.evaluate(() => localStorage.setItem('forest-test/proving', 'set'))
+    workers.length = 0
+    const marked = await runStep(page, 'verified-make')
+    assert.equal(lineOf(marked, 'proves on '), '1 thread: a run on several threads did not finish on this device')
+    assert.equal(lineOf(marked, 'made and kept: '), `${s.offer.face.key.slice(0, 8)}…`)
+    assert.equal(workers.filter((u) => u.startsWith('blob:')).length, 0, 'no thread of snarkjs’s')
+    assert.equal(await markOn(page), 'set')
+  } finally {
+    await stranger.context.close()
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('nothing was written but by the first run, the ID check and the verified profile, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier and the host, all answered here, none refused by the CSP', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]
@@ -1391,7 +1507,7 @@ test('nothing was written but by the first run and the ID check, nothing left th
     if (method !== 'GET') assert.ok(method === 'POST' && [VERIFIER, HOST].includes(url.origin), request)
     assert.ok(url.port === String(port) || [HOST, VERIFIER, CHECK_PAGE, STRIPE_PAGE].includes(url.origin), request)
   }
-  assert.ok(sent.some((r) => r.startsWith(`POST ${VERIFIER}/`)) && sent.some((r) => r.startsWith(`POST ${HOST}/`)), 'the first run wrote')
+  assert.ok(sent.some((r) => r.startsWith(`POST ${VERIFIER}/`)) && sent.some((r) => r.startsWith(`POST ${HOST}/`)), 'the first run and the verified profile wrote')
   assert.ok(sent.some((r) => r === `POST ${VERIFIER}/id/payment`) && sent.some((r) => r.startsWith(`GET ${STRIPE_PAGE}/`)), 'the ID check paid')
   assert.deepEqual(refused, [])
 })

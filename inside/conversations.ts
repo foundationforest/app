@@ -1,7 +1,8 @@
 // Two profiles writing to each other, on the standard's conversations package, unchanged: a
 // conversation is items at one host, locked with a key its two members share; a knock at every host
 // each member's folder names tells it the conversation is there; a flag on those knocks after each
-// message tells it there is news.
+// message tells it there is news. A message's body is the shapes format's (bodies.ts): checked before
+// anything is sent or paid, and read field by field.
 //
 // Every function works with one access key of the profile and what its note opens, never with the
 // seed or the main key: the app passes its own key, an AI app's connector the key it was handed, the
@@ -37,10 +38,11 @@ import {
   unlockKnock,
   viewConversation,
 } from '@foundationforest/conversations'
-import { type Body, type Entry, type ListedKey, type Right, type WriteOutcome, type Writer, hostsOf, isDelete, isNewer, keysOf, knockOf, openNote } from '@foundationforest/hosts'
+import { type Entry, type ListedKey, type Right, type WriteOutcome, type Writer, hostsOf, isDelete, isNewer, keysOf, knockOf, openNote } from '@foundationforest/hosts'
 import { newKey } from '@foundationforest/keys'
 
 import * as credits from '../host/client.ts'
+import { type BodyShown, type BodyUnchecked, type MessageBody, bodyToSend, readBody } from './bodies.ts'
 import { NotStarted, NotTaken } from './folders.ts'
 import { NeedsPieces, type Pieces, enough, withPiece } from './pieces.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
@@ -74,8 +76,12 @@ export type Message = {
   /** Whose: the writer's folder id, and the id of the access key that signed it. */
   folder: string
   key: string
-  /** Any body; the main way `{ text }`. */
-  body: Body
+  /** What a screen shows of its body: its text, place and listing, each that fits the format; a listing by where it is, not read yet. */
+  shown: BodyShown
+  /** Its connect, handshake and proofs, each that fits the format, exactly as sent: for the functions that check them, never for a screen. */
+  unchecked: BodyUnchecked
+  /** The names of its body's other fields, ones this app does not know or that do not fit: for a notice that a newer app may show more, never as the writer's words. */
+  skipped: string[]
   /** The writer's profile entry it was checked against, for the caller to keep. */
   profile: Entry
 }
@@ -269,10 +275,12 @@ async function knockAt(key: Uint8Array, host: string, profile: Entry, pieces: Pi
  * where it reads the conversation. It costs pieces, one for each knock and at least one at the
  * conversation's host for its balance, which pays the start, the first message and about 34 more
  * short ones; a longer first message takes more there. Too few to begin with, NeedsPieces says how
- * many more each host needs, and nothing is sent. Once a piece went into the balance, any error
- * comes as Unfinished, with the conversation to go on with.
+ * many more each host needs, and nothing is sent. A first message whose body does not fit the format
+ * is refused first, BodyRefused, with nothing read, sent or paid. Once a piece went into the balance,
+ * any error comes as Unfinished, with the conversation to go on with.
  */
-export function startConversation(me: Speaker, other: { folder: string; hosts: readonly string[] }, body: Body, pieces: Pieces, reach: Reach = {}): Promise<{ conversation: Conversation; number: number; knocks: Knocked[] }> {
+export async function startConversation(me: Speaker, other: { folder: string; hosts: readonly string[] }, body: MessageBody, pieces: Pieces, reach: Reach = {}): Promise<{ conversation: Conversation; number: number; knocks: Knocked[] }> {
+  const said = bodyToSend(body)
   return oneAtATime(reach, async (reach) => {
     if (other.folder === me.folder) throw new Error('A conversation is with another profile.')
     const mine = await own(me, 'write-conversations', reach)
@@ -286,7 +294,7 @@ export function startConversation(me: Speaker, other: { folder: string; hosts: r
 
     const key = newKey()
     const members = [me.folder, other.folder]
-    const items = [await startItem(me, key, host, members, timeFor(me, reach)), await messageItem(me, key, body, timeFor(me, reach))]
+    const items = [await startItem(me, key, host, members, timeFor(me, reach)), await messageItem(me, key, said, timeFor(me, reach))]
     const profiles = new Map<string, Entry | null>([
       [me.folder, mine.profile],
       [other.folder, theirs],
@@ -304,17 +312,19 @@ export function startConversation(me: Speaker, other: { folder: string; hosts: r
 }
 
 /**
- * A message written into a conversation this profile is in: any body, the main way `{ text }`. Then
- * every member's flag rises at every host its profile entry named when last read, this profile's own
+ * A message written into a conversation this profile is in: a body of the format's fields, the main
+ * way `{ text }`, refused as BodyRefused before anything is read, sent or paid unless it fits. Then every
+ * member's flag rises at every host its profile entry named when last read, this profile's own
  * too, so each member's devices hear of it. While the conversation's balance cannot pay for it, one
  * of the pieces given at its host goes into that balance and the message is sent again; with none
  * left, NeedsPieces.
  */
-export function writeMessage(me: Speaker, conversation: Conversation, body: Body, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
+export async function writeMessage(me: Speaker, conversation: Conversation, body: MessageBody, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
+  const said = bodyToSend(body)
   return oneAtATime(reach, async (reach) => {
     if (!conversation.members.includes(me.folder)) throw new NotMember()
     if (!listedWith(conversation.profiles.get(me.folder), me.id, 'write-conversations')) throw new NoRight('write-conversations')
-    const item = await messageItem(me, conversation.key, body, timeFor(me, reach))
+    const item = await messageItem(me, conversation.key, said, timeFor(me, reach))
     const number = await addPaying(conversation, [item], pieces, 0, reach)
     const profiles = [...conversation.profiles.values()].filter((p): p is Entry => p !== null && !isDelete(p))
     const flags = (await flagMembers(conversation.key, profiles, how(reach))).flatMap((m) => m.outcomes.map((o) => knockedOf(m.folder, o)))
@@ -406,7 +416,7 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
   const messages = view.items.flatMap((row): Message[] => {
     if (row.opened.kind !== 'message') return []
     const f = row.opened.fields as MessageFields
-    return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, body: f.body, profile: view.profiles.get(f.folder)! }]
+    return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, ...readBody(f.body), profile: view.profiles.get(f.folder)! }]
   })
   const profiles = new Map(await Promise.all(members.map(async (m): Promise<[string, Entry | null]> => [m, view.profiles.get(m) ?? (await profileOf(m)) ?? null])))
   return {
