@@ -29,7 +29,7 @@ const OPENS_NONE: Record<string, string> = {
 /** Refusals that end the payment at once: no other try can pass (Before it signs). known_name ends no payment there, but no other try passes either. */
 const COUNTED = ['known_person', 'known_document', 'known_face', 'known_name']
 /** Refusals another try can pass, the payment's next, if it has one: the verifier deleted this one at Didit, or Didit no longer has it. */
-const ANOTHER = ['different_face', 'wrong_country', 'face_mismatch', 'id_unclear', 'face_unclear', 'government_mismatch', 'other', 'expired', 'unknown_session']
+const ANOTHER = ['different_face', 'face_mismatch', 'id_unclear', 'face_unclear', 'government_mismatch', 'other', 'expired', 'unknown_session']
 
 /** What a refusal at `step` means for the person, with `left` the tries the payment has left. */
 export function afterRefusal(step: IdStep, err: unknown, left: number): After {
@@ -50,6 +50,11 @@ export function afterRefusal(step: IdStep, err: unknown, left: number): After {
     if (code === 'not_approved') return { say: `${WAIT}: finish the check on its page, then tap 4 again` }
     if (COUNTED.includes(code)) {
       return { say: `${NOTHING}: the verifier counts this person already, on another seed, so no check on this one can pass; Cancel clears it from this device, its price not taken`, over: true, gone: true }
+    }
+    if (code === 'wrong_country') {
+      return left > 0
+        ? { say: `${NEW}: the document is not of the country picked with this payment; open one (3) with a document of that country, or, for another country, ${PAY_AGAIN}`, gone: true }
+        : { say: `${NEW}: the document is not of the country picked, and that was this payment's last try; ${PAY_AGAIN}`, over: true, gone: true }
     }
     if (ANOTHER.includes(code)) {
       return left > 0
