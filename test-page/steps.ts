@@ -1,6 +1,7 @@
 // The test page's buttons: each runs an action and shows its lines, each step timed, and an error as
 // its name, its code when it has one (the verifier's or the host's, as the inside gives it), and its
-// message, after the step it stopped at. A button is off while its action runs.
+// message, after the step it stopped at; where the person stands (Plain), as a sentence alone. A
+// button is off while its action runs.
 
 import { HostSaid } from '../host/client.ts'
 
@@ -29,14 +30,22 @@ export class Steps {
   }
 }
 
+/** Not a fault but where the person stands, in a sentence they act on: shown as it is, with no ERROR before it. */
+export class Plain extends Error {}
+
 /**
- * An error as a line: its name, its code when it has one, and its message. The host's client names
- * no HostSaid, so it would show as Error: it is named here.
+ * An error's name, and its code when it has one (the verifier's or the host's). The host's client
+ * names no HostSaid, so it would show as Error: it is named here.
  */
-export function errorLine(err: unknown): string {
+export function errorName(err: unknown): string {
   const e = err as Error & { code?: unknown }
-  const name = err instanceof HostSaid ? 'HostSaid' : e.name
-  return `ERROR ${name}${typeof e.code === 'string' ? ` ${e.code}` : ''}: ${e.message}`
+  return `${err instanceof HostSaid ? 'HostSaid' : e.name}${typeof e.code === 'string' ? ` ${e.code}` : ''}`
+}
+
+/** An error as a line: its name, its code when it has one, and its message; a Plain one, its message alone. */
+export function errorLine(err: unknown): string {
+  if (err instanceof Plain) return err.message
+  return `ERROR ${errorName(err)}: ${(err as Error).message}`
 }
 
 /** A button that runs `action`, off till it ends, its lines shown in `out`, an error shown by errorLine; `done` runs after, whatever happened. */

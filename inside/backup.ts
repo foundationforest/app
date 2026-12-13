@@ -146,7 +146,7 @@ export type AddHow = {
   /** Where to find the person's Profiles folder. The backup's folder goes to the hosts it names. */
   hosts: readonly string[]
   /** Drops a passkey at its manager: passkey.ts's dropPasskey unless told. */
-  drop?: (id: string) => Promise<void>
+  drop?: (id: string) => Promise<unknown>
 }
 
 /**
@@ -203,7 +203,7 @@ export function addBackup(seed: Uint8Array, passkey: Passkey, how: AddHow, reach
  * deleted wherever it may be, the record deleted, the passkey dropped. NotUndone where a step could
  * not finish: the record then stays, and so does the passkey.
  */
-async function undo(main: MainKey, hosts: string[], path: string, recorded: boolean, sending: Backup | null, passkey: string, drop: (id: string) => Promise<void>, cause: unknown, reach: Reach): Promise<void> {
+async function undo(main: MainKey, hosts: string[], path: string, recorded: boolean, sending: Backup | null, passkey: string, drop: (id: string) => Promise<unknown>, cause: unknown, reach: Reach): Promise<void> {
   if (sending) {
     const left = await deleteSeed(sending, reach).catch((err: unknown) => [{ host: sending!.hosts.join(', '), error: (err as Error).message }])
     if (left.length) throw new NotUndone(cause, left)
@@ -223,7 +223,7 @@ async function undo(main: MainKey, hosts: string[], path: string, recorded: bool
  * record, then its passkey dropped at its manager. Throws NotRemoved, the record and the passkey
  * kept, unless every host the folder names answered and each that held the seed took the delete.
  */
-export function removeBackup(seed: Uint8Array, id: string, hosts: readonly string[], reach: Reach = {}, drop: (id: string) => Promise<void> = dropPasskey): Promise<void> {
+export function removeBackup(seed: Uint8Array, id: string, hosts: readonly string[], reach: Reach = {}, drop: (id: string) => Promise<unknown> = dropPasskey): Promise<void> {
   return oneAtATime(reach, async (reach) => {
     const main = await mainKey(seed, '')
     const path = `${BACKUP_PATH}/${id}`

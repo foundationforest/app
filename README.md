@@ -25,12 +25,11 @@ its first tool. Later parts add proofs, credits, the connector's other tools and
 - **Passkeys belong to the page's own host.** On `app.forest.foundation` the relying party is named
   "Forest". Anywhere else a passkey is made for that host and the relying party is named "Forest
   test", so it is never taken for the real one. Only a backup's user name adds "backup" and the day.
-- **One person, one main passkey.** Nothing makes a passkey on its own:
-  - `find` only finds. A device that knows its passkeys asks for those, in the browser's own window.
-    A device that knows none looks quietly, where the browser can, at the passkeys its password
-    managers hold. Finding none, it says so and stops.
-  - Then the person chooses: `ask`, whose sheet also reaches a passkey on another device through
-    its QR code, or `make`.
+- **One person, one main passkey.** Nothing makes a passkey on its own, and nothing looks for one
+  quietly. The person picks one of two ways in:
+  - `ask`, in the browser's own window: the passkeys the device knows, by their ids, or, knowing
+    none, any Forest passkey of this relying party. The window also reaches a passkey on another
+    device through its QR code.
   - `make` excludes every passkey the device knows, so a manager that keeps one refuses, and the
     person is told to pick another password manager or device. A manager that gives no secret, or
     one that is not 32 bytes, has its new passkey dropped.
@@ -42,8 +41,8 @@ its first tool. Later parts add proofs, credits, the connector's other tools and
     passkey is refused, never guessed: a backup's secret taken for a seed would open an empty Forest
     of its own.
   - A 16-byte handle is the form made before the rebuild, which says no kind. It is refused with its
-    own error, which names the passkey and tells the person to remove it at their password manager,
-    then make a new one. It is not dropped: removing it is the person's choice.
+    own error, which names the passkey. Nothing opens with its secret any more, so asking drops it
+    where the browser can (`signalUnknownCredential`), and the error says whether it could.
 - **Refused at once:** an app's own browser (Instagram's, TikTok's and the like), which reaches no
   password manager, and a browser that says it has no PRF. One that says nothing is let try: a
   passkey that gives no secret is refused then, and one just made is dropped.
@@ -532,9 +531,10 @@ page is in The test page; the real screen comes with the screens.
 
 The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
 The checks. Connections are kept in the Profiles folder, not on a device. The test page and the
-connect page keep each passkey used on them, its id and its kind, neither secret: finding asks for
-those, making excludes them, and a manager that gives no handle back still has a kind. A passkey made whose secret did not come back is kept with the kind it was made with. A
-list kept before passkeys had kinds, of bare ids, is left out.
+connect page keep each passkey used on them, its id and its kind, neither secret: asking names
+those, making excludes them, and a manager that gives no handle back still has a kind. A passkey
+made whose secret did not come back is kept with the kind it was made with; one that answers with
+no secret is forgotten. A list kept before passkeys had kinds, of bare ids, is left out.
 
 What a finished check gives back is kept locked (`inside/finished.ts`): the signatures, each with
 its facts list, and the gift's ticket, as JSON, locked with the standard's `lockWith` under a key
@@ -563,9 +563,11 @@ for up to a year, as long as it chooses to (The proofs page).
 
 ## Limits
 
-- **A device that knows its passkey shows the browser's window for it.** Chromium refuses a quiet
-  ask that names passkeys, so only a device that knows none looks quietly.
-- **A sign-in window the person closed looks like none found.** The browser can't tell them apart,
+- **A passkey made before the rebuild shows in the browser's window until it is picked.** The old
+  app named its passkeys Forest, as a new main passkey is named, so a device that knows no passkey
+  offers both, alike. Picked, it is refused and dropped where the browser can; a browser that
+  cannot drop it, or a manager that ignores it, leaves it there.
+- **A sign-in window the person closed looks like none there.** The browser can't tell them apart,
   so making a passkey is always the person's own choice.
 - **A host's public feed shows the order entries arrive.** Writes close together for several of a
   person's folders can be guessed to be one person's. The spare means the first AI app on a profile
@@ -635,11 +637,26 @@ at every old path, shows one plain line, "Forest is being rebuilt for launch.", 
 https://forest.foundation, and runs no script.
 
 The test page, `test/index.html`, at `/test`, is one bare page for a phone, and asks not to be
-indexed. Its first line says that Forest is being rebuilt and that this is a test page. It finds,
-asks for or makes a passkey and says its kind, unlocks it, shows the first of the 24 words, makes
-the keys for a label and times each step, builds and checks a signed profile entry and a locked
-entry in the page, and reads `GET /` of the hosts in `test-page/hosts.ts`, and a backup's folder
-there when one unlocks. Above its first run, it writes to no host.
+indexed. Its first line says that Forest is being rebuilt and that this is a test page. It reads
+top to bottom in the order to do things: the passkey, then the first run, then other checks.
+
+**The passkey** (`test-page/getting-in.ts`) has two buttons, in the words the real Start will use.
+"I already use Forest" asks for the passkeys this device used. Knowing none, or when those did not
+answer the tap before, it opens the browser's own window for any Forest passkey, backups included.
+"I'm new here" makes one, in one tap: the browser's window and the device's unlock are what the
+person confirms, and a manager that keeps a passkey this device knows refuses.
+
+Under them, one plain line says where the person stands after every try, from any button: no
+passkey in use yet and which button to tap; the passkey in use; or why the last try failed, in a
+sentence the person can act on, and, with a passkey in use, that it still is. A passkey from the old
+app reads: "This passkey is from the old app and no longer works. If you already made a new Forest
+passkey, tap I already use Forest and pick the other one. If not, tap I'm new here.", with whether
+the browser could remove it. A second line gives the inside's error name and code. A step pressed
+with no passkey in use shows the same line, pointing at the two buttons; a step that asks for the
+passkey again, coming back from the check or after the 15 minutes, and does not get it says why in
+the same words, in its own output and in the line; neither shows an error. Below the lines, each
+try's steps, timed: its kind, and the unlock, which reads a backup's folder at the hosts in
+`test-page/hosts.ts`.
 
 **The first run** takes one real face check from the page, by hand, against the Forest Foundation's
 verifier and host (`test-page/first-run.ts`). One button for each step, each showing its result and
@@ -675,8 +692,9 @@ opened elsewhere, under a passkey made for that page, would put the person's rea
 verifier's provider under that passkey's number, and the person's own passkey's check would then be
 refused as a face seen before.
 
-On app.forest.foundation, where the passkeys are the real ones, making one takes a second tap within
-10 seconds, so one stray tap never makes a second passkey.
+**Other checks**, below the first run, write to no host: the first of the 24 words, the keys for a
+label with each step timed, a signed profile entry and a locked entry built and checked in the page,
+and `GET /` of the hosts.
 
 The connect page, `test/connect/index.html`, at `/test/connect`, is where a connector sends the
 browser while an AI app signs in, with its request in the address. It goes on only for a connector
@@ -684,7 +702,8 @@ listed in `test-page/connectors.ts`, and asks that connector what the request ho
 (Connecting an AI app): anyone can make up a link, and only its connector can check it. It shows
 only the connector's answer: the AI app's name, the full origin the browser goes back to, and the
 date and time the request is good until. A request the connector does not answer for shows nothing
-to connect. Once a passkey is found or asked for and unlocks, it lists the person's started
+to connect. Its one way in is "I already use Forest", with the same line under it: a person with
+no passkey makes one on the test page first. Once a passkey unlocks, it lists the person's started
 profiles to tick, and their connections, each with an End; opened with no request, it lists the
 connections alone, so any device the passkey unlocks ends them. Connect connects the ticked
 profiles and sends the browser back to the AI app; No sends it back through the connector, which
