@@ -186,16 +186,22 @@ differently. The four listing tools that read change nothing anywhere. `send_mes
   the table alone still opens nothing (`kept.ts`):
   - for each profile, its place in its knocks at each host, and its list of conversations with
     news, each with its host and key. `check_messages` pulls the knocks after the place onto the
-    list, moving the place in the same write, then answers the whole list. A conversation stays on
-    it until `read_conversation` gives what is unread in it, or, opened whole, nothing in it is
-    unread. Called again, `check_messages` answers the same until then or until more comes in, so
-    an answer lost on the way loses nothing.
-  - A call opens at most 20 conversations on the list; the rest show as `notOpenedYet`, for the
-    next call.
+    list, moving the place in the same write, then answers the whole list. A knock that only flags
+    a conversation not on the list is found by listing from the start; where that listing does not
+    answer whole, the place stays, so the flag comes again. A conversation stays on the list until
+    `read_conversation` gives what is unread in it, or, opened whole, nothing in it is unread, or
+    `read_conversation` can no longer find it, as one removed in the app. Called again,
+    `check_messages` answers the same until then or until more comes in, so an answer lost on the
+    way loses nothing.
+  - The list shows each conversation's other member as they were when its news came in: their
+    label and their checks then. `read_conversation` checks them again.
+  - A call opens at most 20 conversations on the list, in its order; the rest show as
+    `notOpenedYet`, for the next call.
   - A conversation that could not be opened now, a host or a member's entry not answering, stays
-    on the list as `notReadableNow`, and `read_conversation` refuses it in plain words. Only one
-    read whole that counts for nothing, or that the profile is not in, leaves the list. A profile a
-    host did not list for is in `notChecked`, its place there kept.
+    on the list as `notReadableNow`, and goes to the back of the line, so ones that keep failing
+    never hold up the rest; `read_conversation` refuses it in plain words. One read whole that
+    counts for nothing, or that the profile is not in, leaves the list. A profile a host did not
+    list for is in `notChecked`, its place there kept.
   - for each conversation, a mark: the last message `read_conversation` gave. A message the profile
     wrote, from the AI or the app, counts as having read what came before it.
   - The first `check_messages` after connecting finds, as new, every conversation where a member
@@ -220,9 +226,13 @@ differently. The four listing tools that read change nothing anywhere. `send_mes
   same old state of the row, and a mark never goes back. A call opens the row once and writes each
   change at once.
 - **The row's room is 64 KiB,** twice what the app hands over. Where what it keeps outgrows it,
-  the oldest marks go, and those conversations read as new once more. The list of news, pieces,
-  buys and places never go: news is pulled onto the list only where it fits, and a change that
-  would not fit is refused before what it was for is sent.
+  the oldest marks go, and those conversations read as new once more; then the oldest
+  conversations with news, from the profile with the most, so news never stops a call. Pieces,
+  buys and places never go: a change that would not fit without marks and news is refused before
+  what it was for is sent.
+- **A message the host took is sent:** where writing the row after it fails, `send_message` still
+  answers that it was sent. A piece the row still lists that the host took is refused as spent
+  when next offered, and the next one goes.
 
 ## Its settings
 
@@ -291,7 +301,7 @@ no token, a row no call used for 90 days, and every request past its time.
   connect page shows the full origin the browser goes back to, and the person must read it.
 - **A stranger can still grow the table.** With a client document of their own, anyone can run
   `/authorize`, `/connect` with a made-up row, then `/token`, as often as they like: there is no
-  limit on how often anyone may call any route. Each row is at most 32 KiB. One with no token goes
+  limit on how often anyone may call any route. Each row is at most 64 KiB. One with no token goes
   within its minute and one sweep; one given a token stays 90 days, and longer while it is called.
 - **A connection the connector did not take stays listed,** marked by `NotConnected`, its keys
   counted as handed out: End ends them.
@@ -302,16 +312,18 @@ no token, a row no call used for 90 days, and every request past its time.
   live one. A row whose `/end` did not answer, and that no AI app calls, waits for the person's End
   or for its 90 days.
 - **No wiping of memory:** an opened row's keys stay in memory until the runtime reuses it.
-- **Pieces left in a row go with it** when the connection ends: at most one buy's, 3 pieces, 0.15
-  credits at ours.
+- **Pieces left in a row go with it** when the connection ends. They are kept for each shared
+  profile at each of its hosts, so more than one buy's can be left: about one buy's for each, 3
+  pieces, 0.15 credits at ours.
 - **A buy comes right beside the spend it pays for:** the host can tie the profile to the
   conversation by their timing, as it already can from the traffic.
 - **A lost answer to `read_conversation` leaves the messages it gave marked as seen.** The AI reads
   them again with `before`.
 - **Read by either is read.** A message the person writes in the app counts what came before it as
   read for the AI too.
-- **A profile with more conversations with news than the row has room for** gets the rest at a later
-  check, once some are read: its place at the host does not move until all fit.
+- **A list of news with no room left loses its oldest conversations,** from the profile with the
+  most: a stranger who starts hundreds of conversations can push older news off it. Those are
+  still in the Forest app, and each comes back onto the list with its next message.
 - **A short name is found by listing the profile's knocks from the start,** at each
   `read_conversation` and `send_message`, as the row keeps the key only of conversations on the
   list. A profile in many conversations makes those calls slower, within their 20 seconds; so does
@@ -390,8 +402,10 @@ holds a key, or a folder id or host of the person's own), `test/connector.test.t
 `test/guard.test.ts` (the sign-in by hand and by the MCP SDK's own
 client, with a stand-in AI app against the host on loopback; the table's file; the sweep; every
 expiry; the guard), `test/messages.test.ts` (the message tools against the host and the verifier on
-loopback: a list that keeps news until it is read, reading 50 at a time and further back, a read
-that failed, at most 20 opened a call, sending, paying, a write or a buy whose answer was lost, two
-collectors of one buy, two calls at once, short names, the row's room, and that no answer holds a
-folder id, a host or a key), and the browser test's connect, end to end, with
-its preflights.
+loopback: a list that keeps news until it is read, reading 50 at a time and further back, with
+`before` moving no mark, a read that failed, at most 20 opened a call and one that fails going to
+the back, a listing from the start that fails keeping the news, a full list that still answers, a
+conversation removed in the app leaving the list, sending, paying, a write or a buy whose answer was
+lost, a message sent though writing the row after it failed, two collectors of one buy, two calls at
+once, short names, the row's room, and that no answer holds a folder id, a host or a key), and the
+browser test's connect, end to end, with its preflights.

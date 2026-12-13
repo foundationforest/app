@@ -8,9 +8,10 @@
 // runs: a call opens it once, and its changes are applied one after another and each written at once.
 //
 // A row has room for MOST bytes. Where what it keeps outgrows them, the oldest marks go, and those
-// conversations read as new once more. News, pieces, buys and cursors never go: news is added only
-// where it fits with the marks gone, and a change that would not fit without them is refused,
-// TooLarge, before what it was for is sent.
+// conversations read as new once more; then the oldest conversations with news, from the profile with
+// the most, and each comes back onto the list with its next message. So news never stops a call for
+// lack of room. Pieces, buys and cursors never go: a change that would not fit without marks and news
+// is refused, TooLarge, before what it was for is sent.
 
 import { normalizeOrigin } from '@foundationforest/hosts'
 
@@ -112,13 +113,24 @@ const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length
 /** About the bytes a row takes once locked, as rowText writes it (inside/handoff.ts). */
 const sizeOf = (id: string, shared: readonly Shared[], kept: Kept) => bytes({ row: id, shared, kept, pad: '' }) + LOCK_BYTES
 
-/** The oldest marks taken out of `kept` until the row fits in MOST bytes, locked; where it does not fit with none, lockRow says TooLarge. */
+/**
+ * What `kept` holds cut until the row fits in MOST bytes, locked: the oldest marks first, then the
+ * oldest conversations with news, from the profile with the most waiting. Each counts as its own
+ * bytes, not the comma beside it, so too little is never cut. Where it does not fit with none of
+ * either, lockRow says TooLarge.
+ */
 function fit(id: string, shared: readonly Shared[], kept: Kept): void {
   let size = sizeOf(id, shared, kept)
   let out = 0
-  // Each mark is its JSON and the comma beside it.
-  while (size > MOST && out < kept.marks.length) size -= bytes(kept.marks[out++]) + 1
+  while (size > MOST && out < kept.marks.length) size -= bytes(kept.marks[out++])
   kept.marks.splice(0, out)
+  while (size > MOST) {
+    const longest = Object.entries(kept.news).reduce<[string, Waiting[]] | null>((most, e) => (!most || e[1].length > most[1].length ? e : most), null)
+    if (!longest) return
+    const [folder, list] = longest
+    size -= bytes(list.shift())
+    if (!list.length) delete kept.news[folder]
+  }
 }
 
 /** A connection's row, as one call reads and changes what it keeps: its id, its secret, from the token, and the profiles it shares, which never change. */
@@ -155,14 +167,13 @@ export class RowKept {
   }
 
   /**
-   * What the row keeps, changed by `apply`, in place, after every change before it, and written at
-   * once; or nothing changed where it throws or does not fit. `room` says the bytes left with the marks
-   * gone, as they go first. Gives what is kept after.
+   * What the row keeps, changed by `apply`, in place, after every change before it, cut to fit (fit),
+   * and written at once; or nothing changed where it throws or does not fit. Gives what is kept after.
    */
-  change(apply: (kept: Kept, room: () => number) => void): Promise<Kept> {
+  change(apply: (kept: Kept) => void): Promise<Kept> {
     const turn = this.#changes.then(async () => {
       const kept = structuredClone(await this.#opened())
-      apply(kept, () => MOST - sizeOf(this.id, this.#shared, { ...kept, marks: [] }))
+      apply(kept)
       tidy(kept)
       fit(this.id, this.#shared, kept)
       if (!this.#table.rewrite(this.id, await lockRow(this.id, this.#secret, this.#shared, kept, MOST))) throw new RowGone()
@@ -192,25 +203,15 @@ export function mark(kept: Kept, knock: string, number: number): void {
 
 /**
  * Conversations with news put at the end of the profile's list in `kept`, oldest first: one there
- * already is moved, to be opened again; a new one is added while `room` has space for it. Whether
- * all went in: the rest wait for a later check.
+ * already is moved, to be opened again. Where the row has no room for them all, the oldest go (fit).
  */
-export function addNews(kept: Kept, folder: string, waiting: readonly Waiting[], room: () => number): boolean {
+export function addNews(kept: Kept, folder: string, waiting: readonly Waiting[]): void {
   const list = (kept.news[folder] ??= [])
-  let left = room()
   for (const w of waiting) {
     const at = list.findIndex((x) => x.knock === w.knock)
-    if (at >= 0) {
-      list.splice(at, 1)
-      list.push(w)
-      continue
-    }
-    const need = bytes(w) + 1
-    if (need > left) return false
-    left -= need
+    if (at >= 0) list.splice(at, 1)
     list.push(w)
   }
-  return true
 }
 
 /** The conversation the profile's knock id `knock` names taken off the profile's list of news in `kept`: read, or nothing in it is news. */

@@ -10,6 +10,8 @@
 //
 // What became of the message is said as far as it is known: a write that went wrong in a way that
 // leaves it unknown may have been stored, so the AI reads the conversation before sending it again.
+// One the host took is sent, even where taking its pieces out of the row then fails: a piece left
+// there that the host took is refused as spent when next offered, and the next one goes.
 
 import { HostSaid } from '../host/client.ts'
 import { BodyRefused } from '../inside/bodies.ts'
@@ -73,7 +75,8 @@ export function writePaying(row: RowKept, me: Speaker, conversation: Conversatio
  * names, spending them as the inside's steps spend pieces (spending): what it gives. Where it needs
  * more, they are bought from the profile's balance at each host short, BUY or as many as it needs,
  * and it runs again. OutOfCredits when a balance pays for none; NeedsPieces past MOST_BUYS buys;
- * NotSent where a buy went wrong.
+ * NotSent where a buy went wrong. Once `step` went through, what it gives is given, whatever writing
+ * the row after it came to.
  */
 export async function paying<T>(row: RowKept, me: Speaker, hosts: readonly string[], step: (pieces: Pieces) => Promise<T>, reach: Reach): Promise<T> {
   const at = new Set(hosts)
@@ -81,14 +84,21 @@ export async function paying<T>(row: RowKept, me: Speaker, hosts: readonly strin
     const kept: Pieces = {}
     for (const host of at) kept[host] = (await shelfOf(row, me.folder, host).read())?.pieces ?? []
     let missing: { [host: string]: number }
+    const done: { value?: T; through?: true } = {}
     try {
-      return await spending(kept, step, async (taken) => {
+      const went = async (pieces: Pieces) => {
+        done.value = await step(pieces)
+        done.through = true
+        return done.value
+      }
+      return await spending(kept, went, async (taken) => {
         for (const [host, out] of Object.entries(taken))
           await shelfOf(row, me.folder, host).change((shelf) => {
             shelf.pieces = withoutThem(shelf.pieces, out)
           })
       })
     } catch (err) {
+      if (done.through) return done.value as T
       if (!(err instanceof NeedsPieces) || buys === MOST_BUYS) throw err
       missing = err.missing
     }

@@ -11,12 +11,14 @@
 // Reading goes only to the profile's own hosts, as the app reads: a conversation whose knock leads to
 // another host is passed over. There is one host today, ours.
 //
-// News cannot be lost (kept.ts): check_messages pulls each profile's knocks since its place onto the
-// row's list of conversations with news, moving the place in the same write, then answers the whole
-// list. A conversation stays on it until read_conversation gives what is unread in it, or, opened
-// whole, nothing in it is unread; one that could not be read now stays, marked so. read_conversation
-// moves the conversation's mark past only the messages it gave. A message the profile wrote, from the
-// AI or the app, counts as having read what came before it.
+// News is kept until it is read (kept.ts): check_messages pulls each profile's knocks since its place
+// onto the row's list of conversations with news, moving the place in the same write, and only where
+// every listing that finds them answered; then it answers the whole list. A conversation stays on it
+// until read_conversation gives what is unread in it, or, opened whole, nothing in it is unread, or
+// read_conversation can no longer find it. One that could not be read now stays, marked so, and goes
+// to the back of the line. Where the row has no room, the oldest go. read_conversation moves the
+// conversation's mark past only the messages it gave. A message the profile wrote, from the AI or the
+// app, counts as having read what came before it.
 
 import { accessKeyFrom } from '@foundationforest/keys'
 import { base64urlnopad as b64u } from '@scure/base'
@@ -70,11 +72,14 @@ export function namesOf(knocks: readonly string[]): Map<string, string> {
   return names
 }
 
-/** The one of `knocks` that `name` names, by its start. Refused where none does, and where several do, with a longer name for each of those. */
+/** No conversation of the profile has the name given. */
+class NotFound extends Plain {}
+
+/** The one of `knocks` that `name` names, by its start. Refused where none does, NotFound, and where several do, with a longer name for each of those. */
 export function knockNamed(knocks: readonly string[], name: string): string {
   const found = name.length >= NAME_LENGTH ? [...new Set(knocks)].filter((k) => k.startsWith(name)) : []
   if (found.length === 1) return found[0]!
-  if (!found.length) throw new Plain(`This profile has no conversation named ${JSON.stringify(name)}: check_messages names them.`)
+  if (!found.length) throw new NotFound(`This profile has no conversation named ${JSON.stringify(name)}: check_messages names them.`)
   // The found share all of `name`, so each longer name is longer than it: no other knock starts with one.
   const longer = [...namesOf(found).values()].map((n) => JSON.stringify(n)).join(', ')
   throw new Plain(`More than one conversation of this profile is named ${JSON.stringify(name)}: name one by its longer name, ${longer}.`)
@@ -160,15 +165,12 @@ function saidOf(m: Message, me: Speaker, upTo: number): Said {
 /** Whether a conversation was read whole and counts for nothing, or this profile is not in it: off the list for good. Anything else may read another time. */
 const forNothing = (err: unknown) => err instanceof CountsForNothing || err instanceof NotMember
 
-/** Why a profile's news did not all come in, where the row has no room for more. */
-const FULL = 'This profile has more conversations with news than this connection keeps: read some, and the rest come in at a later check.'
-
 /**
  * One profile's knocks since its place pulled onto its list of news, the place moved in the same
  * write, so nothing pulled is lost with an answer. A conversation on the list already is moved to its
  * end, to be opened again. A knock that only flags one listed before, and not on the list, is found by
- * listing from the start. Where the row has no room for all of them, the place stays, and those left
- * out come at a later check. Why not all came in, where they did not.
+ * listing from the start; where that listing does not answer whole, the place stays, and the flag
+ * comes again at a later check. Why not all came in, where they did not.
  */
 async function pull(a: Asks, s: Shared): Promise<string | null> {
   const me = await speakerOf(s)
@@ -176,15 +178,15 @@ async function pull(a: Asks, s: Shared): Promise<string | null> {
   const listed = await knocksAfter(me, kept.cursors[s.folder] ?? {}, a.reach)
   const onList = (kept.news[s.folder] ?? []).filter((w) => listed.flagged.includes(w.knock)).map((w): Waiting => ({ knock: w.knock, host: w.host, key: w.key }))
   const missing = listed.flagged.filter((id) => !onList.some((w) => w.knock === id))
-  const found = missing.length ? ownLeads(me, (await knocksAfter(me, {}, a.reach)).leads).filter((l) => missing.includes(l.knock)) : []
+  const again = missing.length ? await knocksAfter(me, {}, a.reach) : null
+  const found = again ? ownLeads(me, again.leads).filter((l) => missing.includes(l.knock)) : []
   const waiting = [...ownLeads(me, listed.leads), ...found].map(waitingOf)
-  let whole = true
-  await a.row.change((k, room) => {
-    whole = addNews(k, s.folder, [...onList, ...waiting], room)
+  const whole = !again?.failed.length
+  await a.row.change((k) => {
+    addNews(k, s.folder, [...onList, ...waiting])
     if (whole) k.cursors[s.folder] = listed.cursor
   })
-  if (!whole) return FULL
-  return listed.failed.length ? 'Not every host of this profile answered: what came in there shows at a later check.' : null
+  return listed.failed.length || !whole ? 'Not every host of this profile answered: what came in there shows at a later check.' : null
 }
 
 /** What opening one conversation on the list came to: what it holds now, null where nothing in it is unread, or that it could not be read now. */
@@ -206,8 +208,9 @@ async function open(a: Asks, me: Speaker, w: Waiting, at: number | null): Promis
 /**
  * check_messages: for each shared profile, or the one labelled `label`, its knocks since its place
  * pulled onto its list of news; then up to MOST_OPENS conversations on the list that no call opened
- * yet opened; and the whole list given. Called again, it gives the same, until a conversation is read
- * or more comes in.
+ * yet opened, in the list's order, one that could not be read now going to its back, so those that
+ * keep failing never hold up the rest; and the whole list given. Called again, it gives the same,
+ * until a conversation is read or more comes in.
  */
 export async function checkMessages(a: Asks, label?: string): Promise<{ news: News[]; notChecked: Array<{ profile: string; why: string }> }> {
   const profiles = label === undefined ? a.shared : [sharedOf(a.shared, label)]
@@ -225,10 +228,12 @@ export async function checkMessages(a: Asks, label?: string): Promise<{ news: Ne
   const outcomes = await Promise.all(toOpen.map(({ s, w }) => open(a, speakers.get(s.folder)!, w, markOf(kept, w.knock))))
   const now = await a.row.change((k) => {
     for (const o of outcomes) {
-      const w = k.news[o.folder]?.find((x) => x.knock === o.knock)
-      if (!w || 'failed' in o) continue
-      if (o.seen) w.seen = o.seen
-      else dropNews(k, o.folder, o.knock)
+      const list = k.news[o.folder] ?? []
+      const at = list.findIndex((x) => x.knock === o.knock)
+      if (at < 0) continue
+      if ('failed' in o) list.push(...list.splice(at, 1))
+      else if (o.seen) list[at]!.seen = o.seen
+      else list.splice(at, 1)
     }
   })
 
@@ -241,11 +246,24 @@ export async function checkMessages(a: Asks, label?: string): Promise<{ news: Ne
   return { news, notChecked }
 }
 
+/** The conversation `pick` finds on the profile's list of news taken off it, as read_conversation can no longer find or read it, nor would a later call; then `err` thrown on. */
+async function offList(a: Asks, s: Shared, pick: (knocks: string[]) => string, err: unknown): Promise<never> {
+  await a.row.change((k) => {
+    try {
+      dropNews(k, s.folder, pick((k.news[s.folder] ?? []).map((w) => w.knock)))
+    } catch {
+      // None on the list, or more than one, has that name: nothing to take off.
+    }
+  })
+  throw err
+}
+
 /**
  * read_conversation: the conversation `name` of the profile labelled `label`. Its unread messages,
  * oldest first, at most MOST_MESSAGES, its mark moved past only those; with none unread, its latest.
  * With `before`, a message number, the latest before it instead, and no mark moved, so every message
- * can be reached. `earlier` and `later` count the messages shown before and after these.
+ * can be reached. `earlier` and `later` count the messages shown before and after these. One it can
+ * no longer find, as one removed in the app, or that counts for nothing, leaves the list of news.
  */
 export async function readMessages(
   a: Asks,
@@ -255,8 +273,8 @@ export async function readMessages(
 ): Promise<{ profile: string; conversation: string; with: Other; messages: Said[]; earlier: number; later: number; hidden: number }> {
   const s = sharedOf(a.shared, label)
   const me = await speakerOf(s)
-  const lead = await leadOf(me, name, a.reach)
-  const seen = await seenOf(a, me, lead)
+  const lead = await leadOf(me, name, a.reach).catch((err: unknown) => (err instanceof NotFound ? offList(a, s, (knocks) => knockNamed(knocks, name), err) : Promise.reject(err)))
+  const seen = await seenOf(a, me, lead).catch((err: unknown) => (forNothing(err) ? offList(a, s, () => lead.knock, err) : Promise.reject(err)))
   const shown = shownIn(seen)
   const upTo = readUpTo(seen, me, markOf(await a.row.read(), lead.knock))
   let given: Message[]

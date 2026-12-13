@@ -23,10 +23,13 @@ import { mainKey, newSeed, verifierNumber } from '@foundationforest/keys'
 import { signPerson } from '@foundationforest/verifiers'
 import { base58, base64urlnopad as b64u } from '@scure/base'
 
-import { MOST, RowKept } from '../connector/kept.ts'
+import { MOST, RowKept, type Waiting } from '../connector/kept.ts'
+import { connectorKey } from '../connector/key.ts'
 import { type News, knockNamed, namesOf } from '../connector/messages.ts'
+import { TABLE_FILE } from '../connector/server.ts'
 import { Table } from '../connector/table.ts'
-import { lockRow } from '../inside/handoff.ts'
+import { keysOf, openToken } from '../connector/tokens.ts'
+import { lockRow, openRow } from '../inside/handoff.ts'
 import {
   type AtHost,
   type Conversation,
@@ -39,6 +42,7 @@ import {
   makeVerificationProofs,
   readConversation,
   readVerifier,
+  removeKnock,
   startConversation,
   startFolder,
   writeMessage,
@@ -194,7 +198,15 @@ async function person(labels = ['market/ana'], credits = 10) {
     assert.equal(got.isError, true, text)
     return text
   }
-  return { seed, folderOf, ok, refused, balance: async (label = labels[0]!) => balanceOf(await mainKey(seed, label), host) }
+  /** The connection's row, opened from its token as a call opens it, beside the connector's own table: for a test to fill or remove. */
+  const row = async () => {
+    const t = (await openToken(await keysOf(connectorKey(c.dataDir), c.origin), token))!
+    const table = new Table(join(c.dataDir, TABLE_FILE))
+    const secret = b64u.decode(t.secret)
+    const { shared } = await openRow(t.row, secret, table.get(t.row)!.locked)
+    return { kept: new RowKept(table, t.row, secret, shared), locked: () => table.get(t.row)!.locked, remove: () => table.remove(t.row), close: () => table.close() }
+  }
+  return { seed, folderOf, ok, refused, row, balance: async (label = labels[0]!) => balanceOf(await mainKey(seed, label), host) }
 }
 
 type Checked = { news: News[]; notChecked: unknown[] }
@@ -237,6 +249,10 @@ async function drained(from: Speaker, conversation: Conversation): Promise<void>
     }
   }
 }
+
+/** `count` conversations with news that are not real, as the row keeps them: each at `at`, with the key `key`, or a random one. */
+const madeUp = (count: number, at: string, key?: Uint8Array): Waiting[] =>
+  Array.from({ length: count }, () => ({ knock: base58.encode(randomBytes(32)), host: at, key: b64u.encode(key ?? randomBytes(32)) }))
 
 /** The last message's text in the conversation, as `who` reads it. */
 const lastText = async (who: Speaker, conversation: Conversation) => (await readConversation(who, conversation, {}, reachOf().reach)).messages.at(-1)?.shown.text
@@ -490,6 +506,123 @@ test('two collectors of one buy: its pieces go onto the shelf once, and a piece 
   assert.equal(at!.pieces.length, 2)
   assert.ok(spent !== undefined && !at!.pieces.includes(spent), 'the spent one stays spent')
   assert.deepEqual(at!.buying ?? [], [])
+})
+
+test('before, with unread messages still waiting, moves no mark: they stay unread, and the next read gives them all', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  const conversation = await started(bea, ana, 'm1')
+  await wrote(bea, conversation, 2, 3)
+  const name = await nameIn(conversation, ana)
+  const listed = [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 3 }]
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, listed)
+  const last = (await readConversation(bea, conversation, {}, reachOf().reach)).messages.at(-1)!.number
+  const back = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name, before: last })
+  assert.deepEqual(back.messages.map((m) => [m.text, m.new]), [['m1', true], ['m2', true]], 'unread, and shown so')
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, listed, 'still listed, all three unread')
+  const read = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
+  assert.deepEqual(read.messages.map((m) => [m.text, m.new]), [['m1', true], ['m2', true], ['m3', true]])
+})
+
+test('a reply that only flags a conversation read before: where listing from the start fails, the place stays, and the next check lists it', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  const conversation = await started(bea, ana, 'Hello')
+  const name = await nameIn(conversation, ana)
+  await p.ok<Checked>('check_messages')
+  await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [], 'read: off the list, its knock behind the place')
+  await writeMessage(bea, conversation, { text: 'Still free?' }, {}, reachOf().reach)
+  // The listing after the place gives the reply's flag alone; the one from the start, after 0, would find its conversation, and fails.
+  const hits = tamper.hits
+  tamper.now = { match: (method, url, body) => method === 'POST' && url === '/v1/knocks/list' && /"after":0[,}]/.test(body), how: 'fail' }
+  assert.deepEqual(await p.ok<Checked>('check_messages'), { news: [], notChecked: [{ profile: 'market/ana', why: 'Not every host of this profile answered: what came in there shows at a later check.' }] })
+  assert.equal(tamper.hits, hits + 1, 'the listing from the start was the one that failed')
+  tamper.now = null
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: false, unread: 1 }], 'the news kept')
+})
+
+test('a full list still answers: the oldest conversations go, and new news comes in', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  const first = await started(bea, ana, 'Hello')
+  // The list filled past its room with conversations that each open as the real one does: opened, each grows.
+  const r = await p.row()
+  try {
+    await r.kept.change((k) => void (k.news[ana] = madeUp(700, host, first.key)))
+    const full = (await r.kept.read()).news[ana]!
+    assert.ok(full.length > 300 && full.length < 700, `the oldest went: ${full.length} stay`)
+    assert.ok(r.locked().length <= MOST)
+
+    const second = await started(bea, ana, 'Again')
+    const one = await p.ok<Checked>('check_messages')
+    assert.deepEqual(one.notChecked, [])
+    assert.ok(one.news.some((n) => 'unread' in n), 'some opened, each grown')
+    assert.equal(one.news.at(-1)!.conversation, await nameIn(second, ana), 'the new conversation listed, last')
+    assert.ok(r.locked().length <= MOST, 'within its room')
+    const two = await p.ok<Checked>('check_messages')
+    assert.equal(two.news.at(-1)!.conversation, await nameIn(second, ana), 'and the next answers too')
+    assert.ok(r.locked().length <= MOST)
+  } finally {
+    r.close()
+  }
+})
+
+test('a conversation that fails to open goes to the back of the line: twenty that keep failing never hold up the next', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  // Twenty at a host that answers nothing.
+  const dead = `http://127.0.0.1:${(files.address() as AddressInfo).port}`
+  const r = await p.row()
+  try {
+    await r.kept.change((k) => void (k.news[ana] = madeUp(20, dead)))
+  } finally {
+    r.close()
+  }
+  const conversation = await started(bea, ana, 'Hello')
+  const name = await nameIn(conversation, ana)
+  const one = (await p.ok<Checked>('check_messages')).news
+  assert.deepEqual(one[0], { profile: 'market/ana', conversation: name, notOpenedYet: true }, 'the twenty failed, and went behind it')
+  assert.equal(one.filter((n) => 'notReadableNow' in n).length, 20)
+  const two = (await p.ok<Checked>('check_messages')).news
+  assert.deepEqual(two.find((n) => n.conversation === name), { profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 1 }, 'opened at the next check')
+})
+
+test('a conversation removed in the app leaves the list once read_conversation can no longer find it', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  const conversation = await started(bea, ana, 'Hello')
+  const name = await nameIn(conversation, ana)
+  assert.equal((await p.ok<Checked>('check_messages')).news.length, 1)
+  // The person blocks it in the app: its knock removed at the host.
+  const app = { ...(await writerAt(await mainKey(p.seed, 'market/ana'), host)), hosts: [host] }
+  await removeKnock(app, await knockIdOf(conversation.key, ana), reachOf().reach)
+  assert.equal((await p.ok<Checked>('check_messages')).news.length, 1, 'still listed: the list keeps its host and key')
+  assert.match(await p.refused('read_conversation', { profile: 'market/ana', conversation: name }), /no conversation named/)
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [], 'off the list')
+})
+
+test('a message the host took is sent, even where writing the row after it fails', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  const conversation = await started(bea, ana, 'Hello')
+  const name = await nameIn(conversation, ana)
+  await drained(bea, conversation)
+  // Once the pieces are bought, as one goes into the conversation, the person ends the connection: taking it out of the row then fails.
+  const r = await p.row()
+  try {
+    tamper.now = {
+      match: (method, url) => {
+        if (method === 'POST' && url === '/credits/spend') r.remove()
+        return false
+      },
+      how: 'fail',
+    }
+    assert.deepEqual(await p.ok('send_message', { profile: 'market/ana', conversation: name, text: LONG }), { sent: true, profile: 'market/ana', conversation: name })
+    assert.equal(await lastText(bea, conversation), LONG)
+  } finally {
+    r.close()
+  }
 })
 
 test('a short name names one conversation: where two start alike, the name is refused, and longer ones given', () => {
