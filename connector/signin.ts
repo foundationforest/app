@@ -213,11 +213,11 @@ export function challenge(ctx: Ctx, error?: 'invalid_token'): Response {
 }
 
 /**
- * The row a request's token opens and the profiles it shares, read for this request alone, the row
+ * The row a request's token opens, its secret, and the profiles it shares, read for this request alone, the row
  * marked as used today; or the 401 with the challenge: no token, one this connector did not lock,
  * or one whose row is gone, was never given a token, or does not open with its secret.
  */
-export async function opened(ctx: Ctx, req: Request): Promise<{ row: string; shared: Shared[] } | Response> {
+export async function opened(ctx: Ctx, req: Request): Promise<{ row: string; secret: Uint8Array; shared: Shared[] } | Response> {
   const header = req.headers.get('authorization')
   if (header === null) return challenge(ctx)
   const t = await openToken(ctx.keys, /^Bearer ([A-Za-z0-9_-]+)$/i.exec(header)?.[1])
@@ -227,10 +227,10 @@ export async function opened(ctx: Ctx, req: Request): Promise<{ row: string; sha
   if (!row || row.until !== null || !secret) return challenge(ctx, 'invalid_token')
   let shared: Shared[]
   try {
-    shared = await openRow(row.id, secret, row.locked)
+    ;({ shared } = await openRow(row.id, secret, row.locked))
   } catch {
     return challenge(ctx, 'invalid_token')
   }
   ctx.table.used(row.id, ctx.now())
-  return { row: row.id, shared }
+  return { row: row.id, secret, shared }
 }

@@ -3,7 +3,8 @@
 The MCP server through which an AI app, such as Claude or ChatGPT, acts in the profiles a person
 shared with it. It runs as its own Node server, beside the app, and does everything it does in a
 folder with the inside (`../inside/`) and the access key the person handed it. So far it signs AI
-apps in, and has one tool, `list_my_profiles`. Every other tool comes later.
+apps in, and has four tools: `list_my_profiles`, and three that read and answer the profiles'
+messages (Its tools). Others come later.
 
 Nothing runs it yet: deploying waits for Carlos. The connect page lists
 `https://mcp.forest.foundation`, the address the old connector had, as the one connector it hands
@@ -95,12 +96,6 @@ connection ends its key alone.
   browser's, and goes on. The two metadata documents answer any origin.
 - **A path that starts with two slashes** answers 400.
 
-**Its one tool, `list_my_profiles`:** each shared profile's label and, read fresh from its hosts
-through the guard, whether its folder is started and whether this connection's key still counts
-there. `reached` is false where no host answered. The AI sees a profile by its label only: never a
-folder id, a host or a key. It has a title and all four hints set: `readOnlyHint`,
-`destructiveHint`, `idempotentHint` and `openWorldHint`.
-
 What AI apps need, as read in December 2026: Claude's from its own documentation, ChatGPT's from
 OpenAI's own plugin skill and from what others quote of its developer pages, which were out of
 reach from where this was built, so check them before submitting. Both read a client document
@@ -115,6 +110,64 @@ Two quirks:
 - **ChatGPT goes back to its one stable address only where the server sends `iss`,** so every answer
   that goes back sends it (RFC 9207).
 
+## Its tools
+
+One tool for each thing done, so an AI app's own switch for each tool limits it. Each has a title,
+instructions, and all four hints set:
+
+| Tool | What it does | Read only | Destructive | Idempotent | Open world |
+|---|---|---|---|---|---|
+| `list_my_profiles` | Each shared profile's label and, read fresh from its hosts, whether its folder is started and whether this connection's key still counts there. `reached` is false where no host answered | yes | no | yes | no |
+| `check_messages` | For each shared profile, or the one named: the conversations with something new since this connection last looked, each with the other member, `new` where it was never read, and how many of the other's messages are unread | yes | no | no | no |
+| `read_conversation` | One conversation's latest 50 messages, each `new` where not read before; how many came `earlier`, and how many are `hidden` | yes | no | yes | no |
+| `send_message` | Text written in a conversation the profile is already in, as that profile, paid from its own credits | no | no | no | yes |
+
+`check_messages` moves its place in the row (What it has seen), so it is not idempotent; it is read
+only, as it changes nothing at any host or that the person sees. `send_message` is open world: what
+it writes, someone else reads.
+
+- **Names.** The AI names a profile by its label, and a conversation by a short name the connector
+  gives it: the first 8 characters of the profile's knock id for it. It never sees a folder id, a
+  host or a key, in an answer or an error: every error is said in plain words of the connector's
+  own (`plain`, `messages.ts`). A label two shared profiles hold is refused, in plain words.
+- **Checks.** Only conversations of two. Of the other member, the AI sees the label their folder
+  states and the kinds of check they hold: `face`, `id`, `strong`. A member holds one where their
+  folder holds a verification proof that checks under a key of the verifier the connector trusts
+  (`VERIFIER_URL`, ours by default), its keys read as the app reads them, once a call that needs
+  them (`memberChecks`, `../inside/members.ts`, which the screens are to use too). A message from a
+  member with none is not shown and not counted: `read_conversation` says how many it hid. The
+  profile's own messages are always shown.
+- **What a message shows.** Who wrote it, `this profile` or `the other`; the host's time; and its
+  shown part: its text and its place. A listing, a handshake, a proof or a connect is only named as
+  being there, with "open the Forest app to see it". No links yet.
+- **What it has seen** is kept in the row, locked with the row's own key as the app locked it, so
+  the table alone still opens nothing (`kept.ts`):
+  - for each profile, its place in its knocks at each host: `check_messages` lists only the knocks
+    after it, so a conversation shows once, until something new comes in it;
+  - for each conversation, a mark: the last message `read_conversation` gave. A message the profile
+    wrote, from the AI or the app, counts as having read what came before it.
+  - The first `check_messages` after connecting finds, as new, every conversation where a member
+    with a check wrote after the profile last did.
+  - A conversation that could not be read now is named in `unreadable`, and a profile a host did not
+    list for in `notChecked`, so nothing is missed: that host's place stays.
+- **Only the profile's own hosts are read,** as the app reads: a conversation whose knock leads to
+  another host is passed over. There is one host today, ours.
+- **Paying** (`paying.ts`). Only `send_message` spends. A conversation's own balance pays its
+  messages. When the host refuses one for lack of credits, the connector puts a piece into it and
+  sends again. The pieces are the profile's own: bought 3 at a time, at most 3 buys a call, from that
+  profile's balance at the conversation's host, with the key the person handed this connection
+  (`buyPieces`, `../inside/stock.ts`, the stock's own), and kept in the row. A buy is written into
+  the row before it is sent, so one whose answer was lost is sent again, the same buy, at the next
+  call that needs pieces there, and the host takes the credits once. Where the balance does not pay
+  for a piece, the AI is told: "This profile is out of credits: the person adds some in the Forest
+  app, then the message can be sent. Nothing was sent."
+- **One write at a time per connection.** A change reads the row, applies what the call did, and
+  writes it back only while it still holds what was read (`Table.swap`); where another call wrote
+  in between, it reads and applies again. So two calls at once each keep the other's change.
+- **The row's room is 64 KiB,** four times what the app hands over. Where what it keeps outgrows it,
+  the oldest marks go, and those conversations read as new once more. Pieces, buys and places never
+  go: a change that would not fit without them is refused before what it was for is sent.
+
 ## Its settings
 
 | Setting | | What it is |
@@ -122,6 +175,7 @@ Two quirks:
 | `DATA_DIR` | needed | Where it keeps its key and its table. Made, or set, its user's alone (0700) at every start |
 | `PUBLIC_URL` | needed | Its origin, as AI apps reach it: https, no path, no user, no fragment. The resource, the issuer, and what its keys are made with |
 | `APP_URL` | | The app's connect page, such as `https://app.forest.foundation/test/connect`: https, no user, no fragment. Without it, sign-ins wait (503) |
+| `VERIFIER_URL` | `https://verifier.forest.foundation` | The verifier whose checks it trusts: https, no user, no fragment. Its keys are read as the app reads them, at each call that checks a member |
 | `PORT` | 8080 | Where it listens |
 | `BIND` | 127.0.0.1 | The address it listens on; 0.0.0.0 in the image |
 
@@ -135,7 +189,7 @@ In `DATA_DIR`, each made its user's alone before it is opened:
   every token: each AI app gets 401 and asks the person to connect again, and the old rows go
   after 90 days unused.
 - `connector.sqlite`: the table. A row for each connection: its id, the proof that ends it, what the
-  app locked, and one time: until when it waits for its token, then only the day a call last used
+  app locked, locked again by the connector with what its tools keep, up to 64 KiB, and one time: until when it waits for its token, then only the day a call last used
   it. No time of making once a token is given, and no order (`WITHOUT ROWID`). Beside the rows, each
   request a row was made for, by its SHA-256, until the request's time ends. Deleted bytes are
   overwritten. The journal and sync settings are the host's store's: a rollback journal, full sync.
@@ -154,7 +208,8 @@ no token, a row no call used for 90 days, and every request past its time.
   secret goes in bodies. A request holds no secret, only the PKCE challenge and the AI app's state.
 - **Nothing about a request is logged.** It logs one line when it starts.
 - **The Profiles folder is never shared.** `connect` refuses the empty label.
-- **No tool pays or moves credits.**
+- **Only `send_message` spends, and only the profile's own credits:** pieces bought from that
+  profile's balance, each put into the conversation it writes in. The connector has none of its own.
 - **Every address someone else names goes through one guard** (`guard.ts`): a host in a row, an AI
   app's client document. https only. Public addresses only, each name looked up once and the
   connection made to the address checked. No redirects, no upgrade, no answer in a content coding.
@@ -190,6 +245,20 @@ no token, a row no call used for 90 days, and every request past its time.
   live one. A row whose `/end` did not answer, and that no AI app calls, waits for the person's End
   or for its 90 days.
 - **No wiping of memory:** an opened row's keys stay in memory until the runtime reuses it.
+- **Pieces left in a row go with it** when the connection ends. A buy is 3 pieces, 0.15 credits at
+  ours, so little sits there.
+- **Two sends at once, both short of credits at one host, may each buy:** each finds no piece kept.
+  What the second did not need stays in the row for the next.
+- **A short name is found by listing the profile's knocks from the start,** at each
+  `read_conversation` and `send_message`, as the row keeps no conversation's key. A profile in many
+  conversations makes those calls slower, within their 20 seconds; so does a knock that only flags
+  one listed before, at `check_messages`.
+- **Each call that checks a member reads the verifier,** and keeps its keys only for that call. One
+  that does not answer fails the call, in plain words, and nothing is missed. A member's proofs are
+  read at the conversation's host and the profile's own, and each is checked, a trusted key's or not.
+- **Checking a proof builds snarkjs's curve, and its threads,** at each call that checks one; they
+  end when the call's checks end. Checks on one thread wait for the one before them until the curve
+  is built, as two building it at once would leave one's threads running (`../inside/prover.ts`).
 
 ### What a host can see
 
@@ -206,6 +275,13 @@ No delay is added for any of these.
 - **Reads come close together** from the person's address, as the app connects, and from the
   connector's, as the AI app calls. A host holding several of a person's profiles can guess they
   are one person's.
+- **The connector reads every shared profile's knocks and conversations from its one address,** at
+  each `check_messages`, and the other member's proofs. A host sees which conversations each
+  connection reads, and when.
+- **A buy comes just before its piece is spent into a conversation,** from the connector's address,
+  with no delay: the host can link the profile's folder, which bought, to the conversation, by their
+  timing. The app's stock waits a random time before it buys again, which breaks that link; the
+  connector does not yet.
 
 ## How we run it
 
@@ -216,9 +292,10 @@ DATA_DIR=./data PUBLIC_URL=https://mcp.example APP_URL=https://app.example/test/
 ```
 
 Or its image, built from the repo's root (`Dockerfile`), on the mirrored Node image our services
-use. It holds only what the connector runs: its own files, the inside, the host's client, the two
-standard packages it imports, built, and the production dependencies. The build loads every file
-the connector imports, so one left out fails the build, not the start. It runs as the node user,
+use. It holds only what the connector runs: its own files, the inside, the host's client, the
+shapes' check, the four standard packages it imports, built, and the production dependencies. The
+build loads every file the connector imports, and the verifiers package and snarkjs, which load only
+when a proof is first checked, so one left out fails the build, not a call. It runs as the node user,
 its data in `/data` (0700). A platform that mounts the volume as root needs the volume given to the
 node user, or the image run as root.
 
@@ -231,4 +308,7 @@ It speaks plain HTTP: whatever serves `PUBLIC_URL` ends TLS in front of it. On S
 it stops taking requests, finishes those it has, then closes the table. Its tests are the repo's:
 `test/connector.test.ts` and `test/guard.test.ts` (the sign-in by hand and by the MCP SDK's own
 client, with a stand-in AI app against the host on loopback; the table's file; the sweep; every
-expiry; the guard), and the browser test's connect, end to end, with its preflights.
+expiry; the guard), `test/messages.test.ts` (the message tools against the host and the verifier on
+loopback: checking, reading, sending, paying, a lost buy, two calls at once, the row's room, and
+that no answer holds a folder id, a host or a key), and the browser test's connect, end to end, with
+its preflights.

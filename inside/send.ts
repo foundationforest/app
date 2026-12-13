@@ -28,6 +28,18 @@ export function oneAtATime<T>(reach: Reach, step: (reach: Reach) => Promise<T>):
   return run
 }
 
+/**
+ * `reach` for a caller that orders its own steps, as the connector does for each AI app's call: a
+ * step given it runs at once, never queued behind another caller's, since a server is no one device.
+ * Two such steps given copies of one list of pieces may both try one: the host takes it once, and
+ * refuses the other as spent, which drops it.
+ */
+export function ownTurn(reach: Reach): Reach {
+  const own: Reach = { ...reach }
+  running.add(own)
+  return own
+}
+
 /** `reach` with `fetch` in its place: within the step `reach` runs within, if it does, so a step given it runs as part of that one. */
 export function withFetch(reach: Reach, through: typeof fetch): Reach {
   const changed: Reach = { ...reach, fetch: through }

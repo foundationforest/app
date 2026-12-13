@@ -29,6 +29,27 @@ export function enough(pieces: Pieces, hosts: readonly string[]): void {
   if (Object.keys(missing).length) throw new NeedsPieces(missing)
 }
 
+/**
+ * `step` given copies of the kept lists, by host, to spend from as the functions that take pieces
+ * do. When it ends, however it ends, `takeOut` gets the pieces that left them, by host, those a host
+ * took or refused, and nothing when none did: the keeper takes out only those, from what it keeps by
+ * then, so what another step kept meanwhile stays.
+ */
+export async function spending<T>(kept: Pieces, step: (pieces: Pieces) => Promise<T>, takeOut: (taken: Pieces) => Promise<unknown>): Promise<T> {
+  const pieces: Pieces = Object.fromEntries(Object.entries(kept).map(([host, list]) => [host, [...list]]))
+  try {
+    return await step(pieces)
+  } finally {
+    const taken = Object.entries(kept)
+      .map(([host, list]) => {
+        const left = new Set(pieces[host] ?? [])
+        return [host, list.filter((p) => !left.has(p))] as const
+      })
+      .filter(([, out]) => out.length)
+    if (taken.length) await takeOut(Object.fromEntries(taken))
+  }
+}
+
 /** What became of a piece: the host took what it paid for, refused the piece itself, or neither, and the piece stays. */
 export type Paid<T> = { piece: 'taken' | 'refused' | 'kept'; value: T }
 

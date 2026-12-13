@@ -91,6 +91,14 @@ export class Table {
     this.#db.prepare('UPDATE rows SET day = ? WHERE id = ? AND until IS NULL AND day < ?').run(dayOf(now), id, dayOf(now))
   }
 
+  /**
+   * A row given its token, locked anew: written only while it still holds `before`, so a call that
+   * wrote in between is never written over. False where it does not, or is gone.
+   */
+  swap(id: string, before: Uint8Array, after: Uint8Array): boolean {
+    return this.#db.prepare('UPDATE rows SET locked = ? WHERE id = ? AND until IS NULL AND locked = ?').run(after, id, before).changes === 1
+  }
+
   /** A row deleted: false where there was none. */
   remove(id: string): boolean {
     return this.#db.prepare('DELETE FROM rows WHERE id = ?').run(id).changes === 1

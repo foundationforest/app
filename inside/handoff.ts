@@ -11,7 +11,9 @@
 // with a key made from the row's secret: 32 random bytes that only the AI app's token carries. So the
 // connector stores what it cannot open, and opens it only while it answers a request carrying that
 // token. The row's id is locked in with it, so a row moved under another id does not open. It is
-// padded, so its size, a multiple of ROW_PAGE, does not say how many profiles it shares.
+// padded, so its size, a multiple of ROW_PAGE, does not say how many profiles it shares. Once the AI
+// app calls, the connector locks the row again, with the same key, with what it keeps beside the
+// profiles: where it has read up to, and each profile's pieces (connector/kept.ts).
 
 import { MAX_HOSTS, normalizeOrigin } from '@foundationforest/hosts'
 import { hkdf, lockWith, openWith } from '@foundationforest/keys'
@@ -30,7 +32,7 @@ export const MAX_ROW_BYTES = 8 * ROW_PAGE
 /** The most characters, as a person sees them, an AI app's name keeps. */
 export const NAME_LENGTH = 64
 /** What locking adds to a row: lockWith's nonce and tag. */
-const LOCK_BYTES = 28
+export const LOCK_BYTES = 28
 
 // Texts a key is made with: their bytes never change, or no row locked before would open again.
 const ROW_TEXT = 'forest-connector/row'
@@ -156,30 +158,34 @@ const rowKey = (secret: Uint8Array) => hkdf(secret, ROW_TEXT, 32)
 /** What shows the connector a row's secret without opening the row: made from the secret, and kept beside the row, so ending needs the secret and opens nothing. */
 export const endProof = (secret: Uint8Array) => hkdf(secret, END_TEXT, 32)
 
-/** A row's text before it is locked: its id and what it shares, filled with spaces in `pad` so it locks to a whole number of pages. TooLarge past MAX_ROW_BYTES. */
-export function rowText(id: string, shared: readonly Shared[]): Uint8Array {
-  const body = { row: id, shared: shared.map(({ label, folder, hosts, id, key }) => ({ label, folder, hosts, id, key })) }
+/**
+ * A row's text before it is locked: its id, what it shares, and what the connector keeps beside them
+ * (`kept`, its own, none when the app hands the row over), filled with spaces in `pad` so it locks to
+ * a whole number of pages. TooLarge past `most` bytes locked, MAX_ROW_BYTES unless given.
+ */
+export function rowText(id: string, shared: readonly Shared[], kept?: unknown, most: number = MAX_ROW_BYTES): Uint8Array {
+  const body = { row: id, shared: shared.map(({ label, folder, hosts, id, key }) => ({ label, folder, hosts, id, key })), ...(kept !== undefined && { kept }) }
   const size = new TextEncoder().encode(JSON.stringify({ ...body, pad: '' })).length
   const locked = Math.ceil((size + LOCK_BYTES) / ROW_PAGE) * ROW_PAGE
-  if (locked > MAX_ROW_BYTES) throw new TooLarge()
+  if (locked > most) throw new TooLarge()
   return new TextEncoder().encode(JSON.stringify({ ...body, pad: ' '.repeat(locked - LOCK_BYTES - size) }))
 }
 
-/** A row, locked with its secret: what the connector keeps. */
-export async function lockRow(id: string, secret: Uint8Array, shared: readonly Shared[]): Promise<Uint8Array> {
+/** A row, locked with its secret: what the connector keeps. With `kept`, what the connector keeps beside the profiles, at most `most` bytes locked (rowText). */
+export async function lockRow(id: string, secret: Uint8Array, shared: readonly Shared[], kept?: unknown, most?: number): Promise<Uint8Array> {
   if (!isRowId(id)) throw new Error('A row’s id is 16 bytes in hex.')
   if (shared.length < 1 || shared.length > MAX_SHARED) throw new Error(`A row shares 1 to ${MAX_SHARED} profiles.`)
   for (const s of shared) {
     const wrong = wrongInShared(s)
     if (wrong) throw new Error(`Not a profile to share: ${wrong}.`)
   }
-  return lockWith(await rowKey(secret), rowText(id, shared))
+  return lockWith(await rowKey(secret), rowText(id, shared, kept, most))
 }
 
-/** A row opened with its secret: the profiles it shares. Throws where the secret does not open it, or it is not a row of this id. */
-export async function openRow(id: string, secret: Uint8Array, locked: Uint8Array): Promise<Shared[]> {
-  const opened: { row?: unknown; shared?: unknown } = JSON.parse(new TextDecoder().decode(await openWith(await rowKey(secret), locked)))
+/** A row opened with its secret: the profiles it shares, and what the connector keeps beside them, unread, undefined where it keeps nothing yet. Throws where the secret does not open it, or it is not a row of this id. */
+export async function openRow(id: string, secret: Uint8Array, locked: Uint8Array): Promise<{ shared: Shared[]; kept: unknown }> {
+  const opened: { row?: unknown; shared?: unknown; kept?: unknown } = JSON.parse(new TextDecoder().decode(await openWith(await rowKey(secret), locked)))
   if (opened.row !== id || !Array.isArray(opened.shared) || opened.shared.length < 1 || opened.shared.length > MAX_SHARED) throw new Error('This is not that row.')
   for (const s of opened.shared) if (typeof s !== 'object' || s === null || wrongInShared(s)) throw new Error('This is not that row.')
-  return (opened.shared as Shared[]).map(({ label, folder, hosts, id, key }) => ({ label, folder, hosts, id, key }))
+  return { shared: (opened.shared as Shared[]).map(({ label, folder, hosts, id, key }) => ({ label, folder, hosts, id, key })), kept: opened.kept }
 }
