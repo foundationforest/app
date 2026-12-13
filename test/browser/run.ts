@@ -316,7 +316,7 @@ test("the test page at app.forest.foundation, on a device with none: the line sa
   const about = await open('app.forest.foundation')
   assert.equal(await device.page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
   for (const line of ['relying party: app.forest.foundation', 'a new passkey is named: Forest', 'passkeys work here: true', 'passkeys this device knows: 0']) assert.ok(about.includes(line), `${line}\n${about.join('\n')}`)
-  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'Other checks'], 'the order to do things')
+  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'A verified profile', 'Other checks'], 'the order to do things')
   assert.deepEqual(await stood(), [NONE, ''])
 
   const none = await press('in-use', 'passkey')
