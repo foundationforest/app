@@ -290,8 +290,10 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   means); whether the ID check is for sale, at what price and for how many tries; the strong way's
   countries, each with its government step; and, with gifts, their host and each check's credits.
   The photo way takes a document of any country the verifier's provider reads, so it lists none.
-  Taken only in its form: each key's facts a list of texts, and a gift's host an origin, its three
-  amounts numbers from zero up and its sponsor text.
+  Taken only in its form: each key's facts a list of texts; the ID check for sale and in test mode
+  yes or no, its tries a whole number from one, its price none or an amount and a currency; each
+  strong way a country with one government step, and any tries of its own a whole number from one;
+  and a gift's host an origin, its three amounts numbers from zero up and its sponsor text.
 - **A verifier is taken only under its own name:** the host of its address
   (`verifier.forest.foundation` at https://verifier.forest.foundation), or the name the caller says
   it expects. A verifier answering another's name would learn the person's number there, and
@@ -308,7 +310,7 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   | Open a face check | `openFaceCheck`: the page to go to | `{ sessionId, salt }` |
   | Finish it | `finishFaceCheck`: the face signature, with its facts list, and the gift | what it gave back, locked, on the device, the moment it arrives |
   | Pay for an ID check | `payIdCheck`: Stripe's own page, which sends the person back to the `returnUrl` given | `{ payment, salt }`, before the page opens: the payment comes back nowhere else |
-  | Open it | `openIdCheck`: the way, the document's country and, when the person picks one, its type | `{ payment, salt, sessionId }` |
+  | Open it | `openIdCheck`: the way, the document's country and, when the person picks one, its type; it gives back the check's page and the tries the payment has left after it, a whole number from zero up, else `bad_answer` | `{ payment, salt, sessionId }` |
   | Finish it | `finishIdCheck`: each signature, with its list, or null, and the gift | what it gave back, locked, on the device, the moment it arrives |
   | Cancel it | `cancelIdCheck`, until its price is taken | nothing |
 
@@ -730,7 +732,9 @@ its facts list, and the gift's ticket, as JSON, locked with the standard's `lock
 HKDF makes from the seed alone with the app's text `forest-app/finished-check`, in base64url. A
 facts list holds the face's numbers, and every signature the person's number at the verifier. Any
 device holding the seed opens it (`openFinished`); another seed, or a changed text, gives
-`NotOpened`. The face check and the ID check use the same two.
+`NotOpened`. The face check and the ID check use the same two. A check under way is locked the
+same way under a text of its own, `forest-app/check-under-way` (`lockUnderWay`, `openUnderWay`),
+so neither opens as the other.
 
 What the credits part keeps is one locked text too (`inside/credits.ts`), with the same lock
 (`inside/device.ts`) under the app's text `forest-app/credits`: at each host, the stock's pieces,
@@ -762,6 +766,22 @@ check stays to the end: asked again within the hour after it first signed, the v
 same signature and the same ticket. Once the check is finished, nothing in the browser's storage
 holds the face's numbers, the person's number at the verifier, the signature or the ticket in the
 clear (the browser test reads it).
+
+The test page's ID check keeps its own, under keys of its own (`test-page/id-kept.ts`):
+
+| Kept | From | Removed |
+|---|---|---|
+| The step to take next | Before Stripe's page opens | When the ID check ends |
+| The check under way, locked: the payment, `{ payment, salt }`, the way and the country picked, the tries it has left and the strong ones used, by country; once a check opens, its `sessionId` and its page | Before Stripe's page opens | When its finish is kept, or the ID check ends |
+| What the check gave back, locked: the signatures with their facts lists until they are kept, and the gift's ticket until it is redeemed | The finish, the moment it arrives; or the signatures the verifier holds, with no lists | When the ID check ends |
+| The ID check's passkey, its id and kind | With the payment | When the ID check ends |
+
+The ID check ends when its signatures are kept in the Profiles folder and its gift is redeemed, when
+Cancel cancels its payment or finds nothing more to get from it, or when the person forgets it.
+Nothing in the browser's storage holds any of it in the clear but the step to take next, and its
+passkey's id and kind, which the page's list of passkeys holds anyway: not the payment, the way or
+the country, the session, the person's number, a signature, a fact or the ticket (the browser test
+reads it).
 
 While a run on several threads is under way, the caller keeps the inside's mark (Proofs), one bit:
 set while it runs, cleared when it ends or the page is hidden. Found set, the device proves on one
@@ -843,7 +863,7 @@ for up to a year, as long as it chooses to (The proofs page).
   start on it alone, since they take no start without credits.
 - **A finished check lives on the device alone until it is kept:** a page closed the moment its
   answer arrives, and not opened again within the hour, loses the facts list and the gift.
-- **The first run's finished check is locked to the seed, not to the page** (What a device keeps):
+- **A finished check is locked to the seed, not to the page** (What a device keeps):
   what reads the browser's storage cannot open it, but a script running in the page while the seed
   is held could, as it could use the seed.
 - **A gift asked of a verifier whose gift host is not the person's is spent:** the face gift comes
@@ -900,8 +920,8 @@ https://forest.foundation, and runs no script.
 
 The test page, `test/index.html`, at `/test`, is one bare page for a phone, and asks not to be
 indexed. Its first line says that Forest is being rebuilt and that this is a test page. It reads
-top to bottom in the order to do things: the passkey, then the first run, then credits, then a
-verified profile, then other checks.
+top to bottom in the order to do things: the passkey, then the first run, then the ID check, then
+credits, then a verified profile, then other checks.
 
 **The passkey** (`test-page/getting-in.ts`) has two buttons, in the words the real Start will use.
 "I already use Forest" asks for the passkeys this device used. Knowing none, or when those did not
@@ -949,6 +969,61 @@ signature, with no facts list and no gift; with none, it says so, and keeps noth
 shows its own code, as the inside gives it: the verifier's `VerifierSaid` and the host's
 `HostSaid`, and the inside's own errors by name. Credits show as the host's client writes them.
 
+A check opens only from https://app.forest.foundation/test: the page sends its own address to come
+back to, and the verifier takes no other origin (`bad_return_url`), which the page explains. A check
+opened elsewhere, under a passkey made for that page, would put the person's real face at the
+verifier's provider under that passkey's number, and the person's own passkey's check would then be
+refused as a face seen before.
+
+**The ID check** takes one real ID check from the page, by hand, at the same verifier, paid at
+Stripe (`test-page/id-check.ts`). One button for each step, as the first run has:
+
+1. Read the verifier and show its texts for an ID check: what the check does, the line the person
+   ticks, and the right to cancel, a second line to tick; whether it is for sale, at what price and
+   for how many tries; that Stripe is in test mode, when it is, with Stripe's test card; and the
+   gift. Then the person picks the country of their document, from every country of ISO 3166-1
+   (`test-page/countries.ts`), and a way: photo, for any country, or strong, where the verifier
+   lists the country, with its government step. The document's type is not asked: the check's page
+   asks it.
+2. Once both lines are ticked and a country picked, pay on Stripe's own page, which sends the person
+   back here.
+3. Open the check, on the way and country picked, and go to its page. They can change before each
+   check opens: the verifier takes them with each check, not with the payment. While a check is
+   open, 3 is refused, as opening another would delete it at the verifier's provider, passed or
+   not, and use a try; Back to the check's page goes to it again.
+4. Back on the page, finish the check. Its answer lost and asked for again over an hour later is
+   `session_used`: the page then keeps the signatures the verifier holds for the person, and says
+   their facts lists and the gift are gone.
+5. Redeem the gift at https://host.forest.foundation, into the Profiles folder.
+6. Keep the signatures there, whether the gift is redeemed or not: one left is kept alone for 5.
+
+Cancel this ID check cancels a payment whose price was not taken, which releases its hold at
+Stripe, and forgets the ID check on the device; a payment that holds nothing is forgotten too. Once
+a check gave a new signature, its price is taken: Cancel says so, and to finish an open one. Forget
+this check clears the device, after a first tap that says what it loses, as the first run's does;
+nothing changes at the verifier, which cancels a hold no check used on its own, later.
+
+The payment and the choice are kept, locked, before Stripe's page opens (What a device keeps), and
+the address the person comes back to loses what Stripe's page or the check's page added to it.
+Nothing kept is replaced: paying is refused while an ID check is kept. A line above the buttons
+says which step is next and, once a step has asked for the passkey, how many tries are left: the
+payment's, as the verifier counted them when a check last opened, or before the first as many as the
+ID check is sold for; and, where the line names a way and a country the verifier gives tries of their
+own, fewer if those are fewer, counted on the device from the strong checks it opened, since the
+verifier's count is the payment's alone. All the section's buttons are off while one of its steps
+runs. Every refusal shows its code and, under it, what the person can
+do (`test-page/id-refusals.ts`): try again; wait and ask again, `not_approved`; start a new check,
+after a refusal another try can pass, on the same payment while it has a try, on another way or
+country once the picked way has none, else by cancelling and paying again; or nothing more, as when
+the verifier counts the person already on another seed. `known_name` is not that: another document
+may pass. When the verifier sells no ID check, step 1 says so, and nothing can be paid for.
+
+The Profiles folder is the one the first run started: keeping before it is started is `NotStarted`,
+and the page says the first run's 5 starts it. An ID check opens only from
+https://app.forest.foundation/test, by the first run's rule: Stripe and the check's page send the
+person back to the page that sent them, the verifier takes no other origin (`bad_return_url`), and
+the page says why.
+
 **Credits** (`test-page/credits.ts`), on the Profiles folder the first run started, at
 https://host.forest.foundation, one button each: its balance; what the host sells, its rates and
 packs; buy the smallest pack, which goes to Stripe's page, in test mode at our host, and comes back
@@ -956,12 +1031,6 @@ to this page; buy the stock, which first redeems the packs paid for and buys onl
 due; show the stock; and start a market profile under the label typed in, funded from the stock
 where the host asks, then show its balance. Buying pieces and starting a profile write to the host.
 Each button reads the passkey in use once.
-
-A check opens only from https://app.forest.foundation/test: the page sends its own address to come
-back to, and the verifier takes no other origin (`bad_return_url`), which the page explains. A check
-opened elsewhere, under a passkey made for that page, would put the person's real face at the
-verifier's provider under that passkey's number, and the person's own passkey's check would then be
-refused as a face seen before.
 
 **A verified profile** (`test-page/verified.ts`), for a label typed in: Start starts its folder at
 the host; Make makes and keeps its verification proofs, saying the device's cores, its memory where
@@ -1104,8 +1173,9 @@ npm run build                  # the root and the test pages, into test-page/dis
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
                                # host's client against the host on loopback, the first run
-                               # against the verifier and the host there, and its credits, a
-                               # pack paid on Stripe's page answered here, a profile's proofs made
+                               # and the ID check against the verifier and the host there, with
+                               # the verifier's stand-in for Stripe, and its credits, a pack
+                               # paid on Stripe's page answered here, a profile's proofs made
                                # in the inside's worker and read back, each proof made and
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to

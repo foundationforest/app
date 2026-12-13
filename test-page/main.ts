@@ -3,33 +3,51 @@
 // working, and how long each step takes. It reads top to bottom in the order to do things: the
 // passkey, with its two buttons and the line that says where the person stands (getting-in.ts);
 // then the first run (first-run.ts), which takes one real face check at the verifier in hosts.ts
-// and starts the Profiles folder at those hosts with its gift; then credits (credits.ts), which
-// buys pieces and starts a market profile at those hosts; then the verified profile (verified.ts),
-// which makes a profile's verification proofs and keeps them in its folder, and reads any folder's
-// back; then the other checks. Getting in and the other checks write to no host; they read GET / of
-// the hosts in hosts.ts, and a backup passkey's folder there. The page keeps the ids of the
-// passkeys used here and their kinds, which are not secret: asking names those, and making excludes
-// them; for the first run, what it keeps between its steps (kept.ts), what a finished check gave
-// back locked; what the credits part keeps, locked; and the mark while a run on several threads is
-// under way (verified.ts). The seed is held in the page (inside/hold.ts), and every key is made
-// from it inside the action that needs it and kept by nothing after it. Their bytes, and the words,
-// are never wiped: they stay in memory until the browser reuses it (README.md, Limits).
+// and starts the Profiles folder at those hosts with its gift; then the ID check (id-check.ts), paid
+// at Stripe, whose gift goes into that folder; then credits (credits.ts), which buys pieces and
+// starts a market profile at those hosts; then the verified profile (verified.ts), which makes a
+// profile's verification proofs and keeps them in its folder, and reads any folder's back; then the
+// other checks. Getting in and the other checks write to no host; they read GET / of the hosts in
+// hosts.ts, and a backup passkey's folder there. The page keeps the ids of the passkeys used here
+// and their kinds, which are not secret: asking names those, and making excludes them; for the first
+// run and the ID check, what each keeps between its steps (kept.ts, id-kept.ts), what a finished
+// check gave back locked; what the credits part keeps, locked; and the mark while a run on several
+// threads is under way (verified.ts). The seed is held in the page (inside/hold.ts), and every key
+// is made from it inside the action that needs it and kept by nothing after it. Their bytes, and the
+// words, are never wiped: they stay in memory until the browser reuses it (README.md, Limits).
 
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
 import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
 
-import { browserRefusal, exportWords, keyOf, listedKeys, passkeyName, profileKeys, rpId } from '../inside/index.ts'
+import { type Known, browserRefusal, exportWords, keyOf, listedKeys, passkeyName, profileKeys, rpId } from '../inside/index.ts'
 import { creditsPart } from './credits.ts'
 import { firstRun } from './first-run.ts'
 import { gettingIn } from './getting-in.ts'
 import { HOSTS } from './hosts.ts'
+import { idCheck } from './id-check.ts'
+import { idKept } from './id-kept.ts'
 import { kept } from './kept.ts'
 import { known } from './known.ts'
 import { $, button } from './steps.ts'
 import { verifiedProfile } from './verified.ts'
 
-/** Getting in: the passkey in use, which asks for its seed again once the hold ends; on a fresh page, the one a first run under way began with. */
-const way = gettingIn({ makes: true, inUse: kept('passkey'), unlocked: () => run.shown() })
+// Stripe's page and a check's page send the person back with what they add to the address: it is
+// dropped, as the steps keep what they need on the device.
+if (location.search) history.replaceState(null, '', location.pathname)
+
+/**
+ * Getting in: the passkey in use, which asks for its seed again once the hold ends; on a fresh page,
+ * the one an ID check under way began with, else a first run's, as the person comes back from Stripe
+ * or a check's page to the step that needs it.
+ */
+const way = gettingIn({
+  makes: true,
+  inUse: idKept('passkey') ?? kept('passkey'),
+  unlocked: () => {
+    run.shown()
+    id.shown()
+  },
+})
 const withSeed = way.withSeed
 
 async function about() {
@@ -107,9 +125,11 @@ button('host', 'host-out', async (steps) => {
   }
 })
 
-/** The first run, told when the passkey in use changes, so it says whether it uses another. */
-const run = firstRun({ current: way.current, withSeed: (k, action) => withSeed(action, k) })
-creditsPart({ current: way.current, withSeed: (k, action) => withSeed(action, k) })
+/** The first run and the ID check, told when the passkey in use changes, so each says whether it uses another; and credits. */
+const seeds = { current: way.current, withSeed: <T>(k: Known | null, action: (seed: Uint8Array) => Promise<T>) => withSeed(action, k) }
+const run = firstRun(seeds)
+const id = idCheck(seeds)
+creditsPart(seeds)
 
 verifiedProfile({ withSeed: (action) => withSeed(action) })
 
