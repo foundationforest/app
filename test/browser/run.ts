@@ -73,7 +73,8 @@
 //    the pack redeemed first, and not bought again above five; a market profile its host asked to
 //    fund, funded from the stock at its rates and started, its balance shown, and started again
 //    giving it back; what the credits part keeps, one locked text. Then listings, in a market profile
-//    of the shapes' own started the same way: its fields the format's ask, in order; one posted with a
+//    of the shapes' own started the same way: its fields the format's ask, in order, each with when it
+//    applies where the format's when says; one posted with a
 //    photo, funded from the stock, the photo sent as a file and read back by its hash; changed under
 //    the same id; refused in the format's words with nothing sent; and removed. Then reviews and
 //    reports: a buyer in Node starts a conversation with that seller and gives it a handshake; the
@@ -106,14 +107,17 @@
 //    check's page goes to its own; its finish's answer lost, then, over an hour later,
 //    session_used: the signatures the verifier holds kept, without their facts lists and the gift,
 //    and then in the Profiles folder.
-// 21. known_name, for a person counted before in Node who deleted their face, 28 days on: not
+// 21. After a first run, a check asked for after its time is over, the verifier's clock moved past
+//    it: check_ended, the page saying it ended, its price not taken, and that a new one starts with
+//    a new payment, naming no time; the payment over and the check gone; Cancel releases its hold.
+// 22. known_name, for a person counted before in Node who deleted their face, 28 days on: not
 //    final, the payment held with 2 tries left.
-// 22. Cancel releases a payment's hold and forgets the ID check; one never paid holds nothing,
+// 23. Cancel releases a payment's hold and forgets the ID check; one never paid holds nothing,
 //    not_paid, and is forgotten too; Forget this check says what is lost, then, pressed again,
 //    clears it, the hold left to the verifier.
-// 23. At localhost, no ID check is paid for: the verifier sends no one back there, and nothing is
+// 24. At localhost, no ID check is paid for: the verifier sends no one back there, and nothing is
 //    kept.
-// 24. A verified profile, at localhost, whose own verifier takes it: the first run through, then a
+// 25. A verified profile, at localhost, whose own verifier takes it: the first run through, then a
 //    label whose folder is not started, which Make and Start say need credits; given them, started;
 //    its proof made in the inside's worker, on the threads the rule gives this device, snarkjs's own
 //    started from it, the verification setup fetched then, alone, and the proof kept in one write;
@@ -122,9 +126,9 @@
 //    another profile's proof made on one thread, and the mark stays.
 // Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's,
 // the verified profile's, the listings' and the reviews and reports' to the verifier and the host
-// (and a listing's photo, put as a file), nothing leaves this machine, and the CSP
-// refuses nothing, in the workers either; the client's own context, 12, posts to the test host on
-// loopback alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy
+// (and a listing's photo, put as a file), nothing leaves this machine, and the CSP refuses nothing,
+// in the workers either; the client's own context, 12, posts to the test host on loopback alone,
+// and 7b's browser reaches loopback alone. Chromium is started without the proxy
 // the environment may name.
 
 import assert from 'node:assert/strict'
@@ -169,7 +173,7 @@ import {
 import { CONNECTORS } from '../../test-page/connectors.ts'
 import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { type Stripe, startHosts, startStripe } from '../host.ts'
-import { type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
+import { ID_CHECK_FOR_MS, type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Person, Shared } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
@@ -1206,15 +1210,24 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(market, `pieces at ${HOST}: `), '13')
     assert.equal(lineOf(await runStep(page, 'credits-start'), 'funded with: '), 'nothing', 'started before: given back')
     assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '13')
+    const funded = await runStep(page, 'credits-fund')
+    assert.equal(lineOf(funded, 'added: '), '0.1 credits', 'two pieces, into the market profile')
+    assert.equal(millionthsIn(funded, `its balance at ${HOST}: `), left + 100_000)
+    assert.equal(lineOf(funded, `pieces at ${HOST}: `), '11')
 
-    // Listings, in a market profile of the shapes' own, started from the stock: its fields the format's ask, in its order and words.
+    // Listings, in a market profile of the shapes' own, started from the stock: its fields the format's ask, in its order and words, each with when it applies.
     const SELLER = 'goods-selling/seller'
     await page.fill('#credits-label', SELLER)
-    assert.equal(lineOf(await runStep(page, 'credits-start'), `pieces at ${HOST}: `), '11')
+    assert.equal(lineOf(await runStep(page, 'credits-start'), `pieces at ${HOST}: `), '9')
     await page.selectOption('#listing-label', SELLER)
     const sellerAsks = listingFields(SELLER)
     assert.deepEqual(await page.$$eval('#listing-fields label', (ls) => ls.map((l) => l.textContent)), sellerAsks.map((f) => f.question), "the format's ask, in its order and words")
     assert.equal(await page.getAttribute('#listing-field-title', 'placeholder'), sellerAsks.find((f) => f.name === 'title')!.takes)
+    // Beside a question, when it applies, from the format's when, in its labels; none where it always does.
+    assert.equal(await page.locator('#listing-fields .when').count(), sellerAsks.filter((f) => f.when).length)
+    assert.equal(await page.textContent('#listing-when-shipTo'), 'only when Delivery includes Shipped')
+    assert.equal(await page.textContent('#listing-when-age'), 'only when Kind is Clothes and Made for includes Children')
+    assert.equal(await page.$('#listing-when-title'), null)
 
     // Posted with a photo, the stock funding what the write needs where the host refuses it: the entry and its file, at the host's rates, one piece.
     const photo = randomBytes(60_000)
@@ -1251,7 +1264,7 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(removed, 'removed: '), `listing/${listingId}`)
     assert.equal(lineOf(removed, 'funded with: '), 'nothing')
     assert.equal(lineOf(await runStep(page, 'listing-list'), 'listings: '), '0')
-    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '10')
+    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '8')
 
     // Reviews and reports: a buyer, in Node, starts a conversation with the seller's folder and gives it a handshake.
     await page.selectOption('#feedback-label', SELLER)
@@ -1679,6 +1692,40 @@ test('a check passed at Didit: step 3 refused, no check opened and no try used, 
     assert.ok(paths.includes(face), 'the face signature kept once, by the first run')
     assert.ok(kept.includes('the ID check ends: nothing of it is kept on this device now'), kept.join('\n'))
     assert.equal(lineOf(await runStep(page, 'run-show'), 'the verifier holds: '), 'a face signature yes, ID signatures 1, strong ones 0')
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('a check asked for after its time is over: check_ended, the page says it ended, its price not taken, and that a new one starts with a new payment, naming no time; the payment over and the check gone, and Cancel releases it', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    await firstRunThrough(page, s.verifier, 'una')
+    await readAndPick(page)
+    const checkout = await payOnStripe(page, s.verifier)
+    await open('app.forest.foundation', page)
+    await takeCheck(page, s.verifier, 'una')
+
+    s.verifier.later(ID_CHECK_FOR_MS)
+    const ended = await runStep(page, 'id-finish', true)
+    for (const line of [
+      'ERROR VerifierSaid check_ended: The verifier answered check_ended.',
+      'what you can do: start a new check: this check ended, and its price was not taken; a new one starts with a new payment: cancel this one, then pay for a new one (2)',
+    ]) {
+      assert.ok(ended.includes(line), ended.join('\n'))
+    }
+    assert.ok(!ended.some((l) => /\b(hours?|minutes?|days?)\b/.test(l)), 'no time of the verifier named')
+    assert.equal(await nextId(page), 'Cancel this ID check: its payment opens no check any more. Then 2, pay for a new one.')
+    assert.equal(s.verifier.hold(checkout), 'held', 'its price not taken')
+
+    const cancelled = await runStep(page, 'id-cancel')
+    assert.ok(cancelled.includes('cancelled: its hold at Stripe is released, and its price is not taken'), cancelled.join('\n'))
+    assert.equal(s.verifier.hold(checkout), 'cancelled')
+    assert.deepEqual(await idKeptOn(page), {})
+    assert.equal(await nextId(page), ID_NONE)
   } finally {
     await d.context.close()
     await s.stop()

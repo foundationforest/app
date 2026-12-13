@@ -86,6 +86,19 @@ export class NotTaken extends Error {
   }
 }
 
+/** The entry at `path` is written, and its file `sha256` is not: no host that took the entry took it. Tried again, the write offers it again. */
+export class FileNotTaken extends NotTaken {
+  readonly path: string
+  readonly sha256: string
+  constructor(path: string, sha256: string, sent: Sent) {
+    super(sent)
+    this.message = `${path} is written; its file ${sha256} is not: ${sent.refused.map((r) => `${r.host} ${r.error}`).join(', ')}.`
+    this.name = 'FileNotTaken'
+    this.path = path
+    this.sha256 = sha256
+  }
+}
+
 /** Only a handed key of the folder's present life is ended this way: the app's own key ends when the folder closes. */
 export class NotHanded extends Error {
   constructor() {
@@ -287,11 +300,12 @@ export async function appWriter(main: MainKey, view: View): Promise<Writer> {
  * tried again after its answer was lost pays once. Then each file the changes name goes to the hosts
  * that hold their entries, one upload each, a file a host holds already counting as taken. Gives back
  * the entries sent and the hosts it could not read: an entry one of them holds at the same path, dated
- * later, still wins there and wherever it is copied. No host taking the entries, or a file, throws
- * NotTaken.
+ * later, still wins there and wherever it is copied. No host taking the entries throws NotTaken; no
+ * host taking a file, once the entries are written, FileNotTaken. One change a path.
  */
 export function writeEntries(main: MainKey, changes: readonly Change[], hosts: readonly string[], reach: Reach = {}): Promise<{ entries: Entry[]; sent: Sent; unread: Failed[] }> {
   return oneAtATime(reach, async (reach) => {
+    if (new Set(changes.map((c) => c.path)).size < changes.length) throw new Error('One change a path in a write.')
     for (const c of changes) if (c.files?.length && (c.body === null || c.locked)) throw new Error('Only a plain entry names files here: a delete names none, and this app locks none.')
     const named = new Map(changes.map((c) => [c, (c.files ?? []).map((f) => fileOf(f.bytes, f.type))]))
     const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, changes.map((c) => c.path))
@@ -311,9 +325,11 @@ export function writeEntries(main: MainKey, changes: readonly Change[], hosts: r
     }
     const sent: Sent = entries.length ? await send(read.hosts, entries, reach) : { took: [...read.hosts], refused: [], outcomes: [] }
     if (!sent.took.length) throw new NotTaken(sent)
-    for (const file of changes.flatMap((c) => c.files ?? [])) {
-      const uploaded = await sendFile(sent.took, file.bytes, file.type, reach)
-      if (!uploaded.took.length) throw new NotTaken(uploaded)
+    for (const c of changes) {
+      for (const [i, file] of (c.files ?? []).entries()) {
+        const uploaded = await sendFile(sent.took, file.bytes, file.type, reach)
+        if (!uploaded.took.length) throw new FileNotTaken(c.path, named.get(c)![i]!.sha256, uploaded)
+      }
     }
     return { entries, sent, unread: read.failed }
   })

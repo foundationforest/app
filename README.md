@@ -8,7 +8,7 @@ it. The inside is a TypeScript library that runs in a browser and in Node, on th
 [verifiers](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/verifiers/README.md)
 and [conversations](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/conversations/README.md)
 packages, unchanged, at the commit in `STANDARD`, and on the shapes format's own code,
-`format/shapes.ts`, with the shapes' files, at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md)).
+`format/shapes.ts`, with the shapes' files, at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md)).
 For now app.forest.foundation shows one line, "Forest is being rebuilt for launch.", a test page at
 `/test` (The test page), a bare page that connects an AI app, at `/test/connect`, and a page that
 makes and times every proof on the device, at `/test/proofs` (The proofs page). The connector is in
@@ -18,8 +18,8 @@ So far it builds getting in, the hold, the keys of a profile, the folders, the l
 folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
 by the shapes format and handshakes in them, proofs made for one reader in a message and checked by
 that reader, credits, a market profile's listings, reviews and reports, and connecting an AI app
-through the connector, with its first tool. Later parts add the other proofs, the connector's other
-tools and the screens.
+through the connector, which lists the profiles shared with it and reads and answers their messages.
+Later parts add the other proofs, the connector's other tools and the screens.
 
 ## Getting in
 
@@ -114,9 +114,12 @@ writes, closes and starts it again with the standards' own functions, unchanged:
   nothing counts. A plain entry may name files beside its body, the standard's (`fileOf`): each is
   sent once the entry is taken, to the hosts that took it (the standard's `upload`); a locked entry
   names none here. A change every host the folder names already holds as it is, the same body and
-  files, or a delete, is not sent again, so a write tried again after its answer was lost sends
-  nothing twice. No host taking the entries, or a file, is an error, `NotTaken`. A write goes on when
-  a host the folder names does not answer, and gives back the hosts it could not read (Limits).
+  files, or a delete, is not sent again; its files are offered again, and a host that holds one
+  answers so, at no charge. So on one host a write tried again after its answer was lost pays once
+  (Limits). A write holds one change a path. No host taking the entries is an error, `NotTaken`; no
+  host taking a file once they are written, `FileNotTaken`: the entry is written, that file is not. A
+  write goes on when a host the folder names does not answer, and gives back the hosts it could not
+  read (Limits).
 - **End a handed key:** one profile entry that ends it and lists the next spare, so a spare is
   always listed for the next AI app. The standard's `endKey` moves the
   folder key and the knock key on if the ended key held them, and gives every live key its note
@@ -505,7 +508,7 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
 - **Every function takes an access key of the profile, never the seed or the main key:** its folder
   id, its id and the key, with the hosts the folder is read at (`Speaker`). What it may do is its
   rights, and what it opens is its note's knock secrets. So the app passes its own key, and an AI
-  app's connector, later, the key it was handed, through the same functions.
+  app's connector the key it was handed, through the same functions.
 - **Start** (`startConversation`), with one other profile: at a host that profile's entry names, so
   its app does not have to follow a knock elsewhere; one both profiles name where there is one,
   since the other's app looks for the starter's profile entry where it reads the conversation. The
@@ -542,6 +545,20 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   reader's network address and when it read. So a knock to another host is held back, reported
   with its host (`held`), and a host a member's entry names is not asked, reported with the
   conversation (`held`), until the caller follows that host.
+- **Knocks after a cursor** (`knocksAfter`): the profile's knocks listed after the cursor given, at
+  every host its profile entry names, each given whole opened, as `readConversations` opens them:
+  the conversations they lead to by their host and key (`Lead`), and the cursor for next time. A
+  knock a host gives only by its flag, as one it gave whole before the cursor, is named by its id
+  (`flagged`). Nothing is read at a conversation's host, and no host is held back: the caller
+  chooses. What the connector's `check_messages` lists with.
+- **A member's checks** (`memberChecks`, `inside/members.ts`): the checks a member holds, one for
+  each verification proof in their folder that checks under a key of a verifier the caller trusts,
+  its offers read with `readVerifier`, by verifier and kind (face, ID, strong), and the label their
+  profile entry states; read at the hosts given and no other. A folder no host holds holds none.
+  The connector shows no message from a member with none, and the screens are to use the same.
+- **A knock that leads to nothing that counts** throws `CountsForNothing` when it is opened: no
+  start, a start that does not count, or one that does not name two members. It never will, so a
+  caller can pass it over for good, unlike a host that did not answer.
 - **News** (`news`): which conversations have something new since the cursor the caller gives, by the
   profile's knock id for each, and the cursor for next time, one place a host. Each device keeps its
   own. It only lists, at the hosts given, and a host gives a knock whole once, then only its id and
@@ -554,7 +571,7 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   follows.
 
 **Bodies.** A message's body is the shapes format's
-([Messages](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#messages)),
+([Messages](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#messages)),
 checked by the format's own `checkMessage`. Writing, a body that does not fit, holds a field the
 format does not name, or holds nothing, is refused (`BodyRefused`, saying why) before anything is
 read, sent or paid; a field set to undefined is left out. Reading, each field is checked on its own,
@@ -566,7 +583,7 @@ writer's words. A check that throws skips its field, and a handshake past 4,096 
 skipped unread, so one bad field never breaks a conversation.
 
 **Handshakes.** A handshake is a profile's signed word that it deals with another
-([The handshake](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#the-handshake)):
+([The handshake](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#the-handshake)):
 a review or a report of the giver carries it. Our index will count a review or a report only with
 one: decided, not built, as it counts none yet. `giveHandshake` gives one to the other member of a
 conversation, in a message, with text or without: signed by the access key in use, for the other
@@ -574,7 +591,7 @@ member's folder. Giving needs `write` in the folder and `write-conversations` in
 both checked on this profile's entry as last read (`NoRight` otherwise, before anything is sent).
 
 - **Reading checks each one received** as an index will
-  ([What each index checks](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#what-each-index-checks)):
+  ([What each index checks](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#what-each-index-checks)):
   in a message the other member wrote, given by that writer, for this profile's folder; signed by a
   key the giver's profile entry lists with `write`, dated at or before that key's end, not before
   the folder's start and at most ten minutes past this clock, as an entry that key signed would
@@ -644,7 +661,7 @@ Its limits:
   conversation's host gone there is none to find.
 - **A start, a write and a knock again send to every host the other member's entry names,** and a
   followed host is read: none is checked to lead to a public address, as the standard asks of a
-  server, so the connector, when it is built, has to.
+  server, so the connector's reads all go through its guard (`connector/guard.ts`).
 
 ## Credits
 
@@ -676,8 +693,13 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   lands. A buy is kept before it is sent: one whose answer never came, or a host that failed (5xx),
   is sent again, the same buy, and the host takes the credits once. A host that refuses it (4xx,
   `not_paid` among them) took nothing; one that answers 200 with pieces that do not check, or none,
-  gives the same buy the same answer: either way the buy is dropped. Only a started Profiles
-  folder's key buys.
+  gives the same buy the same answer: either way the buy is dropped. A buy's pieces go onto the
+  shelf only while it is still under way there: a second answer to it, collected late, adds
+  nothing, so a piece spent since is never put back. Only a started Profiles
+  folder's key buys. Buying itself is one core (`buyPieces`, `inside/stock.ts`) on a shelf, where
+  one buyer's pieces and buys under way are kept at one host: the stock is the device's shelf, and
+  the connector keeps one for each shared profile in its row, bought with that profile's own key
+  (`connector/README.md`, Paying).
 - **Taking pieces** (`withStock`): a step gets the stock's pieces by host, as conversations take
   them (Pieces), and the reach to call with. A piece leaves the stock only once a host took what it
   paid for, or refused it as a piece, and only the pieces the step took leave what is kept by then.
@@ -717,25 +739,32 @@ At each start the caller redeems the packs (`redeemPacks`), then refills each ho
 
 A market profile posts listings: each an offer or a request, as its role's `listings` says, an entry
 at `listing/<id>` in the profile's own folder holding what its market's shape asks
-([What entries hold](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#what-entries-hold)). The shapes come with the
+([What entries hold](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#what-entries-hold)). The shapes come with the
 app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lists and markets into
 `format/files.json`, and the inside reads them with the format's own `fromFiles`
 (`inside/markets.ts`). Nothing is fetched while the app runs.
 
 - **What to ask** (`listingFields`): a role's fields in order, as the format's `ask` gives them, each
   with its name and type, the format's own label, question, hint and choices, and `takes`, how an
-  answer is written. `marketLabels` gives every `<market>/<role>` the directory names. The inside
-  adds no words of its own.
-- **Writing** (`writeListing`): only in a started market profile. The listing's body, and the files
-  its photos name, are checked with the format's `checkEntry` before anything is sent; what it
-  refuses is `ListingRefused`, in the format's words. The Profiles folder, People and a label the
-  directory does not name are refused the same way. Then the entry is written with the app's key,
-  its photos as files beside it (The folders, Write), paid from the folder's balance. Only where a
-  host refuses it for lack of credits is the folder funded there, from the stock, with the pieces the
-  write's price needs at the host's rates for entries and files, rounded up, and sent again: the
-  code that funds a market profile's start (Credits). Its id is random (`newListingId`, 16 bytes as
-  hex), made by the caller and kept before the first try, so a write tried again after its answer was
-  lost is the same listing, and pays once.
+  answer is written. `checkAnswer` says why one answer does not fit its field, in the format's
+  words, for a form to say so as it is typed; how many answers there are, a role's rules and a
+  photo's file are the whole listing's. `marketLabels` gives every `<market>/<role>` the directory
+  names. The inside adds no words of its own.
+- **Writing** (`writeListing`): only in a started market profile. The listing's body and files are
+  copied as the write is asked, and the copy is what is checked and written: a change the caller
+  makes to them after is not. The body, and the files its photos name, are checked with the format's
+  `checkEntry` before anything is sent, and a file no photo names is refused; what is refused is
+  `ListingRefused`, in the format's words. The Profiles folder, People and a label the directory does
+  not name are refused the same way. Then the entry is written with the app's key, its photos as
+  files beside it (The folders, Write), paid from the folder's balance. Only where a host refuses for
+  lack of credits is the folder funded there, from the stock, with the pieces what it refused costs at
+  the host's rates, rounded up, and sent again: the entry alone when the entry is refused, a photo and
+  those after it when a photo is, at most two funded tries a write. So a change to a listing whose
+  photos the host holds funds its entry alone. It is the code that funds a market profile's start
+  (Credits). A photo no host takes once the entry is written is `FileNotTaken`: the listing is
+  written, that photo is not. Its id is random (`newListingId`, 16 bytes as hex), made by the caller
+  and kept before the first try, so a write tried again after its answer was lost is the same
+  listing; on one host it pays once, its photos offered again at no charge (Limits).
 - **Changing** a listing writes its id again; **removing** one writes a delete at its path
   (`removeListing`), free over a live entry at our host. Removing it again sends nothing.
 - **Reading** (`readListings`): a profile's own listings from its folder, the newest first, each
@@ -835,10 +864,22 @@ id in its path is random and not the row's, but a host still sees when a record 
 what is read and written beside it (`connector/README.md`, What a host can see). The bare connect
 page is in The test page; the real screen comes with the screens.
 
+With the key it was handed, the AI app lists the profiles shared with it, and reads and answers
+their messages: `list_my_profiles`, `check_messages`, `read_conversation` and `send_message`, one
+tool for each thing done, so an AI app's own switch for each tool limits it. It names a profile by
+its label and a conversation by a short name: the connector never gives out the folder ids, hosts
+or keys it holds, though text that people wrote can hold anything. Only conversations of two, and
+no message from a member with no check (`memberChecks`), except the profile's own, which always
+show. A message it sends is paid from that profile's own credits, never the connector's, which has
+none (`connector/README.md`, Its tools).
+
 ## What a device keeps
 
 The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
-The checks. Connections are kept in the Profiles folder, not on a device. The test page and the
+The checks. Connections are kept in the Profiles folder, not on a device; what the connector keeps
+for one, the conversations with news its AI app has not read, where it has read up to, and each
+profile's pieces, is in its row, locked
+(`connector/README.md`, What it has seen). The test page and the
 connect page keep each passkey used on them, its id and its kind, neither secret: asking names
 those, making excludes them, and a manager that gives no handle back still has a kind. A passkey
 made whose secret did not come back is kept with the kind it was made with; one that answers with
@@ -929,17 +970,23 @@ for up to a year, as long as it chooses to (The proofs page).
   next opening of any device that knows it. The later write wins, and a host answers `older` only to
   a write dated before the list it holds, not to one built from an older read. A folder known to one
   device only, dropped, and that device never opened again, is found as above.
-- **Changing a folder's hosts is not built.** Doing it right needs credits at the hosts joining
-  before a host being left drops the folder, so it comes after the credits part. A device follows a
-  change of hosts another app made all the same: it reads every host any copy names and writes where
-  the newest names. With the change come the backups and the list of started folders following it,
-  and writing again what ended keys wrote, which a host joining takes from no ended key.
+- **The app has no way of its own to change a folder's hosts.** The standard lets a person leave a
+  host (the hosts README, Hosts): the host must take a profile entry that names others. The app's
+  own way to do it comes when a second host exists; there is one host today, ours. A device follows
+  a change of hosts another app made all the same: it reads every host any copy names and writes
+  where the newest names. That way brings the backups and the list of started folders with it, and
+  writes again what ended keys wrote, which a host joining takes from no ended key.
 - **A folder whose profile entry another app deleted cannot be started here.** After a delete no
   host holds the counts, so a start at folder key 1 and knock key 1 would be open to keys of an
   earlier life that held them (the hosts README, Limits). No app deletes one today.
 - **A write can lose to a copy on a host it could not read.** A write goes on when some host the
   folder names does not answer, and says which: an entry that host holds at the same path, dated
   later, still wins there and wherever it is copied.
+- **With more than one host, a write that one host misses can be paid twice at the others, leave a
+  photo missing at one, or leave one host unfunded.** That comes with the second host; there is one
+  today, ours.
+- **A listing's write tried again after another device changed or removed the listing puts the old
+  one back.**
 - **A clock more than ten minutes behind** reads every profile entry as dated ahead: each step stops
   and says so, until the clock is right.
 - **Our host sells packs in Stripe's test mode:** a test card pays, and no money buys credits there
@@ -956,6 +1003,8 @@ for up to a year, as long as it chooses to (The proofs page).
   "costs …". A host that words it otherwise is not funded, and its refusal is given as it is.
 - **A host whose rate for entries is below what it charges** refuses the start once funded, and each
   try funds again, its pieces staying in that folder's balance.
+- **Funding pays the price of what the host refused, not only what was missing.** The surplus stays
+  in that profile's balance. Exact funding comes when the host's refusal says what is missing.
 - **A stock run out before its refill is due leaves the steps that pay waiting,** `NeedsPieces`, for
   up to an hour, or until credits come in while the balance pays for none: nothing buys beside a
   spend.
@@ -1017,8 +1066,8 @@ for up to a year, as long as it chooses to (The proofs page).
   to make.** A call with nothing missing stops at the folder (Proofs) and leaves it. Only a writer of
   the folder could put one there, and every reader's check refuses it all the same.
 - **A host that missed a proof is not sent it again by a later call,** which stops when the hosts it
-  read hold every proof. There is one host today; bringing a folder's hosts level comes with
-  changing its hosts.
+  read hold every proof. There is one host today, ours; bringing a folder's hosts level comes with
+  the app's own way to change its hosts, when a second host exists.
 - **A write that stops halfway on one host** leaves part of a call's proofs there; a second call
   makes and writes the rest.
 - **Any page of ours may start a `blob:` worker,** not only snarkjs's threads: one policy serves
@@ -1114,7 +1163,9 @@ Stripe (`test-page/id-check.ts`). One button for each step, as the first run has
    not, and use a try; Back to the check's page goes to it again.
 4. Back on the page, finish the check. Its answer lost and asked for again over an hour later is
    `session_used`: the page then keeps the signatures the verifier holds for the person, and says
-   their facts lists and the gift are gone.
+   their facts lists and the gift are gone. A check asked for after its time is over is
+   `check_ended`: the page says it ended, its price not taken, and that a new one starts with a new
+   payment, and keeps the payment as one that opens no check any more.
 5. Redeem the gift at https://host.forest.foundation, into the Profiles folder.
 6. Keep the signatures there, whether the gift is redeemed or not: one left is kept alone for 5.
 
@@ -1149,9 +1200,11 @@ the page says why.
 https://host.forest.foundation, one button each: its balance; what the host sells, its rates and
 packs; buy the smallest pack, which goes to Stripe's page, in test mode at our host, and comes back
 to this page; buy the stock, which first redeems the packs paid for and buys only when the stock is
-due; show the stock; and start a market profile under the label typed in, funded from the stock
-where the host asks, then show its balance. Buying pieces and starting a profile write to the host.
-Each button reads the passkey in use once.
+due; show the stock; start a market profile under the label typed in, funded from the stock
+where the host asks, then show its balance; and fund it with 2 pieces more from the stock
+(`fundFolder`), so a profile shared with an AI app has credits to answer messages with. Buying
+pieces, starting a profile and funding it write to the host. Each button reads the passkey in use
+once.
 
 **A verified profile** (`test-page/verified.ts`), for a label typed in: Start starts its folder at
 the host; Make makes and keeps its verification proofs, saying the device's cores, its memory where
@@ -1167,7 +1220,9 @@ kept.
 **Listings** (`test-page/listings.ts`), bare: a market profile picked from the labels the shapes
 name, started under Credits, above, with the same label; the fields its market asks of that role as
 plain inputs, in the format's order, each under the format's question with its `takes` as the
-placeholder: a choice a select, a photo a file input, a text, a link and a number as typed, and a
+placeholder, and, where the format's `when` makes a field apply only for some answers, a line under
+the question saying so in the format's labels, such as "only when Subjects includes Languages": a
+choice a select, a photo a file input, a text, a link and a number as typed, and a
 price, a place, a date or a list of texts typed as JSON. An input left empty leaves its field out.
 Post writes the listing under the id in its box, a new one when the box is empty, so posting again
 changes it; List reads the profile's listings, each with whether it fits and why not, and each
@@ -1312,7 +1367,8 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # reader made, sent in a message and checked by that reader, a
                                # market profile's listings posted, funded, read and removed
                                # there, reviews and reports written, refused, read and removed
-                               # there, and the connector with a stand-in AI app, and its guard
+                               # there, and the connector with a stand-in AI app, its message
+                               # tools, and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
@@ -1328,5 +1384,6 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
                                # (needs openssl)
-npm run connector              # the connector, with DATA_DIR and PUBLIC_URL (connector/README.md)
+npm run connector              # the connector, with DATA_DIR and PUBLIC_URL, and VERIFIER_URL
+                               # where not ours (connector/README.md)
 ```

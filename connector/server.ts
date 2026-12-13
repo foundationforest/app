@@ -9,11 +9,13 @@ import { join } from 'node:path'
 import { json } from './answers.ts'
 import { CLIENT_DOCUMENT } from './clients.ts'
 import { guarded } from './guard.ts'
+import { RowKept } from './kept.ts'
 import { connectorKey } from './key.ts'
 import { type Ctx, authorize, challenge, connect, denied, end, opened, request, resourceMetadata, serverMetadata, token } from './signin.ts'
 import { Table } from './table.ts'
 import { keysOf } from './tokens.ts'
 import { type Call, TOOL_CALL_MS, forCall, mcpHandler } from './tools.ts'
+import { inTurnOf } from './turns.ts'
 
 /** What a host's answer may be: a folder's profile entry is the most read. Its time is a whole tool call's (tools.ts). */
 export const HOST_READS = { maxBytes: 4_194_304, timeoutMs: TOOL_CALL_MS } as const
@@ -21,6 +23,8 @@ export const HOST_READS = { maxBytes: 4_194_304, timeoutMs: TOOL_CALL_MS } as co
 export const TABLE_FILE = 'connector.sqlite'
 /** How often the table is swept: a row waiting for its token goes within this of its code's minute. */
 export const SWEEP_MS = 5_000
+/** The verifier whose checks count, unless VERIFIER_URL says another. */
+export const VERIFIER_URL = 'https://verifier.forest.foundation'
 
 export type Settings = {
   /** Where the key and the table are kept. */
@@ -29,6 +33,10 @@ export type Settings = {
   publicUrl: string
   /** The app's connect page; none, and sign-ins wait. */
   appUrl?: string
+  /** The verifier whose checks count: an origin, its keys read as the app reads them. VERIFIER_URL unless given. */
+  verifierUrl?: string
+  /** For tests alone, never from the environment: the name the verifier answers with, where it is not its address's host. */
+  verifierName?: string
   /** The clock, Date.now unless given. */
   now?: () => number
   /** For tests alone, never from the environment: lets loopback through the guard, and http on loopback in the two addresses. */
@@ -58,6 +66,7 @@ export async function createConnector(settings: Settings): Promise<Connector> {
   if (publicUrl.pathname !== '/' || publicUrl.search) throw new Error('PUBLIC_URL is an origin: https://host[:port], with no path.')
   const origin = publicUrl.origin
   const appOrigin = settings.appUrl === undefined ? undefined : addressOf('APP_URL', settings.appUrl, loopback).origin
+  const verifier = { address: addressOf('VERIFIER_URL', settings.verifierUrl ?? VERIFIER_URL, loopback).origin, ...(settings.verifierName !== undefined && { name: settings.verifierName }) }
   mkdirSync(settings.dataDir, { recursive: true, mode: 0o700 })
   chmodSync(settings.dataDir, 0o700)
   const table = new Table(join(settings.dataDir, TABLE_FILE))
@@ -106,15 +115,18 @@ export async function createConnector(settings: Settings): Promise<Connector> {
       if (req.method !== 'POST') return refused(405, 'method', 'The MCP address takes POST only.', { allow: 'POST' })
       const got = await opened(ctx, req)
       if (got instanceof Response) return got
-      const call: Call = { shared: got.shared, get: forCall(ctx.get.hosts, req.signal), found: { noKeyCounts: false } }
-      const answer = await mcp.fetch(req, { authInfo: { token: '', clientId: '', scopes: [], extra: { call } } })
-      // No key it shares counts any more, every host having answered: the row goes, and the AI app is asked to connect again.
-      if (call.found.noKeyCounts) {
-        await answer.body?.cancel()
-        table.remove(got.row)
-        return challenge(ctx, 'invalid_token')
-      }
-      return answer
+      // One request of a connection at a time, whole (turns.ts); its time limit starts with its turn.
+      return inTurnOf(got.row, async () => {
+        const call: Call = { shared: got.shared, row: new RowKept(table, got.row, got.secret, got.shared), get: forCall(ctx.get.hosts, req.signal), verifier, found: { noKeyCounts: false } }
+        const answer = await mcp.fetch(req, { authInfo: { token: '', clientId: '', scopes: [], extra: { call } } })
+        // No key it shares counts any more, every host having answered: the row goes, and the AI app is asked to connect again.
+        if (call.found.noKeyCounts) {
+          await answer.body?.cancel()
+          table.remove(got.row)
+          return challenge(ctx, 'invalid_token')
+        }
+        return answer
+      })
     }
     return refused(404, 'not_found', 'Nothing is here.')
   }

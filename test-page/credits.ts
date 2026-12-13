@@ -1,6 +1,7 @@
 // The test page's credits, at the first host in hosts.ts: the Profiles folder's balance, what the
 // host sells, a pack bought for it, the stock of pieces bought and shown, and a market profile started
-// under a label typed in, funded from the stock only where the host asks, with its balance after.
+// under a label typed in, funded from the stock only where the host asks, with its balance after;
+// then funded with FUND pieces more, so a profile shared with an AI app has credits to pay with.
 // What the credits part keeps (README.md, Credits) is one locked text in localStorage, under a name
 // made from the seed, so a main passkey and its backup share it, and it opens with that seed alone.
 // Each change to it takes its turn under navigator.locks, so tabs open on it take turns; where there
@@ -11,12 +12,14 @@ import { hkdf, mainKey } from '@foundationforest/keys'
 import { base64urlnopad } from '@scure/base'
 
 import { creditsText } from '../host/client.ts'
-import { type Keeper, balanceOf, forSaleAt, payForPack, redeemPacks, refillStock, startMarketProfile, stockAt, takingTurns } from '../inside/index.ts'
+import { type Keeper, balanceOf, forSaleAt, fundFolder, payForPack, redeemPacks, refillStock, startMarketProfile, stockAt, takingTurns } from '../inside/index.ts'
 import { HOSTS } from './hosts.ts'
 import type { Seeds } from './first-run.ts'
 import { $, type Steps, button } from './steps.ts'
 
 const HOST = HOSTS[0]!
+/** Pieces Fund it spends into the market profile's folder. */
+const FUND = 2
 const credits = (millionths: number) => `${creditsText(millionths)} credits`
 
 /**
@@ -106,6 +109,17 @@ export function creditsPart({ current, withSeed }: Seeds): void {
       const funded = started.funded[HOST]
       steps.say(`funded with: ${funded === undefined ? 'nothing' : credits(funded)}`)
       steps.say(`its folder id: ${started.app.folder}`)
+      const balance = await steps.time('read its balance', async () => balanceOf(await mainKey(seed, label), HOST))
+      steps.say(`its balance at ${HOST}: ${credits(balance)}`)
+      await showStock(steps, seed, keeper)
+    }),
+  )
+
+  step('credits-fund', (steps) =>
+    withKeeper(async (seed, keeper) => {
+      const label = $<HTMLInputElement>('credits-label').value
+      const added = await steps.time(`fund ${label} with ${FUND} pieces from the stock`, () => fundFolder(seed, keeper, label, { [HOST]: FUND }))
+      steps.say(`added: ${credits(added[HOST] ?? 0)}`)
       const balance = await steps.time('read its balance', async () => balanceOf(await mainKey(seed, label), HOST))
       steps.say(`its balance at ${HOST}: ${credits(balance)}`)
       await showStock(steps, seed, keeper)

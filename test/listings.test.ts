@@ -2,9 +2,13 @@
 // folders.ts and funding.ts), against the host on loopback (test/host.ts): what a role is asked, as
 // the format's ask gives it; a listing that fits, written and read back, and one that does not,
 // given with why; one with a field its market does not ask, refused before anything is sent, in the
-// format's words; a photo, a file beside the body, read back by its hash; a profile with an empty
-// balance funded for exactly what the write needs, once, also when an answer was lost; a change that
-// replaces and a delete that removes; and no listing in the Profiles folder, People, a label the
+// format's words, as are more answers than a field takes and a key set to undefined, while one answer
+// is checked as a form types it, and a file no photo names; a photo, a file beside the body, read back
+// by its hash; a profile with an empty balance funded for what the host refused, its entry alone and
+// then its photo, once each, also when an answer was lost; a change over a photo the host holds,
+// funded for its entry alone; a photo's upload whose answer was lost, said as written and not, paid
+// once when tried again; a change that replaces, written from the copy taken when it was asked, and a
+// delete that removes; and no listing in the Profiles folder, People, a label the
 // shapes do not name, or a folder not started. After each test, every profile entry the inside sent
 // goes through the standard's own checks (test/world.ts, checkEverySent).
 
@@ -16,11 +20,15 @@ import { newSeed } from '@foundationforest/keys'
 
 import { priceOf } from '../host/client.ts'
 import {
+  FileNotTaken,
+  type Keeper,
+  type Listing,
   ListingRefused,
   NotStarted,
   NotTaken,
   type Reach,
   balanceOf,
+  checkAnswer,
   fileOf,
   forSaleAt,
   listingFields,
@@ -33,12 +41,13 @@ import {
   startFolder,
   startMarketProfile,
   stockAt,
+  takingTurns,
   writeEntries,
   writeListing,
 } from '../inside/index.ts'
 import { shapes } from '../inside/markets.ts'
 import { type Hosts, startHosts } from './host.ts'
-import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
+import { checkEverySent, newMain, reachOf } from './world.ts'
 
 /** A market whose sellers' listings hold photos. */
 const SELLER = 'goods-selling/seller'
@@ -58,6 +67,13 @@ before(async () => {
 after(() => hosts.stop())
 afterEach(checkEverySent)
 
+/** A keeper in memory, as a page's storage is, each change in its turn. */
+function memoryKeeper(): Keeper {
+  let text: string | null = null
+  const turn = takingTurns()
+  return { update: (change) => turn(async () => void (text = (await change(text)) ?? text)) }
+}
+
 /** A person with their stock bought, and the market profile `label` started, funded from it, its balance then emptied unless `left`. */
 async function seller(label = SELLER, left = false) {
   const seed = newSeed()
@@ -74,14 +90,14 @@ async function seller(label = SELLER, left = false) {
 
 const pathOf = (input: RequestInfo | URL) => new URL(input instanceof Request ? input.url : String(input)).pathname
 
-/** A reach whose `nth` POST to `path`, from 1, is answered by the host and the answer lost on the way; with the bodies of the entries it sent. */
-const losing = (path: string, nth: number): Reach & { entries: Uint8Array[] } => {
+/** A reach whose `nth` `method` request to `path`, from 1, is answered by the host and the answer lost on the way; with the bodies of the entries it sent. */
+const losing = (path: string, nth: number, method = 'POST'): Reach & { entries: Uint8Array[] } => {
   let seen = 0
   const entries: Uint8Array[] = []
   return {
     entries,
     fetch: async (input, init) => {
-      const lost = pathOf(input) === path && init?.method === 'POST' && ++seen === nth
+      const lost = pathOf(input) === path && init?.method === method && ++seen === nth
       if (pathOf(input) === '/v1/entries' && init?.body instanceof Blob) entries.push(new Uint8Array(await init.body.arrayBuffer()))
       const res = await fetch(input, init)
       if (lost) throw new TypeError('the answer was lost on the way')
@@ -130,7 +146,37 @@ test('a listing with a field its market does not ask is refused before anything 
   const named = fileOf(photo().bytes, 'image/jpeg').sha256
   await assert.rejects(writeListing(p.seed, p.keeper, p.label, newListingId(), { body: { title: 'A coat', photos: [named] } }, [host], reach), (err) => err instanceof ListingRefused && err.why === 'photos names a file the entry does not name')
   await assert.rejects(writeListing(p.seed, p.keeper, p.label, newListingId(), { body: { title: 'A coat' }, files: [{ bytes: new Uint8Array(3), type: 'JPEG' }] }, [host], reach), ListingRefused, 'a file whose type is no media type')
+  const loose = photo(100)
+  const looseName = fileOf(loose.bytes, loose.type).sha256
+  await assert.rejects(writeListing(p.seed, p.keeper, p.label, newListingId(), { body: { title: 'A coat' }, files: [loose] }, [host], reach), (err) => err instanceof ListingRefused && err.why === `no photo names the file ${looseName}`)
   assert.deepEqual(sent, [], 'nothing sent')
+})
+
+test('one answer is checked as a form types it, in the format’s words; a field takes at most 50 answers, and a key set to undefined does not fit: refused before anything is sent', async () => {
+  const fields = listingFields(SELLER)
+  const title = fields.find((f) => f.name === 'title')!
+  const long = 'A coat '.repeat(10)
+  assert.equal(checkAnswer(title, 'A coat'), null)
+  assert.ok(checkAnswer(title, long), 'too long for a title')
+  assert.equal(checkAnswer(title, long), shapes.checkAnswer(title, long), 'the format’s own words')
+  const shipTo = fields.find((f) => f.name === 'shipTo')!
+  assert.equal(checkAnswer(shipTo, 'PT'), null, 'one answer of a field that takes several')
+
+  const p = await seller(SELLER, true)
+  const { reach, sent } = reachOf()
+  // A choice may hold each of its values, every country a seller ships to; any other field, 50 answers at most.
+  const countries = Object.keys(shapes.lists.countries)
+  assert.ok(countries.length > 50)
+  assert.equal(shapes.checkEntry(SELLER, 'listing', { title: 'A coat', delivery: ['shipped'], shipTo: countries }, []), null, 'every country')
+  const files = Array.from({ length: 51 }, (_, i) => ({ bytes: new Uint8Array([i, 1, 2, 3]), type: 'image/jpeg' }))
+  const names = files.map((f) => fileOf(f.bytes, f.type))
+  const photos = names.map((n) => n.sha256)
+  assert.equal(shapes.checkEntry(SELLER, 'listing', { title: 'A coat', photos: photos.slice(0, 50) }, names.slice(0, 50)), null, '50 photos fit')
+  const many = { title: 'A coat', photos }
+  await assert.rejects(writeListing(p.seed, p.keeper, p.label, newListingId(), { body: many, files }, [host], reach), (err) => err instanceof ListingRefused && err.why === shapes.checkEntry(SELLER, 'listing', many, names) && /50/.test(err.why))
+  const loose = { title: 'A coat', description: undefined } as unknown as Listing['body']
+  await assert.rejects(writeListing(p.seed, p.keeper, p.label, newListingId(), { body: loose }, [host], reach), (err) => err instanceof ListingRefused && err.why === shapes.checkEntry(SELLER, 'listing', loose, []))
+  assert.equal(sent.length, 0, 'nothing sent')
 })
 
 test('a photo travels as a file beside the body, uploaded once the entry names it, and is read back by its hash', async () => {
@@ -150,7 +196,7 @@ test('a photo travels as a file beside the body, uploaded once the entry names i
   assert.deepEqual([file?.bytes, file?.type], [picture.bytes, 'image/jpeg'], 'its bytes, checked against the hash')
 })
 
-test('a profile with an empty balance is funded for exactly what the write needs, once: also when the funded write’s answer was lost, or the first try’s; one whose balance pays the entry and not its photo, for the photo alone', async () => {
+test('a profile with an empty balance is funded for what the host refused: the entry alone, then its photo once refused; once each, also when the funded write’s answer was lost, or the first try’s; one whose balance pays the entry and not its photo, for the photo alone', async () => {
   const p = await seller()
   const stocked = await p.pieces()
   const picture = photo(300_000)
@@ -158,21 +204,24 @@ test('a profile with an empty balance is funded for exactly what the write needs
   const listing = { body: { title: 'A coat', photos: [name.sha256] }, files: [picture] }
   const id = newListingId()
 
-  // Refused for lack of credits, funded, sent again: that answer lost, though the host took it.
+  // The entry refused for lack of credits, funded alone, sent again: that answer lost, though the host took it.
   const lost = losing('/v1/entries', 2)
   await assert.rejects(writeListing(p.seed, p.keeper, p.label, id, listing, [host], lost), NotTaken)
   assert.equal(lost.entries.length, 2, 'tried, then sent again')
-  const price = priceOf(lost.entries[0]!.length, rates.entry) + priceOf(name.size, rates.file)
-  const needs = Math.ceil(price / piece)
-  assert.ok(needs >= 2, `the entry and its file cost ${price} millionths, ${needs} pieces`)
-  assert.equal(stocked - (await p.pieces()), needs, 'funded with the pieces the write needs at the host’s rates')
+  const entryPrice = priceOf(lost.entries[0]!.length, rates.entry)
+  const filePrice = priceOf(name.size, rates.file)
+  const forEntry = Math.ceil(entryPrice / piece)
+  const forFile = Math.ceil(filePrice / piece)
+  assert.ok(forFile >= 2, `its file costs ${filePrice} millionths, ${forFile} pieces`)
+  assert.equal(stocked - (await p.pieces()), forEntry, 'the entry alone funded, with the pieces it needs at the host’s rates')
 
-  // Tried again: the host holds the entry, so it is not sent again; the file goes up, paid from the funding.
+  // Tried again: the host holds the entry, so it is not sent again; the file, refused, is funded alone and goes up.
   const again = await writeListing(p.seed, p.keeper, p.label, id, listing, [host])
-  assert.deepEqual([again.entries, again.funded], [[], {}], 'funded once')
-  assert.equal(stocked - (await p.pieces()), needs)
-  assert.equal(await balanceOf(p.main, host), needs * piece - price, 'what the funding left after the entry and its file')
+  assert.deepEqual([again.entries, again.funded], [[], { [host]: forFile * piece }], 'the file funded once')
+  assert.equal(stocked - (await p.pieces()), forEntry + forFile)
+  assert.equal(await balanceOf(p.main, host), (forEntry + forFile) * piece - entryPrice - filePrice, 'what the funding left after the entry and its file')
   assert.deepEqual((await listingFile([host], name.sha256))?.bytes, picture.bytes)
+  const needs = forEntry + forFile
 
   // The first try's answer lost: nothing funded; tried again, funded once.
   hosts.empty(folderIdOf(p.main.publicKey))
@@ -198,11 +247,60 @@ test('a profile with an empty balance is funded for exactly what the write needs
   )
 })
 
+test('a change to a listing whose photo the host holds funds its entry alone, not the photo again', async () => {
+  const p = await seller(SELLER, true)
+  await hosts.gift(folderIdOf(p.main.publicKey), 1, [host])
+  const picture = photo(300_000)
+  const name = fileOf(picture.bytes, picture.type)
+  const id = newListingId()
+  await writeListing(p.seed, p.keeper, p.label, id, { body: { title: 'A coat', photos: [name.sha256] }, files: [picture] }, [host])
+  hosts.empty(folderIdOf(p.main.publicKey))
+  const stocked = await p.pieces()
+
+  const { reach, sent } = reachOf()
+  const changed = await writeListing(p.seed, p.keeper, p.label, id, { body: { title: 'A warm coat', photos: [name.sha256] }, files: [picture] }, [host], reach)
+  const entryPrice = priceOf(changed.entries[0]!.bytes.length, rates.entry)
+  assert.ok(priceOf(name.size, rates.file) > piece, 'its photo alone costs more than a piece')
+  assert.deepEqual(changed.funded, { [host]: Math.ceil(entryPrice / piece) * piece }, 'the entry alone funded')
+  assert.equal(stocked - (await p.pieces()), Math.ceil(entryPrice / piece))
+  assert.deepEqual(
+    sent.filter((r) => r.method === 'PUT' || r.path === '/v1/entries').map((r) => `${r.method} ${r.path}`),
+    ['POST /v1/entries', 'POST /v1/entries', `PUT /v1/files/${name.sha256}`],
+    'the entry refused, funded and sent again; the photo offered again, which the host has',
+  )
+  assert.equal(await balanceOf(p.main, host), Math.ceil(entryPrice / piece) * piece - entryPrice, 'the photo not paid again')
+})
+
+test('a lost answer to a photo’s upload: the listing is written and the photo is not, says the error; tried again, the photo is paid once', async () => {
+  const p = await seller(SELLER, true)
+  await hosts.gift(folderIdOf(p.main.publicKey), 1, [host])
+  const picture = photo(100_000)
+  const name = fileOf(picture.bytes, picture.type)
+  const id = newListingId()
+  const listing = { body: { title: 'A coat', photos: [name.sha256] }, files: [picture] }
+  const before = await balanceOf(p.main, host)
+
+  const lost = losing(`/v1/files/${name.sha256}`, 1, 'PUT')
+  await assert.rejects(
+    writeListing(p.seed, p.keeper, p.label, id, listing, [host], lost),
+    (err) => err instanceof FileNotTaken && err.message.startsWith(`listing/${id} is written; its file ${name.sha256} is not: `),
+  )
+  assert.deepEqual((await readListings(p.seed, p.label, [host])).listings.map((l) => l.id), [id], 'the listing is written')
+  const again = await writeListing(p.seed, p.keeper, p.label, id, listing, [host])
+  assert.deepEqual([again.entries, again.funded], [[], {}], 'the entry not sent again, nothing funded')
+  assert.equal(before - (await balanceOf(p.main, host)), priceOf(lost.entries[0]!.length, rates.entry) + priceOf(name.size, rates.file), 'the entry once and the photo once')
+  assert.deepEqual((await listingFile([host], name.sha256))?.bytes, picture.bytes)
+})
+
 test('a change writes the same id again and replaces it; a delete removes it, free over a live listing, and removing it again writes nothing', async () => {
   const p = await seller(SELLER, true)
   const id = newListingId()
   await writeListing(p.seed, p.keeper, p.label, id, { body: { title: 'A coat', condition: 'good' } }, [host])
-  await writeListing(p.seed, p.keeper, p.label, id, { body: { title: 'A warm coat', condition: 'like-new' } }, [host])
+  // What is checked and written is a copy, taken when the write is asked: a change made to the body after it is not written.
+  const body: Record<string, unknown> = { title: 'A warm coat', condition: 'like-new' }
+  const writing = writeListing(p.seed, p.keeper, p.label, id, { body: body as Listing['body'] }, [host])
+  body.colour = 'red'
+  await writing
   assert.deepEqual(
     (await readListings(p.seed, p.label, [host])).listings.map((l) => [l.id, l.body]),
     [[id, { title: 'A warm coat', condition: 'like-new' }]],
