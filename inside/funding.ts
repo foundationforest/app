@@ -1,9 +1,9 @@
-// A folder funded with pieces from the stock, and a market profile started: tried first, and funded
-// only where a host refuses it for lack of credits, with the pieces its price there needs, from the
-// host's own rates; then started again. Only the Profiles folder's credits buy pieces. See README.md,
-// Credits.
+// A folder funded with pieces from the stock, and a write paid that way: tried first, and funded only
+// where a host refuses it for lack of credits, with the pieces its price there needs, from the host's
+// own rates; then sent again. A market profile's start is paid so (startMarketProfile), and a
+// listing's write (listings.ts). Only the Profiles folder's credits buy pieces. See README.md, Credits.
 
-import { type Entry, MAX_HOSTS, type Writer, folderIdOf, isDelete, splitEntries } from '@foundationforest/hosts'
+import { type Entry, type FileName, MAX_HOSTS, type Writer, folderIdOf, isDelete, splitEntries } from '@foundationforest/hosts'
 import { type MainKey, mainKey } from '@foundationforest/keys'
 
 import { HostSaid, priceOf, spendInto } from '../host/client.ts'
@@ -76,15 +76,14 @@ export function startMarketProfile(seed: Uint8Array, keeper: Keeper, label: stri
   return oneAtATime(reach, async (reach) => {
     const main = await mainKey(seed, label)
     const start = nowOf(reach)
-    const sizes = new Map<string, number>()
+    const priced = pricing(reach)
     try {
-      const { profile, app } = await startFolder(main, label, { hosts: at, start }, withFetch(reach, sizing(reach.fetch ?? fetch, sizes)))
+      const { profile, app } = await startFolder(main, label, { hosts: at, start }, priced.reach)
       return { profile, app, funded: {} }
     } catch (err) {
       if (err instanceof AlreadyStarted) return startedBefore(main, at, reach)
-      const counts = err instanceof NotTaken ? await piecesFor(err.sent, sizes, reach) : null
-      if (!counts) throw err
-      const funded = await fundFolder(seed, keeper, label, counts, reach)
+      const funded = await fundRefused(seed, keeper, label, err, priced, reach)
+      if (!funded) throw err
       const { profile, app } = await startFolder(main, label, { hosts: at, start }, reach)
       return { profile, app, funded }
     }
@@ -99,36 +98,56 @@ async function startedBefore(main: MainKey, hosts: readonly string[], reach: Rea
   return { profile: read.profile, app: await appWriter(main, read), funded: {} }
 }
 
-/** Whether a host refused an entry for lack of credits: it says so only in words, as for an item (conversations.ts). */
+/** Whether a host refused an entry or a file for lack of credits: it says so only in words, as for an item (conversations.ts). */
 const short = (r: Sent['refused'][number]): boolean => r.error === 'refused' && /^costs /.test(r.message ?? '')
 
+/** What a write sent a host last, as the host prices it: a request's entries, by their sizes, or one file, by its hash. */
+type Last = { entries: number[] } | { file: string }
+
 /**
- * The pieces each host that refused the start for lack of credits needs for it: the first profile
- * entry's price at its rate for entries, in pieces, rounded up. Null when none refused so, or where
- * the host gives no rates, or rates that make it free: funding would not change its answer.
+ * A write priced as it goes: `reach`, to send it with, notes what it sends each host last (`last`), and
+ * `files` are the files it uploads after its entries, in order. Made within the step that writes.
  */
-async function piecesFor(sent: Sent, sizes: Map<string, number>, reach: Reach): Promise<{ [host: string]: number } | null> {
-  const refused = sent.refused.filter(short)
+export type Pricing = { reach: Reach; last: Map<string, Last>; files: readonly FileName[] }
+
+/** `reach`, noting what each write it sends carries last, by host, for the files `files` names. */
+export function pricing(reach: Reach, files: readonly FileName[] = []): Pricing {
+  const last = new Map<string, Last>()
+  const through = reach.fetch ?? fetch
+  const noting = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    const file = /^\/v1\/files\/([0-9a-f]{64})$/.exec(url.pathname)
+    if (init?.method === 'POST' && url.pathname === '/v1/entries' && init.body instanceof Blob) {
+      last.set(url.origin, { entries: splitEntries(new Uint8Array(await init.body.arrayBuffer())).map((e) => e.length) })
+    } else if (init?.method === 'PUT' && file) last.set(url.origin, { file: file[1]! })
+    return through(input, init)
+  }) as typeof fetch
+  return { reach: withFetch(reach, noting), last, files }
+}
+
+/**
+ * Where `err` says hosts refused a write sent with `priced.reach` for lack of credits, the folder of
+ * `label` funded at each, from the stock, with the pieces what the host refused costs at its rates,
+ * rounded up (fundFolder): the millionths each host added. What it refused is its last request: its
+ * entries, each at its whole size at the rate for entries, and then every file the write names, or one
+ * file, and the files after it, at the rate for files. Null where none refused so, or a host gives no
+ * rates, or rates that make it free: funding would not change its answer, and `err` stands.
+ */
+export async function fundRefused(seed: Uint8Array, keeper: Keeper, label: string, err: unknown, priced: Pricing, reach: Reach): Promise<{ [host: string]: number } | null> {
+  if (!(err instanceof NotTaken)) return null
+  const refused = err.sent.refused.filter(short)
   if (!refused.length) return null
   const counts: { [host: string]: number } = {}
   for (const { host } of refused) {
-    const size = sizes.get(host)
-    const service = size === undefined ? null : await directoryAt(host, reach)
-    const count = service ? Math.ceil(priceOf(size!, service.rates.entry) / service.piece) : 0
+    const last = priced.last.get(host)
+    const service = last === undefined ? null : await directoryAt(host, reach)
+    if (!service || !last) return null
+    const from = 'file' in last ? Math.max(0, priced.files.findIndex((f) => f.sha256 === last.file)) : 0
+    const entries = 'entries' in last ? last.entries.reduce((sum, size) => sum + priceOf(size, service.rates.entry), 0) : 0
+    const files = priced.files.slice(from).reduce((sum, f) => sum + priceOf(f.size, service.rates.file), 0)
+    const count = Math.ceil((entries + files) / service.piece)
     if (count < 1) return null
     counts[host] = count
   }
-  return counts
-}
-
-/** `through`, noting the size of the first entry of each write it sends, by host: a start's profile entry, as the host prices it. */
-function sizing(through: typeof fetch, sizes: Map<string, number>): typeof fetch {
-  return (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : input)
-    if (init?.method === 'POST' && url.pathname === '/v1/entries' && init.body instanceof Blob) {
-      const first = splitEntries(new Uint8Array(await init.body.arrayBuffer()))[0]
-      if (first) sizes.set(url.origin, first.length)
-    }
-    return through(input, init)
-  }) as typeof fetch
+  return fundFolder(seed, keeper, label, counts, reach)
 }

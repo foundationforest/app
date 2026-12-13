@@ -7,8 +7,8 @@ it. The inside is a TypeScript library that runs in a browser and in Node, on th
 [hosts](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/hosts/README.md),
 [verifiers](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/verifiers/README.md)
 and [conversations](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/conversations/README.md)
-packages, unchanged, at the commit in `STANDARD`, and on the shapes' check of a message's body,
-`format/shapes.ts` at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md)).
+packages, unchanged, at the commit in `STANDARD`, and on the shapes format's own code,
+`format/shapes.ts`, with the shapes' files, at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md)).
 For now app.forest.foundation shows one line, "Forest is being rebuilt for launch.", a test page at
 `/test` (The test page), a bare page that connects an AI app, at `/test/connect`, and a page that
 makes and times every proof on the device, at `/test/proofs` (The proofs page). The connector is in
@@ -16,7 +16,8 @@ makes and times every proof on the device, at `/test/proofs` (The proofs page). 
 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
 folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
-by the shapes format, credits, and connecting an AI app through the connector, with its first tool.
+by the shapes format, credits, a market profile's listings, and connecting an AI app through the
+connector, with its first tool.
 Later parts add the other proofs, the connector's other tools and the screens.
 
 ## Getting in
@@ -109,8 +110,12 @@ writes, closes and starts it again with the standards' own functions, unchanged:
 - **Write, replace, delete:** entries signed with the app's key, plain or locked with the present
   folder key, in one request to every host the folder names. Each is dated later than the entry it
   replaces, so a slow clock never makes a write lose, and no earlier than the start, before which
-  nothing counts. No host taking them is an error, `NotTaken`. A write goes on when a host the
-  folder names does not answer, and gives back the hosts it could not read (Limits).
+  nothing counts. A plain entry may name files beside its body, the standard's (`fileOf`): each is
+  sent once the entry is taken, to the hosts that took it (the standard's `upload`); a locked entry
+  names none here. A change every host the folder names already holds as it is, the same body and
+  files, or a delete, is not sent again, so a write tried again after its answer was lost sends
+  nothing twice. No host taking the entries, or a file, is an error, `NotTaken`. A write goes on when
+  a host the folder names does not answer, and gives back the hosts it could not read (Limits).
 - **End a handed key:** one profile entry that ends it and lists the next spare, so a spare is
   always listed for the next AI app. The standard's `endKey` moves the
   folder key and the knock key on if the ended key held them, and gives every live key its note
@@ -615,7 +620,8 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   up, and started again with the same start. At our host that is 2 pieces, 0.1 credits, for a first
   profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
   is given back as it is; one not yet started starts from what the first try funded. A closed folder
-  is `AlreadyStarted`: it is started again, not started.
+  is `AlreadyStarted`: it is started again, not started. A listing's write is funded by the same
+  code (`fundRefused`, `inside/funding.ts`; Listings).
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
@@ -634,6 +640,41 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
 
 At each start the caller redeems the packs (`redeemPacks`), then refills each host's stock
 (`refillStock`), which buys only when it is due.
+
+## Listings
+
+A market profile posts listings: each an offer or a request, as its role's `listings` says, an entry
+at `listing/<id>` in the profile's own folder holding what its market's shape asks
+([What entries hold](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#what-entries-hold)). The shapes come with the
+app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lists and markets into
+`format/files.json`, and the inside reads them with the format's own `fromFiles`
+(`inside/markets.ts`). Nothing is fetched while the app runs.
+
+- **What to ask** (`listingFields`): a role's fields in order, as the format's `ask` gives them, each
+  with its name and type, the format's own label, question, hint and choices, and `takes`, how an
+  answer is written. `marketLabels` gives every `<market>/<role>` the directory names. The inside
+  adds no words of its own.
+- **Writing** (`writeListing`): only in a started market profile. The listing's body, and the files
+  its photos name, are checked with the format's `checkEntry` before anything is sent; what it
+  refuses is `ListingRefused`, in the format's words. The Profiles folder, People and a label the
+  directory does not name are refused the same way. Then the entry is written with the app's key,
+  its photos as files beside it (The folders, Write), paid from the folder's balance. Only where a
+  host refuses it for lack of credits is the folder funded there, from the stock, with the pieces the
+  write's price needs at the host's rates for entries and files, rounded up, and sent again: the
+  code that funds a market profile's start (Credits). Its id is random (`newListingId`, 16 bytes as
+  hex), made by the caller and kept before the first try, so a write tried again after its answer was
+  lost is the same listing, and pays once.
+- **Changing** a listing writes its id again; **removing** one writes a delete at its path
+  (`removeListing`), free over a live entry at our host. Removing it again sends nothing.
+- **Reading** (`readListings`): a profile's own listings from its folder, the newest first, each
+  checked with `checkEntry` again. One that does not fit is given with why, never left out; a locked
+  one does not fit, since a listing is public. A removed one is not given. A photo is read by its
+  hash (`listingFile`), its bytes checked against it.
+- **One profile at a time** (Writing rules): each write is a step of its own, run whole before the
+  next.
+
+Not built yet: the real form and its wording, search and other people's listings, and reviews. The
+connector has no tool that posts one.
 
 ## Connecting an AI app
 
@@ -868,7 +909,7 @@ https://forest.foundation, and runs no script.
 The test page, `test/index.html`, at `/test`, is one bare page for a phone, and asks not to be
 indexed. Its first line says that Forest is being rebuilt and that this is a test page. It reads
 top to bottom in the order to do things: the passkey, then the first run, then the ID check, then
-credits, then a verified profile, then other checks.
+credits, then a verified profile, then listings, then other checks.
 
 **The passkey** (`test-page/getting-in.ts`) has two buttons, in the words the real Start will use.
 "I already use Forest" asks for the passkeys this device used. Knowing none, or when those did not
@@ -990,7 +1031,17 @@ label. Start here sends none, so a host refuses it; Start says where to go when 
 and Make when the folder is not started. The signatures it proves from are those the first run
 kept.
 
-**Other checks**, below the verified profile, write to no host: the first of the 24 words, the keys
+**Listings** (`test-page/listings.ts`), bare: a market profile picked from the labels the shapes
+name, started under Credits, above, with the same label; the fields its market asks of that role as
+plain inputs, in the format's order, each under the format's question with its `takes` as the
+placeholder: a choice a select, a photo a file input, a text, a link and a number as typed, and a
+price, a place, a date or a list of texts typed as JSON. An input left empty leaves its field out.
+Post writes the listing under the id in its box, a new one when the box is empty, so posting again
+changes it; List reads the profile's listings, each with whether it fits and why not, and each
+photo read back by its hash; Remove writes a delete at the id. Posting and removing write to the
+host, funded from the stock where the host asks. Nothing of it is kept on the device.
+
+**Other checks**, below the listings, write to no host: the first of the 24 words, the keys
 for a label with each step timed, a signed profile entry and a locked entry built and checked in the page,
 and `GET /` of the hosts.
 
@@ -1102,8 +1153,8 @@ Node 24.
 ```
 ./standard.sh                  # the standards' keys, hosts, verifiers and conversations at
                                # STANDARD, into standard/, built; the host's client from services
-                               # at SERVICES, into host/; the shapes' check at SHAPES, into
-                               # format/
+                               # at SERVICES, into host/; the shapes' code and files at
+                               # SHAPES, into format/
 ./services.sh                  # the host and the verifier from services at SERVICES, into
                                # services/, for the tests
 npm ci
@@ -1114,15 +1165,17 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # host on loopback, with its pieces, credits there, its packs
                                # paid at its Stripe stand-in, the checks against the
                                # verifier, with its own stand-ins, beside it, a profile's
-                               # verification proofs made, kept and checked there, and the
-                               # connector with a stand-in AI app, and its guard
+                               # verification proofs made, kept and checked there, a market
+                               # profile's listings posted, funded, read and removed there, and
+                               # the connector with a stand-in AI app, and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
                                # host's client against the host on loopback, the first run
                                # and the ID check against the verifier and the host there, with
                                # the verifier's stand-in for Stripe, and its credits, a pack
-                               # paid on Stripe's page answered here, a profile's proofs made
+                               # paid on Stripe's page answered here, a listing posted with a
+                               # photo, changed and removed, a profile's proofs made
                                # in the inside's worker and read back, each proof made and
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to
