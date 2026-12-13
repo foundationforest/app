@@ -6,8 +6,8 @@
 // cursors across two devices of one person; paying: a piece refused as one dropped, a message one
 // piece cannot pay for, a start that went part way given back to go on with, a knock knocked again;
 // one conversation read with the entries kept; two messages in one millisecond. Bodies by the shapes
-// format: each field the format names, alone and together, written and read back in its part, shown or
-// unchecked; fields set to undefined left out; a body that does not fit, or holds nothing, refused
+// format: each field the format names, alone and together, written and read back in its part, shown,
+// checked (the handshake: test/handshakes.test.ts) or unchecked; fields set to undefined left out; a body that does not fit, or holds nothing, refused
 // before anything is read, sent or paid; a field the app does not know, one that does not fit, and a
 // handshake nested too deep for the check, skipped and named, the rest of the conversation read; a
 // replay seen once. What another app would do is done with the standard's own functions.
@@ -22,6 +22,7 @@ import { base64urlnopad as b64u } from '@scure/base'
 import { checkMessage } from '../format/shapes.ts'
 import {
   BodyRefused,
+  type Handshake,
   type MessageBody,
   NeedsPieces,
   NoRight,
@@ -385,15 +386,16 @@ test('two messages with the same words from one key in the same millisecond both
   assert.deepEqual(texts(await readConversation(tutor.me, conversation, {}, reach)), ['Thursday at 5?', 'ok', 'ok'])
 })
 
-test('a body of each field the format names, alone and all together, is read back as it was written: its text, place and listing shown, the rest unchecked', async () => {
+test('a body of each field the format names, alone and all together, is read back as it was written: its text, place and listing shown, its handshake checked, the rest unchecked', async () => {
   const { reach } = reachOf()
   const student = await profile('tutoring/student', [h1])
   const tutor = await profile('tutoring/tutor', [h1])
+  const time = Date.now()
   const each: MessageBody[] = [
     { text: 'Thursday at 5?' },
     { place: PLACE },
     { listing: { folder: tutor.me.folder, id: 'maths-1' } },
-    { handshake: handshakeFrom(student.me, tutor.me.folder, Date.now()) },
+    { handshake: handshakeFrom(student.me, tutor.me.folder, time) },
     { connect: true },
     { factsProof: FACTS },
     { verificationProof: VERIFICATION },
@@ -404,11 +406,17 @@ test('a body of each field the format names, alone and all together, is read bac
   for (const body of [...each.slice(1), all]) await writeMessage(student.me, conversation, body, pieces, reach)
 
   const defined = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
-  const asRead = ({ text, place, listing, ...unchecked }: MessageBody) => ({ shown: defined({ text, place, listing }), unchecked, skipped: [] })
-  const parts = (c: Opened) => c.messages.map(({ shown, unchecked, skipped }) => ({ shown, unchecked, skipped }))
+  const asRead =
+    (checked: (handshake: string) => Handshake) =>
+    ({ text, place, listing, handshake, ...unchecked }: MessageBody) => ({ shown: defined({ text, place, listing }), unchecked, ...(handshake !== undefined && { handshake: checked(handshake) }), skipped: [] })
+  const parts = (c: Opened) => c.messages.map(({ shown, unchecked, handshake, skipped }) => ({ shown, unchecked, ...(handshake !== undefined && { handshake }), skipped }))
   const [atTutor] = (await readConversations(tutor.me, {}, reach)).conversations
-  assert.deepEqual(parts(atTutor!), [...each, all].map(asRead))
-  assert.deepEqual(parts(await readConversation(student.me, conversation, {}, reach)), [...each, all].map(asRead), 'the same for its writer')
+  assert.deepEqual(parts(atTutor!), [...each, all].map(asRead((handshake) => ({ holds: true, handshake, time }))))
+  assert.deepEqual(
+    parts(await readConversation(student.me, conversation, {}, reach)),
+    [...each, all].map(asRead(() => ({ holds: false, why: 'this profile gave it' }))),
+    'the same for its writer, whose handshake is given, not received',
+  )
 })
 
 test('fields set to undefined are left out, not refused', async () => {
