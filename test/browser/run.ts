@@ -35,8 +35,8 @@
 //    preflights for /connect and /end reach the connector, each before its POST.
 // 8. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
 //    asks the passkey again once 15 minutes pass.
-// 9. With no passkey in use, a step pressed, of the first run or the other checks, shows the line
-//    from the top, pointing at the two buttons, and no error; nothing is asked or made.
+// 9. With no passkey in use, a step pressed, of the first run, the ID check or the other checks,
+//    shows the line from the top, pointing at the two buttons, and no error; nothing is asked or made.
 // 10. The old app's leaving: on a device whose root the old app's worker holds, sw.js takes over,
 //    deletes every cache, unregisters itself and reloads the page, which ends with no worker. The
 //    page registers none.
@@ -72,10 +72,28 @@
 //    the verifier holds no face signature for this person.
 // 16. At localhost, the run opens no check: the verifier sends no one back there, and the page says
 //    why, keeping nothing.
-// Throughout, the pages send no request but GETs, but the first run's to the verifier and the host,
-// nothing leaves this machine, and the CSP refuses nothing, in the proofs' worker either; the
-// client's own context, 12, posts to the test host on loopback alone, and 7b's browser reaches
-// loopback alone. Chromium is started without the proxy the environment may name.
+// 17. The ID check, on a device of its own, against the same test verifier and its stand-in for
+//    Stripe, whose page is answered here: nothing paid till step 1 is read, both lines ticked and a
+//    country picked; every country listed, photo anywhere, strong where the verifier lists the
+//    country; paid on Stripe's page, the seed held; back on a fresh page, the payment and the choice
+//    kept, 3 tries left, paying again refused; the check opened and finished, the passkey asked on
+//    the tap: a face and an ID signature, a ticket, the price taken, and nothing in the browser's
+//    storage in the clear but the way and the country picked; Cancel then says the price was taken
+//    and keeps the finished check; the gift redeemed, 100 credits; keeping refused, NotStarted, with
+//    what to do, till the first run's 5 starts the Profiles folder; the two signatures kept, and
+//    nothing of the ID check kept.
+// 18. The page closed on Stripe's page after paying: in a new tab, the payment and the choice are
+//    there, and the check opens on them with no passkey asked.
+// 19. A check refused, id_unclear, says what to do and is dropped, its payment kept with 2 tries;
+//    the next check opens on it, and passes.
+// 20. Cancel releases a payment's hold and forgets the ID check; one never paid holds nothing,
+//    not_paid, and is forgotten too.
+// 21. At localhost, no ID check is paid for: the verifier sends no one back there, and nothing is
+//    kept.
+// Throughout, the pages send no request but GETs, but the first run's and the ID check's to the
+// verifier and the host, nothing leaves this machine, and the CSP refuses nothing, in the proofs'
+// worker either; the client's own context, 12, posts to the test host on loopback alone, and 7b's
+// browser reaches loopback alone. Chromium is started without the proxy the environment may name.
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -172,8 +190,10 @@ const HOST = HOSTS[0]!
 const ABOUT = 'A Forest host: a stand-in for GET / in the browser test.'
 /** Origins a service on loopback stands in for, while a test runs it: each answered from there, so nothing leaves this machine. */
 const standIns = new Map<string, string>()
-/** The test verifier's check page, which the first run goes to, answered here. */
+/** The test verifier's check page, which the first run and the ID check go to, answered here. */
 const CHECK_PAGE = 'https://verify.example'
+/** The test verifier's stand-in for Stripe's own page, which the ID check pays on, answered here. */
+const STRIPE_PAGE = 'https://checkout.stripe.example'
 /** What the stand-in verifier answered to each POST, by its path. */
 const answered: { path: string; body: string }[] = []
 
@@ -196,6 +216,7 @@ async function newDevice(on: Browser = browser, routed = true, options: BrowserC
       return route.fulfill({ response, body })
     }
     if (url.origin === CHECK_PAGE) return route.fulfill({ status: 200, headers: { 'content-type': 'text/html' }, body: "<p>The check's page.</p>" })
+    if (url.origin === STRIPE_PAGE) return route.fulfill({ status: 200, headers: { 'content-type': 'text/html' }, body: "<p>Stripe's page.</p>" })
     if (url.origin === HOST && url.pathname === '/' && request.method() === 'GET') {
       return route.fulfill({ status: 200, headers: { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }, body: `${ABOUT}\n` })
     }
@@ -309,7 +330,7 @@ test("the test page at app.forest.foundation, on a device with none: the line sa
   const about = await open('app.forest.foundation')
   assert.equal(await device.page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
   for (const line of ['relying party: app.forest.foundation', 'a new passkey is named: Forest', 'passkeys work here: true', 'passkeys this device knows: 0']) assert.ok(about.includes(line), `${line}\n${about.join('\n')}`)
-  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'Other checks'], 'the order to do things')
+  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'ID check', 'Other checks'], 'the order to do things')
   assert.deepEqual(await stood(), [NONE, ''])
 
   const none = await press('in-use', 'passkey')
@@ -698,13 +719,15 @@ test('the seed is held 15 minutes, then the passkey is asked again', async () =>
   assert.equal(device.asked, asked + 1, 'dropped: the passkey asked again')
 })
 
-test('with no passkey in use, a step pressed, of the first run or the other checks, shows the line that points at the two buttons, and no error', async () => {
+test('with no passkey in use, a step pressed, of the first run, the ID check or the other checks, shows the line that points at the two buttons, and no error', async () => {
   const d = await newDevice()
   try {
     await open('app.forest.foundation', d.page)
     for (const [button, out] of [
       ['run-finish', 'run-finish-out'],
       ['run-show', 'run-show-out'],
+      ['id-finish', 'id-finish-out'],
+      ['id-keep', 'id-keep-out'],
       ['word', 'first-word'],
     ] as const) {
       assert.deepEqual(await press(button, out, { page: d.page }), [NONE_STEP], button)
@@ -872,9 +895,9 @@ test('the proofs page makes each proof on one thread, two and up to four, in its
 /** The first run's steps on `page`: a button pressed and its lines, as `press` gives them; the line naming the next step. */
 const runStep = (page: Page, id: string, failing = false) => press(id, `${id}-out`, { page, failing })
 const nextStep = async (page: Page) => (await page.textContent('#run-next'))!.replace(/^Next: /, '')
-/** What the first run keeps on the device, by name, as it is kept. */
-const keptOn = (page: Page) =>
-  page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('forest-test/run/')).map((k) => [k.slice('forest-test/run/'.length), JSON.parse(localStorage.getItem(k)!)])))
+/** What the first run keeps on the device, or under `at` the ID check, by name, as it is kept. */
+const keptOn = (page: Page, at = 'forest-test/run/') =>
+  page.evaluate((at) => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith(at)).map((k) => [k.slice(at.length), JSON.parse(localStorage.getItem(k)!)])), at)
 
 /** The test verifier and host, standing in for the real ones, the verifier taking the page's own origin at app.forest.foundation alone. */
 async function services() {
@@ -883,9 +906,10 @@ async function services() {
   const verifier = await startVerifier(secret, HOST, { VERIFIER_NAME: new URL(VERIFIER).host, APP_ORIGINS: at('app.forest.foundation', '') })
   standIns.set(HOST, hosts.urls[0]!)
   standIns.set(VERIFIER, verifier.address)
-  const offer = (await (await fetch(`${verifier.address}/`)).json()) as { face: { consent: string; deletion: string }; agree: string }
+  const offer = (await (await fetch(`${verifier.address}/`)).json()) as { face: { consent: string; deletion: string }; agree: string; consent: string; id: { cancelRight: string } }
   return {
     verifier,
+    hosts,
     offer,
     async stop() {
       standIns.clear()
@@ -909,9 +933,9 @@ async function readAndTick(page: Page) {
   await page.check('#run-agree')
 }
 
-/** A face check opened from the page, which goes to its page: its session's id. */
-async function openCheck(page: Page) {
-  await Promise.all([page.waitForURL(`${CHECK_PAGE}/**`), page.click('#run-open')])
+/** A check opened from the page by `button`, which goes to its page: its session's id. */
+async function openCheck(page: Page, button = '#run-open') {
+  await Promise.all([page.waitForURL(`${CHECK_PAGE}/**`), page.click(button)])
   return new URL(page.url()).pathname.split('/').at(-1)!
 }
 
@@ -1110,14 +1134,264 @@ test('anywhere but the app’s own page the run opens no check: the verifier sen
   }
 })
 
-test('nothing was written but by the first run, nothing left this machine, nothing was refused: every request a GET but its to the verifier and the host, all answered here, none refused by the CSP', () => {
+/** The ID check's line naming its next step. */
+const nextId = async (page: Page) => (await page.textContent('#id-next'))!.replace(/^Next: /, '')
+/** What the ID check keeps on the device, by name, as it is kept. */
+const idKeptOn = (page: Page) => keptOn(page, 'forest-test/id/')
+const ID_NONE = '1, read the verifier, pick a country and a way, then 2, pay. Nothing is kept from an ID check.'
+const ID_FINISHED = '5, redeem the gift (if one is left), then 6, keep the signatures.'
+
+/** Step 1 read, `country` and the photo way picked, and both lines ticked: its lines. */
+async function readAndPick(page: Page, country = 'GBR') {
+  const read = await runStep(page, 'id-read')
+  await page.selectOption('#id-country', country)
+  await page.selectOption('#id-way', 'photo')
+  await page.check('#id-agree')
+  await page.check('#id-cancel-right')
+  return read
+}
+
+/** Step 2 pressed, which goes to Stripe's page: its Checkout Session's id, which the stand-in pays by unless `paid` is false. */
+async function payOnStripe(page: Page, verifier: { pay(payment: string): void }, paid = true) {
+  await Promise.all([page.waitForURL(`${STRIPE_PAGE}/**`), page.click('#id-pay')])
+  const checkout = new URL(page.url()).pathname.split('/').at(-1)!
+  if (paid) verifier.pay(checkout)
+  return checkout
+}
+
+/** The ID check's page, back from Didit's: a check opened by step 3 passed, or was refused for `risks`, as `person`; then the test page opened afresh. */
+async function takeCheck(page: Page, verifier: { id(sessionId: string, person: string, risks?: string[]): void }, person: string, risks?: string[]) {
+  const sessionId = await openCheck(page, '#id-open')
+  verifier.id(sessionId, person, risks)
+  await open('app.forest.foundation', page, `/test?verificationSessionId=${sessionId}&status=${risks ? 'Declined' : 'Approved'}`)
+  return sessionId
+}
+
+test('the ID check: a country and a way picked, paid on Stripe’s page, the check taken, its signatures and its gift of 100 credits, what must survive kept on the device, locked once finished, and the price taken', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    assert.equal(await nextId(page), ID_NONE)
+    const unread = await runStep(page, 'id-pay', true)
+    assert.deepEqual(unread, ['Read the verifier first (1), then tick both lines under its texts: nothing is paid before.'])
+
+    const read = await runStep(page, 'id-read')
+    assert.match(lineOf(read, 'read the verifier took ')!, /ms$/)
+    assert.equal(lineOf(read, 'name: '), 'verifier.forest.foundation')
+    assert.equal(lineOf(read, 'for sale: '), '$5.00, for 3 tries')
+    assert.ok(read.includes("Stripe is in test mode: no card is charged, and Stripe's test card pays: 4242 4242 4242 4242, any date ahead, any CVC"), read.join('\n'))
+    assert.equal(lineOf(read, 'gift: '), `100 credits for a new ID signature, 100 for a new strong one, at ${HOST}`)
+    assert.match(lineOf(read, "the strong way's countries: ")!, /^ARG, BEL, BRA, /)
+    assert.equal(await page.textContent('#id-consent'), s.offer.consent)
+    assert.equal(await page.textContent('#id-agree-text'), s.offer.agree)
+    assert.equal(await page.textContent('#id-cancel-right-text'), s.offer.id.cancelRight)
+
+    // Every country, photo anywhere, strong where the verifier lists the country.
+    assert.equal(await page.locator('#id-country option').count(), 250, 'the 249 countries of ISO 3166-1, and none picked')
+    const ways = () => page.locator('#id-way option').allTextContents()
+    await page.selectOption('#id-country', 'ARG')
+    assert.deepEqual(await ways(), ['photo: a photo of the document', 'strong: the photo, then the register, arg_renaper'])
+    await page.selectOption('#id-country', 'EST')
+    assert.deepEqual(await ways(), ['photo: a photo of the document', 'strong: the photo, then an identity app: smart_id, mobile_id'])
+    await page.selectOption('#id-country', '')
+    await page.check('#id-agree')
+    await page.check('#id-cancel-right')
+    assert.deepEqual(await runStep(page, 'id-pay', true), ['Pick the country of your document first: nothing is paid before.'])
+    await page.selectOption('#id-country', 'GBR')
+    assert.deepEqual(await ways(), ['photo: a photo of the document'])
+
+    const asked = d.asked
+    const checkout = await payOnStripe(page, s.verifier)
+    assert.equal(d.asked, asked, 'the seed held since the passkey was made: nothing asked')
+    assert.equal(s.verifier.hold(checkout), 'held')
+
+    // Back from Stripe's page, on a fresh page: what was kept before leaving.
+    await open('app.forest.foundation', page)
+    assert.equal(await nextId(page), '3, open the check and go to its page. This payment has 3 tries left.')
+    assert.equal(await page.textContent('#id-passkey'), '', 'the ID check uses the passkey in use')
+    const paid = await idKeptOn(page)
+    assert.deepEqual(Object.keys(paid).sort(), ['passkey', 'run'])
+    assert.deepEqual({ way: paid.run.way, country: paid.run.country, left: paid.run.left, opened: 'sessionId' in paid.run.check }, { way: 'photo', country: 'GBR', left: 3, opened: false })
+    assert.deepEqual(await runStep(page, 'id-pay', true), [`This device keeps an ID check. Next: 3, open the check and go to its page. This payment has 3 tries left. To pay for a new one, cancel this one first.`])
+
+    const sessionId = await takeCheck(page, s.verifier, 'ida')
+    assert.equal(await nextId(page), '4, finish the check. This payment has 2 tries left after this one.')
+    assert.equal((await idKeptOn(page)).run.check.sessionId, sessionId)
+
+    const finished = await runStep(page, 'id-finish')
+    assert.equal(d.asked, asked + 1, 'the passkey asked on the tap')
+    assert.match(lineOf(finished, 'finish the check took ')!, /ms$/)
+    const signed = finished.filter((l) => l.startsWith('signature: '))
+    assert.equal(signed.length, 2, finished.join('\n'))
+    assert.match(signed[0]!, /^signature: by the face key, for this person's number, with \d+ facts$/)
+    assert.match(signed[1]!, /^signature: by the ID key, for this person's number, with \d+ facts$/)
+    assert.equal(lineOf(finished, 'gift: '), `a ticket for ${HOST}`)
+    assert.ok(finished.includes('kept on this device, locked: the signatures with their facts lists, and the gift'), finished.join('\n'))
+    assert.equal(await nextId(page), ID_FINISHED)
+    assert.equal(s.verifier.hold(checkout), 'taken', 'its price taken, as the check gave a new signature')
+
+    // Nothing in the browser's storage holds what the check gave back in the clear, but the way and
+    // the country the person picked, kept beside the payment before it.
+    const answer = JSON.parse(answered.findLast((a) => a.path === '/id/signature')!.body) as { face: VerifierSignature; id: VerifierSignature; gift: { ticket: string } }
+    const stored = await page.evaluate(() => [localStorage, sessionStorage].flatMap((at) => Object.keys(at).map((k) => `${k}=${at.getItem(k)}`)).join('\n'))
+    const facts = answer.id.factList!.filter((f) => !['photo', 'GBR'].includes(f.value as string))
+    assert.deepEqual(answer.id.factList!.filter((f) => !facts.includes(f)).map((f) => f.name), ['issuing_state', 'confirmed_by'])
+    const secrets: [string, string][] = [
+      ["the person's number", answer.id.number],
+      ['the face signature', answer.face.signature],
+      ['the ID signature', answer.id.signature],
+      ['the ticket', answer.gift.ticket],
+      ...facts.map((f): [string, string] => [`the fact ${f.name}`, JSON.stringify(f.value)]),
+      ...answer.id.factList!.map((f): [string, string] => [`the salt of ${f.name}`, f.salt]),
+      ...answer.id.factList!.map((f): [string, string] => [`the facts list, by the name ${f.name}`, `"${f.name}"`]),
+    ]
+    for (const [what, value] of secrets) assert.ok(!stored.includes(value), `${what} is kept in the clear`)
+
+    // Cancel, once the price is taken: nothing to cancel, and the finished check stays.
+    const cancelled = await runStep(page, 'id-cancel')
+    assert.ok(cancelled.includes('nothing to cancel: its price was taken, as the check gave a new signature (payment_used)'), cancelled.join('\n'))
+    assert.ok(cancelled.includes(`this device still keeps the finished check. Next: ${ID_FINISHED}`), cancelled.join('\n'))
+    assert.deepEqual(Object.keys(await idKeptOn(page)).sort(), ['finished', 'passkey', 'run'])
+
+    await open('app.forest.foundation', page)
+    assert.deepEqual(await runStep(page, 'id-keep', true).then((l) => l.slice(-1)), ['Its gift is not redeemed yet: redeem it first (5), since keeping the signatures ends the ID check.'])
+    const redeemed = await runStep(page, 'id-redeem')
+    assert.equal(lineOf(redeemed, 'added: '), '100 credits')
+    assert.ok((await runStep(page, 'id-redeem')).includes('no gift is left in what this device keeps: it was redeemed, or the check gave none'))
+
+    // This person has no first run: their Profiles folder is not started, so keeping waits for it.
+    const early = await runStep(page, 'id-keep', true)
+    assert.ok(early.includes("what you can do: try again once the Profiles folder is started: the first run's 5 starts it"), early.join('\n'))
+    assert.ok(early.some((l) => l.startsWith('ERROR NotStarted')), early.join('\n'))
+    assert.deepEqual(Object.keys(await idKeptOn(page)).sort(), ['finished', 'passkey', 'run'], 'nothing kept is dropped')
+    assert.equal(lineOf(await runStep(page, 'run-start'), 'taken by: '), HOST, 'started with the ID check’s gift')
+
+    const kept = await runStep(page, 'id-keep')
+    const paths = lineOf(kept, 'kept in the Profiles folder at: ')!.split(', ')
+    assert.equal(paths.length, 2)
+    for (const path of paths) assert.match(path, /^signature\/[0-9a-f]{32}$/)
+    assert.ok(kept.includes('the ID check ends: nothing of it is kept on this device now'), kept.join('\n'))
+    assert.deepEqual(await idKeptOn(page), {}, 'nothing kept once the signatures are')
+    assert.equal(await nextId(page), ID_NONE)
+    assert.equal(lineOf(await runStep(page, 'run-show'), 'the verifier holds: '), 'a face signature yes, ID signatures 1, strong ones 0')
+    assert.deepEqual(await runStep(page, 'id-cancel'), [`no paid ID check is kept on this device: nothing to cancel. Next: ${ID_NONE}`])
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('the page closed on Stripe’s page, after paying: in a new tab, the payment and the choice are there, and the check opens on them with no passkey asked', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  try {
+    await readAndPick(d.page, 'GBR')
+    await payOnStripe(d.page, s.verifier)
+    await d.page.close()
+    // A new tab, with no passkey: Chrome's virtual authenticator stays with the tab it was made in,
+    // its PRF secret with it, so this test stops before finishing, which asks for it. The first ID
+    // check test finishes on a fresh page, the passkey asked on the tap.
+    const page = await d.context.newPage()
+    await open('app.forest.foundation', page)
+    assert.equal(await nextId(page), '3, open the check and go to its page. This payment has 3 tries left.')
+    const { run } = await idKeptOn(page)
+    assert.deepEqual([run.way, run.country], ['photo', 'GBR'])
+    // Didit's page reached from a tab with no authenticator: no passkey was asked, as one asked there never answers.
+    const sessionId = await takeCheck(page, s.verifier, 'ines')
+    assert.equal((await idKeptOn(page)).run.check.sessionId, sessionId)
+    assert.equal(await nextId(page), '4, finish the check. This payment has 2 tries left after this one.')
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('a check refused leaves its payment good for another: what the person can do, the next check opened on the same payment, and passed', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    await readAndPick(page)
+    const checkout = await payOnStripe(page, s.verifier)
+    await open('app.forest.foundation', page)
+    const first = await takeCheck(page, s.verifier, 'ivo', ['IMAGE_TOO_BLURRY'])
+    const refused = await runStep(page, 'id-finish', true)
+    assert.ok(refused.includes('ERROR VerifierSaid id_unclear: The verifier answered id_unclear.'), refused.join('\n'))
+    assert.ok(refused.includes('what you can do: start a new check: open one (3) and take it again; this payment has 2 tries left'), refused.join('\n'))
+    assert.equal(await nextId(page), '3, open the check and go to its page. This payment has 2 tries left.')
+    assert.ok(!('sessionId' in (await idKeptOn(page)).run.check), 'the refused check gone from what is kept')
+    assert.equal(s.verifier.hold(checkout), 'held', 'its price not taken')
+
+    const second = await takeCheck(page, s.verifier, 'ivo')
+    assert.notEqual(second, first, 'a new check')
+    assert.equal(await nextId(page), '4, finish the check. This payment has 1 try left after this one.')
+    const finished = await runStep(page, 'id-finish')
+    assert.equal(finished.filter((l) => l.startsWith('signature: ')).length, 2, finished.join('\n'))
+    assert.equal(s.verifier.hold(checkout), 'taken')
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('Cancel: a payment held is cancelled, its hold released, and the ID check forgotten; one never paid holds nothing and is forgotten too', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    await readAndPick(page)
+    const checkout = await payOnStripe(page, s.verifier)
+    await open('app.forest.foundation', page)
+    const cancelled = await runStep(page, 'id-cancel')
+    assert.match(lineOf(cancelled, 'cancel the payment took ')!, /ms$/)
+    assert.ok(cancelled.includes('cancelled: its hold at Stripe is released, and its price is not taken'), cancelled.join('\n'))
+    assert.ok(cancelled.includes('the ID check is forgotten on this device'), cancelled.join('\n'))
+    assert.equal(s.verifier.hold(checkout), 'cancelled')
+    assert.deepEqual(await idKeptOn(page), {})
+    assert.equal(await nextId(page), ID_NONE)
+
+    // Back from Stripe's page without paying.
+    await readAndPick(page)
+    await payOnStripe(page, s.verifier, false)
+    await open('app.forest.foundation', page)
+    const unpaid = await runStep(page, 'id-cancel')
+    assert.ok(unpaid.includes('nothing to cancel: this payment holds no money at Stripe (not_paid)'), unpaid.join('\n'))
+    assert.ok(unpaid.includes('the ID check is forgotten on this device'), unpaid.join('\n'))
+    assert.deepEqual(await idKeptOn(page), {})
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('anywhere but the app’s own page the ID check is not paid for: the verifier sends no one back there, and the page says why, keeping nothing', async () => {
+  const s = await services()
+  const d = await withPasskey('localhost')
+  const { page } = d
+  try {
+    await readAndPick(page)
+    const paid = await runStep(page, 'id-pay', true)
+    assert.ok(paid.some((l) => l.startsWith(`the verifier sends no one back to http://localhost:${port}: an ID check opens only from https://app.forest.foundation/test, since `)), paid.join('\n'))
+    assert.ok(paid.includes('nothing is kept'), paid.join('\n'))
+    assert.ok(paid.includes('what you can do: nothing more here: an ID check opens only from https://app.forest.foundation/test'), paid.join('\n'))
+    assert.deepEqual(await idKeptOn(page), {})
+    assert.equal(page.url(), at('localhost', '/test'), 'no Stripe page gone to')
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('nothing was written but by the first run and the ID check, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier and the host, all answered here, none refused by the CSP', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]
     const url = new URL(address)
     if (method !== 'GET') assert.ok(method === 'POST' && [VERIFIER, HOST].includes(url.origin), request)
-    assert.ok(url.port === String(port) || [HOST, VERIFIER, CHECK_PAGE].includes(url.origin), request)
+    assert.ok(url.port === String(port) || [HOST, VERIFIER, CHECK_PAGE, STRIPE_PAGE].includes(url.origin), request)
   }
   assert.ok(sent.some((r) => r.startsWith(`POST ${VERIFIER}/`)) && sent.some((r) => r.startsWith(`POST ${HOST}/`)), 'the first run wrote')
+  assert.ok(sent.some((r) => r === `POST ${VERIFIER}/id/payment`) && sent.some((r) => r.startsWith(`GET ${STRIPE_PAGE}/`)), 'the ID check paid')
   assert.deepEqual(refused, [])
 })

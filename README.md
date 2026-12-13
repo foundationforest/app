@@ -558,6 +558,20 @@ same signature and the same ticket. Once the check is finished, nothing in the b
 holds the face's numbers, the person's number at the verifier, the signature or the ticket in the
 clear (the browser test reads it).
 
+The test page's ID check keeps its own, under keys of its own (`test-page/id-kept.ts`):
+
+| Kept | From | Removed |
+|---|---|---|
+| The payment, `{ payment, salt }`, the way and the country picked, and the tries it has left | Before Stripe's page opens | When the ID check ends |
+| The check under way, its `sessionId`, beside the payment | When it opens | When a refusal ends that check, or the ID check ends |
+| What the check gave back, locked: the signatures with their facts lists, and the gift's ticket until it is redeemed | The finish, the moment it arrives | When the ID check ends |
+| The ID check's passkey, its id and kind | With the payment | When the ID check ends |
+
+The ID check ends when its signatures are kept in the Profiles folder, or when Cancel cancels its
+payment or finds nothing more to get from it. Once it is finished, nothing in the browser's storage
+holds the person's number, a signature, a fact or the ticket in the clear, but the way and the
+country the person picked, which its facts list repeats (the browser test reads it).
+
 The proofs page keeps nothing itself; the browser keeps the proofs' setup files, 49 MB, in its cache
 for up to a year, as long as it chooses to (The proofs page).
 
@@ -607,7 +621,7 @@ for up to a year, as long as it chooses to (The proofs page).
   start on it alone, since they take no start without credits.
 - **A finished check lives on the device alone until it is kept:** a page closed the moment its
   answer arrives, and not opened again within the hour, loses the facts list and the gift.
-- **The first run's finished check is locked to the seed, not to the page** (What a device keeps):
+- **A finished check is locked to the seed, not to the page** (What a device keeps):
   what reads the browser's storage cannot open it, but a script running in the page while the seed
   is held could, as it could use the seed.
 - **A gift asked of a verifier whose gift host is not the person's is spent:** the face gift comes
@@ -638,7 +652,8 @@ https://forest.foundation, and runs no script.
 
 The test page, `test/index.html`, at `/test`, is one bare page for a phone, and asks not to be
 indexed. Its first line says that Forest is being rebuilt and that this is a test page. It reads
-top to bottom in the order to do things: the passkey, then the first run, then other checks.
+top to bottom in the order to do things: the passkey, then the first run, then the ID check, then
+other checks.
 
 **The passkey** (`test-page/getting-in.ts`) has two buttons, in the words the real Start will use.
 "I already use Forest" asks for the passkeys this device used. Knowing none, or when those did not
@@ -692,7 +707,45 @@ opened elsewhere, under a passkey made for that page, would put the person's rea
 verifier's provider under that passkey's number, and the person's own passkey's check would then be
 refused as a face seen before.
 
-**Other checks**, below the first run, write to no host: the first of the 24 words, the keys for a
+**The ID check** takes one real ID check from the page, by hand, at the same verifier, paid at
+Stripe (`test-page/id-check.ts`). One button for each step, as the first run has:
+
+1. Read the verifier and show its texts for an ID check: what the check does, the line the person
+   ticks, and the right to cancel, a second line to tick; whether it is for sale, at what price and
+   for how many tries; that Stripe is in test mode, when it is, with Stripe's test card; and the
+   gift. Then the person picks the country of their document, from every country of ISO 3166-1
+   (`test-page/countries.ts`), and a way: photo, for any country, or strong, where the verifier
+   lists the country, with its government step. The document's type is not asked: the check's page
+   asks it.
+2. Once both lines are ticked and a country picked, pay on Stripe's own page, which sends the person
+   back here.
+3. Open the check, on the way and country picked, and go to its page.
+4. Back on the page, finish the check.
+5. Redeem the gift at https://host.forest.foundation, into the Profiles folder.
+6. Keep the signatures there, which ends the ID check.
+
+A last button, Cancel this ID check, cancels a payment whose price was not taken, which releases its
+hold at Stripe, and forgets the ID check on the device; a payment that holds nothing is forgotten
+too. A check that gave a new signature had its price taken: Cancel says so and keeps what it gave
+back.
+
+The payment and the choice are kept before Stripe's page opens, and the rest as the first run keeps
+its own (What a device keeps). Nothing kept is replaced: paying opens nothing while an ID check is
+kept. A line above the buttons says which step is next and how many tries the payment has left,
+counted on the device from the checks it opened: the verifier says none, and its own count wins.
+Every refusal shows its code and, under it, what the person can do (`test-page/id-refusals.ts`):
+try again; wait and ask again, `not_approved`; start a new check, after a refusal another try can
+pass, on the same payment while it has a try, else by cancelling and paying again; or nothing more,
+as when the verifier counts the person already on another seed. The way and the country go with the
+payment: a refusal that needs others says to cancel and pay again.
+
+The Profiles folder is the one the first run started: keeping before it is started is `NotStarted`,
+and the page says the first run's 5 starts it. An ID check opens only from
+https://app.forest.foundation/test, by the first run's rule: Stripe and the check's page send the
+person back to the page that sent them, the verifier takes no other origin (`bad_return_url`), and
+the page says why.
+
+**Other checks**, below the ID check, write to no host: the first of the 24 words, the keys for a
 label with each step timed, a signed profile entry and a locked entry built and checked in the page,
 and `GET /` of the hosts.
 
@@ -817,7 +870,8 @@ npm test                       # node:test: getting in, the hold, the keys, the 
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # host's client against the host on loopback, the first run
-                               # against the verifier and the host there, and each proof made
+                               # and the ID check against the verifier and the host there, with
+                               # the verifier's stand-in for Stripe, and each proof made
                                # and checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
