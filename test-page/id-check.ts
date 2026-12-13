@@ -103,7 +103,10 @@ export function idCheck({ current, withSeed }: Seeds): { shown(): void } {
   const picked = (): Choice | null => (!$('id-pick').hidden && country.value ? { way: way.value as Choice['way'], country: country.value } : null)
   /** The choice the next check opens on: the one picked under step 1, else the one kept. */
   const choiceFor = (r: IdRun): Choice => picked() ?? { way: r.way, country: r.country }
-  /** The tries `r` has left on `choice`: the payment's, or fewer where the verifier gives a country's strong way its own. */
+  /**
+   * The tries `r` has left on `choice`: the payment's, as the verifier said when a check last opened (before the first, as
+   * many as `GET /` says), or fewer where the verifier gives a country's strong way its own, which it does not count here.
+   */
   const triesOf = (r: IdRun, choice: Choice): Tries => {
     const own = choice.way === 'strong' ? read?.strong.ways.find((w) => w.country === choice.country)?.tries : undefined
     return { payment: r.left, way: own === undefined ? r.left : Math.min(r.left, Math.max(0, own - (r.strong[choice.country] ?? 0))) }
@@ -117,7 +120,7 @@ export function idCheck({ current, withSeed }: Seeds): { shown(): void } {
       else if (next === 'open') {
         const c = choiceFor(run)
         known = `This payment has ${tries(triesOf(run, c).way)} left for the ${c.way} way and ${c.country}.`
-      } else known = `This payment has ${tries(triesOf(run, run).way)} left after this one.`
+      } else known = `This payment has ${tries(run.left)} left after this one.`
     }
     $('id-next').textContent = `Next: ${idNext(known)}`
     for (const back of ['id-back', 'id-back-out']) $(back).hidden = next !== 'finish'
@@ -281,11 +284,10 @@ export function idCheck({ current, withSeed }: Seeds): { shown(): void } {
       const choice = choiceFor(r)
       const o = await offerFor(steps)
       try {
-        const { check, url } = await steps.time('open the check', () => openIdCheck(o, r.check, { ...choice, returnUrl: here() }))
+        const { check, url, triesLeft } = await steps.time('open the check', () => openIdCheck(o, r.check, { ...choice, returnUrl: here() }))
         const strong = choice.way === 'strong' ? { ...r.strong, [choice.country]: (r.strong[choice.country] ?? 0) + 1 } : r.strong
-        const opened = { ...r, ...choice, check, url, left: Math.max(0, r.left - 1), strong }
-        await keepRun(seed, opened, 'finish')
-        steps.say(`kept on this device, locked: the check, ${short(check.sessionId!)}, on the ${choice.way} way and ${choice.country}; this payment has ${tries(triesOf(opened, choice).way)} left after it`)
+        await keepRun(seed, { ...r, ...choice, check, url, left: triesLeft, strong }, 'finish')
+        steps.say(`kept on this device, locked: the check, ${short(check.sessionId!)}, on the ${choice.way} way and ${choice.country}; this payment has ${tries(triesLeft)} left after it`)
         steps.say(`going to its page at ${new URL(url).host}`)
         location.assign(url)
       } catch (err) {

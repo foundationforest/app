@@ -253,6 +253,7 @@ test('the ID path: paid, opened, finished with a face and an ID signature and it
   await assert.rejects(openIdCheck(offer, reloaded(paid.check), { way: 'photo', country: 'GBR' }), said('not_paid'))
   verifier.pay(paid.check.payment)
   const opened = await openIdCheck(offer, reloaded(paid.check), { way: 'photo', country: 'GBR' })
+  assert.equal(opened.triesLeft, offer.id.tries - 1, 'the tries the payment has left after it, as the verifier counts them')
   const check = reloaded(opened.check)
   verifier.id(check.sessionId!, 'grace')
   const done = await finishIdCheck(seed, offer, check)
@@ -294,10 +295,16 @@ test('the ID path: paid, opened, finished with a face and an ID signature and it
   await assert.rejects(openIdCheck(offer, other.check, { way: 'photo', country: 'GBR' }), (err) => err instanceof VerifierSaid && err.status === 402)
 })
 
-test('an answer the inside cannot use is refused as bad_answer: a missing field, a page that is not https, a signature that is not the person’s', async () => {
+test('an answer the inside cannot use is refused as bad_answer: a missing field, a page that is not https, tries left that are no whole number from zero up, a signature that is not the person’s', async () => {
   await assert.rejects(openFaceCheck(newSeed(), offer, {}, lying('/face/session', ({ sessionId: _, ...s }) => s)), said(BAD_ANSWER), 'no session')
   await assert.rejects(openFaceCheck(newSeed(), offer, {}, lying('/face/session', (s) => ({ ...s, url: 'http://verify.example/session' }))), said(BAD_ANSWER), 'not https')
   await assert.rejects(payIdCheck(newSeed(), offer, { returnUrl: RETURN_URL }, lying('/id/payment', ({ payment: _, ...s }) => s)), said(BAD_ANSWER), 'no payment')
+  for (const triesLeft of [undefined, -1, 1.5, '2']) {
+    const paid = await payIdCheck(newSeed(), offer, { returnUrl: RETURN_URL })
+    verifier.pay(paid.check.payment)
+    const answer = lying('/id/session', (s) => ({ ...s, triesLeft }))
+    await assert.rejects(openIdCheck(offer, paid.check, { way: 'photo', country: 'GBR' }, answer), said(BAD_ANSWER), `tries left of ${JSON.stringify(triesLeft)}`)
+  }
   const { seed, check } = await approved()
   await assert.rejects(finishFaceCheck(seed, offer, check, lying('/face/signature', ({ signature: _, ...s }) => s)), said(BAD_ANSWER), 'no signature')
 

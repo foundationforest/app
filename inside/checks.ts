@@ -293,9 +293,16 @@ export async function payIdCheck(seed: Uint8Array, offer: Offer, options: { retu
 /** How an ID check is taken: its way, the document's country (ISO 3166-1 alpha-3), and, when the person picks one, its type: `P`, `ID`, `DL` or `RP`. */
 export type IdHow = { way: 'photo' | 'strong'; country: string; documentType?: string; returnUrl?: string }
 
-/** An ID check's session opened with its payment: the page the person goes to, and the check to keep, its session added. A payment opens up to the tries `GET /` says. */
-export async function openIdCheck(offer: Offer, check: IdCheck, how: IdHow, reach: Reach = {}): Promise<{ check: IdCheck; url: string }> {
-  return ask(offer.address, '/id/session', { payment: check.payment, ...how }, reach, (said) => ({ check: { ...check, sessionId: text(said, 'sessionId') }, url: page(said) }))
+/**
+ * An ID check's session opened with its payment: the page the person goes to, the check to keep, its session added, and
+ * the tries the payment has left after it, as the verifier counts them, a whole number from zero up (`bad_answer` else).
+ * A payment opens up to the tries `GET /` says.
+ */
+export async function openIdCheck(offer: Offer, check: IdCheck, how: IdHow, reach: Reach = {}): Promise<{ check: IdCheck; url: string; triesLeft: number }> {
+  return ask(offer.address, '/id/session', { payment: check.payment, ...how }, reach, (said) => {
+    if (!isCount(said.triesLeft)) throw new Wrong('tries left that are no whole number from zero up')
+    return { check: { ...check, sessionId: text(said, 'sessionId') }, url: page(said), triesLeft: said.triesLeft }
+  })
 }
 
 /**

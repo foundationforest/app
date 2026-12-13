@@ -12,7 +12,8 @@ import type { IdCheck, Known } from '../inside/index.ts'
 /**
  * The check under way, kept locked: the payment, its gift's salt and, once a check opens, its
  * session and its page; the way and country it was last opened on, or picked before paying; and the
- * tries the payment has left, and the strong ones it used, by country.
+ * tries the payment has left, as the verifier said when a check last opened, or before the first as many as it sells, and
+ * the strong ones it used, by country.
  */
 export type IdRun = { check: IdCheck; url?: string; way: 'photo' | 'strong'; country: string; left: number; strong: Record<string, number> }
 

@@ -309,7 +309,7 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   | Open a face check | `openFaceCheck`: the page to go to | `{ sessionId, salt }` |
   | Finish it | `finishFaceCheck`: the face signature, with its facts list, and the gift | what it gave back, locked, on the device, the moment it arrives |
   | Pay for an ID check | `payIdCheck`: Stripe's own page, which sends the person back to the `returnUrl` given | `{ payment, salt }`, before the page opens: the payment comes back nowhere else |
-  | Open it | `openIdCheck`: the way, the document's country and, when the person picks one, its type | `{ payment, salt, sessionId }` |
+  | Open it | `openIdCheck`: the way, the document's country and, when the person picks one, its type; it gives back the check's page and the tries the payment has left after it, a whole number from zero up, else `bad_answer` | `{ payment, salt, sessionId }` |
   | Finish it | `finishIdCheck`: each signature, with its list, or null, and the gift | what it gave back, locked, on the device, the moment it arrives |
   | Cancel it | `cancelIdCheck`, until its price is taken | nothing |
 
@@ -954,9 +954,11 @@ The payment and the choice are kept, locked, before Stripe's page opens (What a 
 the address the person comes back to loses what Stripe's page or the check's page added to it.
 Nothing kept is replaced: paying is refused while an ID check is kept. A line above the buttons
 says which step is next and, once a step has asked for the passkey, how many tries are left: the
-payment's, or fewer where the verifier gives a country's strong way its own, counted on the device
-from the checks it opened: the verifier says none, and its own count wins. All the section's buttons
-are off while one of its steps runs. Every refusal shows its code and, under it, what the person can
+payment's, as the verifier counted them when a check last opened, or before the first as many as the
+ID check is sold for; and, where the line names a way and a country the verifier gives tries of their
+own, fewer if those are fewer, counted on the device from the strong checks it opened, since the
+verifier's count is the payment's alone. All the section's buttons are off while one of its steps
+runs. Every refusal shows its code and, under it, what the person can
 do (`test-page/id-refusals.ts`): try again; wait and ask again, `not_approved`; start a new check,
 after a refusal another try can pass, on the same payment while it has a try, on another way or
 country once the picked way has none, else by cancelling and paying again; or nothing more, as when
