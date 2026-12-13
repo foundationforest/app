@@ -8,7 +8,9 @@
 // must be made: the folder is read first, then the signatures; where each key has a proof naming
 // this profile's id, the call stops there, with no worker and no setup. Otherwise the proofs there
 // are checked on one thread, and the missing ones made on the threads the rule gives (threads.ts),
-// from the setup fetched through the caller's reach and handed to the worker, and kept in one write.
+// from the setup fetched through the caller's reach and handed to the worker, and kept in one write,
+// paid as every write with the app's key is (writePaid): funded from the stock where a host refuses
+// it for lack of credits.
 // Runs take turns, and in a browser check and prove in a worker of the inside's own (proving.ts). A
 // call made while another runs waits for it, then finds what it kept.
 //
@@ -21,7 +23,9 @@ import { mainKey, profileId } from '@foundationforest/keys'
 import type { VerifierSignature } from '@foundationforest/verifiers'
 
 import { type Offer, keptSignatures } from './checks.ts'
-import { NotStarted, appWriter, writeEntries } from './folders.ts'
+import type { Keeper } from './credits.ts'
+import { NotStarted, appWriter } from './folders.ts'
+import { writePaid } from './funding.ts'
 import { inTurn, withProver } from './proving.ts'
 import { type Failed, NotAnswered, type Read, readFolderAt } from './read.ts'
 import type { Reach, Sent } from './send.ts'
@@ -46,8 +50,8 @@ export type Proving = {
   profiles: readonly string[]
 }
 
-/** What a call made: the verifier keys whose proofs it made and kept, those whose proofs it left, the threads it proved on (0 where it made none), what the hosts made of the write, and the hosts it could not read before. */
-export type Made = { made: string[]; left: string[]; threads: number; sent: Sent | null; unread: Failed[] }
+/** What a call made: the verifier keys whose proofs it made and kept, those whose proofs it left, the threads it proved on (0 where it made none), what the hosts made of the write, the hosts it could not read before, and the millionths funded at each host for the write, none where it was not funded. */
+export type Made = { made: string[]; left: string[]; threads: number; sent: Sent | null; unread: Failed[]; funded: { [host: string]: number } }
 
 /**
  * A verifier key a reader trusts, the name the reader knows its verifier by, and, a setting beside
@@ -107,9 +111,10 @@ async function signaturesByKey(seed: Uint8Array, profiles: readonly string[], re
  * is left when it names this profile's id and, of the version this app makes, still checks; one of a
  * version this app does not know, which a newer app made, when it names this profile's id. Any other
  * is replaced. The folder must be started (NotStarted) and not closed (Closed), and its profile entry
- * must state `label`.
+ * must state `label`. The write is paid as every write with the app's key is (writePaid): tried
+ * first, and funded from the stock `keeper` keeps only where a host refuses it for lack of credits.
  */
-export function makeVerificationProofs(seed: Uint8Array, label: string, hosts: readonly string[], proving: Proving, reach: Reach = {}): Promise<Made> {
+export function makeVerificationProofs(seed: Uint8Array, keeper: Keeper, label: string, hosts: readonly string[], proving: Proving, reach: Reach = {}): Promise<Made> {
   if (label === '') return Promise.reject(new Error('The Profiles folder has no profile id, so no verification proof.'))
   return inTurn(async () => {
     const main = await mainKey(seed, label)
@@ -125,7 +130,7 @@ export function makeVerificationProofs(seed: Uint8Array, label: string, hosts: r
     const ours = (key: string) => (there.get(key)?.body as { profileId?: unknown } | undefined)?.profileId === id
     const missing = [...signatures.keys()].filter((key) => !ours(key))
     const left = [...signatures.keys()].filter(ours)
-    const none: Made = { made: [], left, threads: 0, sent: null, unread: [] }
+    const none: Made = { made: [], left, threads: 0, sent: null, unread: [], funded: {} }
     if (!missing.length) return none
 
     // Something is to be made: the proofs there of this app's version are checked, on one thread.
@@ -152,8 +157,8 @@ export function makeVerificationProofs(seed: Uint8Array, label: string, hosts: r
         return proofs
       }),
     )
-    const written = await writeEntries(main, made, hosts, reach)
-    return { made: made.map((m) => m.path.slice(VERIFICATION.length + 1)), left, threads, sent: written.sent, unread: written.unread }
+    const written = await writePaid(seed, keeper, label, made, [], hosts, reach)
+    return { made: made.map((m) => m.path.slice(VERIFICATION.length + 1)), left, threads, sent: written.sent, unread: written.unread, funded: written.funded }
   })
 }
 

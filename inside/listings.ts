@@ -82,7 +82,7 @@ export async function writeListing(seed: Uint8Array, keeper: Keeper, label: stri
   if (why) throw new ListingRefused(why)
   const unnamed = unnamedFile(label, body, names)
   if (unnamed) throw new ListingRefused(`no photo names the file ${unnamed}`)
-  return writePaid(seed, keeper, label, { path, body, ...(files.length && { files }) }, names, hosts, reach)
+  return writePaid(seed, keeper, label, [{ path, body, ...(files.length && { files }) }], names, hosts, reach)
 }
 
 /** The first file given that no photo field of `body` names, by its SHA-256, or undefined. */
@@ -100,7 +100,7 @@ export async function removeListing(seed: Uint8Array, keeper: Keeper, label: str
   const path = pathOf(id)
   const wrong = placeWrong(label)
   if (wrong) throw new ListingRefused(wrong)
-  return writePaid(seed, keeper, label, { path, body: null }, [], hosts, reach)
+  return writePaid(seed, keeper, label, [{ path, body: null }], [], hosts, reach)
 }
 
 /** A listing read from its folder: its id, its body, the files it names, its time, and why it does not fit its market, or null when it does. */

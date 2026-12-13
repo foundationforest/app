@@ -7,7 +7,14 @@ import assert from 'node:assert/strict'
 import { type Entry, checkProfileBody, checkProfileSignature, checkUpdate, endKey, folderIdOf, isDelete, keysOf, mergeProfiles, profileEntry, readEntry, splitEntries } from '@foundationforest/hosts'
 import { type MainKey, mainKey, newSeed } from '@foundationforest/keys'
 
-import type { Reach } from '../inside/index.ts'
+import { type Keeper, type Reach, takingTurns } from '../inside/index.ts'
+
+/** A keeper in memory, as a page's storage is, each change in its turn. */
+export function memoryKeeper(): Keeper {
+  let text: string | null = null
+  const turn = takingTurns()
+  return { update: (change) => turn(async () => void (text = (await change(text)) ?? text)) }
+}
 
 /** The requests one reach sent, in order. */
 export type Log = Array<{ host: string; path: string; method: string; body?: Uint8Array }>

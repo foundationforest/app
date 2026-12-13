@@ -1777,6 +1777,7 @@ test('a verified profile: refused while its folder is not started, then its proo
     assert.equal(lineOf(made, 'on '), `${threads} thread${threads === 1 ? '' : 's'}`)
     assert.equal(lineOf(made, 'left: '), 'none')
     assert.equal(lineOf(made, 'taken by: '), HOST)
+    assert.equal(lineOf(made, 'funded with: '), 'nothing', 'the folder holds credits: nothing funded')
     assert.equal(workers.filter((u) => /\/assets\/prover-worker-[\w-]+\.js$/.test(new URL(u).pathname)).length, 1, workers.join('\n'))
     assert.equal(workers.filter((u) => u.startsWith('blob:')).length, threads === 1 ? 0 : threads, 'snarkjs’s threads, started from the inside’s worker')
     const setups = sent.slice(requested).filter((r) => new URL(r.slice(r.indexOf(' ') + 1)).pathname.startsWith('/setups/'))

@@ -141,7 +141,7 @@ async function person(signed?: { key: { name: string; key: VerifierKey }; list: 
 /** `p`'s People folder showing a verification proof, made from the signature kept in their Profiles folder. */
 async function makeProofs(p: Person): Promise<void> {
   await hosts.gift(p.folder, 1, [host])
-  assert.equal((await makeVerificationProofs(p.seed, PEOPLE, [host], proving('verification'))).made.length, 1)
+  assert.equal((await makeVerificationProofs(p.seed, p.keeper, PEOPLE, [host], proving('verification'))).made.length, 1)
 }
 
 /** The conversations of `p`'s People profile, as readConversations gives them. */

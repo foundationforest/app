@@ -37,12 +37,14 @@ import {
   readVerificationProofs,
   readVerifier,
   redeemGift,
+  refillStock,
   startFolder,
+  stockAt,
   writeEntries,
 } from '../inside/index.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from './verifier.ts'
-import { type Log, checkEverySent, entriesSent, newMain, reachOf } from './world.ts'
+import { type Log, checkEverySent, entriesSent, memoryKeeper, newMain, reachOf } from './world.ts'
 
 // The package's own steps, which its index does not export, by path: to make a proof no app would,
 // with one person's secret for another's folder.
@@ -154,7 +156,7 @@ test('a profile’s proofs are made, one for each verifier key the person holds 
   adaFolder = await started(ada)
   const mark = markOf()
   const { reach, sent } = reachOf()
-  const made = await makeVerificationProofs(ada, LABEL, [host], proving(mark), reach)
+  const made = await makeVerificationProofs(ada, memoryKeeper(), LABEL, [host], proving(mark), reach)
   assert.deepEqual(sorted(made.made), sorted([offer.face.key, OTHER.key]))
   assert.deepEqual(made.left, [])
   assert.equal(made.threads, provingThreads(false).threads, 'the rule’s count for this machine')
@@ -198,7 +200,7 @@ test('two calls at once make one run, whichever goes first, and a call after the
     served.length = 0
     const both = reachOf()
     const shared = markOf()
-    const calls = await Promise.all([0, 1].map(() => makeVerificationProofs(dee, label, [host], proving(shared), both.reach)))
+    const calls = await Promise.all([0, 1].map(() => makeVerificationProofs(dee, memoryKeeper(), label, [host], proving(shared), both.reach)))
     const [maker, finder] = [...calls].sort((a, b) => b.made.length - a.made.length)
     assert.deepEqual(sorted(maker!.made), keys, label)
     assert.deepEqual(finder!.made, [], `${label}: nothing made twice`)
@@ -223,8 +225,8 @@ test('two calls at once make one run, whichever goes first, and a call after the
   served.length = 0
   const mark = markOf()
   const { reach, sent } = reachOf()
-  const again = await makeVerificationProofs(dee, LABEL, [host], proving(mark), reach)
-  assert.deepEqual(again, { made: [], left: again.left, threads: 0, sent: null, unread: [] })
+  const again = await makeVerificationProofs(dee, memoryKeeper(), LABEL, [host], proving(mark), reach)
+  assert.deepEqual(again, { made: [], left: again.left, threads: 0, sent: null, unread: [], funded: {} })
   assert.deepEqual(sorted(again.left), keys)
   assert.equal(sent.filter((r) => r.path === '/v1/entries').length, 0)
   assert.deepEqual(served, [])
@@ -242,7 +244,7 @@ test('a proof copied from another folder does not check there, and a call there 
   assert.deepEqual(read.proofs, [{ path: ours, key: offer.face.key, checks: false, trusted: 'the Forest verifier' }], 'made for another folder, it checks in no other')
 
   const mark = markOf(true)
-  const made = await makeVerificationProofs(bea, LABEL, [host], proving(mark), reachOf().reach)
+  const made = await makeVerificationProofs(bea, memoryKeeper(), LABEL, [host], proving(mark), reachOf().reach)
   assert.deepEqual(sorted(made.made), sorted([offer.face.key, OTHER.key]), 'the copy, which names another profile id, replaced')
   assert.equal(made.threads, 1)
   assert.deepEqual(mark.sets, [], 'a run on one thread never touches it: one thread from then on')
@@ -265,7 +267,7 @@ test('a proof is left only when it is the profile’s own: one made with another
     { path: atKey(OTHER.key), body: forged },
     { path: atKey(offer.face.key), body: newer(await profileId(dan, LABEL)) },
   ])
-  const made = await makeVerificationProofs(cara, LABEL, [host], proving(markOf()), reachOf().reach)
+  const made = await makeVerificationProofs(cara, memoryKeeper(), LABEL, [host], proving(markOf()), reachOf().reach)
   assert.deepEqual(sorted(made.made), sorted([offer.face.key, OTHER.key]))
   assert.deepEqual(made.left, [])
   const read = await readVerificationProofs(caraFolder, [host], trustedOf(true), reachOf().reach)
@@ -274,7 +276,7 @@ test('a proof is left only when it is the profile’s own: one made with another
   // A newer app's proof of hers: left, unread, and the call stops there.
   served.length = 0
   await written(cara, [{ path: atKey(offer.face.key), body: newer(id) }])
-  const again = await makeVerificationProofs(cara, LABEL, [host], proving(markOf()), reachOf().reach)
+  const again = await makeVerificationProofs(cara, memoryKeeper(), LABEL, [host], proving(markOf()), reachOf().reach)
   assert.deepEqual(again.made, [])
   assert.deepEqual(sorted(again.left), sorted([offer.face.key, OTHER.key]))
   assert.deepEqual(served, [])
@@ -295,8 +297,8 @@ test('a reader asks only the hosts it names, and gives back those a copy names t
 test('a profile whose folder is not started is refused, NotStarted, before any setup is fetched or the mark set; one with no signature to prove from makes nothing', async () => {
   served.length = 0
   const mark = markOf()
-  await assert.rejects(makeVerificationProofs(ada, 'test/not-started', [host], proving(mark), reachOf().reach), NotStarted)
-  await assert.rejects(makeVerificationProofs(ada, '', [host], proving(mark), reachOf().reach), /no profile id/, 'the Profiles folder shows no proof')
+  await assert.rejects(makeVerificationProofs(ada, memoryKeeper(), 'test/not-started', [host], proving(mark), reachOf().reach), NotStarted)
+  await assert.rejects(makeVerificationProofs(ada, memoryKeeper(), '', [host], proving(mark), reachOf().reach), /no profile id/, 'the Profiles folder shows no proof')
   assert.deepEqual(served, [])
   assert.deepEqual(mark.sets, [])
 
@@ -306,7 +308,26 @@ test('a profile whose folder is not started is refused, NotStarted, before any s
   await hosts.gift(folderIdOf(main.publicKey), 10, [host])
   await startFolder(main, '', { hosts: [host] }, reachOf().reach)
   await started(seed)
-  const none = await makeVerificationProofs(seed, LABEL, [host], proving(mark), reachOf().reach)
-  assert.deepEqual(none, { made: [], left: [], threads: 0, sent: null, unread: [] })
+  const none = await makeVerificationProofs(seed, memoryKeeper(), LABEL, [host], proving(mark), reachOf().reach)
+  assert.deepEqual(none, { made: [], left: [], threads: 0, sent: null, unread: [], funded: {} })
   assert.deepEqual(served, [])
+})
+
+test('a profile with an empty balance gets its proofs funded from the stock and written, as every write with the app’s key is paid', async () => {
+  const gus = await person('gus')
+  await hosts.gift(folderIdOf((await newMain('', gus)).publicKey), 10, [host])
+  const keeper = memoryKeeper()
+  await refillStock(gus, keeper, host)
+  const stocked = (await stockAt(gus, keeper, host)).pieces
+  const folder = await started(gus)
+  hosts.empty(folder)
+
+  const { reach, sent } = reachOf()
+  const made = await makeVerificationProofs(gus, keeper, LABEL, [host], proving(markOf()), reach)
+  assert.deepEqual(sorted(made.made), sorted([offer.face.key, OTHER.key]))
+  assert.equal(proofWrites(sent).length, 2, 'refused for lack of credits, funded, then sent again')
+  assert.ok((made.funded[host] ?? 0) > 0, 'funded at the host')
+  assert.ok(stocked - (await stockAt(gus, keeper, host)).pieces >= 1, 'with pieces from the stock')
+  const read = await readVerificationProofs(folder, [host], trustedOf(true), reachOf().reach)
+  assert.deepEqual([read.proofs.length, read.proofs.every((p) => p.checks)], [2, true], 'both kept, and each checks')
 })
