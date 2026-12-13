@@ -22,9 +22,9 @@ export type MessageBody = {
 }
 
 /** What a screen shows: the text, the place, and the listing, by where it is, not read yet. */
-export type Shown = Pick<MessageBody, 'text' | 'place' | 'listing'>
+export type BodyShown = Pick<MessageBody, 'text' | 'place' | 'listing'>
 /** What only the functions that check and act on them take, exactly as sent: never for a screen. */
-export type Unchecked = Pick<MessageBody, 'connect' | 'handshake' | 'factsProof' | 'verificationProof'>
+export type BodyUnchecked = Pick<MessageBody, 'connect' | 'handshake' | 'factsProof' | 'verificationProof'>
 
 const SHOWN = ['text', 'place', 'listing']
 const UNCHECKED = ['connect', 'handshake', 'factsProof', 'verificationProof']
@@ -74,7 +74,7 @@ export function bodyToSend(body: MessageBody): Json {
  * rest, fields this app does not know or that do not fit, for a notice that a newer app may show
  * more, never as the writer's words.
  */
-export function readBody(body: Json): { shown: Shown; unchecked: Unchecked; skipped: string[] } {
+export function readBody(body: Json): { shown: BodyShown; unchecked: BodyUnchecked; skipped: string[] } {
   const shown: { [name: string]: unknown } = {}
   const unchecked: { [name: string]: unknown } = {}
   const skipped: string[] = []
@@ -83,5 +83,5 @@ export function readBody(body: Json): { shown: Shown; unchecked: Unchecked; skip
     if (part && wrongIn({ [name]: value }) === null) part[name] = value
     else skipped.push(name)
   }
-  return { shown: shown as Shown, unchecked: unchecked as Unchecked, skipped }
+  return { shown: shown as BodyShown, unchecked: unchecked as BodyUnchecked, skipped }
 }

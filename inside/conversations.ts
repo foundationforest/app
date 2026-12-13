@@ -42,7 +42,7 @@ import { type Entry, type ListedKey, type Right, type WriteOutcome, type Writer,
 import { newKey } from '@foundationforest/keys'
 
 import * as credits from '../host/client.ts'
-import { type MessageBody, type Shown, type Unchecked, bodyToSend, readBody } from './bodies.ts'
+import { type BodyShown, type BodyUnchecked, type MessageBody, bodyToSend, readBody } from './bodies.ts'
 import { NotStarted, NotTaken } from './folders.ts'
 import { NeedsPieces, type Pieces, enough, withPiece } from './pieces.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
@@ -77,9 +77,9 @@ export type Message = {
   folder: string
   key: string
   /** What a screen shows of its body: its text, place and listing, each that fits the format; a listing by where it is, not read yet. */
-  shown: Shown
+  shown: BodyShown
   /** Its connect, handshake and proofs, each that fits the format, exactly as sent: for the functions that check them, never for a screen. */
-  unchecked: Unchecked
+  unchecked: BodyUnchecked
   /** The names of its body's other fields, ones this app does not know or that do not fit: for a notice that a newer app may show more, never as the writer's words. */
   skipped: string[]
   /** The writer's profile entry it was checked against, for the caller to keep. */

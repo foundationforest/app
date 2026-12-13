@@ -73,10 +73,13 @@ export async function startHosts(count: number, sponsors: readonly string[] = []
     urls.push(await host.listen())
     hosts.push(host)
   }
+  // A gift goes where the host listens, its ticket made for the origin it is named by: a stand-in for
+  // a real host's origin is reached on loopback, never at that origin.
   const gift = async (folder: string, credits = 10, at: readonly string[] = hosts.map((h) => h.origin)) => {
     for (const origin of at) {
       const salt = client.newSalt()
-      await client.redeemGift(origin, folder, salt, sponsor.ticket(origin, await client.giftReference(folder, salt), credits))
+      const url = urls[hosts.findIndex((h) => h.origin === origin)] ?? origin
+      await client.redeemGift(url, folder, salt, sponsor.ticket(origin, await client.giftReference(folder, salt), credits))
     }
   }
   // At each host, a folder that buys pieces there: given credits, then its first profile entry,
