@@ -298,20 +298,24 @@ test('the subject is the other member of the conversation read now: one conversa
   assert.equal(writes(sent).length, before)
 })
 
-test('a read of their proofs that failed is not "no proof": nothing is written, and the refusal says so', async () => {
+test('a read of their proofs that failed is not "no proof": where one host of two, or both, do not answer for them, nothing is written, and the refusal says so', async () => {
   const { reach, sent } = reachOf()
-  const student = await profile(STUDENT)
-  const tutor = await profile(TUTOR)
+  const student = await profile(STUDENT, newSeed(), [h1, h2])
+  const tutor = await profile(TUTOR, newSeed(), [h1, h2])
   const conversation = await deal(student, tutor, reach)
-  // The conversation and the tutor's entry read; the tutor's proofs, asked for by path, do not.
-  const proofsDown: Reach = {
+  // The conversation and the tutor's entry read; the tutor's proofs, asked for by path, not at the hosts in `down`.
+  const proofsDown = (down: readonly string[]): Reach => ({
     fetch: (input, init) => {
+      const url = input instanceof Request ? input.url : String(input)
       const body = typeof init?.body === 'string' ? init.body : ''
-      return body.includes(folderOf(tutor)) && body.includes(`"${VERIFICATION}"`) ? Promise.reject(new TypeError('the proofs do not answer')) : reach.fetch!(input, init)
+      const proofs = body.includes(folderOf(tutor)) && body.includes(`"${VERIFICATION}"`)
+      return proofs && down.some((h) => url.startsWith(`${h}/`)) ? Promise.reject(new TypeError('the proofs do not answer')) : reach.fetch!(input, init)
     },
-  }
+  })
   const before = writes(sent).length
-  await assert.rejects(writeReview(student.w, conversation, { score: '9' }, proofsDown), refused('their folder could not be read now, so whether a proof names them is not known'))
+  const why = 'their folder could not be read now, so whether a proof names them is not known'
+  await assert.rejects(writeReview(student.w, conversation, { score: '9' }, proofsDown([h2])), refused(why))
+  await assert.rejects(writeReport(student.w, conversation, {}, proofsDown([h1, h2])), refused(why))
   assert.equal(writes(sent).length, before)
   assert.ok(sent.some((r) => r.path === '/v1/folder'), 'the conversation was read: only the proofs failed')
 })
