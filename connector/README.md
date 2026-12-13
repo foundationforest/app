@@ -122,8 +122,9 @@ instructions, and all four hints set:
 | `read_conversation` | One conversation's latest 50 messages, each `new` where not read before; how many came `earlier`, and how many are `hidden` | yes | no | yes | no |
 | `send_message` | Text written in a conversation the profile is already in, as that profile, paid from its own credits | no | no | no | yes |
 
-`check_messages` moves its place in the row (What it has seen), so it is not idempotent; it is read
-only, as it changes nothing at any host or that the person sees. `send_message` is open world: what
+`check_messages` is read only, as it changes nothing at a host and nothing the person sees, though
+it moves its place in the row (What it has seen); it is not idempotent, since a second call answers
+differently. `send_message` is open world: what
 it writes, someone else reads.
 
 - **Names.** The AI names a profile by its label, and a conversation by a short name the connector
@@ -247,6 +248,8 @@ no token, a row no call used for 90 days, and every request past its time.
 - **No wiping of memory:** an opened row's keys stay in memory until the runtime reuses it.
 - **Pieces left in a row go with it** when the connection ends. A buy is 3 pieces, 0.15 credits at
   ours, so little sits there.
+- **A buy comes right beside the spend it pays for:** the host can tie the profile to the
+  conversation by their timing, as it already can from the traffic.
 - **Two sends at once, both short of credits at one host, may each buy:** each finds no piece kept.
   What the second did not need stays in the row for the next.
 - **A short name is found by listing the profile's knocks from the start,** at each
@@ -278,11 +281,6 @@ No delay is added for any of these.
 - **The connector reads every shared profile's knocks and conversations from its one address,** at
   each `check_messages`, and the other member's proofs. A host sees which conversations each
   connection reads, and when.
-- **A buy comes just before its piece is spent into a conversation,** from the connector's address,
-  with no delay: the host can link the profile's folder, which bought, to the conversation, by their
-  timing. The app's stock waits a random time before it buys again, which breaks that link; the
-  connector does not yet.
-
 ## How we run it
 
 Node 24, after `./standard.sh` and `npm ci` at the repo's root:
