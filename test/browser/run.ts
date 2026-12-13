@@ -115,11 +115,18 @@
 //    made again, nothing, with no worker started; read by its folder id in another browser, with no
 //    passkey, and checked by the verifier's face key, a key the page trusts. With the mark found set,
 //    another profile's proof made on one thread, and the mark stays.
-// Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's
-// and the verified profile's to the verifier and the host, nothing leaves this machine, and the CSP
-// refuses nothing, in the workers either; the client's own context, 12, posts to the test host on
-// loopback alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy
-// the environment may name.
+// 25. People, two people each on a device of their own: each through the first run, the stock
+//    bought, People started from it; one asks the other by their People folder id, with words and no
+//    name, as a face signature holds none, no proof made, and a write then writes nothing; the other
+//    sees the ask, its words with no mark, answers in the same conversation, and writes theirs,
+//    naming the first by their folder, once; the first writes theirs, and each holds one about the
+//    other; the first removes theirs, a delete, the other told nothing, and the first's old ask
+//    writes nothing back.
+// Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's,
+// the verified profile's, the listings' and People's to the verifier and the host, nothing leaves
+// this machine, and the CSP refuses nothing, in the workers either; the client's own context, 12,
+// posts to the test host on loopback alone, and 7b's browser reaches loopback alone. Chromium is
+// started without the proxy the environment may name.
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -144,7 +151,7 @@ import { type Connector, createConnector } from '../../connector/server.ts'
 import { keysOf, signRequest } from '../../connector/tokens.ts'
 import * as client from '../../host/client.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
-import { type VerifierSignature, deleteFace, fileOf, finishIdCheck, listingFields, openIdCheck, payIdCheck, readVerifier, startFolder, writeStarted } from '../../inside/index.ts'
+import { type VerifierSignature, connectionPath, deleteFace, fileOf, finishIdCheck, listingFields, openIdCheck, payIdCheck, readVerifier, startFolder, writeStarted } from '../../inside/index.ts'
 import { CONNECTORS } from '../../test-page/connectors.ts'
 import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { type Stripe, startHosts, startStripe } from '../host.ts'
@@ -386,7 +393,7 @@ test("the test page at app.forest.foundation, on a device with none: the line sa
   const about = await open('app.forest.foundation')
   assert.equal(await device.page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
   for (const line of ['relying party: app.forest.foundation', 'a new passkey is named: Forest', 'passkeys work here: true', 'passkeys this device knows: 0']) assert.ok(about.includes(line), `${line}\n${about.join('\n')}`)
-  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'ID check', 'Credits', 'A verified profile', 'Listings', 'Other checks'], 'the order to do things')
+  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'ID check', 'Credits', 'A verified profile', 'Listings', 'People', 'Other checks'], 'the order to do things')
   assert.deepEqual(await stood(), [NONE, ''])
 
   const none = await press('in-use', 'passkey')
@@ -1768,7 +1775,89 @@ test('a verified profile: refused while its folder is not started, then its proo
   }
 })
 
-test('nothing was written but by the first run, its credits, the ID check, the verified profile and the listings, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier and the host, all answered here, none refused by the CSP', () => {
+test('People, two people each on a device of their own: each starts People; one asks the other by their People folder id, which writes no connection; the other sees the ask, its words with no mark, and answers; each writes theirs, naming the other by their folder; one removes theirs, and the other is told nothing', async () => {
+  const s = await services()
+  const ada = await withPasskey('app.forest.foundation')
+  const bea = await withPasskey('app.forest.foundation')
+  try {
+    // Each: the first run through, its face signature kept in the Profiles folder; the stock bought; People started from it.
+    const started: string[] = []
+    for (const [d, person] of [[ada, 'ada'], [bea, 'bea']] as const) {
+      await readAndTick(d.page)
+      const sessionId = await openCheck(d.page)
+      s.verifier.face(sessionId, person)
+      await open('app.forest.foundation', d.page, `/test?verificationSessionId=${sessionId}&status=Approved`)
+      for (const step of ['run-finish', 'run-redeem', 'run-start', 'run-keep']) await runStep(d.page, step)
+      await runStep(d.page, 'credits-stock')
+      const start = await runStep(d.page, 'people-start')
+      assert.notEqual(lineOf(start, 'funded with: '), 'nothing', 'its host asked: funded from the stock')
+      started.push(lineOf(start, 'your People folder id: ')!)
+      assert.equal(lineOf(await runStep(d.page, 'people-start'), 'funded with: '), 'nothing', 'started before: given back')
+    }
+    const [adaFolder, beaFolder] = started as [string, string]
+
+    // Ada asks Bea, with words: a face signature holds no name, so the ask carries none, and no proof is made.
+    const workers: string[] = []
+    ada.page.on('worker', (worker) => void workers.push(worker.url()))
+    await ada.page.fill('#people-folder', beaFolder)
+    await ada.page.fill('#people-text', 'Hello Bea, it is Ada')
+    const asked = await runStep(ada.page, 'people-ask')
+    assert.match(lineOf(asked, 'asked: ')!, /^message \d+, in a new conversation$/)
+    assert.equal(lineOf(asked, 'your name shown: '), 'none: no signature kept in your Profiles folder holds a name')
+    assert.deepEqual(workers, [], 'no proof made')
+    // A write is an entry sent; the host's reads are signed POSTs too (/v1/folder, /v1/conversation, /v1/knocks/list).
+    const entriesSent = () => sent.filter((r) => r === `POST ${HOST}/v1/entries`).length
+    let writes = entriesSent()
+    const early = await runStep(ada.page, 'people-write')
+    assert.deepEqual([lineOf(early, 'where you stood: '), early.includes('not written: it is written once both have asked')], ['I asked', true], early.join('\n'))
+    assert.equal(entriesSent(), writes, 'one side asking writes nothing')
+
+    // Bea sees it: Ada's words, with no mark.
+    const seen = await runStep(bea.page, 'people-asks')
+    assert.equal(lineOf(seen, `${adaFolder}: `), 'they asked')
+    assert.equal(lineOf(seen, '  their words: '), 'Hello Bea, it is Ada')
+    assert.equal(lineOf(seen, '  their name: '), 'none that holds: their words stand with no mark')
+    assert.equal(lineOf(seen, '  they hold one about you: '), 'no')
+
+    // Bea answers, in the same conversation, and writes hers: Ada's folder shows no verification proof, so it names her by her folder.
+    await bea.page.fill('#people-folder', adaFolder)
+    assert.match(lineOf(await runStep(bea.page, 'people-ask'), 'asked: ')!, /^message \d+, in the conversation read$/)
+    const beaWrote = await runStep(bea.page, 'people-write')
+    assert.deepEqual(
+      ['where you stood: ', 'written at: ', 'naming them by: '].map((l) => lineOf(beaWrote, l)),
+      ['both asked', connectionPath(adaFolder), 'their folder'],
+      beaWrote.join('\n'),
+    )
+    writes = entriesSent()
+    const again = await runStep(bea.page, 'people-write')
+    assert.deepEqual([lineOf(again, 'where you stood: '), lineOf(again, 'written at: '), lineOf(again, 'funded with: ')], ['connected', `${connectionPath(adaFolder)}, as every host held it already`, 'nothing'])
+    assert.equal(entriesSent(), writes, 'written once')
+
+    // Ada writes hers: each holds one about the other.
+    assert.equal(lineOf(await runStep(ada.page, 'people-write'), 'written at: '), connectionPath(beaFolder))
+    const adaSees = await runStep(ada.page, 'people-asks')
+    assert.deepEqual([lineOf(adaSees, `${beaFolder}: `), lineOf(adaSees, '  yours names them by '), lineOf(adaSees, '  they hold one about you: ')], ['connected', 'their folder', 'yes'])
+    assert.equal(lineOf(await runStep(bea.page, 'people-asks'), '  they hold one about you: '), 'yes')
+
+    // Ada removes hers: a delete at its path. Bea is told nothing: hers stays, and Ada no longer holds one.
+    const removed = await runStep(ada.page, 'people-remove')
+    assert.deepEqual([lineOf(removed, 'removed: '), removed.includes('they are told nothing')], [connectionPath(beaFolder), true])
+    assert.equal(lineOf(await runStep(ada.page, 'people-remove'), 'removed: '), `${connectionPath(beaFolder)}, which was removed already`)
+    const adaAfter = await runStep(ada.page, 'people-asks')
+    assert.equal(lineOf(adaAfter, `${beaFolder}: `), 'removed')
+    assert.match(lineOf(adaAfter, '  removed by you at ')!, /^\d{4}-\d\d-\d\dT[\d:.]+Z$/)
+    const beaAfter = await runStep(bea.page, 'people-asks')
+    assert.deepEqual([lineOf(beaAfter, `${adaFolder}: `), lineOf(beaAfter, '  they hold one about you: ')], ['connected', 'no'])
+    const notBack = await runStep(ada.page, 'people-write')
+    assert.deepEqual([lineOf(notBack, 'where you stood: '), notBack.includes('not written: it is written once both have asked')], ['removed', true], 'her old ask brings nothing back')
+  } finally {
+    await ada.context.close()
+    await bea.context.close()
+    await s.stop()
+  }
+})
+
+test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings and People, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier and the host, all answered here, none refused by the CSP', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]
