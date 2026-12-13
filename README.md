@@ -429,8 +429,9 @@ The verification proof). Until the app makes them, no profile is verified to any
 - **The setup is fetched when first needed:** the verification setup's two files, 6.1 MB, from the
   address the caller gives (`inside/setups.ts`, the app's own `/setups/`), through the caller's
   reach, once a proof must be made, and once a call; their bytes are handed to the worker.
-- **Runs take turns on a device,** across its tabs too, where the browser has `navigator.locks`: a
-  call made while another runs waits for it, then finds what it kept.
+- **Runs take turns:** in one page or process always, in a queue of the inside's own, and across a
+  device's tabs where the browser has `navigator.locks`. A call made while another runs waits for
+  it, then finds what it kept.
 
 **The caller's rules.**
 

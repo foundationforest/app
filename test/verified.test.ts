@@ -3,8 +3,8 @@
 // folder, and a second key's signature kept there too, signed under the Forest verifier's name; from
 // them, a market profile's two proofs made on this device and kept in its folder in one write, then
 // read back and checked by a reader that holds only the folder id and the keys it trusts: the second
-// key, under a trusted name, is shown as not trusted. A second call stops at the folder, and two calls
-// at once make one run. A proof is left only when it is the profile's own: one copied from another
+// key, under a trusted name, is shown as not trusted. Two calls at once make one run, with
+// navigator.locks or without it, and a call after them stops at the folder. A proof is left only when it is the profile's own: one copied from another
 // folder, one made with another person's secret, and one of a version this app does not know naming
 // another profile id are replaced. A reader asks only the hosts it names. A folder not started is
 // refused before anything is fetched. The mark, set around a run on several threads, and one thread
@@ -187,28 +187,48 @@ test('a profile’s proofs are made, one for each verifier key the person holds 
   assert.deepEqual(byPath.get(atKey(OTHER.key)), { path: atKey(OTHER.key), key: OTHER.key, checks: true, profileId: id, trusted: null }, 'it checks, by a key the reader does not trust, whatever name its body says')
 })
 
-test('a second call stops at the folder: nothing missing, so no setup fetched, nothing written, no mark; two calls at once make one run', async () => {
+test('two calls at once make one run, whichever goes first, and a call after them stops at the folder: nothing missing, so no setup fetched, nothing written, no mark', async () => {
+  const dee = await person('dee')
+  const keys = sorted([offer.face.key, OTHER.key])
+
+  // Asked twice at once: one call makes both proofs; the other waits its turn, then finds them. With
+  // navigator.locks, and with it taken away, as Node 22 and older browsers have none.
+  const twice = async (label: string) => {
+    await started(dee, label)
+    served.length = 0
+    const both = reachOf()
+    const shared = markOf()
+    const calls = await Promise.all([0, 1].map(() => makeVerificationProofs(dee, label, [host], proving(shared), both.reach)))
+    const [maker, finder] = [...calls].sort((a, b) => b.made.length - a.made.length)
+    assert.deepEqual(sorted(maker!.made), keys, label)
+    assert.deepEqual(finder!.made, [], `${label}: nothing made twice`)
+    assert.deepEqual(sorted(finder!.left), keys, label)
+    assert.equal(proofWrites(both.sent).length, 1, label)
+    assert.deepEqual(served.sort(), ['/verification.wasm', '/verification.zkey'], `${label}: the setup fetched for the one run`)
+    assert.deepEqual(shared.sets, maker!.threads > 1 ? [true, false] : [], `${label}: one run set the mark and cleared it`)
+  }
+  await twice(LABEL)
+  const before = navigator.locks
+  const locks = Object.getOwnPropertyDescriptor(navigator, 'locks')
+  Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true })
+  try {
+    await twice('test/no-locks')
+  } finally {
+    if (locks) Object.defineProperty(navigator, 'locks', locks)
+    else delete (navigator as { locks?: unknown }).locks
+  }
+  assert.equal(navigator.locks, before, 'navigator.locks as it was')
+
+  // Again, later: it stops at the folder.
   served.length = 0
   const mark = markOf()
   const { reach, sent } = reachOf()
-  const again = await makeVerificationProofs(ada, LABEL, [host], proving(mark), reach)
+  const again = await makeVerificationProofs(dee, LABEL, [host], proving(mark), reach)
   assert.deepEqual(again, { made: [], left: again.left, threads: 0, sent: null, unread: [] })
-  assert.deepEqual(sorted(again.left), sorted([offer.face.key, OTHER.key]))
+  assert.deepEqual(sorted(again.left), keys)
   assert.equal(sent.filter((r) => r.path === '/v1/entries').length, 0)
   assert.deepEqual(served, [])
   assert.deepEqual(mark.sets, [])
-
-  // Another profile of hers, asked twice at once: the second waits its turn, then finds the first's proofs.
-  await started(ada, 'test/twice')
-  const both = reachOf()
-  const shared = markOf()
-  const [first, second] = await Promise.all([0, 1].map(() => makeVerificationProofs(ada, 'test/twice', [host], proving(shared), both.reach)))
-  assert.deepEqual(sorted(first!.made), sorted([offer.face.key, OTHER.key]))
-  assert.deepEqual(second!.made, [])
-  assert.deepEqual(sorted(second!.left), sorted([offer.face.key, OTHER.key]))
-  assert.equal(proofWrites(both.sent).length, 1)
-  assert.equal(served.length, 2, 'the setup fetched for the one run')
-  assert.deepEqual(shared.sets, first!.threads > 1 ? [true, false] : [], 'one run, which set the mark and cleared it')
 })
 
 test('a proof copied from another folder does not check there, and a call there makes that folder its own; a device whose mark was found set proves on one thread, and the mark stays', async () => {

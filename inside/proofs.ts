@@ -9,8 +9,9 @@
 // this profile's id, the call stops there, with no worker and no setup. Otherwise the proofs there
 // are checked on one thread, and the missing ones made on the threads the rule gives (threads.ts),
 // from the setup fetched through the caller's reach and handed to the worker, and kept in one write.
-// Runs take turns on the device, across its tabs too (navigator.locks): a call made while another
-// runs waits for it, then finds what it kept.
+// Runs take turns: in one page or process always, in a queue of the inside's own, and across a
+// device's tabs where the browser has navigator.locks. A call made while another runs waits for it,
+// then finds what it kept.
 //
 // In a browser the checking and the proving run in a worker of the inside's own
 // (prover-worker.ts), started for one step and ended after it, off the page's thread: snarkjs holds
@@ -122,10 +123,17 @@ async function withProver<T>(setup: SetupBytes | null, threads: number, step: (p
   }
 }
 
-/** `run` in its turn on this device, across its tabs too, where the browser has navigator.locks. */
-async function inTurn<T>(run: () => Promise<T>): Promise<T> {
-  const locks = globalThis.navigator?.locks
-  return locks ? await locks.request(TURN, run) : run()
+/** The last run this page or process queued, ended or not. */
+let queued: Promise<unknown> = Promise.resolve()
+
+/** `run` in its turn: after every run this page or process queued before it, and, where the browser has navigator.locks, after any other tab's. */
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const turn = queued.then(async (): Promise<T> => {
+    const locks = globalThis.navigator?.locks
+    return locks ? await locks.request(TURN, run) : run()
+  })
+  queued = turn.catch(() => undefined)
+  return turn
 }
 
 /** A folder's proofs, at their paths: each current entry under `proof/verification/`, not a delete, with the verifier key its path names. */
