@@ -4,12 +4,9 @@
 // the conversation holds it.
 
 import { readSigned, signText } from '@foundationforest/conversations'
-import { type Entry, type Writer, bytesOf, isDelete, keysOf, startOf } from '@foundationforest/hosts'
+import { type Entry, MAX_FUTURE_MS, type Writer, bytesOf, isDelete, keysOf, startOf } from '@foundationforest/hosts'
 import { check, sign } from '@foundationforest/keys'
 import { base64urlnopad as b64u } from '@scure/base'
-
-/** How far past the reader's clock a handshake may be dated: hosts' Which entry counts holds back an entry dated later. */
-const AHEAD_MS = 600_000
 
 /** A handshake as read in a message: it holds, with its bytes as sent, for the review that carries it, and its date; or why not. */
 export type Handshake = { holds: true; handshake: string; time: number } | { holds: false; why: string }
@@ -25,8 +22,9 @@ export function handshakeFrom(me: Writer, to: string, time: number): string {
  * message the other member wrote, given by that writer, for this profile's folder; signed by a key
  * the giver's profile entry lists with `write`, dated at or before its end, not before the folder's
  * start and not past the reader's clock by more than hosts allows, as an entry that key signed would
- * count; and its signature checks. `profile` is the writer's entry the message was checked against.
- * The handshake fit the format already (bodies.ts); anything that still throws is a no.
+ * count; and its signature checks. `profile` is the giver's entry as read now, never a copy kept: an
+ * index reads it now too, so a folder deleted since, or one no host gives now, holds none. The
+ * handshake fit the format already (bodies.ts); anything that still throws is a no.
  */
 export function readHandshake(handshake: string, message: { folder: string }, me: { folder: string }, profile: Entry | null | undefined, now: number): Handshake {
   const no = (why: string): Handshake => ({ holds: false, why })
@@ -36,11 +34,13 @@ export function readHandshake(handshake: string, message: { folder: string }, me
     const { folder, key: id, time, handshake: to } = signed.value as { folder: string; key: string; time: number; handshake: { folder?: string } }
     if (folder !== message.folder) return no('its giver did not write the message')
     if (to.folder !== me.folder) return no('it is not for this profile')
-    const key = profile && !isDelete(profile) ? keysOf(profile.fields.body).find((k) => k.id === id && k.rights.includes('write')) : undefined
+    if (!profile) return no("the giver's folder could not be read now")
+    if (isDelete(profile)) return no("the giver's folder is deleted")
+    const key = keysOf(profile.fields.body).find((k) => k.id === id && k.rights.includes('write'))
     if (!key) return no("its key is not one the giver's profile entry lists with write")
     if (key.end !== undefined && time > key.end) return no('it is dated after its key ended')
-    if (time < startOf(profile!.fields.body)) return no("it is dated before the giver's folder started")
-    if (time > now + AHEAD_MS) return no('it is dated ahead of this clock')
+    if (time < startOf(profile.fields.body)) return no("it is dated before the giver's folder started")
+    if (time > now + MAX_FUTURE_MS) return no('it is dated ahead of this clock')
     const publicKey = bytesOf(key.signing)
     if (!publicKey || !check(publicKey, signed.signed, signed.signature)) return no('its signature does not check')
     return { holds: true, handshake, time }
@@ -50,12 +50,10 @@ export function readHandshake(handshake: string, message: { folder: string }, me
 }
 
 /**
- * The newest handshake that holds in a conversation read, by its date, the later message first where
- * two share one: the other member's, as only theirs can hold, for the review that will carry it. Null
- * where none holds.
+ * The handshake of the last message, in the conversation's order, whose handshake holds: the other
+ * member's, as only theirs can hold, for the review that will carry it. Not by its own date, which is
+ * the giver's word: two devices of one giver can disagree. Null where none holds.
  */
 export function newestHandshake(conversation: { messages: ReadonlyArray<{ handshake?: Handshake }> }): Holding | null {
-  let newest: Holding | null = null
-  for (const { handshake } of conversation.messages) if (handshake?.holds && (!newest || handshake.time >= newest.time)) newest = handshake
-  return newest
+  return (conversation.messages.findLast((m) => m.handshake?.holds)?.handshake as Holding | undefined) ?? null
 }

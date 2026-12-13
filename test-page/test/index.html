@@ -10,7 +10,7 @@
   </head>
   <body>
     <h1>Forest is being rebuilt. This is a test page.</h1>
-    <p>From the top down: your passkey, the first run, then a verified profile. The page keeps the ids and kinds of the passkeys used here, which are not secret, what the first run needs between its steps, and a mark while a proof is being made on several threads. The seed is held in this page for 15 minutes, then asked for again.</p>
+    <p>From the top down: your passkey, the first run, the ID check, credits, then a verified profile. The page keeps the ids and kinds of the passkeys used here, which are not secret, what the first run and the ID check need between their steps, and a mark while a proof is being made on several threads. The seed is held in this page for 15 minutes, then asked for again.</p>
 
     <h2>Your passkey</h2>
     <button id="in-use">I already use Forest</button>
@@ -53,8 +53,71 @@
     <button id="run-forget">Forget this run</button>
     <pre id="run-forget-out"></pre>
 
+    <h2>ID check</h2>
+    <p>One real ID check at verifier.forest.foundation, paid on Stripe's page, and what it brings, one step at a time. Step 1 says whether the verifier's Stripe is in test mode, where a test card pays. It opens only from app.forest.foundation, and its gift goes into the Profiles folder the first run started. The first run's 7 shows the balance and what the verifier holds.</p>
+    <p id="id-next"></p>
+    <p id="id-passkey"></p>
+
+    <button id="id-read">1. Read the verifier</button>
+    <pre id="id-read-out"></pre>
+    <div id="id-pick" hidden>
+      <p id="id-consent"></p>
+      <label for="id-country">The country of your document</label>
+      <select id="id-country"></select>
+      <label for="id-way">The way</label>
+      <select id="id-way"></select>
+      <label><input type="checkbox" id="id-agree" /> <span id="id-agree-text"></span></label>
+      <label><input type="checkbox" id="id-cancel-right" /> <span id="id-cancel-right-text"></span></label>
+    </div>
+
+    <button id="id-pay">2. Pay on Stripe's page</button>
+    <pre id="id-pay-out"></pre>
+
+    <button id="id-open">3. Open the check and go to its page</button>
+    <pre id="id-open-out"></pre>
+    <button id="id-back" hidden>Back to the check's page</button>
+    <pre id="id-back-out" hidden></pre>
+
+    <button id="id-finish">4. Finish the check</button>
+    <pre id="id-finish-out"></pre>
+
+    <button id="id-redeem">5. Redeem the gift at host.forest.foundation</button>
+    <pre id="id-redeem-out"></pre>
+
+    <button id="id-keep">6. Keep the signatures</button>
+    <pre id="id-keep-out"></pre>
+
+    <button id="id-cancel">Cancel this ID check</button>
+    <pre id="id-cancel-out"></pre>
+
+    <button id="id-forget">Forget this check</button>
+    <pre id="id-forget-out"></pre>
+
+    <h2>Credits</h2>
+    <p>The Profiles folder's credits at host.forest.foundation, once the first run started it, and pieces bought with them. Buying pieces and starting a profile write to the host. The pieces, and a pack's payment, are kept on this device, locked to the seed.</p>
+
+    <button id="credits-balance">Show the Profiles folder's balance</button>
+    <pre id="credits-balance-out"></pre>
+
+    <button id="credits-sells">Show what the host sells</button>
+    <pre id="credits-sells-out"></pre>
+
+    <button id="credits-pack">Buy the smallest pack</button>
+    <pre id="credits-pack-out"></pre>
+
+    <button id="credits-stock">Buy the stock of pieces</button>
+    <pre id="credits-stock-out"></pre>
+
+    <button id="credits-show">Show the stock</button>
+    <pre id="credits-show-out"></pre>
+
+    <label for="credits-label">Label of a market profile</label>
+    <input id="credits-label" value="test/market" autocomplete="off" autocapitalize="none" spellcheck="false" />
+    <button id="credits-start">Start it, funded from the stock where the host asks</button>
+    <pre id="credits-start-out"></pre>
+
     <h2>A verified profile</h2>
-    <p>For a label whose folder is started: a verification proof for each verifier key a check signed for you, made on this device for that folder and kept there. Then any folder id read with no passkey, as anyone's app would: each proof checked, and named only by a key this page trusts. Starting a profile's folder needs credits at its host, which this page cannot buy yet.</p>
+    <p>For a label whose folder is started: a verification proof for each verifier key a check signed for you, made on this device for that folder and kept there. Then any folder id read with no passkey, as anyone's app would: each proof checked, and named only by a key this page trusts. Starting a profile's folder needs credits at its host: fund and start it under Credits, above, with the same label.</p>
     <label for="verified-label">Label</label>
     <input id="verified-label" value="test/verified" autocomplete="off" autocapitalize="none" spellcheck="false" />
 

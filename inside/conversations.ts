@@ -420,10 +420,13 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
   if (!members.includes(me.folder)) throw new NotMember()
 
   const reads: MemberRead[] = []
+  // Each member's profile entry as read now, before any kept copy stands in: what a handshake is checked against.
+  const readNow = new Map<string, Entry | null>()
   const profileOf: ProfileOf = async (folder) => {
     const read = await member(folder)
     reads.push(read)
     const found = read.profile
+    readNow.set(folder, found)
     const keptOne = kept.get(folder)
     if (!keptOne) return found
     return !found || isDelete(found) || isNewer(keptOne, found) ? keptOne : found
@@ -435,10 +438,9 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
   const messages = view.items.flatMap((row): Message[] => {
     if (row.opened.kind !== 'message') return []
     const f = row.opened.fields as MessageFields
-    const profile = view.profiles.get(f.folder)!
     const { shown, unchecked: { handshake, ...unchecked }, skipped } = readBody(f.body)
-    const checked = handshake === undefined ? {} : { handshake: readHandshake(handshake, f, me, profile, now) }
-    return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, shown, unchecked, ...checked, skipped, profile }]
+    const checked = handshake === undefined ? {} : { handshake: readHandshake(handshake, f, me, readNow.get(f.folder) ?? null, now) }
+    return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, shown, unchecked, ...checked, skipped, profile: view.profiles.get(f.folder)! }]
   })
   const profiles = new Map(await Promise.all(members.map(async (m): Promise<[string, Entry | null]> => [m, view.profiles.get(m) ?? (await profileOf(m)) ?? null])))
   return {

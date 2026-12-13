@@ -21,8 +21,8 @@ import { type VerifierKey, checkSignature, signPerson, signaturePath, verifierKe
 
 import {
   BAD_ANSWER,
-  FinishedNotOpened,
   HostSaid,
+  NotOpened,
   NotStarted,
   NotTaken,
   type Offer,
@@ -37,8 +37,10 @@ import {
   keepSignatures,
   keptSignatures,
   lockFinished,
+  lockUnderWay,
   openFaceCheck,
   openFinished,
+  openUnderWay,
   openIdCheck,
   payIdCheck,
   readVerifier,
@@ -159,7 +161,7 @@ test('the number sent to a verifier is the standard’s, from the seed and the v
 /** A field of an answer, as an object to change. */
 const part = (said: Record<string, unknown>, field: string) => said[field] as Record<string, unknown>
 
-test('a verifier is taken only when its offer has the right form: each key’s facts a list of texts, a gift’s three amounts numbers from zero up, its sponsor text', async () => {
+test('a verifier is taken only when its offer has the right form: each key’s facts a list of texts; the ID check for sale or not, its tries, its price, and the strong ways; a gift’s three amounts numbers from zero up, its sponsor text', async () => {
   const wrong: [string, (said: Record<string, unknown>) => unknown][] = [
     ['face facts as one text', (s) => ({ ...s, face: { ...part(s, 'face'), facts: 'model, embedding' } })],
     ['ID facts holding a number', (s) => ({ ...s, id: { ...part(s, 'id'), facts: ['name', 3] } })],
@@ -169,10 +171,23 @@ test('a verifier is taken only when its offer has the right form: each key’s f
     ['no strong gift', (s) => ({ ...s, gift: { ...part(s, 'gift'), strong: undefined } })],
     ['a gift with no sponsor', (s) => ({ ...s, gift: { ...part(s, 'gift'), sponsor: undefined } })],
     ['a sponsor that is no text', (s) => ({ ...s, gift: { ...part(s, 'gift'), sponsor: 7 } })],
+    ['for sale as text', (s) => ({ ...s, id: { ...part(s, 'id'), forSale: 'yes' } })],
+    ['no word on test payments', (s) => ({ ...s, id: { ...part(s, 'id'), testPayments: undefined } })],
+    ['no ID tries', (s) => ({ ...s, id: { ...part(s, 'id'), tries: 0 } })],
+    ['ID tries as text', (s) => ({ ...s, id: { ...part(s, 'id'), tries: '3' } })],
+    ['a price with no currency', (s) => ({ ...s, id: { ...part(s, 'id'), price: { amount: 500 } } })],
+    ['a price in parts of a cent', (s) => ({ ...s, id: { ...part(s, 'id'), price: { amount: 4.5, currency: 'usd' } } })],
+    ['no strong ways', (s) => ({ ...s, strong: { ...part(s, 'strong'), ways: undefined } })],
+    ['a strong way with no country', (s) => ({ ...s, strong: { ...part(s, 'strong'), ways: [{ register: 'arg_renaper' }] } })],
+    ['a strong way with both government steps', (s) => ({ ...s, strong: { ...part(s, 'strong'), ways: [{ country: 'ARG', register: 'arg_renaper', wallets: ['x'] }] } })],
+    ['a strong way with none', (s) => ({ ...s, strong: { ...part(s, 'strong'), ways: [{ country: 'ARG' }] } })],
+    ['a strong way of no tries', (s) => ({ ...s, strong: { ...part(s, 'strong'), ways: [{ country: 'ZAF', register: 'z', tries: 0 }] } })],
   ]
   for (const [how, change] of wrong) await assert.rejects(readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', change)), said(BAD_ANSWER), how)
   const none = await readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', (s) => ({ ...s, gift: { ...part(s, 'gift'), face: 0 } })))
   assert.equal(none.gift?.face, 0, 'no credits for a face check is a number from zero up')
+  const unpriced = await readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', (s) => ({ ...s, id: { ...part(s, 'id'), forSale: false, price: null } })))
+  assert.deepEqual([unpriced.id.forSale, unpriced.id.price], [false, null], 'not for sale, and no price till Stripe says it')
 })
 
 test('the face path: a gift redeemed before the Profiles folder exists starts it, and the signature kept there is read back by a second device', async () => {
@@ -238,6 +253,7 @@ test('the ID path: paid, opened, finished with a face and an ID signature and it
   await assert.rejects(openIdCheck(offer, reloaded(paid.check), { way: 'photo', country: 'GBR' }), said('not_paid'))
   verifier.pay(paid.check.payment)
   const opened = await openIdCheck(offer, reloaded(paid.check), { way: 'photo', country: 'GBR' })
+  assert.equal(opened.triesLeft, offer.id.tries - 1, 'the tries the payment has left after it, as the verifier counts them')
   const check = reloaded(opened.check)
   verifier.id(check.sessionId!, 'grace')
   const done = await finishIdCheck(seed, offer, check)
@@ -279,10 +295,16 @@ test('the ID path: paid, opened, finished with a face and an ID signature and it
   await assert.rejects(openIdCheck(offer, other.check, { way: 'photo', country: 'GBR' }), (err) => err instanceof VerifierSaid && err.status === 402)
 })
 
-test('an answer the inside cannot use is refused as bad_answer: a missing field, a page that is not https, a signature that is not the person’s', async () => {
+test('an answer the inside cannot use is refused as bad_answer: a missing field, a page that is not https, tries left that are no whole number from zero up, a signature that is not the person’s', async () => {
   await assert.rejects(openFaceCheck(newSeed(), offer, {}, lying('/face/session', ({ sessionId: _, ...s }) => s)), said(BAD_ANSWER), 'no session')
   await assert.rejects(openFaceCheck(newSeed(), offer, {}, lying('/face/session', (s) => ({ ...s, url: 'http://verify.example/session' }))), said(BAD_ANSWER), 'not https')
   await assert.rejects(payIdCheck(newSeed(), offer, { returnUrl: RETURN_URL }, lying('/id/payment', ({ payment: _, ...s }) => s)), said(BAD_ANSWER), 'no payment')
+  for (const triesLeft of [undefined, -1, 1.5, '2']) {
+    const paid = await payIdCheck(newSeed(), offer, { returnUrl: RETURN_URL })
+    verifier.pay(paid.check.payment)
+    const answer = lying('/id/session', (s) => ({ ...s, triesLeft }))
+    await assert.rejects(openIdCheck(offer, paid.check, { way: 'photo', country: 'GBR' }, answer), said(BAD_ANSWER), `tries left of ${JSON.stringify(triesLeft)}`)
+  }
   const { seed, check } = await approved()
   await assert.rejects(finishFaceCheck(seed, offer, check, lying('/face/signature', ({ signature: _, ...s }) => s)), said(BAD_ANSWER), 'no signature')
 
@@ -361,9 +383,22 @@ test('what a finished check gave back, locked with a key from the seed, opens wi
   assert.match(locked, /^[A-Za-z0-9_-]+$/, 'one text, base64url')
   assert.deepEqual(await openFinished(seed, locked), finished)
   assert.deepEqual(await openFinished(seed, await lockFinished(seed, { signatures: [done.signature] })), { signatures: [done.signature] }, 'with no gift')
-  await assert.rejects(openFinished(newSeed(), locked), FinishedNotOpened, 'another seed')
+  await assert.rejects(openFinished(newSeed(), locked), NotOpened, 'another seed')
   const changed = `${locked.slice(0, 40)}${locked[40] === 'A' ? 'B' : 'A'}${locked.slice(41)}`
-  await assert.rejects(openFinished(seed, changed), FinishedNotOpened, 'changed')
+  await assert.rejects(openFinished(seed, changed), NotOpened, 'changed')
+})
+
+test('an ID check under way, locked with a key of its own from the seed, opens with that seed alone and unchanged, and never as a finished check', async () => {
+  const seed = newSeed()
+  const underWay = { check: { payment: 'cs_test_1.x', salt: '12', sessionId: 's' }, way: 'photo', country: 'GBR', left: 2 }
+  const locked = await lockUnderWay(seed, underWay)
+  assert.match(locked, /^[A-Za-z0-9_-]+$/, 'one text, base64url')
+  assert.deepEqual(await openUnderWay(seed, locked), underWay)
+  await assert.rejects(openUnderWay(newSeed(), locked), NotOpened, 'another seed')
+  const changed = `${locked.slice(0, 40)}${locked[40] === 'A' ? 'B' : 'A'}${locked.slice(41)}`
+  await assert.rejects(openUnderWay(seed, changed), NotOpened, 'changed')
+  await assert.rejects(openFinished(seed, locked), NotOpened, 'its own key')
+  await assert.rejects(openUnderWay(seed, await lockFinished(seed, { signatures: [] })), NotOpened, 'its own key')
 })
 
 test('the gift’s refusals: another reference within the hour is given; a verifier giving 0 credits gives none', async () => {
