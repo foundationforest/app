@@ -9,6 +9,7 @@ shapes
 format
 test-page/dist
 test/browser/out
-# The inside's message bodies, and the shapes' check they use: the connector runs neither until its
-# message tools come.
+# The inside's message bodies and handshakes, and the shapes' check they use: the connector runs
+# none of them until its message tools come.
 inside/bodies.ts
+inside/handshakes.ts

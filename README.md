@@ -16,8 +16,9 @@ makes and times every proof on the device, at `/test/proofs` (The proofs page). 
 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
 folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
-by the shapes format, and connecting an AI app through the connector, with its first tool. Later
-parts add the other proofs, credits, the connector's other tools and the screens.
+by the shapes format and handshakes in them, and connecting an AI app through the connector, with
+its first tool. Later parts add the other proofs, credits, the connector's other tools and the
+screens.
 
 ## Getting in
 
@@ -506,11 +507,29 @@ checked by the format's own `checkMessage`. Writing, a body that does not fit, h
 format does not name, or holds nothing, is refused (`BodyRefused`, saying why) before anything is
 read, sent or paid; a field set to undefined is left out. Reading, each field is checked on its own,
 and a message gives three parts: `shown`, its text, place and listing, a listing only as where it is
-(`{ folder, id }`, not read); `unchecked`, its connect, handshake and proofs exactly as sent, for
-the functions that will check them, never for a screen; and `skipped`, the names of the rest, for a
-notice that a newer app may show more, never as the writer's words. A check that throws skips its
-field, and a handshake past 4,096 characters is skipped unread, so one bad field never breaks a
-conversation.
+(`{ folder, id }`, not read); `unchecked`, its connect and proofs exactly as sent, for the
+functions that will check them, never for a screen; and `skipped`, the names of the rest, for a
+notice that a newer app may show more, never as the writer's words. Its handshake comes checked
+(Handshakes). A check that throws skips its field, and a handshake past 4,096 characters is skipped
+unread, so one bad field never breaks a conversation.
+
+**Handshakes.** A handshake is a profile's signed word that it deals with another
+([The handshake](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#the-handshake)):
+a review of the giver carries it, and our index counts a review only with one. `giveHandshake` gives
+one to the other member of a conversation, in a message, with text or without: signed by the access
+key in use, which this profile's entry must list with `write` (`NoRight` otherwise, before anything
+is sent), for the other member's folder. Nothing is written to any folder: the conversation holds
+it.
+
+- **Reading checks each one received** as an index will
+  ([What each index checks](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#what-each-index-checks)):
+  in a message the other member wrote, given by that writer, for this profile's folder; signed by a
+  key the giver's profile entry lists with `write`, dated at or before that key's end, not before
+  the folder's start and at most ten minutes past this clock, as an entry that key signed would
+  count; and its signature checks. A message gives it as `handshake`: `{ holds: true, handshake,
+  time }`, its bytes as sent, or `{ holds: false, why }`.
+- **The one to use** (`newestHandshake`): the newest that holds in a conversation read, by its date,
+  for the review that will carry it; null where none holds.
 
 **Pieces.** Our host charges for both halves of a conversation: a knock with one piece, an item from
 its conversation's balance, which pieces fill. The inside pays through the host's own client
@@ -547,8 +566,8 @@ Its limits:
 - **A key's end is its owner's clock and a message's time is the conversation host's:** around the
   end, the host's clock decides which side a message falls.
 - **A folder closed and started again still lists its earlier knocks,** and its new keys open them.
-- **`writeMessage` trusts the conversation as last read:** a key ended since can still send what will
-  not count.
+- **`writeMessage` and `giveHandshake` trust the conversation as last read:** a key ended since can
+  still send what will not count.
 - **A conversation is read whole at each read,** and `readConversations` opens every knock.
 - **Of knocks under one id, the first listed is the one opened:** with two hosts, a broken knock at
   one can hide a good one at the other.
@@ -561,8 +580,10 @@ Its limits:
 - **News is asked for:** our host's pushes, which wake an app, are a later part.
 - **The fields this app knows are the format's at `SHAPES`:** a field added to the format later is
   skipped, and named, until the pin moves.
-- **A handshake or a proof read is only shaped right:** `checkMessage` reads a handshake's form and
-  a proof's version, no signature, so each stays `unchecked`: nothing checks or acts on one yet.
+- **A proof read is only shaped right:** `checkMessage` reads its version, so it stays `unchecked`:
+  nothing checks or acts on one yet.
+- **A handshake lives only in its conversation:** nothing keeps it in a folder, so with the
+  conversation's host gone there is none to find.
 - **A start, a write and a knock again send to every host the other member's entry names,** and a
   followed host is read: none is checked to lead to a public address, as the standard asks of a
   server, so the connector, when it is built, has to.
@@ -923,11 +944,11 @@ npm ci
 npx playwright install chromium
 npm run check                  # the types
 npm test                       # node:test: getting in, the hold, the keys, the deploy settings,
-                               # the folders, the list, the backup and conversations against the
-                               # host on loopback, with its pieces, the checks against the
-                               # verifier, with its own stand-ins, beside it, a profile's
-                               # verification proofs made, kept and checked there, and the
-                               # connector with a stand-in AI app, and its guard
+                               # the folders, the list, the backup and conversations, with their
+                               # handshakes, against the host on loopback, with its pieces, the
+                               # checks against the verifier, with its own stand-ins, beside it, a
+                               # profile's verification proofs made, kept and checked there, and
+                               # the connector with a stand-in AI app, and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
