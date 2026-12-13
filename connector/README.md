@@ -2,9 +2,10 @@
 
 The MCP server through which an AI app, such as Claude or ChatGPT, acts in the profiles a person
 shared with it. It runs as its own Node server, beside the app, and does everything it does in a
-folder with the inside (`../inside/`) and the access key the person handed it. So far it signs AI
-apps in, and has four tools: `list_my_profiles`, and three that read and answer the profiles'
-messages (Its tools). Others come later.
+folder with the inside (`../inside/`) and the access key the person handed it. It signs AI apps in,
+and has twelve tools (Its tools): with them the AI finds what the person looks for at the index,
+posts what they offer, writes first to the profile behind a listing, and reads and answers the
+messages.
 
 Nothing runs it yet: deploying waits for Carlos. The connect page lists
 `https://mcp.forest.foundation`, the address the old connector had, as the one connector it hands
@@ -121,11 +122,48 @@ instructions, and all four hints set:
 | `check_messages` | For each shared profile, or the one named: the conversations with messages this connection has not read, each listed until it is read, with the other member, `new` where it was never read, and how many of the other's messages are unread; or `notReadableNow`, or `notOpenedYet` | yes | no | no | no |
 | `read_conversation` | One conversation's unread messages, oldest first, at most 50, marking only those as seen; the latest 50 where none is unread; with `before`, a message number, the 50 before it, marking nothing. Each has its `number`, and `new` where not read before; how many come `earlier` and `later`, and how many are `hidden` | yes | no | no | no |
 | `send_message` | Text written in a conversation the profile is already in, as that profile, paid from its own credits | no | no | no | yes |
+| `list_markets` | The index's markets, as it gives them: each one's roles, whether each offers or requests, and how many listings it lists on each side. With `market`, also what each role is asked for a listing, the format's `ask` from the shapes the connector is built with (`listingFields`), `null` for a role they do not know | yes | no | yes | yes |
+| `search_listings` | One page of the index's search, its filters passed as they are (`market`, `side`, `q`, `where`, `when`, `fields` as `f.<field>`, `after`), and its page given back as it is, with its cursor | yes | no | yes | yes |
+| `read_listing` | One listing whole from the index, by folder and id, listed or not, with why not | yes | no | yes | yes |
+| `my_listings` | A shared market profile's own listings, read from its folder, newest first: each one's id, time, answers, how many photos, and whether it fits, with why where it does not | yes | no | yes | no |
+| `post_listing` | A new listing in a shared market profile, its answers by field name: its id | no | no | no | yes |
+| `change_listing` | A listing written again: each answer given takes its field's place, `null` removes it, the rest stay, photos included | no | yes | yes | yes |
+| `remove_listing` | A listing deleted from the profile's folder | no | yes | yes | yes |
+| `start_conversation` | A first message, text naming the listing, from a shared profile to the profile behind a listing the index lists: the conversation's short name | no | no | no | yes |
 
-Both reading tools are read only, as they change nothing at a host and nothing the person sees,
-though they change what the row keeps (What it has seen): `read_conversation` marks what it gave as
-seen for this connection. Neither is idempotent, since a second call can answer differently.
-`send_message` is open world: what it writes, someone else reads.
+The message tools that read are read only, as they change nothing at a host and nothing the person
+sees, though they change what the row keeps (What it has seen): `read_conversation` marks what it
+gave as seen for this connection. Neither is idempotent, since a second call can answer
+differently. The four listing tools that read change nothing anywhere. `send_message`,
+`start_conversation` and the three that post are open world: what they write, someone else reads.
+
+- **The index** (`index-api.ts`) is one setting, `INDEX_URL`, ours by default, and is reached
+  through the guard, as a host is, within the call's 20 seconds. Its answers are given back as they
+  are: the connector adds no search logic, so when the index changes, the connector does not. Where
+  it refuses a search, its own words go to the AI: "The index refused this search: " and its `why`.
+  What it publishes, other people's listings with their folder ids, profile ids and photo links,
+  the AI sees as the index gives it. The rule that follows, never a folder id, a host or a key, is
+  for what the connector holds: the person's own profiles and conversations.
+- **Listings** (`listings.ts`) are written with the inside's own code, as the app writes them, with
+  the key the person handed this connection as the writer (`writeListingAs`, `removeListingAs`,
+  `../inside/listings.ts`). Before anything is sent, each answer is checked with the format's
+  `checkAnswer`, every one that does not fit said at once, and the whole with its `checkEntry`; the
+  format's words go back to the AI, and nothing is posted. A listing's photos are added in the
+  Forest app: an answer to a photo field is refused. A write is paid by its host from the profile's
+  own balance; where the host refuses it for lack of credits, the AI is told: "This profile is out
+  of credits: the person adds some in the Forest app, then try again. Nothing was posted." The
+  connector funds nothing. Where a host did not answer as it should, the AI is told nothing was
+  posted, where every host answered; or that it may have been, and that `my_listings` shows whether.
+  The posting tools' instructions say: before posting, ask the person for what people search by in
+  that market, so the listing can be found.
+- **Starting a conversation** (`starting.ts`) reads the listing from the index, refuses it unless
+  it is listed, and refuses one in a profile shared with this connection; then reads where the
+  other profile is from the index's answer for its folder (`GET /v1/folders/<folder id>`), and
+  starts the conversation as the app does (`startConversation`), the text and the listing in its
+  first message. It costs one piece for each knock and one at least for the conversation's
+  balance: three where both profiles are at one host, bought from the profile's own balance as
+  `send_message` buys them. Where it went part way, the AI is told the conversation may have been
+  started, and that starting it again may send the first message twice.
 
 - **Names.** The AI names a profile by its label, and a conversation by a short name the connector
   gives it: the start of the profile's knock id for it, 8 characters or more, as many as make it
@@ -164,7 +202,8 @@ seen for this connection. Neither is idempotent, since a second call can answer 
     with a check wrote after the profile last did.
 - **Only the profile's own hosts are read,** as the app reads: a conversation whose knock leads to
   another host is passed over. There is one host today, ours.
-- **Paying** (`paying.ts`). Only `send_message` spends. A conversation's own balance pays its
+- **Paying** (`paying.ts`). `send_message` and `start_conversation` spend pieces; a listing's write
+  is paid by its host from the profile's balance, with no piece. A conversation's own balance pays its
   messages. When the host refuses one for lack of credits, the connector puts a piece into it and
   sends again. The pieces are the profile's own: bought 3 at a time, at most 3 buys a call, from that
   profile's balance at the conversation's host, with the key the person handed this connection
@@ -193,6 +232,7 @@ seen for this connection. Neither is idempotent, since a second call can answer 
 | `PUBLIC_URL` | needed | Its origin, as AI apps reach it: https, no path, no user, no fragment. The resource, the issuer, and what its keys are made with |
 | `APP_URL` | | The app's connect page, such as `https://app.forest.foundation/test/connect`: https, no user, no fragment. Without it, sign-ins wait (503) |
 | `VERIFIER_URL` | `https://verifier.forest.foundation` | The verifier whose checks it trusts: https, no user, no fragment. Its keys are read as the app reads them, at each call that checks a member |
+| `INDEX_URL` | `https://index.forest.foundation` | The index the listing tools ask: https, no user, no fragment, through the guard |
 | `PORT` | 8080 | Where it listens |
 | `BIND` | 127.0.0.1 | The address it listens on; 0.0.0.0 in the image |
 
@@ -225,13 +265,13 @@ no token, a row no call used for 90 days, and every request past its time.
   secret goes in bodies. A request holds no secret, only the PKCE challenge and the AI app's state.
 - **Nothing about a request is logged.** It logs one line when it starts.
 - **The Profiles folder is never shared.** `connect` refuses the empty label.
-- **Only `send_message` spends, and only the profile's own credits:** pieces bought from that
-  profile's balance, each put into the conversation it writes in. The connector has none of its own.
+- **Only the profile's own credits pay:** a listing's write from that profile's balance, and pieces
+  bought from it for `send_message` and `start_conversation`. The connector has none of its own.
 - **Every address someone else names goes through one guard** (`guard.ts`): a host in a row, an AI
-  app's client document. https only. Public addresses only, each name looked up once and the
+  app's client document, and the index. https only. Public addresses only, each name looked up once and the
   connection made to the address checked. No redirects, no upgrade, no answer in a content coding.
-  A size limit and a time limit: 64 KiB and 10 s for a client document; 4 MiB for a host's answer,
-  and 20 s for a whole tool call, every host it reads and every retry in it. A client that drops
+  A size limit and a time limit: 64 KiB and 10 s for a client document; 4 MiB for a host's answer
+  or the index's, and 20 s for a whole tool call, every host it reads and every retry in it. A client that drops
   ends its request's work. What it refuses is said without the network's detail.
 - **Nothing it makes works at another address.** The connector's address is in the keys that sign
   and lock requests, codes and tokens, so a code or a token from one address is refused at another,
@@ -279,6 +319,18 @@ no token, a row no call used for 90 days, and every request past its time.
 - **Each call that checks a member reads the verifier,** and keeps its keys only for that call. One
   that does not answer fails the call, in plain words, and nothing is missed. A member's proofs are
   read at the conversation's host and the profile's own, and each is checked, a trusted key's or not.
+- **A listing's photos are added in the Forest app.** The AI posts and changes answers only;
+  `change_listing` keeps the photos a listing has.
+- **`list_markets` gives what roles are asked one market at a time:** every market's fields at once
+  come to about 185 KB.
+- **A search can find the person's own listing,** with its folder id, as the index publishes it for
+  anyone: the connector passes the index's page on as it is.
+- **`my_listings` does not say whether the index lists each listing,** only whether it fits; the
+  index lists one that fits from a profile it counts, once it has read it.
+- **A listing whose host refused it for lack of credits waits for the person** to fund that
+  profile in the app: the connector funds nothing, even where the person's stock holds pieces.
+- **A conversation started part way is not finished by the connector:** the AI is told it may have
+  been started, and that starting it again may send the first message twice.
 - **Proof checks take turns across the whole connector** (`inTurn`, `../inside/proving.ts`): one
   member is checked at a time, for every connection, each turn building snarkjs's curve and its
   threads and ending them. A call's 20 seconds bound only its reads, so with many calls at once, one
@@ -302,6 +354,9 @@ No delay is added for any of these.
 - **The connector reads every shared profile's knocks and conversations from its one address,** at
   each `check_messages`, and the other member's proofs. A host sees which conversations each
   connection reads, and when.
+- **The index sees each search and listing the connector asks for,** from the connector's one
+  address, and not which connection asked; a listing read just before a conversation starts tells
+  it which listing someone wrote about.
 ## How we run it
 
 Node 24, after `./standard.sh` and `npm ci` at the repo's root:
@@ -312,8 +367,8 @@ DATA_DIR=./data PUBLIC_URL=https://mcp.example APP_URL=https://app.example/test/
 
 Or its image, built from the repo's root (`Dockerfile`), on the mirrored Node image our services
 use. It holds only what the connector runs: its own files, the inside, the host's client, the
-shapes' check, the four standard packages it imports, built, and the production dependencies. The
-build loads every file the connector imports, and the verifiers package and snarkjs, which load only
+shapes' check and files, the four standard packages it imports, built, and the production
+dependencies. The build loads every file the connector imports, and the verifiers package and snarkjs, which load only
 when a proof is first checked, so one left out fails the build, not a call. It runs as the node user,
 its data in `/data` (0700). A platform that mounts the volume as root needs the volume given to the
 node user, or the image run as root.
@@ -325,7 +380,14 @@ docker run -p 8080:8080 -v forest-connector:/data -e PUBLIC_URL=https://mcp.exam
 
 It speaks plain HTTP: whatever serves `PUBLIC_URL` ends TLS in front of it. On SIGINT or SIGTERM
 it stops taking requests, finishes those it has, then closes the table. Its tests are the repo's:
-`test/connector.test.ts` and `test/guard.test.ts` (the sign-in by hand and by the MCP SDK's own
+`test/listing-tools.test.ts` (the listing tools against the host, the verifier and the index on
+loopback: markets as the index gives them, with what each role is asked; a search passed through
+untouched, and one the index refuses in its words; a listing read whole, listed or not; a listing
+posted, read back from the folder, found by the index, changed and removed; answers that do not
+fit, refused in the format's words with nothing sent; a profile out of credits; a conversation
+started from a listing, which the lister reads, and refused from one not listed; and that no answer
+holds a key, or a folder id or host of the person's own), `test/connector.test.ts` and
+`test/guard.test.ts` (the sign-in by hand and by the MCP SDK's own
 client, with a stand-in AI app against the host on loopback; the table's file; the sweep; every
 expiry; the guard), `test/messages.test.ts` (the message tools against the host and the verifier on
 loopback: a list that keeps news until it is read, reading 50 at a time and further back, a read

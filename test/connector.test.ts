@@ -142,7 +142,7 @@ test('an AI app signs in, the person picks two profiles, it lists them, and once
   )
   assert.deepEqual(await listConnections(p.seed, [h1], reachOf().reach), { connections: [connection], unread: [] }, 'any device lists the connection')
 
-  // The four tools, each with its title and all four hints; then the first, in the 2026-07-28 protocol and the older one.
+  // The twelve tools, each with its title and all four hints; then the first, in the 2026-07-28 protocol and the older one.
   const client = await mcpClient(c, token)
   const { tools } = await client.listTools()
   await client.close()
@@ -153,6 +153,14 @@ test('an AI app signs in, the person picks two profiles, it lists them, and once
       ['check_messages', 'Check messages', { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false }],
       ['read_conversation', 'Read a conversation', { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false }],
       ['send_message', 'Send a message', { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }],
+      ['list_markets', 'List markets', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }],
+      ['search_listings', 'Search listings', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }],
+      ['read_listing', 'Read a listing', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }],
+      ['my_listings', 'My listings', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }],
+      ['post_listing', 'Post a listing', { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }],
+      ['change_listing', 'Change a listing', { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }],
+      ['remove_listing', 'Remove a listing', { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }],
+      ['start_conversation', 'Start a conversation', { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }],
     ],
   )
   assert.ok(tools.every((t) => t.description && t.description.length > 0))

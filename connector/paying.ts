@@ -13,14 +13,15 @@
 
 import { HostSaid } from '../host/client.ts'
 import { BodyRefused } from '../inside/bodies.ts'
-import { type Conversation, NoRight, NotMember, type Speaker, writeMessage } from '../inside/conversations.ts'
+import { type Conversation, NotMember, type Speaker, writeMessage } from '../inside/conversations.ts'
+import { NoRight } from '../inside/folders.ts'
 import { withoutThem } from '../inside/credits.ts'
-import { NeedsPieces, spending } from '../inside/pieces.ts'
+import { NeedsPieces, type Pieces, spending } from '../inside/pieces.ts'
 import type { Reach } from '../inside/send.ts'
 import { buyPieces } from '../inside/stock.ts'
 import { type RowKept, shelfOf } from './kept.ts'
 
-/** Pieces one buy asks for: a few, so the row stays small and little sits unspent when the connection ends. */
+/** Pieces one buy asks for, at the least: a few, so the row stays small and little sits unspent when the connection ends. */
 export const BUY = 3
 /** Buys one call makes at most: past them, the message is left for the next call. */
 const MOST_BUYS = 3
@@ -58,34 +59,50 @@ export class OutOfCredits extends Error {
  * the profile's balance pays for none; NeedsPieces past MOST_BUYS buys; NotSent where a buy went
  * wrong; MaybeSent where the write did, after it may have been stored.
  */
-export async function writePaying(row: RowKept, me: Speaker, conversation: Conversation, text: string, reach: Reach): Promise<{ number: number }> {
-  const host = conversation.host
-  const shelf = shelfOf(row, me.folder, host)
+export function writePaying(row: RowKept, me: Speaker, conversation: Conversation, text: string, reach: Reach): Promise<{ number: number }> {
+  return paying(row, me, [conversation.host], (pieces) =>
+    writeMessage(me, conversation, { text }, pieces, reach).catch((err: unknown) => {
+      throw known(err) ? err : new MaybeSent()
+    }),
+    reach,
+  )
+}
+
+/**
+ * `step` given the profile's pieces kept in the row at `hosts`, and at each host a NeedsPieces of its
+ * names, spending them as the inside's steps spend pieces (spending): what it gives. Where it needs
+ * more, they are bought from the profile's balance at each host short, BUY or as many as it needs,
+ * and it runs again. OutOfCredits when a balance pays for none; NeedsPieces past MOST_BUYS buys;
+ * NotSent where a buy went wrong.
+ */
+export async function paying<T>(row: RowKept, me: Speaker, hosts: readonly string[], step: (pieces: Pieces) => Promise<T>, reach: Reach): Promise<T> {
+  const at = new Set(hosts)
   for (let buys = 0; ; buys++) {
-    const kept = (await shelf.read())?.pieces ?? []
+    const kept: Pieces = {}
+    for (const host of at) kept[host] = (await shelfOf(row, me.folder, host).read())?.pieces ?? []
+    let missing: { [host: string]: number }
     try {
-      return await spending(
-        { [host]: kept },
-        (pieces) =>
-          writeMessage(me, conversation, { text }, pieces, reach).catch((err: unknown) => {
-            throw known(err) ? err : new MaybeSent()
-          }),
-        (taken) =>
-          shelf.change((at) => {
-            at.pieces = withoutThem(at.pieces, taken[host] ?? [])
-          }),
-      )
+      return await spending(kept, step, async (taken) => {
+        for (const [host, out] of Object.entries(taken))
+          await shelfOf(row, me.folder, host).change((shelf) => {
+            shelf.pieces = withoutThem(shelf.pieces, out)
+          })
+      })
     } catch (err) {
       if (!(err instanceof NeedsPieces) || buys === MOST_BUYS) throw err
+      missing = err.missing
     }
-    let bought: number
-    try {
-      ;({ bought } = await buyPieces(shelf, me, host, BUY, reach))
-    } catch (err) {
-      // The balance read before the buy paid for it, and then did not: spent meanwhile.
-      if (err instanceof HostSaid && err.code === 'not_paid') throw new OutOfCredits()
-      throw new NotSent()
+    for (const [host, count] of Object.entries(missing)) {
+      at.add(host)
+      let bought: number
+      try {
+        ;({ bought } = await buyPieces(shelfOf(row, me.folder, host), me, host, Math.max(BUY, count), reach))
+      } catch (err) {
+        // The balance read before the buy paid for it, and then did not: spent meanwhile.
+        if (err instanceof HostSaid && err.code === 'not_paid') throw new OutOfCredits()
+        throw new NotSent()
+      }
+      if (bought === 0) throw new OutOfCredits()
     }
-    if (bought === 0) throw new OutOfCredits()
   }
 }

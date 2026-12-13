@@ -10,7 +10,7 @@ const env = process.env
 if (!env.DATA_DIR) throw new Error('DATA_DIR is needed: where the connector keeps its key and its table.')
 if (!env.PUBLIC_URL) throw new Error('PUBLIC_URL is needed: the connector’s origin, as AI apps reach it.')
 
-const connector = await createConnector({ dataDir: env.DATA_DIR, publicUrl: env.PUBLIC_URL, ...(env.APP_URL && { appUrl: env.APP_URL }), ...(env.VERIFIER_URL && { verifierUrl: env.VERIFIER_URL }) })
+const connector = await createConnector({ dataDir: env.DATA_DIR, publicUrl: env.PUBLIC_URL, ...(env.APP_URL && { appUrl: env.APP_URL }), ...(env.VERIFIER_URL && { verifierUrl: env.VERIFIER_URL }), ...(env.INDEX_URL && { indexUrl: env.INDEX_URL }) })
 const { server, address } = await serve(Number(env.PORT ?? 8080), env.BIND ?? '127.0.0.1', () => connector.origin, connector.handle)
 console.log(`The connector for ${connector.origin} listens at ${address}${env.APP_URL ? '' : '; sign-ins wait for APP_URL'}.`)
 

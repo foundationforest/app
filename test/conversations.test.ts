@@ -517,7 +517,7 @@ test('a handshake nested too deep for the shapes check is skipped unread, and th
   const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf({ [h1]: 3 }), reach)
   const deep = nestedHandshake(5000)
   assert.ok(deep.length > 4096)
-  assert.throws(() => checkMessage({ handshake: deep }), RangeError, 'the shapes check itself runs out of stack on it')
+  assert.equal(typeof checkMessage({ handshake: deep }), 'string', 'the shapes check refuses it, in its own words')
   // The student's other app writes it with the standard's own functions; one more piece pays for its size.
   await hosts.spend(h1, conversation.address, await hosts.pieces(h1, 1))
   const [added] = (await addItems(h1, [await messageItem(student.me, conversation.key, { text: 'My handshake.', handshake: deep }, Date.now() + 1)])).results

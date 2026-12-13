@@ -86,6 +86,16 @@ export class NotTaken extends Error {
   }
 }
 
+/** The access key is not listed with this right, or it ended. */
+export class NoRight extends Error {
+  readonly right: Right
+  constructor(right: Right) {
+    super(`This access key is not listed with ${right}, or it ended.`)
+    this.name = 'NoRight'
+    this.right = right
+  }
+}
+
 /** Only a handed key of the folder's present life is ended this way: the app's own key ends when the folder closes. */
 export class NotHanded extends Error {
   constructor() {
@@ -258,9 +268,10 @@ export type FileGiven = { bytes: Uint8Array; type: string }
 
 /**
  * One change to a folder's entries: a body at `path`, locked when asked, or null to delete it. A plain
- * entry may name files beside its body, in order, each by the standard's `fileOf`.
+ * entry may name files beside its body: first `kept`, files the hosts hold already, named again and
+ * not sent; then `files`, in order, each by the standard's `fileOf`, and uploaded.
  */
-export type Change = { path: string; body: Body | null; locked?: boolean; files?: readonly FileGiven[] }
+export type Change = { path: string; body: Body | null; locked?: boolean; kept?: readonly FileName[]; files?: readonly FileGiven[] }
 
 /** Whether `view` holds `c` at its path as it is: the same plain body and files, or a delete. A locked change is never held, since its bytes are new each time. */
 function holds(view: View | undefined, c: Change, files: readonly FileName[]): boolean {
@@ -279,6 +290,16 @@ export async function appWriter(main: MainKey, view: View): Promise<Writer> {
   return { folder: view.folder, id: app.id, key: app.key }
 }
 
+/** The access key `writer` as the folder's profile entry lists it: refused, Closed, on a closed folder, and NoRight unless it lists the key with `write`, not ended. */
+function listedWriter(writer: Writer): (view: View) => Promise<Writer> {
+  return async (view) => {
+    const body = view.profile!.fields.body
+    if (isClosed(body)) throw new Closed()
+    if (!keysOf(body).some((k) => k.id === writer.id && k.end === undefined && k.rights.includes('write'))) throw new NoRight('write')
+    return writer
+  }
+}
+
 /**
  * Entries written, replaced or deleted with the app's own key, in one request, to every host the
  * folder names: plain, or locked with the present folder key. Each is dated later than what it
@@ -290,14 +311,35 @@ export async function appWriter(main: MainKey, view: View): Promise<Writer> {
  * later, still wins there and wherever it is copied. No host taking the entries, or a file, throws
  * NotTaken.
  */
-export function writeEntries(main: MainKey, changes: readonly Change[], hosts: readonly string[], reach: Reach = {}): Promise<{ entries: Entry[]; sent: Sent; unread: Failed[] }> {
+export function writeEntries(main: MainKey, changes: readonly Change[], hosts: readonly string[], reach: Reach = {}): Promise<Written> {
+  return written(folderIdOf(main.publicKey), (view) => appWriter(main, view), async (count) => lockOf(main, count), changes, hosts, reach)
+}
+
+/**
+ * Plain entries written, replaced or deleted with an access key the folder's profile entry lists with
+ * `write`, as writeEntries writes them with the app's key: what an AI app writes with the key handed
+ * to it. Closed on a closed folder; NoRight where the key is not listed with `write`, or ended. It
+ * locks nothing: only the main key makes folder keys.
+ */
+export function writeEntriesAs(writer: Writer, changes: readonly Change[], hosts: readonly string[], reach: Reach = {}): Promise<Written> {
+  return written(writer.folder, listedWriter(writer), null, changes, hosts, reach)
+}
+
+/** What writing entries came to: the entries sent, what the hosts made of them, and the hosts not read. */
+export type Written = { entries: Entry[]; sent: Sent; unread: Failed[] }
+
+/** writeEntries and writeEntriesAs, with the writer the folder's profile entry gives, and `lock` for a locked change, where there is one. */
+function written(folder: string, writerOf: (view: View) => Promise<Writer>, lock: ((count: number) => Promise<{ count: number; key: Uint8Array }>) | null, changes: readonly Change[], hosts: readonly string[], reach: Reach): Promise<Written> {
   return oneAtATime(reach, async (reach) => {
-    for (const c of changes) if (c.files?.length && (c.body === null || c.locked)) throw new Error('Only a plain entry names files here: a delete names none, and this app locks none.')
-    const named = new Map(changes.map((c) => [c, (c.files ?? []).map((f) => fileOf(f.bytes, f.type))]))
-    const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, changes.map((c) => c.path))
+    for (const c of changes) {
+      if ((c.files?.length || c.kept?.length) && (c.body === null || c.locked)) throw new Error('Only a plain entry names files here: a delete names none, and this app locks none.')
+      if (c.locked && !lock) throw new Error('Only the main key locks an entry: an access key writes plain ones.')
+    }
+    const named = new Map(changes.map((c) => [c, [...(c.kept ?? []), ...(c.files ?? []).map((f) => fileOf(f.bytes, f.type))]]))
+    const read = await readFolderAt(folder, hosts, reach, changes.map((c) => c.path))
     if (!read.profile && read.failed.length) throw new NotAnswered(read.failed)
     if (!read.profile || isDelete(read.profile)) throw new NotStarted()
-    const writer = await appWriter(main, read)
+    const writer = await writerOf(read)
     const body = read.profile.fields.body
     const todo = changes.filter((c) => !read.hosts.every((host) => holds(read.copies.get(host), c, named.get(c)!)))
     const time = Math.max(nowOf(reach), startOf(body), ...todo.map((c) => (read.current.get(c.path)?.fields.time ?? -1) + 1))
@@ -306,7 +348,7 @@ export function writeEntries(main: MainKey, changes: readonly Change[], hosts: r
     for (const c of todo) {
       if (c.body !== null && c.locked) {
         if (!count) throw new Error('This folder has no folder key to lock with.')
-        entries.push(await lockedEntry(writer, c.path, c.body, time, await lockOf(main, count)))
+        entries.push(await lockedEntry(writer, c.path, c.body, time, await lock!(count)))
       } else entries.push(entry(writer, c.path, c.body, time, named.get(c)!.length ? named.get(c) : undefined))
     }
     const sent: Sent = entries.length ? await send(read.hosts, entries, reach) : { took: [...read.hosts], refused: [], outcomes: [] }

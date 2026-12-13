@@ -1,20 +1,22 @@
 // A market profile's listings: each an entry at listing/<id> in the profile's own folder, holding what
 // its market's shape asks (format/README.md, What entries hold), with any photo a file beside its body.
-// Checked with the format's own checkEntry before anything is sent, files included; written with the
-// app's key (writeEntries), paid from the folder's balance, and funded from the stock only where its
-// host refuses the write for lack of credits (funding.ts); removed by a delete at its path; and read
-// back from the folder, each checked again. See README.md, Listings.
+// Checked before anything is sent, each answer with the format's own checkAnswer and the whole with its
+// checkEntry, files included; written with the app's key (writeEntries), paid from the folder's
+// balance, and funded from the stock only where its host refuses the write for lack of credits
+// (funding.ts); removed by a delete at its path; and read back from the folder, each checked again.
+// An AI app writes and removes them the same way with the access key handed to it (writeEntriesAs),
+// paid from the folder's balance alone: it funds nothing. See README.md, Listings.
 
-import { type Body, type Entry, type FileName, fetchFile, fileOf, folderIdOf, isDelete } from '@foundationforest/hosts'
+import { type Body, type FileName, type Writer, fetchFile, fileOf, folderIdOf, isDelete } from '@foundationforest/hosts'
 import { mainKey } from '@foundationforest/keys'
 import { hex } from '@scure/base'
 
 import type { Keeper } from './credits.ts'
-import { type FileGiven, NotStarted, writeEntries } from './folders.ts'
+import { type Change, type FileGiven, NotStarted, type Written, writeEntries, writeEntriesAs } from './folders.ts'
 import { fundRefused, pricing } from './funding.ts'
 import { shapes } from './markets.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
-import { type Reach, type Sent, oneAtATime } from './send.ts'
+import { type Reach, oneAtATime } from './send.ts'
 
 /** The first segment of a listing's path: `listing/<id>`. */
 export const LISTING = 'listing'
@@ -27,8 +29,12 @@ export function newListingId(): string {
   return hex.encode(crypto.getRandomValues(new Uint8Array(16)))
 }
 
-/** A listing as written: its answers by field name, as its market asks them (listingFields), and the files its photos name, in order. */
-export type Listing = { body: Body; files?: readonly FileGiven[] }
+/**
+ * A listing as written: its answers by field name, as its market asks them (listingFields), and the
+ * files its photos name: `kept`, ones its hosts hold already, named again and not sent, then `files`,
+ * in order, uploaded.
+ */
+export type Listing = { body: Body; kept?: readonly FileName[]; files?: readonly FileGiven[] }
 
 /** The listing does not fit its market, or this is no place for one: nothing was sent or paid. `why` is the format's own words where its check said it. */
 export class ListingRefused extends Error {
@@ -41,7 +47,7 @@ export class ListingRefused extends Error {
 }
 
 /** A listing written or removed: the entries sent (none when every host held it already), what the hosts made of them, the hosts not read, and the millionths funded at each host. */
-export type ListingWritten = { entries: Entry[]; sent: Sent; unread: Failed[]; funded: { [host: string]: number } }
+export type ListingWritten = Written & { funded: { [host: string]: number } }
 
 /** Why `label` is no place for a listing, or null: never the Profiles folder, and only a market profile the shapes name. */
 function placeWrong(label: string): string | null {
@@ -57,39 +63,95 @@ function pathOf(id: string): string {
 }
 
 /**
+ * Why `body`, naming `files`, does not fit as a listing in the market profile `label`, in the format's
+ * words, or null. First each answer of a field the market asks, by the format's checkAnswer, every
+ * answer that does not fit said at once; then, where each fits, the whole by its checkEntry: what is
+ * missing, a field it does not ask, and whether each photo names one of the files.
+ */
+export function listingWrong(label: string, body: unknown, files: readonly FileName[]): string | null {
+  const wrong = placeWrong(label)
+  if (wrong) return wrong
+  if (typeof body === 'object' && body !== null && !Array.isArray(body)) {
+    const answers = body as { [name: string]: unknown }
+    const said: string[] = []
+    for (const field of shapes.ask(label, LISTING)) {
+      if (!Object.hasOwn(answers, field.name)) continue
+      const given = answers[field.name]
+      // A field of several answers is checked one answer at a time: checkAnswer checks one.
+      for (const answer of field.several && Array.isArray(given) ? given : [given]) {
+        const why = shapes.checkAnswer(field, answer, LISTING)
+        if (why) {
+          said.push(why)
+          break
+        }
+      }
+    }
+    if (said.length) return said.join('; ')
+  }
+  return shapes.checkEntry(label, LISTING, body, files)
+}
+
+/** The change that writes `listing` at `id` in the market profile `label`, once it fits (listingWrong): ListingRefused, in the format's words, otherwise. */
+function listingChange(label: string, id: string, listing: Listing): { change: Change; names: FileName[] } {
+  const path = pathOf(id)
+  const wrong = placeWrong(label)
+  if (wrong) throw new ListingRefused(wrong)
+  const kept = [...(listing.kept ?? [])]
+  const files = [...(listing.files ?? [])]
+  let names: FileName[]
+  try {
+    names = [...kept, ...files.map((f) => fileOf(f.bytes, f.type))]
+  } catch (err) {
+    throw new ListingRefused((err as Error).message)
+  }
+  const why = listingWrong(label, listing.body, names)
+  if (why) throw new ListingRefused(why)
+  return { change: { path, body: listing.body, ...(kept.length && { kept }), ...(files.length && { files }) }, names }
+}
+
+/** The delete that removes the listing `id` from the market profile `label`. */
+function removal(label: string, id: string): Change {
+  const path = pathOf(id)
+  const wrong = placeWrong(label)
+  if (wrong) throw new ListingRefused(wrong)
+  return { path, body: null }
+}
+
+/**
  * The listing `id` written in the market profile `label`, from the seed: a new one, or a change, which
- * writes the same id again. The format's checkEntry checks it first, with the files its photos name
- * (ListingRefused, in its words, with nothing sent). Then the write is tried; only where a host
- * refuses it for lack of credits is the folder funded there, from the stock, with the pieces the
+ * writes the same id again. Checked first (listingWrong), with the files its photos name
+ * (ListingRefused, in the format's words, with nothing sent). Then the write is tried; only where a
+ * host refuses it for lack of credits is the folder funded there, from the stock, with the pieces the
  * write's price needs at the host's rates, and sent again. A listing every host holds already, as it
  * is, is not written again, so a write tried again after its answer was lost pays once.
  */
 export async function writeListing(seed: Uint8Array, keeper: Keeper, label: string, id: string, listing: Listing, hosts: readonly string[], reach: Reach = {}): Promise<ListingWritten> {
-  const path = pathOf(id)
-  const wrong = placeWrong(label)
-  if (wrong) throw new ListingRefused(wrong)
-  const files = [...(listing.files ?? [])]
-  let names: FileName[]
-  try {
-    names = files.map((f) => fileOf(f.bytes, f.type))
-  } catch (err) {
-    throw new ListingRefused((err as Error).message)
-  }
-  const why = shapes.checkEntry(label, LISTING, listing.body, names)
-  if (why) throw new ListingRefused(why)
-  return paid(seed, keeper, label, { path, body: listing.body, ...(files.length && { files }) }, names, hosts, reach)
+  const { change, names } = listingChange(label, id, listing)
+  return paid(seed, keeper, label, change, names, hosts, reach)
 }
 
 /** The listing `id` removed from the market profile `label`: a delete at its path, paid as a write is (writeListing). Removing it again writes nothing. */
 export async function removeListing(seed: Uint8Array, keeper: Keeper, label: string, id: string, hosts: readonly string[], reach: Reach = {}): Promise<ListingWritten> {
-  const path = pathOf(id)
-  const wrong = placeWrong(label)
-  if (wrong) throw new ListingRefused(wrong)
-  return paid(seed, keeper, label, { path, body: null }, [], hosts, reach)
+  return paid(seed, keeper, label, removal(label, id), [], hosts, reach)
+}
+
+/**
+ * The listing `id` written in the market profile `label` with `writer`, an access key its folder lists
+ * with `write`: checked as writeListing checks it, then paid from the folder's balance alone. Where a
+ * host refuses it for lack of credits, NotTaken stands (refusedForCredits): nothing funds it here.
+ */
+export function writeListingAs(writer: Writer, label: string, id: string, listing: Listing, hosts: readonly string[], reach: Reach = {}): Promise<Written> {
+  const { change } = listingChange(label, id, listing)
+  return writeEntriesAs(writer, [change], hosts, reach)
+}
+
+/** The listing `id` removed from the market profile `label` with `writer`, paid as writeListingAs pays. */
+export function removeListingAs(writer: Writer, label: string, id: string, hosts: readonly string[], reach: Reach = {}): Promise<Written> {
+  return writeEntriesAs(writer, [removal(label, id)], hosts, reach)
 }
 
 /** One change written with the app's key, tried first, funded only where a host refuses it for lack of credits, then sent again. */
-function paid(seed: Uint8Array, keeper: Keeper, label: string, change: Parameters<typeof writeEntries>[1][number], names: FileName[], hosts: readonly string[], reach: Reach): Promise<ListingWritten> {
+function paid(seed: Uint8Array, keeper: Keeper, label: string, change: Change, names: FileName[], hosts: readonly string[], reach: Reach): Promise<ListingWritten> {
   return oneAtATime(reach, async (reach) => {
     const main = await mainKey(seed, label)
     const priced = pricing(reach, names)
@@ -106,6 +168,9 @@ function paid(seed: Uint8Array, keeper: Keeper, label: string, change: Parameter
 /** A listing read from its folder: its id, its body, the files it names, its time, and why it does not fit its market, or null when it does. */
 export type ListingRead = { id: string; body: unknown; files: FileName[]; time: number; why: string | null }
 
+/** A market profile's own listings, as readListings gives them. */
+export type ListingsRead = { listings: ListingRead[]; hosts: string[]; failed: Failed[] }
+
 /**
  * The market profile `label`'s own listings, from its folder at `hosts` and every host it names, the
  * newest first, each checked with the format's checkEntry: one that does not fit is given with why,
@@ -113,10 +178,17 @@ export type ListingRead = { id: string; body: unknown; files: FileName[]; time: 
  * and the hosts that did not answer. NotStarted when no host holds the folder started; NotAnswered
  * when none that holds it answered.
  */
-export async function readListings(seed: Uint8Array, label: string, hosts: readonly string[], reach: Reach = {}): Promise<{ listings: ListingRead[]; hosts: string[]; failed: Failed[] }> {
+export async function readListings(seed: Uint8Array, label: string, hosts: readonly string[], reach: Reach = {}): Promise<ListingsRead> {
   const wrong = placeWrong(label)
   if (wrong) throw new ListingRefused(wrong)
-  const read = await readFolderAt(folderIdOf((await mainKey(seed, label)).publicKey), hosts, reach, [LISTING])
+  return readListingsAt(folderIdOf((await mainKey(seed, label)).publicKey), label, hosts, reach)
+}
+
+/** The listings of the folder `folder`, a market profile labelled `label`, read as readListings reads them: what an AI app reads with the folder its key was handed for. */
+export async function readListingsAt(folder: string, label: string, hosts: readonly string[], reach: Reach = {}): Promise<ListingsRead> {
+  const wrong = placeWrong(label)
+  if (wrong) throw new ListingRefused(wrong)
+  const read = await readFolderAt(folder, hosts, reach, [LISTING])
   if (!read.profile && read.failed.length) throw new NotAnswered(read.failed)
   if (!read.profile || isDelete(read.profile)) throw new NotStarted()
   const listings: ListingRead[] = []

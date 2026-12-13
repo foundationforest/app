@@ -24,8 +24,8 @@ import { base64urlnopad as b64u } from '@scure/base'
 import type { PlaceValue } from '../format/shapes.ts'
 import { BodyRefused } from '../inside/bodies.ts'
 import type { Offer } from '../inside/checks.ts'
-import { type Opened as ConversationRead, CountsForNothing, type Lead, type Message, NoRight, NotMember, type Speaker, knocksAfter, readConversation } from '../inside/conversations.ts'
-import { Closed, NotStarted } from '../inside/folders.ts'
+import { type Opened as ConversationRead, CountsForNothing, type Lead, type Message, NotMember, type Speaker, knocksAfter, readConversation } from '../inside/conversations.ts'
+import { Closed, NoRight, NotStarted } from '../inside/folders.ts'
 import { type Shared, TooLarge } from '../inside/handoff.ts'
 import { memberChecks } from '../inside/members.ts'
 import { NeedsPieces } from '../inside/pieces.ts'
@@ -42,8 +42,8 @@ export const MOST_MESSAGES = 50
 /** The most conversations check_messages opens in one call: the rest wait on the list for the next. */
 export const MOST_OPENS = 20
 
-/** What one call's message tools act with: the row's profiles and what it keeps, the reach for their hosts, and the verifiers trusted, read once a call. */
-export type Asks = { shared: readonly Shared[]; row: RowKept; reach: Reach; offers: () => Promise<Offer[]> }
+/** What one call's tools act with: the row's profiles and what it keeps, the reach for their hosts and the index, the verifiers trusted, read once a call, and the index's origin. */
+export type Asks = { shared: readonly Shared[]; row: RowKept; reach: Reach; offers: () => Promise<Offer[]>; index: string }
 
 /** What the AI is told, in plain words that hold no folder id, host or key. */
 export class Plain extends Error {
@@ -81,7 +81,7 @@ export function knockNamed(knocks: readonly string[], name: string): string {
 }
 
 /** The shared profile labelled `label`. */
-function sharedOf(shared: readonly Shared[], label: string): Shared {
+export function sharedOf(shared: readonly Shared[], label: string): Shared {
   const found = shared.filter((s) => s.label === label)
   if (found.length === 1) return found[0]!
   if (found.length) throw new Plain(`Two profiles shared with this connection are labelled ${JSON.stringify(label)}: the person renames one in the Forest app.`)
@@ -89,7 +89,7 @@ function sharedOf(shared: readonly Shared[], label: string): Shared {
 }
 
 /** The profile as the key the person handed this connection acts in it. */
-const speakerOf = async (s: Shared): Promise<Speaker> => ({ folder: s.folder, id: s.id, key: await accessKeyFrom(b64u.decode(s.key)), hosts: s.hosts })
+export const speakerOf = async (s: Shared): Promise<Speaker> => ({ folder: s.folder, id: s.id, key: await accessKeyFrom(b64u.decode(s.key)), hosts: s.hosts })
 
 /** Only the leads at the profile's own hosts. */
 const ownLeads = (me: Speaker, leads: readonly Lead[]) => leads.filter((l) => me.hosts.includes(l.host))

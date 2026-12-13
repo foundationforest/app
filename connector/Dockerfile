@@ -6,14 +6,14 @@
 #
 # Node's official image from Google's Docker Hub mirror, as our services take it: Docker Hub's pull
 # limit failed their builds. The first stage fetches the standards at STANDARD, the host's client at
-# SERVICES and the shapes' check at SHAPES (./standard.sh, which needs git), and installs the
-# production dependencies. The second takes only what the connector runs: its own files, the inside,
-# the host's client and the shapes' check it sits beside, the four standard packages it imports
-# (keys, hosts, conversations and verifiers, each built) and the production dependencies; then loads
-# every file the connector imports, and the verifiers package and snarkjs, which load only when a
-# proof is first checked, so a file left out fails the build, not a call. It runs as the node
-# user, its key and table in /data, which is its alone (0700, set again at every start:
-# connector/server.ts).
+# SERVICES and the shapes' check and files at SHAPES (./standard.sh, which needs git), and installs
+# the production dependencies. The second takes only what the connector runs: its own files, the
+# inside, the host's client and the shapes' check and files it sits beside, the four standard
+# packages it imports (keys, hosts, conversations and verifiers, each built) and the production
+# dependencies; then loads every file the connector imports, and the verifiers package and
+# snarkjs, which load only when a proof is first checked, so a file left out fails the build, not a
+# call. It runs as the node user, its key and table in /data, which is its alone (0700, set again
+# at every start: connector/server.ts).
 
 FROM mirror.gcr.io/library/node:24.23.0-bookworm-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \

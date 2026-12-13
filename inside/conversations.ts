@@ -44,7 +44,7 @@ import { newKey } from '@foundationforest/keys'
 
 import * as credits from '../host/client.ts'
 import { type BodyShown, type BodyUnchecked, type MessageBody, bodyToSend, readBody } from './bodies.ts'
-import { NotStarted, NotTaken } from './folders.ts'
+import { NoRight, NotStarted, NotTaken } from './folders.ts'
 import { type Handshake, handshakeFrom, readHandshake } from './handshakes.ts'
 import { NeedsPieces, type Pieces, enough, withPiece } from './pieces.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
@@ -102,16 +102,6 @@ export type Opened = Conversation & {
 
 /** What leaving a knock, or raising a flag, at one host came to. */
 export type Knocked = { folder: string; host: string; ok: boolean; error?: string; message?: string }
-
-/** The access key is not listed with this right, or it ended. */
-export class NoRight extends Error {
-  readonly right: Right
-  constructor(right: Right) {
-    super(`This access key is not listed with ${right}, or it ended.`)
-    this.name = 'NoRight'
-    this.right = right
-  }
-}
 
 /** The other profile's folder takes no knocks: closed, or never listing a knock key. */
 export class TakesNoKnocks extends Error {
