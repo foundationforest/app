@@ -10,7 +10,7 @@ import { type MainKey, mainKey } from '@foundationforest/keys'
 import { HostSaid, priceOf, spendInto } from '../host/client.ts'
 import { badAnswer } from './answers.ts'
 import { type Keeper, hostOf } from './credits.ts'
-import { AlreadyStarted, type Change, NotTaken, appWriter, isClosed, startFolder, writeEntries } from './folders.ts'
+import { AlreadyStarted, type Change, FileNotTaken, NotTaken, appWriter, isClosed, startFolder, writeEntries } from './folders.ts'
 import { directoryAt } from './packs.ts'
 import { enough, withPiece } from './pieces.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
@@ -167,6 +167,8 @@ const FUNDED_TRIES = 2
  * already, as it is, is not sent again, so a write tried again after its answer was lost pays once.
  * A delete is sent only where some host read holds an entry at its path that is no delete: removing
  * what is not there sends nothing and pays nothing, so no public delete names a path never written.
+ * Once a file was not taken, its entry being written, whatever fails after it, funding included, is
+ * that FileNotTaken with what failed as its cause, so the error never hides that the entry is written.
  */
 export function writePaid(seed: Uint8Array, keeper: Keeper, label: string, change: Change, names: readonly FileName[], hosts: readonly string[], reach: Reach = {}): Promise<PaidWrite> {
   return oneAtATime(reach, async (reach) => {
@@ -181,12 +183,20 @@ export function writePaid(seed: Uint8Array, keeper: Keeper, label: string, chang
       if (read.profile && !isDelete(read.profile) && !there) return { entries: [], sent: { took: [...read.hosts], refused: [], outcomes: [] }, unread: read.failed, funded: {} }
     }
     const funded: { [host: string]: number } = {}
+    let written: FileNotTaken | null = null
     for (let tries = 0; ; tries++) {
       const priced = pricing(reach, names)
       try {
         return { ...(await writeEntries(main, [change], hosts, priced.reach)), funded }
       } catch (err) {
-        const more = tries < FUNDED_TRIES ? await fundRefused(seed, keeper, label, err, priced, reach) : null
+        if (err instanceof FileNotTaken) written = err
+        else if (written) throw written.after(err)
+        let more: { [host: string]: number } | null
+        try {
+          more = tries < FUNDED_TRIES ? await fundRefused(seed, keeper, label, err, priced, reach) : null
+        } catch (failed) {
+          throw written ? written.after(failed) : failed
+        }
         if (!more) throw err
         for (const [host, millionths] of Object.entries(more)) funded[host] = (funded[host] ?? 0) + millionths
       }
