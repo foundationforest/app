@@ -130,9 +130,10 @@ export function pricing(reach: Reach, files: readonly FileName[] = []): Pricing 
  * Where `err` says hosts refused a write sent with `priced.reach` for lack of credits, the folder of
  * `label` funded at each, from the stock, with the pieces what the host refused costs at its rates,
  * rounded up (fundFolder): the millionths each host added. What it refused is its last request: its
- * entries, each at its whole size at the rate for entries, and then every file the write names, or one
- * file, and the files after it, at the rate for files. Null where none refused so, or a host gives no
- * rates, or rates that make it free: funding would not change its answer, and `err` stands.
+ * entries alone, each at its whole size at the rate for entries; or one file, and the files after it,
+ * at the rate for files. A file is funded only once a host refuses it, so a change that names a file
+ * the host holds already funds its entry alone. Null where none refused so, or a host gives no rates,
+ * or rates that make it free: funding would not change its answer, and `err` stands.
  */
 export async function fundRefused(seed: Uint8Array, keeper: Keeper, label: string, err: unknown, priced: Pricing, reach: Reach): Promise<{ [host: string]: number } | null> {
   if (!(err instanceof NotTaken)) return null
@@ -143,9 +144,8 @@ export async function fundRefused(seed: Uint8Array, keeper: Keeper, label: strin
     const last = priced.last.get(host)
     const service = last === undefined ? null : await directoryAt(host, reach)
     if (!service || !last) return null
-    const from = 'file' in last ? Math.max(0, priced.files.findIndex((f) => f.sha256 === last.file)) : 0
     const entries = 'entries' in last ? last.entries.reduce((sum, size) => sum + priceOf(size, service.rates.entry), 0) : 0
-    const files = priced.files.slice(from).reduce((sum, f) => sum + priceOf(f.size, service.rates.file), 0)
+    const files = 'file' in last ? priced.files.slice(Math.max(0, priced.files.findIndex((f) => f.sha256 === last.file))).reduce((sum, f) => sum + priceOf(f.size, service.rates.file), 0) : 0
     const count = Math.ceil((entries + files) / service.piece)
     if (count < 1) return null
     counts[host] = count
@@ -156,22 +156,29 @@ export async function fundRefused(seed: Uint8Array, keeper: Keeper, label: strin
 /** A write paid: the entries sent (none when every host held them already), what the hosts made of them, the hosts not read, and the millionths funded at each host. */
 export type PaidWrite = { entries: Entry[]; sent: Sent; unread: Failed[]; funded: { [host: string]: number } }
 
+/** Funded tries in one write, at most: one for its entry, one for its files. */
+const FUNDED_TRIES = 2
+
 /**
  * One change to the folder of `label`, written with the app's key (writeEntries), `names` the files it
- * names: tried first, funded only where a host refuses it for lack of credits (fundRefused), then
- * sent again. A change every host holds already, as it is, is not sent again, so a write tried again
- * after its answer was lost pays once.
+ * names: tried first. Where a host refuses it for lack of credits, the folder is funded there with
+ * what it refused (fundRefused: its entry alone, or a file and those after it), then sent again, at
+ * most FUNDED_TRIES times; the millionths funded at each host are summed. A change every host holds
+ * already, as it is, is not sent again, so a write tried again after its answer was lost pays once.
  */
 export function writePaid(seed: Uint8Array, keeper: Keeper, label: string, change: Change, names: readonly FileName[], hosts: readonly string[], reach: Reach = {}): Promise<PaidWrite> {
   return oneAtATime(reach, async (reach) => {
     const main = await mainKey(seed, label)
-    const priced = pricing(reach, names)
-    try {
-      return { ...(await writeEntries(main, [change], hosts, priced.reach)), funded: {} }
-    } catch (err) {
-      const funded = await fundRefused(seed, keeper, label, err, priced, reach)
-      if (!funded) throw err
-      return { ...(await writeEntries(main, [change], hosts, reach)), funded }
+    const funded: { [host: string]: number } = {}
+    for (let tries = 0; ; tries++) {
+      const priced = pricing(reach, names)
+      try {
+        return { ...(await writeEntries(main, [change], hosts, priced.reach)), funded }
+      } catch (err) {
+        const more = tries < FUNDED_TRIES ? await fundRefused(seed, keeper, label, err, priced, reach) : null
+        if (!more) throw err
+        for (const [host, millionths] of Object.entries(more)) funded[host] = (funded[host] ?? 0) + millionths
+      }
     }
   })
 }

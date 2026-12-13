@@ -23,3 +23,13 @@ export function marketLabels(): string[] {
 export function listingFields(label: string): Asked[] {
   return shapes.ask(label, 'listing')
 }
+
+/**
+ * Why one answer does not fit `field`, a listing's field as listingFields gives it, in the format's
+ * words, or null: its checkAnswer, for a form to say so as a person types. One answer: a field that
+ * takes several is asked once for each. How many answers, a role's rules and whether a photo names a
+ * file the listing names are the whole listing's, which writeListing checks.
+ */
+export function checkAnswer(field: Asked, answer: unknown): string | null {
+  return shapes.checkAnswer(field, answer, 'listing')
+}

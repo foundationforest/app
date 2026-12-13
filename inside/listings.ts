@@ -12,7 +12,7 @@ import { hex } from '@scure/base'
 import type { Keeper } from './credits.ts'
 import { type FileGiven, NotStarted } from './folders.ts'
 import { type PaidWrite, writePaid } from './funding.ts'
-import { shapes } from './markets.ts'
+import { listingFields, shapes } from './markets.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
 import type { Reach } from './send.ts'
 
@@ -58,26 +58,41 @@ function pathOf(id: string): string {
 
 /**
  * The listing `id` written in the market profile `label`, from the seed: a new one, or a change, which
- * writes the same id again. The format's checkEntry checks it first, with the files its photos name
- * (ListingRefused, in its words, with nothing sent). Then the write is tried; only where a host
- * refuses it for lack of credits is the folder funded there, from the stock, with the pieces the
- * write's price needs at the host's rates, and sent again. A listing every host holds already, as it
- * is, is not written again, so a write tried again after its answer was lost pays once.
+ * writes the same id again. A copy of its body and files is taken first, and that copy is checked and
+ * written, whatever the caller changes after. The format's checkEntry checks it, with the files its
+ * photos name, and every file given must be named by a photo (ListingRefused, with nothing sent). Then
+ * the write is tried, and funded only where a host refuses it for lack of credits (writePaid). A listing the
+ * host holds already, as it is, is not written again, and its files are offered again, which a host
+ * that has them takes at no charge: on one host, a write tried again after its answer was lost pays
+ * once. A file no host took once the entry is written is FileNotTaken: the listing is written, that
+ * file is not.
  */
 export async function writeListing(seed: Uint8Array, keeper: Keeper, label: string, id: string, listing: Listing, hosts: readonly string[], reach: Reach = {}): Promise<ListingWritten> {
+  const { body, files } = structuredClone({ body: listing.body, files: [...(listing.files ?? [])] })
   const path = pathOf(id)
   const wrong = placeWrong(label)
   if (wrong) throw new ListingRefused(wrong)
-  const files = [...(listing.files ?? [])]
   let names: FileName[]
   try {
     names = files.map((f) => fileOf(f.bytes, f.type))
   } catch (err) {
     throw new ListingRefused((err as Error).message)
   }
-  const why = shapes.checkEntry(label, LISTING, listing.body, names)
+  const why = shapes.checkEntry(label, LISTING, body, names)
   if (why) throw new ListingRefused(why)
-  return writePaid(seed, keeper, label, { path, body: listing.body, ...(files.length && { files }) }, names, hosts, reach)
+  const unnamed = unnamedFile(label, body, names)
+  if (unnamed) throw new ListingRefused(`no photo names the file ${unnamed}`)
+  return writePaid(seed, keeper, label, { path, body, ...(files.length && { files }) }, names, hosts, reach)
+}
+
+/** The first file given that no photo field of `body` names, by its SHA-256, or undefined. */
+function unnamedFile(label: string, body: Body, names: FileName[]): string | undefined {
+  const named = new Set(
+    listingFields(label)
+      .filter((field) => field.type === 'photo' && Object.hasOwn(body, field.name))
+      .flatMap((field) => body[field.name] as string | string[]),
+  )
+  return names.find((name) => !named.has(name.sha256))?.sha256
 }
 
 /** The listing `id` removed from the market profile `label`: a delete at its path, paid as a write is (writeListing). Removing it again writes nothing. */

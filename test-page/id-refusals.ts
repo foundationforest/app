@@ -83,6 +83,8 @@ export function afterRefusal(step: IdStep, err: unknown, left: Tries = { payment
     if (code === 'wrong_country') return next('the document is not of the country picked; ', left, `pick its own country (1) or use a document of that country, then open one (3); this payment has ${tries(left.way)} left`)
     if (ANOTHER.includes(code)) return next('', left)
     if (code === 'payment_used' || code === 'not_paid') return { say: `${NEW}: this payment opens no check any more; ${PAY_AGAIN}`, over: true, gone: true }
+    // Asked after the check's time is over, as the verifier counts it from the payment's hold: it gives no signature, and takes no price.
+    if (code === 'check_ended') return { say: `${NEW}: this check ended, and its price was not taken; a new one starts with a new payment: ${PAY_AGAIN}`, over: true, gone: true }
   }
   return { say: `${NOTHING}: the verifier does not take what this page sent` }
 }

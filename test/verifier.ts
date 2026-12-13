@@ -31,6 +31,8 @@ const { INFO, SECRET_FILE, secretFrom } = (await import(at('src/secret.ts').href
   SECRET_FILE: string
   secretFrom(bytes: Uint8Array): { derive(info: string): Promise<Uint8Array>; ed25519(info: string): Promise<{ publicKey: string }> }
 }
+/** How long after its payment was held an ID check may give its signatures: the verifier's own, so a test moves its clock past it naming no time. */
+export const { ID_CHECK_FOR_MS } = (await import(at('src/server.ts').href)) as { ID_CHECK_FOR_MS: number }
 const fakes = (await import(at('test/fakes.ts').href)) as {
   FACE_WORKFLOW: string
   ID_WORKFLOW: string
