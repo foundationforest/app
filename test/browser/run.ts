@@ -67,7 +67,11 @@
 //    finished again within the hour, the gift staying redeemed; the Profiles folder started with
 //    it, the signature kept there, and the run ended, nothing kept; the balance and what the
 //    verifier holds shown. A second check is refused, face_tries_used, and the signature the
-//    verifier holds is kept instead.
+//    verifier holds is kept instead. Then its credits: what the host sells, its rates and packs; the
+//    smallest pack paid on Stripe's page, answered here, and back on the page; the stock bought,
+//    the pack redeemed first, and not bought again above five; a market profile its host asked to
+//    fund, funded from the stock at its rates and started, its balance shown, and started again
+//    giving it back; what the credits part keeps, one locked text.
 // 15. A check refused by Didit uses the free try; Forget this run says what is lost, then, pressed
 //    again, clears it; a check asked for then is refused, face_tries_used, and the page says plainly
 //    the verifier holds no face signature for this person.
@@ -80,10 +84,11 @@
 //    made again, nothing, with no worker started; read by its folder id in another browser, with no
 //    passkey, and checked by the verifier's face key, a key the page trusts. With the mark found set,
 //    another profile's proof made on one thread, and the mark stays.
-// Throughout, the pages send no request but GETs, but the first run's and the verified profile's to
-// the verifier and the host, nothing leaves this machine, and the CSP refuses nothing, in the
-// workers either; the client's own context, 12, posts to the test host on loopback alone, and 7b's
-// browser reaches loopback alone. Chromium is started without the proxy the environment may name.
+// Throughout, the pages send no request but GETs, but the first run's, its credits' and the
+// verified profile's to the verifier and the host, nothing leaves this machine, and the CSP refuses
+// nothing, in the workers either; the client's own context, 12, posts to the test host on loopback
+// alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy the
+// environment may name.
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -111,7 +116,7 @@ import { HOLD_MS } from '../../inside/hold.ts'
 import { type VerifierSignature, startFolder, writeStarted } from '../../inside/index.ts'
 import { CONNECTORS } from '../../test-page/connectors.ts'
 import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
-import { startHosts } from '../host.ts'
+import { type Stripe, startHosts, startStripe } from '../host.ts'
 import { startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Person, Shared } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
@@ -182,6 +187,9 @@ const ABOUT = 'A Forest host: a stand-in for GET / in the browser test.'
 const standIns = new Map<string, string>()
 /** The test verifier's check page, which the first run goes to, answered here. */
 const CHECK_PAGE = 'https://verify.example'
+/** Stripe's page for a pack, answered here by its stand-in while a test runs one: paid, and sent back where the payment says. */
+const STRIPE_PAGE = 'https://checkout.stripe.com'
+let stripePages: Stripe | undefined
 /** What the stand-in verifier answered to each POST, by its path. */
 const answered: { path: string; body: string }[] = []
 
@@ -204,6 +212,11 @@ async function newDevice(on: Browser = browser, routed = true, options: BrowserC
       return route.fulfill({ response, body })
     }
     if (url.origin === CHECK_PAGE) return route.fulfill({ status: 200, headers: { 'content-type': 'text/html' }, body: "<p>The check's page.</p>" })
+    const session = url.origin === STRIPE_PAGE ? stripePages?.sessions.get(url.pathname.split('/').at(-1)!) : undefined
+    if (session) {
+      stripePages!.pay(session.id)
+      return route.fulfill({ status: 303, headers: { location: session.success_url } })
+    }
     if (url.origin === HOST && url.pathname === '/' && request.method() === 'GET') {
       return route.fulfill({ status: 200, headers: { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }, body: `${ABOUT}\n` })
     }
@@ -339,7 +352,7 @@ test("the test page at app.forest.foundation, on a device with none: the line sa
   const about = await open('app.forest.foundation')
   assert.equal(await device.page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
   for (const line of ['relying party: app.forest.foundation', 'a new passkey is named: Forest', 'passkeys work here: true', 'passkeys this device knows: 0']) assert.ok(about.includes(line), `${line}\n${about.join('\n')}`)
-  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'A verified profile', 'Other checks'], 'the order to do things')
+  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'Credits', 'A verified profile', 'Other checks'], 'the order to do things')
   assert.deepEqual(await stood(), [NONE, ''])
 
   const none = await press('in-use', 'passkey')
@@ -909,19 +922,24 @@ const keptOn = (page: Page) =>
 /** The test verifier and host, standing in for the real ones, the verifier taking the page's own origin at app.forest.foundation alone, unless told others. */
 async function services(origins: readonly string[] = [at('app.forest.foundation', '')]) {
   const secret = await verifierSecret()
-  const hosts = await startHosts(1, [secret.sponsor], [HOST])
+  const stripe = await startStripe()
+  const hosts = await startHosts(1, [secret.sponsor], [HOST], { stripe, app: at('app.forest.foundation', '') })
   const verifier = await startVerifier(secret, HOST, { VERIFIER_NAME: new URL(VERIFIER).host, APP_ORIGINS: origins.join(',') })
   standIns.set(HOST, hosts.urls[0]!)
   standIns.set(VERIFIER, verifier.address)
+  stripePages = stripe
   const offer = (await (await fetch(`${verifier.address}/`)).json()) as { face: { key: string; consent: string; deletion: string }; agree: string }
   return {
     verifier,
     hosts,
+    stripe,
     offer,
     async stop() {
       standIns.clear()
+      stripePages = undefined
       await verifier.stop()
       await hosts.stop()
+      await stripe.close()
     },
   }
 }
@@ -1074,6 +1092,41 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(await nextStep(page), STEPS_LEFT)
     assert.equal(lineOf(await runStep(page, 'run-keep'), 'kept in the Profiles folder at: '), path, 'the same signature, kept once, its list kept with it')
     assert.deepEqual(await keptOn(page), {})
+
+    // Credits, on the Profiles folder the run started: what the test host sells, as ours does.
+    const sells = await runStep(page, 'credits-sells')
+    assert.equal(lineOf(sells, 'a piece is worth: '), '0.05 credits')
+    assert.equal(lineOf(sells, '1,000 bytes of an entry cost: '), '0.0036 credits')
+    assert.equal(lineOf(sells, 'a pack of 500 credits: '), '5 usd')
+    const millionthsIn = (lines: string[], start: string) => Math.round(Number(lineOf(lines, start)!.replace(/ credits$/, '')) * 1_000_000)
+    const profiles = `the Profiles folder's balance at ${HOST}: `
+    const before = millionthsIn(await runStep(page, 'credits-balance'), profiles)
+
+    // The smallest pack, paid on Stripe's page, answered here, which sends the person back to a fresh page: the passkey picked again.
+    const back = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame() && frame.url().startsWith(at('app.forest.foundation', '/test')))
+    await page.click('#credits-pack')
+    await back
+    await page.waitForFunction(() => document.getElementById('about')!.textContent !== '')
+    await press('in-use', 'passkey', { page })
+    assert.equal([...s.stripe.sessions.values()].filter((p) => p.metadata.credits === '500').length, 1, 'one payment, for the smallest pack')
+
+    const stock = await runStep(page, 'credits-stock')
+    assert.equal(lineOf(stock, 'packs redeemed: '), '500 credits')
+    assert.equal(lineOf(stock, 'pieces bought: '), '15')
+    assert.equal(lineOf(stock, `pieces at ${HOST}: `), '15')
+    assert.equal(lineOf(stock, 'buys under way: '), '0; payments not yet redeemed: 0')
+    assert.equal(lineOf(await runStep(page, 'credits-stock'), 'pieces bought: '), '0', 'above five: not due')
+    assert.equal(millionthsIn(await runStep(page, 'credits-balance'), profiles), before + 500_000_000 - 750_000, 'the pack in, fifteen pieces out')
+    const market = await runStep(page, 'credits-start')
+    assert.equal(lineOf(market, 'funded with: '), '0.1 credits', 'its host asked: the pieces its first profile entry costs at its rates')
+    const left = millionthsIn(market, `its balance at ${HOST}: `)
+    assert.ok(left > 0 && left < 10_000, `the pieces, less its first profile entry: ${left}`)
+    assert.equal(lineOf(market, `pieces at ${HOST}: `), '13')
+    assert.equal(lineOf(await runStep(page, 'credits-start'), 'funded with: '), 'nothing', 'started before: given back')
+    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '13')
+    const creditsKept = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('forest-test/credits/')).map((k) => localStorage.getItem(k)!))
+    assert.equal(creditsKept.length, 1, 'one text, for the seed in use')
+    assert.match(creditsKept[0]!, /^[A-Za-z0-9_-]+$/, 'locked')
   } finally {
     await d.context.close()
     await s.stop()
@@ -1226,13 +1279,13 @@ test('a verified profile: refused while its folder is not started, then its proo
   }
 })
 
-test('nothing was written but by the first run and the verified profile, nothing left this machine, nothing was refused: every request a GET but its to the verifier and the host, all answered here, none refused by the CSP', () => {
+test('nothing was written but by the first run, its credits and the verified profile, nothing left this machine, nothing was refused: every request a GET but its to the verifier and the host, all answered here, none refused by the CSP', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]
     const url = new URL(address)
     if (method !== 'GET') assert.ok(method === 'POST' && [VERIFIER, HOST].includes(url.origin), request)
-    assert.ok(url.port === String(port) || [HOST, VERIFIER, CHECK_PAGE].includes(url.origin), request)
+    assert.ok(url.port === String(port) || [HOST, VERIFIER, CHECK_PAGE, STRIPE_PAGE].includes(url.origin), request)
   }
   assert.ok(sent.some((r) => r.startsWith(`POST ${VERIFIER}/`)) && sent.some((r) => r.startsWith(`POST ${HOST}/`)), 'the first run and the verified profile wrote')
   assert.deepEqual(refused, [])
