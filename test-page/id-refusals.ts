@@ -5,7 +5,7 @@
 // one. The verifier is the truth for both; this only reads its codes. `session_used` at finishing is
 // not here: id-check.ts keeps what the verifier holds instead.
 
-import { APP_HOST, BAD_ANSWER, FinishedNotOpened, HostSaid, NotAnswered, NotStarted, NotTaken, UnderWayNotOpened, VerifierSaid } from '../inside/index.ts'
+import { APP_HOST, BAD_ANSWER, HostSaid, NotAnswered, NotOpened, NotStarted, NotTaken, VerifierSaid } from '../inside/index.ts'
 import { tries } from './id-kept.ts'
 
 export type IdStep = 'read' | 'pay' | 'open' | 'back' | 'finish' | 'redeem' | 'keep' | 'cancel' | 'forget'
@@ -48,7 +48,7 @@ function next(why: string, left: Tries, same = `open one (3) and take it again; 
 
 /** What a refusal at `step` means for the person, with `left` the tries the payment has left after the check it stopped at. */
 export function afterRefusal(step: IdStep, err: unknown, left: Tries = { payment: 0, way: 0 }): After {
-  if (err instanceof UnderWayNotOpened || err instanceof FinishedNotOpened) return { say: `${TRY} with the passkey this ID check began with, or forget this check` }
+  if (err instanceof NotOpened) return { say: `${TRY} with the passkey this ID check began with, or forget this check` }
   if (err instanceof NotStarted) return { say: `${TRY} once the Profiles folder is started: the first run's 5 starts it` }
   if (err instanceof NotTaken || err instanceof NotAnswered) return { say: `${TRY}: no host took it` }
   if (err instanceof HostSaid) {

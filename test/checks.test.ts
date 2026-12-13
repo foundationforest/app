@@ -21,9 +21,8 @@ import { type VerifierKey, checkSignature, signPerson, signaturePath, verifierKe
 
 import {
   BAD_ANSWER,
-  FinishedNotOpened,
-  UnderWayNotOpened,
   HostSaid,
+  NotOpened,
   NotStarted,
   NotTaken,
   type Offer,
@@ -377,9 +376,9 @@ test('what a finished check gave back, locked with a key from the seed, opens wi
   assert.match(locked, /^[A-Za-z0-9_-]+$/, 'one text, base64url')
   assert.deepEqual(await openFinished(seed, locked), finished)
   assert.deepEqual(await openFinished(seed, await lockFinished(seed, { signatures: [done.signature] })), { signatures: [done.signature] }, 'with no gift')
-  await assert.rejects(openFinished(newSeed(), locked), FinishedNotOpened, 'another seed')
+  await assert.rejects(openFinished(newSeed(), locked), NotOpened, 'another seed')
   const changed = `${locked.slice(0, 40)}${locked[40] === 'A' ? 'B' : 'A'}${locked.slice(41)}`
-  await assert.rejects(openFinished(seed, changed), FinishedNotOpened, 'changed')
+  await assert.rejects(openFinished(seed, changed), NotOpened, 'changed')
 })
 
 test('an ID check under way, locked with a key of its own from the seed, opens with that seed alone and unchanged, and never as a finished check', async () => {
@@ -388,11 +387,11 @@ test('an ID check under way, locked with a key of its own from the seed, opens w
   const locked = await lockUnderWay(seed, underWay)
   assert.match(locked, /^[A-Za-z0-9_-]+$/, 'one text, base64url')
   assert.deepEqual(await openUnderWay(seed, locked), underWay)
-  await assert.rejects(openUnderWay(newSeed(), locked), UnderWayNotOpened, 'another seed')
+  await assert.rejects(openUnderWay(newSeed(), locked), NotOpened, 'another seed')
   const changed = `${locked.slice(0, 40)}${locked[40] === 'A' ? 'B' : 'A'}${locked.slice(41)}`
-  await assert.rejects(openUnderWay(seed, changed), UnderWayNotOpened, 'changed')
-  await assert.rejects(openFinished(seed, locked), FinishedNotOpened, 'its own key')
-  await assert.rejects(openUnderWay(seed, await lockFinished(seed, { signatures: [] })), UnderWayNotOpened, 'its own key')
+  await assert.rejects(openUnderWay(seed, changed), NotOpened, 'changed')
+  await assert.rejects(openFinished(seed, locked), NotOpened, 'its own key')
+  await assert.rejects(openUnderWay(seed, await lockFinished(seed, { signatures: [] })), NotOpened, 'its own key')
 })
 
 test('the gift’s refusals: another reference within the hour is given; a verifier giving 0 credits gives none', async () => {

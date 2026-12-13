@@ -4,10 +4,11 @@
 // checked, each said by its key, by name only where the key is one this page trusts, the keys the
 // verifier in hosts.ts offers.
 //
-// Starting a market profile's folder needs credits at its host, which nothing on this page brings
-// yet: the first run's gift goes to the Profiles folder. Until the app buys credits (#71), Start
-// says so when the host refuses, and Make says so when the folder is not started. Start is the
-// browser test's way in: there the host is a stand-in, given credits first.
+// Starting a market profile's folder needs credits at its host, which the first run's gift does not
+// bring: it goes to the Profiles folder. Credits, above (credits.ts), funds the folder of a label
+// with pieces and starts it. Start here sends none, so a host refuses it; Start says where to go when
+// the host refuses, and Make when the folder is not started. Start is the browser test's way in:
+// there the host is a stand-in, given credits first.
 //
 // The page keeps one thing for this section: the inside's mark, one bit, set while a run on several
 // threads is under way (inside/threads.ts), in localStorage, so a run the browser ended proves on one
@@ -43,7 +44,7 @@ const mark: Mark = {
   set: (on) => (on ? localStorage.setItem(MARK_AT, 'set') : localStorage.removeItem(MARK_AT)),
 }
 
-const NO_CREDITS = "starting a market profile's folder needs credits at its host, which this page cannot buy yet (#71)"
+const NO_CREDITS = "starting a market profile's folder needs credits at its host: fund and start it under Credits, above, with this label"
 const short = (text: string) => `${text.slice(0, 8)}…`
 
 /** The label typed in, refused when empty: the Profiles folder shows no verification proof. */
