@@ -101,24 +101,27 @@
 //    check's page goes to its own; its finish's answer lost, then, over an hour later,
 //    session_used: the signatures the verifier holds kept, without their facts lists and the gift,
 //    and then in the Profiles folder.
-// 21. known_name, for a person counted before in Node who deleted their face, 28 days on: not
+// 21. After a first run, a check asked for after its time is over, the verifier's clock moved past
+//    it: check_ended, the page saying it ended, its price not taken, and that a new one starts with
+//    a new payment, naming no time; the payment over and the check gone; Cancel releases its hold.
+// 22. known_name, for a person counted before in Node who deleted their face, 28 days on: not
 //    final, the payment held with 2 tries left.
-// 22. Cancel releases a payment's hold and forgets the ID check; one never paid holds nothing,
+// 23. Cancel releases a payment's hold and forgets the ID check; one never paid holds nothing,
 //    not_paid, and is forgotten too; Forget this check says what is lost, then, pressed again,
 //    clears it, the hold left to the verifier.
-// 23. At localhost, no ID check is paid for: the verifier sends no one back there, and nothing is
+// 24. At localhost, no ID check is paid for: the verifier sends no one back there, and nothing is
 //    kept.
-// 24. A verified profile, at localhost, whose own verifier takes it: the first run through, then a
+// 25. A verified profile, at localhost, whose own verifier takes it: the first run through, then a
 //    label whose folder is not started, which Make and Start say need credits; given them, started;
 //    its proof made in the inside's worker, on the threads the rule gives this device, snarkjs's own
 //    started from it, the verification setup fetched then, alone, and the proof kept in one write;
 //    made again, nothing, with no worker started; read by its folder id in another browser, with no
 //    passkey, and checked by the verifier's face key, a key the page trusts. With the mark found set,
 //    another profile's proof made on one thread, and the mark stays.
-// Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's
-// and the verified profile's to the verifier and the host, nothing leaves this machine, and the CSP
-// refuses nothing, in the workers either; the client's own context, 12, posts to the test host on
-// loopback alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy
+// Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's,
+// the verified profile's and the listings' to the verifier and the host, nothing leaves this
+// machine, and the CSP refuses nothing, in the workers either; the client's own context, 12, posts
+// to the test host on loopback alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy
 // the environment may name.
 
 import assert from 'node:assert/strict'
@@ -148,7 +151,7 @@ import { type VerifierSignature, deleteFace, fileOf, finishIdCheck, listingField
 import { CONNECTORS } from '../../test-page/connectors.ts'
 import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { type Stripe, startHosts, startStripe } from '../host.ts'
-import { type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
+import { ID_CHECK_FOR_MS, type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Person, Shared } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
@@ -1574,6 +1577,40 @@ test('a check passed at Didit: step 3 refused, no check opened and no try used, 
     assert.ok(paths.includes(face), 'the face signature kept once, by the first run')
     assert.ok(kept.includes('the ID check ends: nothing of it is kept on this device now'), kept.join('\n'))
     assert.equal(lineOf(await runStep(page, 'run-show'), 'the verifier holds: '), 'a face signature yes, ID signatures 1, strong ones 0')
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('a check asked for after its time is over: check_ended, the page says it ended, its price not taken, and that a new one starts with a new payment, naming no time; the payment over and the check gone, and Cancel releases it', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    await firstRunThrough(page, s.verifier, 'una')
+    await readAndPick(page)
+    const checkout = await payOnStripe(page, s.verifier)
+    await open('app.forest.foundation', page)
+    await takeCheck(page, s.verifier, 'una')
+
+    s.verifier.later(ID_CHECK_FOR_MS)
+    const ended = await runStep(page, 'id-finish', true)
+    for (const line of [
+      'ERROR VerifierSaid check_ended: The verifier answered check_ended.',
+      'what you can do: start a new check: this check ended, and its price was not taken; a new one starts with a new payment: cancel this one, then pay for a new one (2)',
+    ]) {
+      assert.ok(ended.includes(line), ended.join('\n'))
+    }
+    assert.ok(!ended.some((l) => /\b(hours?|minutes?|days?)\b/.test(l)), 'no time of the verifier named')
+    assert.equal(await nextId(page), 'Cancel this ID check: its payment opens no check any more. Then 2, pay for a new one.')
+    assert.equal(s.verifier.hold(checkout), 'held', 'its price not taken')
+
+    const cancelled = await runStep(page, 'id-cancel')
+    assert.ok(cancelled.includes('cancelled: its hold at Stripe is released, and its price is not taken'), cancelled.join('\n'))
+    assert.equal(s.verifier.hold(checkout), 'cancelled')
+    assert.deepEqual(await idKeptOn(page), {})
+    assert.equal(await nextId(page), ID_NONE)
   } finally {
     await d.context.close()
     await s.stop()

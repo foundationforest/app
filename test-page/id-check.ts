@@ -63,7 +63,7 @@ const NO_FACTS = "its signatures' facts lists (the verifier gives the signatures
 const LOST: Record<IdNext, string> = {
   open: `- the payment: this device can no longer open a check with it, or cancel it; ${HOLD_LATER}`,
   finish: `- the check open and its payment: this device can no longer finish it, or cancel the payment; ${HOLD_LATER}`,
-  spent: '- the payment, which has no try left: this device can no longer cancel it',
+  spent: '- the payment, which opens no check any more: this device can no longer cancel it',
   redeem: `- the finished check, locked: ${NO_FACTS}, and its gift's ticket`,
   keep: `- the finished check, locked: ${NO_FACTS}`,
   gift: "- the gift's ticket: it can no longer be redeemed",
