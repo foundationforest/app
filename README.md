@@ -16,7 +16,8 @@ makes and times every proof on the device, at `/test/proofs` (The proofs page). 
 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
 folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
-by the shapes format, and connecting an AI app through the connector, with its first tool. Later
+by the shapes format, proofs made for one reader in a message and checked by that reader, and
+connecting an AI app through the connector, with its first tool. Later
 parts add the other proofs, credits, the connector's other tools and the screens.
 
 ## Getting in
@@ -442,6 +443,46 @@ The verification proof). Until the app makes them, no profile is verified to any
 2. The caller keeps the mark where it outlives the page, in the browser's local storage, and hands
    it in (`Mark`, What a device keeps). The inside sets and clears it; the caller only keeps it.
 
+## Proofs for one reader
+
+A profile's folder shows that it is verified (Proofs). Some things are shown to one person only: a
+name, to connect, or a check the folder does not show. Those travel in a message's body as the
+shapes format names them, `verificationProof` or `factsProof` ([Messages](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#messages)),
+each made on the device for the reader's folder id at one time by the standard's
+`verificationProofFor` and `factsProof` ([verifiers](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/verifiers/README.md),
+Proofs for one reader, The facts proof). What a call makes is a message's body as it is: written
+with `writeMessage`, it reads back in the message's `unchecked` part (Conversations, Bodies).
+
+- **What is made** (`makeVerificationProofFor`, `makeFactsProofFor`), for one profile, by its
+  label, for the reader's folder id: from a signature by the verifier key the caller names, kept in
+  the Profiles folder (`keptSignatures`), the first by its path; for a facts proof, up to eight
+  facts, each a name and a value as a facts list kept with a signature by that key holds them. Its
+  time is the device's clock's when proving starts, unless the caller gives one.
+- **Refused before the setup is fetched:** no signature by that key kept (`NoSignature`); for a
+  facts proof, none kept with its facts list (`NoFactsList`), as one fetched from what the verifier
+  holds has none, no list that holds every fact asked, or more than eight facts; and the Profiles
+  folder, which has no profile id.
+- **Made as a profile's proofs are:** the same threads rule and mark, in the same turns, and in a
+  browser in the same worker (Proofs). The setup is the one the caller gives: the verification
+  setup's two files, 6.1 MB, or the facts setup's, 17.7 MB, fetched once a call, once the signature
+  is found.
+- **Checked from one message** (`checkMessageProofs`), as the conversations read gives it: only in a
+  conversation of exactly two members, and only a message the other member wrote, from that
+  member's folder and the label its profile entry states; otherwise nothing is checked and no worker
+  starts. Each proof is checked by the standard's own check (`checkVerificationProofFor`,
+  `checkFactsProof`) for the reader's folder id, on one thread.
+- **Held to the host's time:** a proof's time is its maker's word, so a reader takes one no older
+  than the host's time of its message less ten minutes, the standard's `oldest`, and no later than
+  ten minutes after it, which the standard's check passes and the format refuses (`LEEWAY`).
+- **What a check gives,** for each proof in the message, the verification proof first: that it
+  holds, with the verifier key it is under, the name the reader knows that key's verifier by
+  (`Trusted`, as in Proofs), the profile id it is from, its time and the facts it shows; or why not
+  (`NotHeld`): not a conversation of two, not the other member's message, a folder that states no
+  label, a version this app does not know (named, and not a yes), made for another reader, too old,
+  too late, refused by the standard's check, or a key the reader does not trust (named).
+- **Which shown fact is a name is its verifier's to say:** a check gives every fact by its
+  verifier's name for it, and calls none a name (Limits).
+
 ## Conversations
 
 Two profiles write to each other: a conversation of two members, its items at one host, on the
@@ -561,8 +602,11 @@ Its limits:
 - **News is asked for:** our host's pushes, which wake an app, are a later part.
 - **The fields this app knows are the format's at `SHAPES`:** a field added to the format later is
   skipped, and named, until the pin moves.
-- **A handshake or a proof read is only shaped right:** `checkMessage` reads a handshake's form and
-  a proof's version, no signature, so each stays `unchecked`: nothing checks or acts on one yet.
+- **A handshake read is only shaped right:** `checkMessage` reads its form, no signature, so it
+  stays `unchecked`: nothing checks or acts on one yet.
+- **The read does not check a message's proofs:** they stay `unchecked`, and `checkMessageProofs`
+  checks one message's when the caller asks (Proofs for one reader). Wiring it into the read comes
+  with the handshakes.
 - **A start, a write and a knock again send to every host the other member's entry names,** and a
   followed host is read: none is checked to lead to a public address, as the standard asks of a
   server, so the connector, when it is built, has to.
@@ -697,6 +741,15 @@ for up to a year, as long as it chooses to (The proofs page).
   once per number, and the inside redeems none at a host the caller does not name.
 - **A signature fetched from what the verifier holds has no facts list:** it backs a verification
   proof, never a facts proof. The list comes only with the answer that signed it, within its hour.
+- **No verifier says which of its facts is a name:** its `GET /` names each key's facts, not which
+  is a person's name, so a check gives every fact as it is, and a screen that shows a name has to
+  know the verifier's names for its facts (the Forest verifier's ID and strong keys list
+  `full_name`, `first_name` and `last_name`; its face key, none).
+- **A proof for one reader is dated by the device's clock:** a clock more than ten minutes off the
+  host's makes proofs every reader refuses, and so does making and sending one that takes more than
+  ten minutes. Neither is caught before sending.
+- **No browser test makes or checks a proof for one reader:** they run in the worker a profile's
+  proofs run in, which the test page drives, but no page calls them yet.
 - **For a gift's hour, whoever runs both the verifier and the host can tie the Profiles folder to a
   check** (the verifier's Limits).
 - **The host's client is written against services' own pin of the standards** and runs here on
