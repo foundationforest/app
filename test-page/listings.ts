@@ -1,6 +1,7 @@
 // The test page's listings, at the hosts in hosts.ts: a market profile picked by its label, from the
 // shapes the app holds; the fields its market asks of that role, drawn as plain inputs in the order
-// the format's ask gives them and with its own words; and a listing posted, changed, listed and
+// the format's ask gives them and with its own words, each with when it applies where the format's
+// when says; and a listing posted, changed, listed and
 // removed in that profile's folder, paid as the inside pays it (README.md, Listings). Bare: a choice
 // is a select, a photo a file input, a text, a link and a number what is typed, and a price, a place,
 // a date or a list of texts typed as JSON; an input left empty leaves its field out.
@@ -20,9 +21,24 @@ const credits = (millionths: number) => `${creditsText(millionths)} credits`
 /** The types typed as JSON, as a list of texts is: what is typed goes as it is where it is not JSON, for the format's check to say why. */
 const AS_JSON = new Set(['price', 'place', 'date'])
 
+/** Words joined as a list is read: a, b or c. */
+const listed = (words: string[], word: string) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} ${word} ${words.at(-1)}` : words.join(''))
+
+/** When `field` applies, from the format's when, in its own labels: only when Subjects includes Languages. Null when it always does. */
+function whenOf(field: AskedField, fields: AskedField[]): string | null {
+  const when = Object.entries(field.when ?? {})
+  if (!when.length) return null
+  const each = when.map(([name, values]) => {
+    const other = fields.find((f) => f.name === name)
+    const words = values.map((value) => other?.choices?.find((c) => c.value === value)?.label ?? value)
+    return `${other?.label ?? name} ${other?.several ? 'includes' : 'is'} ${listed(words, 'or')}`
+  })
+  return `only when ${listed(each, 'and')}`
+}
+
 const inputOf = (name: string) => document.querySelector<HTMLInputElement | HTMLSelectElement>(`#listing-fields [data-name="${name}"]`)!
 
-/** The fields `label`'s market asks of its role, each a plain input under the format's question, its `takes` as the placeholder. */
+/** The fields `label`'s market asks of its role, each a plain input under the format's question and when it applies, its `takes` as the placeholder. */
 function draw(label: string): AskedField[] {
   const fields = listingFields(label)
   const at = $('listing-fields')
@@ -52,7 +68,16 @@ function draw(label: string): AskedField[] {
     }
     input.id = id
     input.dataset.name = field.name
-    at.append(words, input)
+    at.append(words)
+    const applies = whenOf(field, fields)
+    if (applies) {
+      const line = document.createElement('small')
+      line.id = `listing-when-${field.name}`
+      line.className = 'when'
+      line.textContent = applies
+      at.append(line)
+    }
+    at.append(input)
   }
   return fields
 }

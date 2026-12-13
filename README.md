@@ -8,7 +8,7 @@ it. The inside is a TypeScript library that runs in a browser and in Node, on th
 [verifiers](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/verifiers/README.md)
 and [conversations](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/conversations/README.md)
 packages, unchanged, at the commit in `STANDARD`, and on the shapes format's own code,
-`format/shapes.ts`, with the shapes' files, at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md)).
+`format/shapes.ts`, with the shapes' files, at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md)).
 For now app.forest.foundation shows one line, "Forest is being rebuilt for launch.", a test page at
 `/test` (The test page), a bare page that connects an AI app, at `/test/connect`, and a page that
 makes and times every proof on the device, at `/test/proofs` (The proofs page). The connector is in
@@ -114,9 +114,12 @@ writes, closes and starts it again with the standards' own functions, unchanged:
   nothing counts. A plain entry may name files beside its body, the standard's (`fileOf`): each is
   sent once the entry is taken, to the hosts that took it (the standard's `upload`); a locked entry
   names none here. A change every host the folder names already holds as it is, the same body and
-  files, or a delete, is not sent again, so a write tried again after its answer was lost sends
-  nothing twice. No host taking the entries, or a file, is an error, `NotTaken`. A write goes on when
-  a host the folder names does not answer, and gives back the hosts it could not read (Limits).
+  files, or a delete, is not sent again; its files are offered again, and a host that holds one
+  answers so, at no charge. So on one host a write tried again after its answer was lost pays once
+  (Limits). A write holds one change a path. No host taking the entries is an error, `NotTaken`; no
+  host taking a file once they are written, `FileNotTaken`: the entry is written, that file is not. A
+  write goes on when a host the folder names does not answer, and gives back the hosts it could not
+  read (Limits).
 - **End a handed key:** one profile entry that ends it and lists the next spare, so a spare is
   always listed for the next AI app. The standard's `endKey` moves the
   folder key and the knock key on if the ended key held them, and gives every live key its note
@@ -568,7 +571,7 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   follows.
 
 **Bodies.** A message's body is the shapes format's
-([Messages](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#messages)),
+([Messages](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#messages)),
 checked by the format's own `checkMessage`. Writing, a body that does not fit, holds a field the
 format does not name, or holds nothing, is refused (`BodyRefused`, saying why) before anything is
 read, sent or paid; a field set to undefined is left out. Reading, each field is checked on its own,
@@ -580,7 +583,7 @@ writer's words. A check that throws skips its field, and a handshake past 4,096 
 skipped unread, so one bad field never breaks a conversation.
 
 **Handshakes.** A handshake is a profile's signed word that it deals with another
-([The handshake](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#the-handshake)):
+([The handshake](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#the-handshake)):
 a review or a report of the giver carries it. Our index will count a review or a report only with
 one: decided, not built, as it counts none yet. `giveHandshake` gives one to the other member of a
 conversation, in a message, with text or without: signed by the access key in use, for the other
@@ -588,7 +591,7 @@ member's folder. Giving needs `write` in the folder and `write-conversations` in
 both checked on this profile's entry as last read (`NoRight` otherwise, before anything is sent).
 
 - **Reading checks each one received** as an index will
-  ([What each index checks](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#what-each-index-checks)):
+  ([What each index checks](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#what-each-index-checks)):
   in a message the other member wrote, given by that writer, for this profile's folder; signed by a
   key the giver's profile entry lists with `write`, dated at or before that key's end, not before
   the folder's start and at most ten minutes past this clock, as an entry that key signed would
@@ -736,25 +739,32 @@ At each start the caller redeems the packs (`redeemPacks`), then refills each ho
 
 A market profile posts listings: each an offer or a request, as its role's `listings` says, an entry
 at `listing/<id>` in the profile's own folder holding what its market's shape asks
-([What entries hold](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#what-entries-hold)). The shapes come with the
+([What entries hold](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#what-entries-hold)). The shapes come with the
 app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lists and markets into
 `format/files.json`, and the inside reads them with the format's own `fromFiles`
 (`inside/markets.ts`). Nothing is fetched while the app runs.
 
 - **What to ask** (`listingFields`): a role's fields in order, as the format's `ask` gives them, each
   with its name and type, the format's own label, question, hint and choices, and `takes`, how an
-  answer is written. `marketLabels` gives every `<market>/<role>` the directory names. The inside
-  adds no words of its own.
-- **Writing** (`writeListing`): only in a started market profile. The listing's body, and the files
-  its photos name, are checked with the format's `checkEntry` before anything is sent; what it
-  refuses is `ListingRefused`, in the format's words. The Profiles folder, People and a label the
-  directory does not name are refused the same way. Then the entry is written with the app's key,
-  its photos as files beside it (The folders, Write), paid from the folder's balance. Only where a
-  host refuses it for lack of credits is the folder funded there, from the stock, with the pieces the
-  write's price needs at the host's rates for entries and files, rounded up, and sent again: the
-  code that funds a market profile's start (Credits). Its id is random (`newListingId`, 16 bytes as
-  hex), made by the caller and kept before the first try, so a write tried again after its answer was
-  lost is the same listing, and pays once.
+  answer is written. `checkAnswer` says why one answer does not fit its field, in the format's
+  words, for a form to say so as it is typed; how many answers there are, a role's rules and a
+  photo's file are the whole listing's. `marketLabels` gives every `<market>/<role>` the directory
+  names. The inside adds no words of its own.
+- **Writing** (`writeListing`): only in a started market profile. The listing's body and files are
+  copied as the write is asked, and the copy is what is checked and written: a change the caller
+  makes to them after is not. The body, and the files its photos name, are checked with the format's
+  `checkEntry` before anything is sent, and a file no photo names is refused; what is refused is
+  `ListingRefused`, in the format's words. The Profiles folder, People and a label the directory does
+  not name are refused the same way. Then the entry is written with the app's key, its photos as
+  files beside it (The folders, Write), paid from the folder's balance. Only where a host refuses for
+  lack of credits is the folder funded there, from the stock, with the pieces what it refused costs at
+  the host's rates, rounded up, and sent again: the entry alone when the entry is refused, a photo and
+  those after it when a photo is, at most two funded tries a write. So a change to a listing whose
+  photos the host holds funds its entry alone. It is the code that funds a market profile's start
+  (Credits). A photo no host takes once the entry is written is `FileNotTaken`: the listing is
+  written, that photo is not. Its id is random (`newListingId`, 16 bytes as hex), made by the caller
+  and kept before the first try, so a write tried again after its answer was lost is the same
+  listing; on one host it pays once, its photos offered again at no charge (Limits).
 - **Changing** a listing writes its id again; **removing** one writes a delete at its path
   (`removeListing`), free over a live entry at our host. Removing it again sends nothing.
 - **Reading** (`readListings`): a profile's own listings from its folder, the newest first, each
@@ -912,17 +922,23 @@ for up to a year, as long as it chooses to (The proofs page).
   next opening of any device that knows it. The later write wins, and a host answers `older` only to
   a write dated before the list it holds, not to one built from an older read. A folder known to one
   device only, dropped, and that device never opened again, is found as above.
-- **Changing a folder's hosts is not built.** Doing it right needs credits at the hosts joining
-  before a host being left drops the folder, so it comes after the credits part. A device follows a
-  change of hosts another app made all the same: it reads every host any copy names and writes where
-  the newest names. With the change come the backups and the list of started folders following it,
-  and writing again what ended keys wrote, which a host joining takes from no ended key.
+- **The app has no way of its own to change a folder's hosts.** The standard lets a person leave a
+  host (the hosts README, Hosts): the host must take a profile entry that names others. The app's
+  own way to do it comes when a second host exists; there is one host today, ours. A device follows
+  a change of hosts another app made all the same: it reads every host any copy names and writes
+  where the newest names. That way brings the backups and the list of started folders with it, and
+  writes again what ended keys wrote, which a host joining takes from no ended key.
 - **A folder whose profile entry another app deleted cannot be started here.** After a delete no
   host holds the counts, so a start at folder key 1 and knock key 1 would be open to keys of an
   earlier life that held them (the hosts README, Limits). No app deletes one today.
 - **A write can lose to a copy on a host it could not read.** A write goes on when some host the
   folder names does not answer, and says which: an entry that host holds at the same path, dated
   later, still wins there and wherever it is copied.
+- **With more than one host, a write that one host misses can be paid twice at the others, leave a
+  photo missing at one, or leave one host unfunded.** That comes with the second host; there is one
+  today, ours.
+- **A listing's write tried again after another device changed or removed the listing puts the old
+  one back.**
 - **A clock more than ten minutes behind** reads every profile entry as dated ahead: each step stops
   and says so, until the clock is right.
 - **Our host sells packs in Stripe's test mode:** a test card pays, and no money buys credits there
@@ -939,6 +955,8 @@ for up to a year, as long as it chooses to (The proofs page).
   "costs …". A host that words it otherwise is not funded, and its refusal is given as it is.
 - **A host whose rate for entries is below what it charges** refuses the start once funded, and each
   try funds again, its pieces staying in that folder's balance.
+- **Funding pays the price of what the host refused, not only what was missing.** The surplus stays
+  in that profile's balance. Exact funding comes when the host's refusal says what is missing.
 - **A stock run out before its refill is due leaves the steps that pay waiting,** `NeedsPieces`, for
   up to an hour, or until credits come in while the balance pays for none: nothing buys beside a
   spend.
@@ -1000,8 +1018,8 @@ for up to a year, as long as it chooses to (The proofs page).
   to make.** A call with nothing missing stops at the folder (Proofs) and leaves it. Only a writer of
   the folder could put one there, and every reader's check refuses it all the same.
 - **A host that missed a proof is not sent it again by a later call,** which stops when the hosts it
-  read hold every proof. There is one host today; bringing a folder's hosts level comes with
-  changing its hosts.
+  read hold every proof. There is one host today, ours; bringing a folder's hosts level comes with
+  the app's own way to change its hosts, when a second host exists.
 - **A write that stops halfway on one host** leaves part of a call's proofs there; a second call
   makes and writes the rest.
 - **Any page of ours may start a `blob:` worker,** not only snarkjs's threads: one policy serves
@@ -1097,7 +1115,9 @@ Stripe (`test-page/id-check.ts`). One button for each step, as the first run has
    not, and use a try; Back to the check's page goes to it again.
 4. Back on the page, finish the check. Its answer lost and asked for again over an hour later is
    `session_used`: the page then keeps the signatures the verifier holds for the person, and says
-   their facts lists and the gift are gone.
+   their facts lists and the gift are gone. A check asked for after its time is over is
+   `check_ended`: the page says it ended, its price not taken, and that a new one starts with a new
+   payment, and keeps the payment as one that opens no check any more.
 5. Redeem the gift at https://host.forest.foundation, into the Profiles folder.
 6. Keep the signatures there, whether the gift is redeemed or not: one left is kept alone for 5.
 
@@ -1152,7 +1172,9 @@ kept.
 **Listings** (`test-page/listings.ts`), bare: a market profile picked from the labels the shapes
 name, started under Credits, above, with the same label; the fields its market asks of that role as
 plain inputs, in the format's order, each under the format's question with its `takes` as the
-placeholder: a choice a select, a photo a file input, a text, a link and a number as typed, and a
+placeholder, and, where the format's `when` makes a field apply only for some answers, a line under
+the question saying so in the format's labels, such as "only when Subjects includes Languages": a
+choice a select, a photo a file input, a text, a link and a number as typed, and a
 price, a place, a date or a list of texts typed as JSON. An input left empty leaves its field out.
 Post writes the listing under the id in its box, a new one when the box is empty, so posting again
 changes it; List reads the profile's listings, each with whether it fits and why not, and each

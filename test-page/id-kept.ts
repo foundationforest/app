@@ -71,6 +71,6 @@ export function idNext(known = ''): string {
     case 'gift':
       return '5, redeem the gift: the signatures are kept.'
     case 'spent':
-      return 'Cancel this ID check: its payment has no try left. Then 2, pay for a new one.'
+      return 'Cancel this ID check: its payment opens no check any more. Then 2, pay for a new one.'
   }
 }
