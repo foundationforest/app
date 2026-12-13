@@ -91,6 +91,11 @@ export class Table {
     this.#db.prepare('UPDATE rows SET day = ? WHERE id = ? AND until IS NULL AND day < ?').run(dayOf(now), id, dayOf(now))
   }
 
+  /** A row given its token, locked anew by the one call of its connection running (kept.ts): false where it is gone. */
+  rewrite(id: string, locked: Uint8Array): boolean {
+    return this.#db.prepare('UPDATE rows SET locked = ? WHERE id = ? AND until IS NULL').run(locked, id).changes === 1
+  }
+
   /** A row deleted: false where there was none. */
   remove(id: string): boolean {
     return this.#db.prepare('DELETE FROM rows WHERE id = ?').run(id).changes === 1

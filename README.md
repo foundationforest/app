@@ -18,8 +18,8 @@ So far it builds getting in, the hold, the keys of a profile, the folders, the l
 folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
 by the shapes format and handshakes in them, proofs made for one reader in a message and checked by
 that reader, credits, a market profile's listings, connecting two people in People, and connecting
-an AI app through the connector, with its first tool. Later parts add the other proofs, the
-connector's other tools and the screens.
+an AI app through the connector, which lists the profiles shared with it and reads and answers their
+messages. Later parts add the other proofs, the connector's other tools and the screens.
 
 ## Getting in
 
@@ -506,7 +506,7 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
 - **Every function takes an access key of the profile, never the seed or the main key:** its folder
   id, its id and the key, with the hosts the folder is read at (`Speaker`). What it may do is its
   rights, and what it opens is its note's knock secrets. So the app passes its own key, and an AI
-  app's connector, later, the key it was handed, through the same functions.
+  app's connector the key it was handed, through the same functions.
 - **Start** (`startConversation`), with one other profile: at a host that profile's entry names, so
   its app does not have to follow a knock elsewhere; one both profiles name where there is one,
   since the other's app looks for the starter's profile entry where it reads the conversation. The
@@ -543,6 +543,20 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   reader's network address and when it read. So a knock to another host is held back, reported
   with its host (`held`), and a host a member's entry names is not asked, reported with the
   conversation (`held`), until the caller follows that host.
+- **Knocks after a cursor** (`knocksAfter`): the profile's knocks listed after the cursor given, at
+  every host its profile entry names, each given whole opened, as `readConversations` opens them:
+  the conversations they lead to by their host and key (`Lead`), and the cursor for next time. A
+  knock a host gives only by its flag, as one it gave whole before the cursor, is named by its id
+  (`flagged`). Nothing is read at a conversation's host, and no host is held back: the caller
+  chooses. What the connector's `check_messages` lists with.
+- **A member's checks** (`memberChecks`, `inside/members.ts`): the checks a member holds, one for
+  each verification proof in their folder that checks under a key of a verifier the caller trusts,
+  its offers read with `readVerifier`, by verifier and kind (face, ID, strong), and the label their
+  profile entry states; read at the hosts given and no other. A folder no host holds holds none.
+  The connector shows no message from a member with none, and the screens are to use the same.
+- **A knock that leads to nothing that counts** throws `CountsForNothing` when it is opened: no
+  start, a start that does not count, or one that does not name two members. It never will, so a
+  caller can pass it over for good, unlike a host that did not answer.
 - **News** (`news`): which conversations have something new since the cursor the caller gives, by the
   profile's knock id for each, and the cursor for next time, one place a host. Each device keeps its
   own. It only lists, at the hosts given, and a host gives a knock whole once, then only its id and
@@ -645,7 +659,7 @@ Its limits:
   conversation's host gone there is none to find.
 - **A start, a write and a knock again send to every host the other member's entry names,** and a
   followed host is read: none is checked to lead to a public address, as the standard asks of a
-  server, so the connector, when it is built, has to.
+  server, so the connector's reads all go through its guard (`connector/guard.ts`).
 
 ## Credits
 
@@ -677,8 +691,13 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   lands. A buy is kept before it is sent: one whose answer never came, or a host that failed (5xx),
   is sent again, the same buy, and the host takes the credits once. A host that refuses it (4xx,
   `not_paid` among them) took nothing; one that answers 200 with pieces that do not check, or none,
-  gives the same buy the same answer: either way the buy is dropped. Only a started Profiles
-  folder's key buys.
+  gives the same buy the same answer: either way the buy is dropped. A buy's pieces go onto the
+  shelf only while it is still under way there: a second answer to it, collected late, adds
+  nothing, so a piece spent since is never put back. Only a started Profiles
+  folder's key buys. Buying itself is one core (`buyPieces`, `inside/stock.ts`) on a shelf, where
+  one buyer's pieces and buys under way are kept at one host: the stock is the device's shelf, and
+  the connector keeps one for each shared profile in its row, bought with that profile's own key
+  (`connector/README.md`, Paying).
 - **Taking pieces** (`withStock`): a step gets the stock's pieces by host, as conversations take
   them (Pieces), and the reach to call with. A piece leaves the stock only once a host took what it
   paid for, or refused it as a piece, and only the pieces the step took leave what is kept by then.
@@ -841,11 +860,22 @@ id in its path is random and not the row's, but a host still sees when a record 
 what is read and written beside it (`connector/README.md`, What a host can see). The bare connect
 page is in The test page; the real screen comes with the screens.
 
+With the key it was handed, the AI app lists the profiles shared with it, and reads and answers
+their messages: `list_my_profiles`, `check_messages`, `read_conversation` and `send_message`, one
+tool for each thing done, so an AI app's own switch for each tool limits it. It names a profile by
+its label and a conversation by a short name: the connector never gives out the folder ids, hosts
+or keys it holds, though text that people wrote can hold anything. Only conversations of two, and
+no message from a member with no check (`memberChecks`), except the profile's own, which always
+show. A message it sends is paid from that profile's own credits, never the connector's, which has
+none (`connector/README.md`, Its tools).
+
 ## What a device keeps
 
 The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
 The checks. An AI app's connections are kept in the Profiles folder, and two people's in each one's
-People folder, not on a device. The test page and the
+People folder, not on a device; what the connector keeps for an AI app's, the conversations with
+news its AI app has not read, where it has read up to, and each profile's pieces, is in its row,
+locked (`connector/README.md`, What it has seen). The test page and the
 connect page keep each passkey used on them, its id and its kind, neither secret: asking names
 those, making excludes them, and a manager that gives no handle back still has a kind. A passkey
 made whose secret did not come back is kept with the kind it was made with; one that answers with
@@ -1168,9 +1198,11 @@ the page says why.
 https://host.forest.foundation, one button each: its balance; what the host sells, its rates and
 packs; buy the smallest pack, which goes to Stripe's page, in test mode at our host, and comes back
 to this page; buy the stock, which first redeems the packs paid for and buys only when the stock is
-due; show the stock; and start a market profile under the label typed in, funded from the stock
-where the host asks, then show its balance. Buying pieces and starting a profile write to the host.
-Each button reads the passkey in use once.
+due; show the stock; start a market profile under the label typed in, funded from the stock
+where the host asks, then show its balance; and fund it with 2 pieces more from the stock
+(`fundFolder`), so a profile shared with an AI app has credits to answer messages with. Buying
+pieces, starting a profile and funding it write to the host. Each button reads the passkey in use
+once.
 
 **A verified profile** (`test-page/verified.ts`), for a label typed in: Start starts its folder at
 the host; Make makes and keeps its verification proofs, saying the device's cores, its memory where
@@ -1334,7 +1366,7 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # market profile's listings posted, funded, read and removed
                                # there, two people asking to connect, their connections written
                                # and removed there, and the connector with a stand-in AI app,
-                               # and its guard
+                               # its message tools, and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
@@ -1349,5 +1381,6 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
                                # (needs openssl)
-npm run connector              # the connector, with DATA_DIR and PUBLIC_URL (connector/README.md)
+npm run connector              # the connector, with DATA_DIR and PUBLIC_URL, and VERIFIER_URL
+                               # where not ours (connector/README.md)
 ```
