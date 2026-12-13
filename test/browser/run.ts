@@ -1160,11 +1160,15 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(market, `pieces at ${HOST}: `), '13')
     assert.equal(lineOf(await runStep(page, 'credits-start'), 'funded with: '), 'nothing', 'started before: given back')
     assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '13')
+    const funded = await runStep(page, 'credits-fund')
+    assert.equal(lineOf(funded, 'added: '), '0.1 credits', 'two pieces, into the market profile')
+    assert.equal(millionthsIn(funded, `its balance at ${HOST}: `), left + 100_000)
+    assert.equal(lineOf(funded, `pieces at ${HOST}: `), '11')
 
     // Listings, in a market profile of the shapes' own, started from the stock: its fields the format's ask, in its order and words.
     const SELLER = 'goods-selling/seller'
     await page.fill('#credits-label', SELLER)
-    assert.equal(lineOf(await runStep(page, 'credits-start'), `pieces at ${HOST}: `), '11')
+    assert.equal(lineOf(await runStep(page, 'credits-start'), `pieces at ${HOST}: `), '9')
     await page.selectOption('#listing-label', SELLER)
     const sellerAsks = listingFields(SELLER)
     assert.deepEqual(await page.$$eval('#listing-fields label', (ls) => ls.map((l) => l.textContent)), sellerAsks.map((f) => f.question), "the format's ask, in its order and words")
@@ -1205,7 +1209,7 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(removed, 'removed: '), `listing/${listingId}`)
     assert.equal(lineOf(removed, 'funded with: '), 'nothing')
     assert.equal(lineOf(await runStep(page, 'listing-list'), 'listings: '), '0')
-    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '10')
+    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '8')
 
     const creditsKept = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('forest-test/credits/')).map((k) => localStorage.getItem(k)!))
     assert.equal(creditsKept.length, 1, 'one text, for the seed in use')

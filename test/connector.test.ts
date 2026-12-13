@@ -1,15 +1,13 @@
 // The connector (connector/) with the inside's connecting (inside/connections.ts), against the host
 // on loopback and a stand-in AI app: a loopback server with its client document. The AI app's side
-// of the sign-in is done by hand, as the MCP specification's authorization flow has it, and once by
+// of the sign-in is done by hand, as the MCP specification's authorization flow has it (test/connecting.ts), and once by
 // the MCP SDK's own client, start to end; its MCP calls go through that client, in both the
 // 2026-07-28 protocol and the older one. After each test, every profile entry the inside sent goes
 // through the standard's own checks (test/world.ts, checkEverySent).
 
 import assert from 'node:assert/strict'
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, afterEach, before, test } from 'node:test'
@@ -18,8 +16,7 @@ import { mainKey, newSeed } from '@foundationforest/keys'
 import { Client, type OAuthClientProvider, StreamableHTTPClientTransport, UnauthorizedError } from '@modelcontextprotocol/client'
 import { base64urlnopad as b64u } from '@scure/base'
 
-import { serve } from '../connector/http.ts'
-import { type Connector, SWEEP_MS, TABLE_FILE, createConnector } from '../connector/server.ts'
+import { SWEEP_MS, TABLE_FILE, createConnector } from '../connector/server.ts'
 import { Table } from '../connector/table.ts'
 import { CODE_MS, keysOf, signRequest } from '../connector/tokens.ts'
 import type { ProfileNow } from '../connector/tools.ts'
@@ -31,7 +28,6 @@ import {
   RequestExpired,
   RequestRefused,
   UntrustedConnector,
-  askConnector,
   closeFolder,
   connect,
   endConnection,
@@ -41,6 +37,7 @@ import {
   startFolder,
   writeStarted,
 } from '../inside/index.ts'
+import { APP_URL, type AiApp, type Started, aiApp, authorize, mcpClient, pkce, redeem, signIn as signInWith, startConnector, stopAll } from './connecting.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { checkEverySent, entriesSent, newMain, reachOf } from './world.ts'
 
@@ -52,57 +49,9 @@ before(async () => {
 })
 after(() => hosts.stop())
 afterEach(checkEverySent)
+afterEach(stopAll)
 
-/** What each test started, stopped after it, the last first. */
-const stops: Array<() => Promise<void> | void> = []
-afterEach(async () => {
-  for (const stop of stops.splice(0).reverse()) await stop()
-})
-
-const APP_URL = 'https://app.forest.test/test/connect'
 const DAY_MS = 86_400_000
-
-/** A connector on loopback, its clock Date.now plus `skew.ms`, its data in `dataDir`, a new one unless given; and how many rows its table holds. */
-async function startConnector(dataDir?: string) {
-  const dir = dataDir ?? mkdtempSync(join(tmpdir(), 'forest-connector-'))
-  const skew = { ms: 0 }
-  let c: Connector | undefined
-  const { server, address } = await serve(0, '127.0.0.1', () => c!.origin, (req) => c!.handle(req))
-  c = await createConnector({ dataDir: dir, publicUrl: address, appUrl: APP_URL, now: () => Date.now() + skew.ms, loopback: true })
-  stops.push(async () => {
-    server.closeAllConnections()
-    await new Promise((done) => server.close(done))
-    await c!.close()
-    if (!dataDir) rmSync(dir, { recursive: true, force: true })
-  })
-  const rows = () => {
-    const table = new Table(join(dir, TABLE_FILE))
-    try {
-      return table.count()
-    } finally {
-      table.close()
-    }
-  }
-  return { origin: c.origin, dataDir: dir, skew, rows }
-}
-type Started = Awaited<ReturnType<typeof startConnector>>
-
-/** A stand-in AI app on loopback: its client document at /client.json names it and where the browser goes back to. */
-async function aiApp(name: string) {
-  let base = ''
-  const server = createServer((req, res) => {
-    if (req.url !== '/client.json') return void res.writeHead(404).end()
-    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ client_id: `${base}/client.json`, client_name: name, redirect_uris: [`${base}/callback`], token_endpoint_auth_method: 'none' }))
-  })
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  stops.push(async () => {
-    server.closeAllConnections()
-    await new Promise((done) => server.close(done))
-  })
-  return { id: `${base}/client.json`, redirect: `${base}/callback`, name }
-}
-type AiApp = Awaited<ReturnType<typeof aiApp>>
 
 /** A person: their seed, their Profiles folder at h1, and `labels`, each a profile started at `at` and listed as started. */
 async function person(labels = ['tutoring/tutor', 'cooking/cook'], at: string[] = [h2]) {
@@ -130,59 +79,12 @@ async function person(labels = ['tutoring/tutor', 'cooking/cook'], at: string[] 
 }
 type Person = Awaited<ReturnType<typeof person>>
 
-/** A PKCE verifier and its S256 challenge. */
-function pkce() {
-  const verifier = b64u.encode(randomBytes(32))
-  return { verifier, challenge: b64u.encode(createHash('sha256').update(verifier).digest()) }
-}
-
-/** The AI app starts a sign-in, GET /authorize; gives the request the connector sends the browser to the app's connect page with. */
-async function authorize(c: Started, ai: AiApp, challenge: string, state = 'state-1'): Promise<string> {
-  const u = new URL(`${c.origin}/authorize`)
-  const params = { response_type: 'code', client_id: ai.id, redirect_uri: ai.redirect, code_challenge: challenge, code_challenge_method: 'S256', state, resource: `${c.origin}/` }
-  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v)
-  const res = await fetch(u, { redirect: 'manual' })
-  assert.equal(res.status, 302)
-  const to = new URL(res.headers.get('location')!)
-  assert.equal(`${to.origin}${to.pathname}`, APP_URL)
-  return to.searchParams.get('request')!
-}
-
-/** The AI app redeems a code, POST /token, at `c`; `form` changes or adds fields. */
-function redeem(c: Started, ai: AiApp, code: string, verifier: string, form: Record<string, string> = {}): Promise<Response> {
-  const fields = { grant_type: 'authorization_code', code, redirect_uri: ai.redirect, client_id: ai.id, code_verifier: verifier, resource: `${c.origin}/`, ...form }
-  return fetch(`${c.origin}/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields) })
-}
-
 /** The app connects `folders` for `request`, trusting the connector `c`, the Profiles folder at `profilesHosts`. */
 const connectAt = (c: Started, p: Person, request: string, folders: readonly Listed[], reach: Reach = reachOf().reach, profilesHosts = [h1]) =>
   connect(p.seed, { request, trusted: [c.origin], folders, hosts: profilesHosts }, reach)
 
-/** A whole sign-in: the AI app starts it, the app asks the connector what it holds, the person picks `folders`, the browser goes back, and the AI app gets its token. */
-async function signIn(c: Started, ai: AiApp, p: Person, folders: readonly Listed[], reach: Reach = reachOf().reach) {
-  const { verifier, challenge } = pkce()
-  const request = await authorize(c, ai, challenge)
-  const { until, ...asked } = await askConnector(request, [c.origin])
-  assert.deepEqual(asked, { connector: c.origin, name: ai.name, redirect: ai.redirect })
-  assert.ok(until > Date.now() + 9 * 60_000)
-  const { redirect, connection } = await connectAt(c, p, request, folders, reach)
-  const back = new URL(redirect)
-  assert.equal(`${back.origin}${back.pathname}`, ai.redirect)
-  assert.equal(back.searchParams.get('state'), 'state-1')
-  assert.equal(back.searchParams.get('iss'), c.origin)
-  const res = await redeem(c, ai, back.searchParams.get('code')!, verifier)
-  assert.equal(res.status, 200)
-  const t = (await res.json()) as { access_token: string; token_type: string }
-  assert.equal(t.token_type, 'Bearer')
-  return { token: t.access_token, connection }
-}
-
-/** An MCP client with `token`, as an AI app has one: in the 2026-07-28 protocol, or with the older `initialize` (`modern` false). */
-async function mcpClient(c: Started, token: string, modern = true): Promise<Client> {
-  const client = new Client({ name: 'stand-in', version: '1.0.0' }, modern ? { versionNegotiation: { mode: { pin: '2026-07-28' } } } : {})
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${c.origin}/`), { requestInit: { headers: { authorization: `Bearer ${token}` } } }))
-  return client
-}
+/** A whole sign-in for `p`, their Profiles folder at h1 (connecting.ts). */
+const signIn = (c: Started, ai: AiApp, p: Person, folders: readonly Listed[], reach: Reach = reachOf().reach) => signInWith(c, ai, p.seed, folders, [h1], reach)
 
 /** list_my_profiles, called with `token`. */
 async function listMine(c: Started, token: string, modern = true): Promise<ProfileNow[]> {
@@ -240,14 +142,20 @@ test('an AI app signs in, the person picks two profiles, it lists them, and once
   )
   assert.deepEqual(await listConnections(p.seed, [h1], reachOf().reach), { connections: [connection], unread: [] }, 'any device lists the connection')
 
-  // The one tool, with its title and all four hints, in the 2026-07-28 protocol and the older one.
+  // The four tools, each with its title and all four hints; then the first, in the 2026-07-28 protocol and the older one.
   const client = await mcpClient(c, token)
   const { tools } = await client.listTools()
   await client.close()
   assert.deepEqual(
     tools.map((t) => [t.name, t.title, t.annotations]),
-    [['list_my_profiles', 'List my profiles', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }]],
+    [
+      ['list_my_profiles', 'List my profiles', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }],
+      ['check_messages', 'Check messages', { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false }],
+      ['read_conversation', 'Read a conversation', { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false }],
+      ['send_message', 'Send a message', { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }],
+    ],
   )
+  assert.ok(tools.every((t) => t.description && t.description.length > 0))
   assert.deepEqual(await listMine(c, token), both(true, true))
   assert.deepEqual(await listMine(c, token, false), both(true, true))
 
@@ -664,16 +572,22 @@ test('the API answers each path only its way: /request, /connect and /end from t
   assert.equal((await send('//request')).status, 400)
 })
 
-test('the settings: http only on loopback and only with the loopback setting, and no user or fragment in either address', async () => {
+test('the settings: http only on loopback and only with the loopback setting, and no user or fragment in any address', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'forest-connector-'))
-  stops.push(() => rmSync(dataDir, { recursive: true, force: true }))
-  const make = (publicUrl: string, appUrl?: string, loopback = false) => createConnector({ dataDir, publicUrl, ...(appUrl !== undefined && { appUrl }), loopback })
-  await assert.rejects(make('http://127.0.0.1:8080'), /PUBLIC_URL is https/)
-  await assert.rejects(make('http://mcp.forest.test', undefined, true), /PUBLIC_URL is https/)
-  await assert.rejects(make('https://mcp.forest.test/mcp'), /an origin/)
-  await assert.rejects(make('https://mcp.forest.test', 'https://someone@app.forest.test/test/connect'), /APP_URL has no user/)
-  await assert.rejects(make('https://mcp.forest.test', 'https://app.forest.test/test/connect#x'), /APP_URL has no user and no fragment/)
-  await assert.rejects(make('https://mcp.forest.test', 'http://app.forest.test/test/connect'), /APP_URL is https/)
-  const fine = await make('http://127.0.0.1:8080', 'http://localhost:5173/test/connect', true)
-  await fine.close()
+  try {
+    const make = (publicUrl: string, appUrl?: string, loopback = false, verifierUrl?: string) =>
+      createConnector({ dataDir, publicUrl, ...(appUrl !== undefined && { appUrl }), ...(verifierUrl !== undefined && { verifierUrl }), loopback })
+    await assert.rejects(make('http://127.0.0.1:8080'), /PUBLIC_URL is https/)
+    await assert.rejects(make('http://mcp.forest.test', undefined, true), /PUBLIC_URL is https/)
+    await assert.rejects(make('https://mcp.forest.test/mcp'), /an origin/)
+    await assert.rejects(make('https://mcp.forest.test', 'https://someone@app.forest.test/test/connect'), /APP_URL has no user/)
+    await assert.rejects(make('https://mcp.forest.test', 'https://app.forest.test/test/connect#x'), /APP_URL has no user and no fragment/)
+    await assert.rejects(make('https://mcp.forest.test', 'http://app.forest.test/test/connect'), /APP_URL is https/)
+    await assert.rejects(make('https://mcp.forest.test', undefined, false, 'http://verifier.forest.test'), /VERIFIER_URL is https/)
+    await assert.rejects(make('https://mcp.forest.test', undefined, false, 'https://verifier.forest.test/#x'), /VERIFIER_URL has no user and no fragment/)
+    const fine = await make('http://127.0.0.1:8080', 'http://localhost:5173/test/connect', true, 'http://127.0.0.1:8081')
+    await fine.close()
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true })
+  }
 })
