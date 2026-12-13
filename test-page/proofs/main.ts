@@ -8,7 +8,7 @@
 // files from the browser's cache where it kept them. Writes to no host; keeps nothing.
 
 import { type Said, type Told, count, time } from './said.ts'
-import { SETUPS } from './setups.ts'
+import { SETUPS } from '../setups.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
