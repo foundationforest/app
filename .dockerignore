@@ -1,9 +1,14 @@
 # What the connector's image builds without (connector/Dockerfile): what ./standard.sh, ./services.sh
-# and npm make here, and what is built or kept here.
+# and npm make here, and what is built or kept here. Its first stage runs ./standard.sh itself.
 .git
 node_modules
 standard
 services
 host
+shapes
+format
 test-page/dist
 test/browser/out
+# The inside's message bodies, and the shapes' check they use: the connector runs neither until its
+# message tools come.
+inside/bodies.ts
