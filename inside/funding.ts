@@ -1,7 +1,8 @@
 // A folder funded with pieces from the stock, and a write paid that way: tried first, and funded only
 // where a host refuses it for lack of credits, with the pieces its price there needs, from the host's
-// own rates; then sent again. A market profile's start is paid so (startMarketProfile), and a
-// listing's write (listings.ts). Only the Profiles folder's credits buy pieces. See README.md, Credits.
+// own rates; then sent again. A market profile's start is paid so (startMarketProfile), and an entry's
+// write (writePaid): a listing's (listings.ts), a review's and a report's (feedback.ts). Only the
+// Profiles folder's credits buy pieces. See README.md, Credits.
 
 import { type Entry, type FileName, MAX_HOSTS, type Writer, folderIdOf, isDelete, splitEntries } from '@foundationforest/hosts'
 import { type MainKey, mainKey } from '@foundationforest/keys'
@@ -9,10 +10,10 @@ import { type MainKey, mainKey } from '@foundationforest/keys'
 import { HostSaid, priceOf, spendInto } from '../host/client.ts'
 import { badAnswer } from './answers.ts'
 import { type Keeper, hostOf } from './credits.ts'
-import { AlreadyStarted, NotTaken, appWriter, isClosed, startFolder } from './folders.ts'
+import { AlreadyStarted, type Change, NotTaken, appWriter, isClosed, startFolder, writeEntries } from './folders.ts'
 import { directoryAt } from './packs.ts'
 import { enough, withPiece } from './pieces.ts'
-import { NotAnswered, readFolderAt } from './read.ts'
+import { type Failed, NotAnswered, readFolderAt } from './read.ts'
 import { type Reach, type Sent, nowOf, oneAtATime, withFetch } from './send.ts'
 import { withStock } from './stock.ts'
 
@@ -150,4 +151,27 @@ export async function fundRefused(seed: Uint8Array, keeper: Keeper, label: strin
     counts[host] = count
   }
   return fundFolder(seed, keeper, label, counts, reach)
+}
+
+/** An entry written or deleted: the entries sent (none when every host held it already), what the hosts made of them, the hosts not read, and the millionths funded at each host. */
+export type Written = { entries: Entry[]; sent: Sent; unread: Failed[]; funded: { [host: string]: number } }
+
+/**
+ * One change to `label`'s folder written with the app's key (writeEntries), `names` the files it
+ * names: tried first, funded from the stock only where a host refuses it for lack of credits
+ * (fundRefused), then sent again. A change every host holds already, as it is, is not sent again, so
+ * a write tried again after its answer was lost pays once.
+ */
+export function writePaid(seed: Uint8Array, keeper: Keeper, label: string, change: Change, names: readonly FileName[], hosts: readonly string[], reach: Reach = {}): Promise<Written> {
+  return oneAtATime(reach, async (reach) => {
+    const main = await mainKey(seed, label)
+    const priced = pricing(reach, names)
+    try {
+      return { ...(await writeEntries(main, [change], hosts, priced.reach)), funded: {} }
+    } catch (err) {
+      const funded = await fundRefused(seed, keeper, label, err, priced, reach)
+      if (!funded) throw err
+      return { ...(await writeEntries(main, [change], hosts, reach)), funded }
+    }
+  })
 }

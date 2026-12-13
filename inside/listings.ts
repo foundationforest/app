@@ -5,16 +5,16 @@
 // host refuses the write for lack of credits (funding.ts); removed by a delete at its path; and read
 // back from the folder, each checked again. See README.md, Listings.
 
-import { type Body, type Entry, type FileName, fetchFile, fileOf, folderIdOf, isDelete } from '@foundationforest/hosts'
+import { type Body, type FileName, fetchFile, fileOf, folderIdOf, isDelete } from '@foundationforest/hosts'
 import { mainKey } from '@foundationforest/keys'
 import { hex } from '@scure/base'
 
 import type { Keeper } from './credits.ts'
-import { type FileGiven, NotStarted, writeEntries } from './folders.ts'
-import { fundRefused, pricing } from './funding.ts'
+import { type FileGiven, NotStarted } from './folders.ts'
+import { type Written, writePaid } from './funding.ts'
 import { shapes } from './markets.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
-import { type Reach, type Sent, oneAtATime } from './send.ts'
+import type { Reach } from './send.ts'
 
 /** The first segment of a listing's path: `listing/<id>`. */
 export const LISTING = 'listing'
@@ -40,8 +40,8 @@ export class ListingRefused extends Error {
   }
 }
 
-/** A listing written or removed: the entries sent (none when every host held it already), what the hosts made of them, the hosts not read, and the millionths funded at each host. */
-export type ListingWritten = { entries: Entry[]; sent: Sent; unread: Failed[]; funded: { [host: string]: number } }
+/** A listing written or removed, as writePaid gives it. */
+export type ListingWritten = Written
 
 /** Why `label` is no place for a listing, or null: never the Profiles folder, and only a market profile the shapes name. */
 function placeWrong(label: string): string | null {
@@ -77,7 +77,7 @@ export async function writeListing(seed: Uint8Array, keeper: Keeper, label: stri
   }
   const why = shapes.checkEntry(label, LISTING, listing.body, names)
   if (why) throw new ListingRefused(why)
-  return paid(seed, keeper, label, { path, body: listing.body, ...(files.length && { files }) }, names, hosts, reach)
+  return writePaid(seed, keeper, label, { path, body: listing.body, ...(files.length && { files }) }, names, hosts, reach)
 }
 
 /** The listing `id` removed from the market profile `label`: a delete at its path, paid as a write is (writeListing). Removing it again writes nothing. */
@@ -85,22 +85,7 @@ export async function removeListing(seed: Uint8Array, keeper: Keeper, label: str
   const path = pathOf(id)
   const wrong = placeWrong(label)
   if (wrong) throw new ListingRefused(wrong)
-  return paid(seed, keeper, label, { path, body: null }, [], hosts, reach)
-}
-
-/** One change written with the app's key, tried first, funded only where a host refuses it for lack of credits, then sent again. */
-function paid(seed: Uint8Array, keeper: Keeper, label: string, change: Parameters<typeof writeEntries>[1][number], names: FileName[], hosts: readonly string[], reach: Reach): Promise<ListingWritten> {
-  return oneAtATime(reach, async (reach) => {
-    const main = await mainKey(seed, label)
-    const priced = pricing(reach, names)
-    try {
-      return { ...(await writeEntries(main, [change], hosts, priced.reach)), funded: {} }
-    } catch (err) {
-      const funded = await fundRefused(seed, keeper, label, err, priced, reach)
-      if (!funded) throw err
-      return { ...(await writeEntries(main, [change], hosts, reach)), funded }
-    }
-  })
+  return writePaid(seed, keeper, label, { path, body: null }, [], hosts, reach)
 }
 
 /** A listing read from its folder: its id, its body, the files it names, its time, and why it does not fit its market, or null when it does. */

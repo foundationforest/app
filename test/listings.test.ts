@@ -16,7 +16,6 @@ import { newSeed } from '@foundationforest/keys'
 
 import { priceOf } from '../host/client.ts'
 import {
-  type Keeper,
   ListingRefused,
   NotStarted,
   NotTaken,
@@ -34,13 +33,12 @@ import {
   startFolder,
   startMarketProfile,
   stockAt,
-  takingTurns,
   writeEntries,
   writeListing,
 } from '../inside/index.ts'
 import { shapes } from '../inside/markets.ts'
 import { type Hosts, startHosts } from './host.ts'
-import { checkEverySent, newMain, reachOf } from './world.ts'
+import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
 
 /** A market whose sellers' listings hold photos. */
 const SELLER = 'goods-selling/seller'
@@ -59,13 +57,6 @@ before(async () => {
 })
 after(() => hosts.stop())
 afterEach(checkEverySent)
-
-/** A keeper in memory, as a page's storage is, each change in its turn. */
-function memoryKeeper(): Keeper {
-  let text: string | null = null
-  const turn = takingTurns()
-  return { update: (change) => turn(async () => void (text = (await change(text)) ?? text)) }
-}
 
 /** A person with their stock bought, and the market profile `label` started, funded from it, its balance then emptied unless `left`. */
 async function seller(label = SELLER, left = false) {

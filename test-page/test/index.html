@@ -10,7 +10,7 @@
   </head>
   <body>
     <h1>Forest is being rebuilt. This is a test page.</h1>
-    <p>From the top down: your passkey, the first run, the ID check, credits, a verified profile, then listings. The page keeps the ids and kinds of the passkeys used here, which are not secret, what the first run and the ID check need between their steps, and a mark while a proof is being made on several threads. The seed is held in this page for 15 minutes, then asked for again.</p>
+    <p>From the top down: your passkey, the first run, the ID check, credits, a verified profile, listings, then reviews and reports. The page keeps the ids and kinds of the passkeys used here, which are not secret, what the first run and the ID check need between their steps, and a mark while a proof is being made on several threads. The seed is held in this page for 15 minutes, then asked for again.</p>
 
     <h2>Your passkey</h2>
     <button id="in-use">I already use Forest</button>
@@ -149,6 +149,48 @@
 
     <button id="listing-remove">Remove the listing with this id</button>
     <pre id="listing-remove-out"></pre>
+
+    <h2>Reviews and reports</h2>
+    <p>A review or a report of the other member of one of a profile's conversations, written in that profile's folder at host.forest.foundation and carrying the last handshake that holds from them, as the conversation reads now: none is written without one, as it would not count. A review needs both profiles in one market; a report fits in any profile, People too. Starting a conversation and giving a handshake take pieces from the stock, under Credits, above.</p>
+    <label for="feedback-label">Label of the profile</label>
+    <select id="feedback-label"></select>
+
+    <button id="feedback-read">Read this profile's conversations</button>
+    <pre id="feedback-read-out"></pre>
+
+    <label for="feedback-folder">The other profile's folder id</label>
+    <input id="feedback-folder" autocomplete="off" autocapitalize="none" spellcheck="false" />
+
+    <button id="feedback-start">Start a conversation with this folder</button>
+    <pre id="feedback-start-out"></pre>
+
+    <label for="feedback-number">Number of a conversation, from the list read</label>
+    <input id="feedback-number" inputmode="numeric" value="0" autocomplete="off" />
+
+    <button id="feedback-give">Give the other member a handshake in it</button>
+    <pre id="feedback-give-out"></pre>
+
+    <label for="feedback-score">Score, from 1 to 10, at most one decimal</label>
+    <input id="feedback-score" inputmode="decimal" autocomplete="off" />
+    <label for="feedback-text">Words (empty: none), at most 500 characters</label>
+    <input id="feedback-text" autocomplete="off" />
+    <label for="feedback-listing">The deal's listing, as JSON (empty: none)</label>
+    <input id="feedback-listing" placeholder='{"folder":"…","id":"…"}' autocomplete="off" autocapitalize="none" spellcheck="false" />
+
+    <button id="feedback-review">Write a review of them in this conversation</button>
+    <pre id="feedback-review-out"></pre>
+
+    <button id="feedback-report">Write a report of them in this conversation</button>
+    <pre id="feedback-report-out"></pre>
+
+    <button id="feedback-list">List this profile's reviews and reports</button>
+    <pre id="feedback-list-out"></pre>
+
+    <label for="feedback-kind">Which to remove, about the folder id above</label>
+    <select id="feedback-kind"><option value="review">review</option><option value="report">report</option></select>
+
+    <button id="feedback-remove">Remove it</button>
+    <pre id="feedback-remove-out"></pre>
 
     <h2>Other checks</h2>
     <p>They write to no host.</p>

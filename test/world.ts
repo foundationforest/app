@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { type Entry, checkProfileBody, checkProfileSignature, checkUpdate, endKey, folderIdOf, isDelete, keysOf, mergeProfiles, profileEntry, readEntry, splitEntries } from '@foundationforest/hosts'
 import { type MainKey, mainKey, newSeed } from '@foundationforest/keys'
 
-import type { Reach } from '../inside/index.ts'
+import { type Keeper, type Reach, takingTurns } from '../inside/index.ts'
 
 /** The requests one reach sent, in order. */
 export type Log = Array<{ host: string; path: string; method: string; body?: Uint8Array }>
@@ -96,5 +96,24 @@ export async function checkEverySent(): Promise<void> {
       assert.ok(main, `a profile entry was sent for ${folder}, whose main key no test made with newMain`)
       await checked(main, sent)
     }
+  }
+}
+
+/** A keeper in memory, as a page's storage is, each change in its turn: the text it holds, and every text it was given. */
+export function memoryKeeper(text: string | null = null): Keeper & { given: string[]; readonly text: string | null } {
+  const given: string[] = []
+  const turn = takingTurns()
+  return {
+    given,
+    get text() {
+      return text
+    },
+    update: (change) =>
+      turn(async () => {
+        const next = await change(text)
+        if (next === null) return
+        text = next
+        given.push(next)
+      }),
   }
 }

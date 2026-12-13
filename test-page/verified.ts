@@ -76,7 +76,7 @@ function threadsLine(): string {
 }
 
 /** The keys this page trusts: the verifier's in hosts.ts, as it offers them, each named by this page. */
-async function trustedKeys(): Promise<Trusted[]> {
+export async function trustedKeys(): Promise<Trusted[]> {
   const offer = await readVerifier(VERIFIER)
   return (['face', 'id', 'strong'] as const).map((kind) => ({ key: offer[kind].key, name: `${offer.name}'s ${kind} key` }))
 }

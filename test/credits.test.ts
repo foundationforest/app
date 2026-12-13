@@ -22,7 +22,6 @@ import {
   AlreadyStarted,
   BAD_ANSWER,
   HostSaid,
-  type Keeper,
   NeedsPieces,
   NotOpened,
   NotStarted,
@@ -40,12 +39,11 @@ import {
   startFolder,
   startMarketProfile,
   stockAt,
-  takingTurns,
   withStock,
 } from '../inside/index.ts'
 import { atHost, changeKept, readKept } from '../inside/credits.ts'
 import { type Hosts, type Stripe, startHosts, startStripe } from './host.ts'
-import { checkEverySent, newMain, reachOf } from './world.ts'
+import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
 
 /** A credit, in the millionths a balance counts. */
 const CREDIT = 1_000_000
@@ -74,25 +72,6 @@ after(async () => {
   await stripe.close()
 })
 afterEach(checkEverySent)
-
-/** A keeper in memory, as a page's storage is, each change in its turn: the text it holds, and every text it was given. */
-function memoryKeeper(text: string | null = null): Keeper & { given: string[]; readonly text: string | null } {
-  const given: string[] = []
-  const turn = takingTurns()
-  return {
-    given,
-    get text() {
-      return text
-    },
-    update: (change) =>
-      turn(async () => {
-        const next = await change(text)
-        if (next === null) return
-        text = next
-        given.push(next)
-      }),
-  }
-}
 
 /** A person: their seed, their Profiles folder started at the host with `credits` from a gift, and a keeper holding nothing yet. */
 async function person(credits = 10) {
