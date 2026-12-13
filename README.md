@@ -7,15 +7,17 @@ it. The inside is a TypeScript library that runs in a browser and in Node, on th
 [hosts](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/hosts/README.md),
 [verifiers](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/verifiers/README.md)
 and [conversations](https://github.com/foundationforest/standards/blob/73ad953a7a0975a331f9d82b011460e6fb9bb1f1/conversations/README.md)
-packages, unchanged, at the commit in `STANDARD`. For now app.forest.foundation shows one line,
-"Forest is being rebuilt for launch.", a test page at `/test` (The test page), a bare page that
-connects an AI app, at `/test/connect`, and a page that makes and times every proof on the device,
-at `/test/proofs` (The proofs page). The connector is in `connector/`, with its own README.
+packages, unchanged, at the commit in `STANDARD`, and on the shapes' check of a message's body,
+`format/shapes.ts` at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md)).
+For now app.forest.foundation shows one line, "Forest is being rebuilt for launch.", a test page at
+`/test` (The test page), a bare page that connects an AI app, at `/test/connect`, and a page that
+makes and times every proof on the device, at `/test/proofs` (The proofs page). The connector is in
+`connector/`, with its own README.
 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
-folders, the backup, the checks, a profile's verification proofs, conversations, and connecting an
-AI app through the connector, with its first tool. Later parts add the other proofs, credits, the
-connector's other tools and the screens.
+folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
+by the shapes format, and connecting an AI app through the connector, with its first tool. Later
+parts add the other proofs, credits, the connector's other tools and the screens.
 
 ## Getting in
 
@@ -445,8 +447,7 @@ The verification proof). Until the app makes them, no profile is verified to any
 Two profiles write to each other: a conversation of two members, its items at one host, on the
 standard's conversations package, unchanged (`startItem`, `messageItem`, `addItems`, `readItems`,
 `openItem`, `viewConversation`, `knock`, `leaveKnocks`, `flagMembers`, `listKnocks`, `unlockKnock`,
-`removeRequest`, `removeKnock`). A message carries any body, the main way `{ "text": … }`, and no
-files yet.
+`removeRequest`, `removeKnock`). No message carries files yet.
 
 - **Every function takes an access key of the profile, never the seed or the main key:** its folder
   id, its id and the key, with the hosts the folder is read at (`Speaker`). What it may do is its
@@ -499,6 +500,18 @@ files yet.
   (`Conversation`, its host and key among it), the profile entries, its cursors and the hosts it
   follows.
 
+**Bodies.** A message's body is the shapes format's
+([Messages](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#messages)),
+checked by the format's own `checkMessage`. Writing, a body that does not fit, holds a field the
+format does not name, or holds nothing, is refused (`BodyRefused`, saying why) before anything is
+read, sent or paid; a field set to undefined is left out. Reading, each field is checked on its own,
+and a message gives three parts: `shown`, its text, place and listing, a listing only as where it is
+(`{ folder, id }`, not read); `unchecked`, its connect, handshake and proofs exactly as sent, for
+the functions that will check them, never for a screen; and `skipped`, the names of the rest, for a
+notice that a newer app may show more, never as the writer's words. A check that throws skips its
+field, and a handshake past 4,096 characters is skipped unread, so one bad field never breaks a
+conversation.
+
 **Pieces.** Our host charges for both halves of a conversation: a knock with one piece, an item from
 its conversation's balance, which pieces fill. The inside pays through the host's own client
 (`host/client.ts`, as the checks take it): `spendInto` fills a balance, `knockPayment` puts a knock's
@@ -546,6 +559,10 @@ Its limits:
   it.
 - **News lists at the hosts given:** a host the folder moved to is missed until the caller gives it.
 - **News is asked for:** our host's pushes, which wake an app, are a later part.
+- **The fields this app knows are the format's at `SHAPES`:** a field added to the format later is
+  skipped, and named, until the pin moves.
+- **A handshake or a proof read is only shaped right:** `checkMessage` reads a handshake's form and
+  a proof's version, no signature, so each stays `unchecked`: nothing checks or acts on one yet.
 - **A start, a write and a knock again send to every host the other member's entry names,** and a
   followed host is read: none is checked to lead to a public address, as the standard asks of a
   server, so the connector, when it is built, has to.
@@ -898,7 +915,8 @@ Node 24.
 ```
 ./standard.sh                  # the standards' keys, hosts, verifiers and conversations at
                                # STANDARD, into standard/, built; the host's client from services
-                               # at SERVICES, into host/
+                               # at SERVICES, into host/; the shapes' check at SHAPES, into
+                               # format/
 ./services.sh                  # the host and the verifier from services at SERVICES, into
                                # services/, for the tests
 npm ci
@@ -912,6 +930,7 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # connector with a stand-in AI app, and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
+                               # message bodies by the shapes' check as Node reads them, the
                                # host's client against the host on loopback, the first run
                                # against the verifier and the host there, a profile's proofs made
                                # in the inside's worker and read back, each proof made and

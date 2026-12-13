@@ -4,3 +4,5 @@ node_modules/
 /test/browser/out/
 /services/
 /host/
+/shapes/
+/format/
