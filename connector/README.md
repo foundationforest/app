@@ -118,19 +118,22 @@ instructions, and all four hints set:
 | Tool | What it does | Read only | Destructive | Idempotent | Open world |
 |---|---|---|---|---|---|
 | `list_my_profiles` | Each shared profile's label and, read fresh from its hosts, whether its folder is started and whether this connection's key still counts there. `reached` is false where no host answered | yes | no | yes | no |
-| `check_messages` | For each shared profile, or the one named: the conversations with something new since this connection last looked, each with the other member, `new` where it was never read, and how many of the other's messages are unread | yes | no | no | no |
-| `read_conversation` | One conversation's latest 50 messages, each `new` where not read before; how many came `earlier`, and how many are `hidden` | yes | no | yes | no |
+| `check_messages` | For each shared profile, or the one named: the conversations with messages this connection has not read, each listed until it is read, with the other member, `new` where it was never read, and how many of the other's messages are unread; or `notReadableNow`, or `notOpenedYet` | yes | no | no | no |
+| `read_conversation` | One conversation's unread messages, oldest first, at most 50, marking only those as seen; the latest 50 where none is unread; with `before`, a message number, the 50 before it, marking nothing. Each has its `number`, and `new` where not read before; how many come `earlier` and `later`, and how many are `hidden` | yes | no | no | no |
 | `send_message` | Text written in a conversation the profile is already in, as that profile, paid from its own credits | no | no | no | yes |
 
-`check_messages` is read only, as it changes nothing at a host and nothing the person sees, though
-it moves its place in the row (What it has seen); it is not idempotent, since a second call answers
-differently. `send_message` is open world: what
-it writes, someone else reads.
+Both reading tools are read only, as they change nothing at a host and nothing the person sees,
+though they change what the row keeps (What it has seen): `read_conversation` marks what it gave as
+seen for this connection. Neither is idempotent, since a second call can answer differently.
+`send_message` is open world: what it writes, someone else reads.
 
 - **Names.** The AI names a profile by its label, and a conversation by a short name the connector
-  gives it: the first 8 characters of the profile's knock id for it. It never sees a folder id, a
-  host or a key, in an answer or an error: every error is said in plain words of the connector's
-  own (`plain`, `messages.ts`). A label two shared profiles hold is refused, in plain words.
+  gives it: the start of the profile's knock id for it, 8 characters or more, as many as make it
+  name one conversation on the list. A name more than one of the profile's conversations start
+  with is refused, and a longer one given for each. The connector never gives out the folder ids,
+  hosts or keys it holds, in an answer or an error: every error is said in plain words of its own
+  (`plain`, `messages.ts`). Text that people wrote can hold anything. A label two shared profiles
+  hold is refused, in plain words.
 - **Checks.** Only conversations of two. Of the other member, the AI sees the label their folder
   states and the kinds of check they hold: `face`, `id`, `strong`. A member holds one where their
   folder holds a verification proof that checks under a key of the verifier the connector trusts
@@ -143,14 +146,22 @@ it writes, someone else reads.
   being there, with "open the Forest app to see it". No links yet.
 - **What it has seen** is kept in the row, locked with the row's own key as the app locked it, so
   the table alone still opens nothing (`kept.ts`):
-  - for each profile, its place in its knocks at each host: `check_messages` lists only the knocks
-    after it, so a conversation shows once, until something new comes in it;
+  - for each profile, its place in its knocks at each host, and its list of conversations with
+    news, each with its host and key. `check_messages` pulls the knocks after the place onto the
+    list, moving the place in the same write, then answers the whole list. A conversation stays on
+    it until `read_conversation` gives what is unread in it, or, opened whole, nothing in it is
+    unread. Called again, `check_messages` answers the same until then or until more comes in, so
+    an answer lost on the way loses nothing.
+  - A call opens at most 20 conversations on the list; the rest show as `notOpenedYet`, for the
+    next call.
+  - A conversation that could not be opened now, a host or a member's entry not answering, stays
+    on the list as `notReadableNow`, and `read_conversation` refuses it in plain words. Only one
+    read whole that counts for nothing, or that the profile is not in, leaves the list. A profile a
+    host did not list for is in `notChecked`, its place there kept.
   - for each conversation, a mark: the last message `read_conversation` gave. A message the profile
     wrote, from the AI or the app, counts as having read what came before it.
   - The first `check_messages` after connecting finds, as new, every conversation where a member
     with a check wrote after the profile last did.
-  - A conversation that could not be read now is named in `unreadable`, and a profile a host did not
-    list for in `notChecked`, so nothing is missed: that host's place stays.
 - **Only the profile's own hosts are read,** as the app reads: a conversation whose knock leads to
   another host is passed over. There is one host today, ours.
 - **Paying** (`paying.ts`). Only `send_message` spends. A conversation's own balance pays its
@@ -161,13 +172,18 @@ it writes, someone else reads.
   the row before it is sent, so one whose answer was lost is sent again, the same buy, at the next
   call that needs pieces there, and the host takes the credits once. Where the balance does not pay
   for a piece, the AI is told: "This profile is out of credits: the person adds some in the Forest
-  app, then the message can be sent. Nothing was sent."
-- **One write at a time per connection.** A change reads the row, applies what the call did, and
-  writes it back only while it still holds what was read (`Table.swap`); where another call wrote
-  in between, it reads and applies again. So two calls at once each keep the other's change.
-- **The row's room is 64 KiB,** four times what the app hands over. Where what it keeps outgrows it,
-  the oldest marks go, and those conversations read as new once more. Pieces, buys and places never
-  go: a change that would not fit without them is refused before what it was for is sent.
+  app, then the message can be sent. Nothing was sent." Where a host did not answer as it should,
+  the AI is told the message was not sent, where nothing was; or, where the write itself went wrong
+  and the host may have kept it, that the message may have been sent, and to read the conversation
+  before sending it again.
+- **Calls of one connection take turns, whole** (`turns.ts`): a second call on the same connection
+  waits for the first to end, and its 20 seconds start with its turn. So two calls never act on the
+  same old state of the row, and a mark never goes back. A call opens the row once and writes each
+  change at once.
+- **The row's room is 64 KiB,** twice what the app hands over. Where what it keeps outgrows it,
+  the oldest marks go, and those conversations read as new once more. The list of news, pieces,
+  buys and places never go: news is pulled onto the list only where it fits, and a change that
+  would not fit is refused before what it was for is sent.
 
 ## Its settings
 
@@ -246,16 +262,20 @@ no token, a row no call used for 90 days, and every request past its time.
   live one. A row whose `/end` did not answer, and that no AI app calls, waits for the person's End
   or for its 90 days.
 - **No wiping of memory:** an opened row's keys stay in memory until the runtime reuses it.
-- **Pieces left in a row go with it** when the connection ends. A buy is 3 pieces, 0.15 credits at
-  ours, so little sits there.
+- **Pieces left in a row go with it** when the connection ends: at most one buy's, 3 pieces, 0.15
+  credits at ours.
 - **A buy comes right beside the spend it pays for:** the host can tie the profile to the
   conversation by their timing, as it already can from the traffic.
-- **Two sends at once, both short of credits at one host, may each buy:** each finds no piece kept.
-  What the second did not need stays in the row for the next.
+- **A lost answer to `read_conversation` leaves the messages it gave marked as seen.** The AI reads
+  them again with `before`.
+- **Read by either is read.** A message the person writes in the app counts what came before it as
+  read for the AI too.
+- **A profile with more conversations with news than the row has room for** gets the rest at a later
+  check, once some are read: its place at the host does not move until all fit.
 - **A short name is found by listing the profile's knocks from the start,** at each
-  `read_conversation` and `send_message`, as the row keeps no conversation's key. A profile in many
-  conversations makes those calls slower, within their 20 seconds; so does a knock that only flags
-  one listed before, at `check_messages`.
+  `read_conversation` and `send_message`, as the row keeps the key only of conversations on the
+  list. A profile in many conversations makes those calls slower, within their 20 seconds; so does
+  a knock that only flags one not on the list, at `check_messages`.
 - **Each call that checks a member reads the verifier,** and keeps its keys only for that call. One
   that does not answer fails the call, in plain words, and nothing is missed. A member's proofs are
   read at the conversation's host and the profile's own, and each is checked, a trusted key's or not.
@@ -307,6 +327,8 @@ it stops taking requests, finishes those it has, then closes the table. Its test
 `test/connector.test.ts` and `test/guard.test.ts` (the sign-in by hand and by the MCP SDK's own
 client, with a stand-in AI app against the host on loopback; the table's file; the sweep; every
 expiry; the guard), `test/messages.test.ts` (the message tools against the host and the verifier on
-loopback: checking, reading, sending, paying, a lost buy, two calls at once, the row's room, and
-that no answer holds a folder id, a host or a key), and the browser test's connect, end to end, with
+loopback: a list that keeps news until it is read, reading 50 at a time and further back, a read
+that failed, at most 20 opened a call, sending, paying, a write or a buy whose answer was lost, two
+collectors of one buy, two calls at once, short names, the row's room, and that no answer holds a
+folder id, a host or a key), and the browser test's connect, end to end, with
 its preflights.

@@ -400,8 +400,9 @@ async function membersOf(rows: ItemRow[], key: Uint8Array): Promise<string[] | n
  * The conversation at `host` under `key`, read whole, with only the items that count. Its start must
  * name two members, this profile one of them, before any member's profile entry is read. A member
  * whose entry is not found, or is a delete, is checked against the one in `kept`; one older than the
- * one kept is too. Throws CountsForNothing, with why, where it counts for nothing, and NotMember where
- * this profile is not in it.
+ * one kept is too. Throws CountsForNothing, with why, where it counts for nothing, NotMember where
+ * this profile is not in it, and NotAnswered where its start does not count and a member's entry
+ * could not be read now: not known to count for nothing.
  */
 async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folder: string) => Promise<MemberRead>, kept: Map<string, Entry>, reach: Reach): Promise<Opened> {
   const address = await addressOf(key)
@@ -421,7 +422,9 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
     return !found || isDelete(found) || isNewer(keptOne, found) ? keptOne : found
   }
   const view = await viewConversation(host, rows, key, profileOf)
-  if (!view.start) throw new CountsForNothing('its start does not count at the host it names')
+  // A start that does not count, where a member's entry could not be read now, is not known not to.
+  const failed = reads.flatMap((r) => r.failed)
+  if (!view.start) throw failed.length ? new NotAnswered(byHost(failed)) : new CountsForNothing('its start does not count at the host it names')
   const messages = view.items.flatMap((row): Message[] => {
     if (row.opened.kind !== 'message') return []
     const f = row.opened.fields as MessageFields

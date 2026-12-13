@@ -4,10 +4,10 @@
 // keeps a verification proof under the verifier's face key, made once here. Cal holds none. The AI
 // app checks what came in, reads, and answers, paid from the profile's own credits.
 //
-// The host is reached through a proxy on loopback, its origin, which can lose the answer to one buy
-// after the host took it. Every answer a tool gives is kept, and the last test checks that none holds
-// a folder id, a host or a key. The row's own rules, two changes at once and marks that outgrow it,
-// are tested on the table directly.
+// The host is reached through a proxy on loopback, its origin, which can lose the answer to a request
+// after the host took it, or fail a request without sending it on. Every answer a tool gives is kept,
+// and the last test checks that none holds a folder id, a host or a key. The row's own rules, changes
+// one after another and marks that outgrow it, are tested on the table directly.
 
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
@@ -24,7 +24,7 @@ import { signPerson } from '@foundationforest/verifiers'
 import { base58, base64urlnopad as b64u } from '@scure/base'
 
 import { MOST, RowKept } from '../connector/kept.ts'
-import type { News } from '../connector/messages.ts'
+import { type News, knockNamed, namesOf } from '../connector/messages.ts'
 import { Table } from '../connector/table.ts'
 import { lockRow } from '../inside/handoff.ts'
 import {
@@ -66,8 +66,10 @@ let verifier: Verifier
 let offer: Offer
 let files: Server
 let proxy: Server
-/** Set, the next buy is sent on to the host, and its answer never comes back. */
-const lose = { next: false, lost: 0 }
+/** What the proxy does to the requests `match` picks: `lose` sends one on to the host and never brings its answer back; `fail` answers 500 and sends nothing on. `once`, only the next. `hits` counts them. */
+const tamper: { now: { match: (method: string, url: string, body: string) => boolean; how: 'lose' | 'fail'; once?: true } | null; hits: number } = { now: null, hits: 0 }
+/** The next buy is sent on to the host, and its answer never comes back. */
+const loseNextBuy = () => void (tamper.now = { match: (method, url) => method === 'POST' && url === '/credits/buy', how: 'lose', once: true })
 let bea: Speaker
 let cal: Speaker
 /** Every answer a tool gave, as its text. */
@@ -92,14 +94,16 @@ before(async () => {
   proxy = createServer(async (req, res) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(chunk as Buffer)
+    const t = tamper.now?.match(req.method!, req.url!, Buffer.concat(chunks).toString('latin1')) ? tamper.now : null
+    if (t) {
+      tamper.hits++
+      if (t.once) tamper.now = null
+      if (t.how === 'fail') return void res.writeHead(500, { 'content-type': 'text/plain' }).end('failed here')
+    }
     const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k))) as Record<string, string>
     const answer = await fetch(`${upstream}${req.url}`, { method: req.method!, headers, ...(chunks.length && { body: Buffer.concat(chunks) }) })
     const body = Buffer.from(await answer.arrayBuffer())
-    if (lose.next && req.method === 'POST' && req.url === '/credits/buy') {
-      lose.next = false
-      lose.lost++
-      return void req.socket.destroy()
-    }
+    if (t) return void req.socket.destroy()
     const back = Object.fromEntries([...answer.headers].filter(([k]) => !['content-length', 'transfer-encoding', 'content-encoding', 'connection'].includes(k)))
     res.writeHead(answer.status, { ...back, 'content-length': String(body.length) }).end(body)
   })
@@ -144,6 +148,7 @@ after(async () => {
 })
 afterEach(checkEverySent)
 afterEach(stopAll)
+afterEach(() => void (tamper.now = null))
 
 /** A person who connects an AI app to their profiles `labels`, each with `credits` at the host, their Profiles folder there too: what the AI app calls with. */
 async function person(labels = ['market/ana'], credits = 10) {
@@ -165,7 +170,7 @@ async function person(labels = ['market/ana'], credits = 10) {
   secrets.push(...(await Promise.all(labels.map(folderOf))), ...connection.profiles.map((p) => p.key))
 
   /** One tool call, as the AI app makes it: its answer kept for the last test. */
-  const call = async (name: string, args: Record<string, string> = {}) => {
+  const call = async (name: string, args: Record<string, string | number> = {}) => {
     const client = await mcpClient(c, token)
     try {
       const got = await client.callTool({ name, arguments: args })
@@ -177,7 +182,7 @@ async function person(labels = ['market/ana'], credits = 10) {
     }
   }
   /** A tool's answer, which must not be an error. */
-  const ok = async <T>(name: string, args: Record<string, string> = {}): Promise<T> => {
+  const ok = async <T>(name: string, args: Record<string, string | number> = {}): Promise<T> => {
     const { got, text } = await call(name, args)
     assert.equal(got.isError, undefined, text)
     return got.structuredContent as T
@@ -191,8 +196,9 @@ async function person(labels = ['market/ana'], credits = 10) {
   return { seed, folderOf, ok, refused, balance: async (label = labels[0]!) => balanceOf(await mainKey(seed, label), host) }
 }
 
-type Checked = { news: News[]; unreadable: unknown[]; notChecked: unknown[] }
-type Read = { profile: string; conversation: string; with: { label: string | null; checks: string[] }; messages: Array<{ from: string; time: string; text?: string; place?: unknown; also?: string; new?: true }>; earlier: number; hidden: number }
+type Checked = { news: News[]; notChecked: unknown[] }
+type Said = { number: number; from: string; time: string; text?: string; place?: unknown; also?: string; new?: true }
+type Read = { profile: string; conversation: string; with: { label: string | null; checks: string[] }; messages: Said[]; earlier: number; later: number; hidden: number }
 
 /** A conversation `from` starts with the profile `to`, its first message `text`, paid with pieces bought here. */
 async function started(from: Speaker, to: string, text: string): Promise<Conversation> {
@@ -200,6 +206,21 @@ async function started(from: Speaker, to: string, text: string): Promise<Convers
   secrets.push(b64u.encode(conversation.key), conversation.address)
   return conversation
 }
+
+/** Messages `from` writes in the conversation, `first` to `last`, each `m` and its count: pieces bought here where its balance runs out. */
+async function wrote(from: Speaker, conversation: Conversation, first: number, last: number): Promise<void> {
+  for (let i = first; i <= last; i++) {
+    try {
+      await writeMessage(from, conversation, { text: `m${i}` }, {}, reachOf().reach)
+    } catch (err) {
+      if (!(err instanceof NeedsPieces)) throw err
+      await writeMessage(from, conversation, { text: `m${i}` }, { [host]: await hosts.pieces(host, 4) }, reachOf().reach)
+    }
+  }
+}
+
+/** The texts `m` from `first` to `last`. */
+const texts = (first: number, last: number) => Array.from({ length: last - first + 1 }, (_, i) => `m${first + i}`)
 
 /** The short name the AI app knows the conversation by, for the profile `folder`: what check_messages gives. */
 const nameIn = async (conversation: Conversation, folder: string) => (await knockIdOf(conversation.key, folder)).slice(0, 8)
@@ -219,28 +240,31 @@ async function drained(from: Speaker, conversation: Conversation): Promise<void>
 /** The last message's text in the conversation, as `who` reads it. */
 const lastText = async (who: Speaker, conversation: Conversation) => (await readConversation(who, conversation, {}, reachOf().reach)).messages.at(-1)?.shown.text
 
-test('a new conversation shows once in check_messages, then not again; read_conversation gives its text, the other’s label and check, and names what it cannot show', async () => {
+test('a conversation with news stays listed until it is read; read_conversation gives its text, the other’s label and check, and names what it cannot show', async () => {
   const p = await person()
   const ana = await p.folderOf('market/ana')
-  assert.deepEqual(await p.ok<Checked>('check_messages'), { news: [], unreadable: [], notChecked: [] }, 'nothing yet')
+  assert.deepEqual(await p.ok<Checked>('check_messages'), { news: [], notChecked: [] }, 'nothing yet')
 
   const conversation = await started(bea, ana, 'Hello Ana')
   const name = await nameIn(conversation, ana)
-  const first = await p.ok<Checked>('check_messages')
-  assert.deepEqual(first, { news: [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 1 }], unreadable: [], notChecked: [] })
-  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [], 'shown once')
-  assert.deepEqual((await p.ok<Checked>('check_messages', { profile: 'market/ana' })).news, [], 'by its label too')
+  const listed = { news: [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 1 }], notChecked: [] }
+  assert.deepEqual(await p.ok<Checked>('check_messages'), listed)
+  assert.deepEqual(await p.ok<Checked>('check_messages'), listed, 'the same, until it is read')
+  assert.deepEqual(await p.ok<Checked>('check_messages', { profile: 'market/ana' }), listed, 'by its label too')
 
   const read = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
-  assert.deepEqual({ ...read, messages: read.messages.map(({ time, ...m }) => m) }, {
+  assert.deepEqual({ ...read, messages: read.messages.map(({ time, number, ...m }) => m) }, {
     profile: 'market/ana',
     conversation: name,
     with: { label: 'market/bea', checks: ['face'] },
     messages: [{ from: 'the other', text: 'Hello Ana', new: true }],
     earlier: 0,
+    later: 0,
     hidden: 0,
   })
+  assert.ok(Number.isSafeInteger(read.messages[0]!.number), 'its number')
   assert.ok(Math.abs(Date.parse(read.messages[0]!.time) - Date.now()) < 60_000, 'the host’s time, as ISO text')
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [], 'read: off the list')
   assert.equal((await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })).messages[0]!.new, undefined, 'read now')
 
   // A message with a place and a listing: the place shown, the listing only named, its folder id never.
@@ -248,16 +272,91 @@ test('a new conversation shows once in check_messages, then not again; read_conv
   assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: false, unread: 1 }])
   const again = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
   assert.deepEqual(
-    again.messages.map(({ time, ...m }) => m),
-    [
-      { from: 'the other', text: 'Hello Ana' },
-      { from: 'the other', text: 'This one', place: { lat: '51.5', lon: '-0.12', radiusKm: 2 }, also: 'a listing: open the Forest app to see it', new: true },
-    ],
+    again.messages.map(({ time, number, ...m }) => m),
+    [{ from: 'the other', text: 'This one', place: { lat: '51.5', lon: '-0.12', radiusKm: 2 }, also: 'a listing: open the Forest app to see it', new: true }],
+    'only what was unread',
   )
+  assert.equal(again.earlier, 1)
 
   // Names it does not know, in plain words.
   assert.match(await p.refused('read_conversation', { profile: 'market/ana', conversation: 'nothing1' }), /no conversation named "nothing1": check_messages names them/)
   assert.match(await p.refused('read_conversation', { profile: 'market/nobody', conversation: name }), /No profile shared with this connection is labelled "market\/nobody"/)
+})
+
+test('51 unread arrive whole over two calls, none skipped; before reaches back, and marks nothing', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  const conversation = await started(bea, ana, 'm1')
+  await wrote(bea, conversation, 2, 51)
+  const name = await nameIn(conversation, ana)
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news.map((n) => 'unread' in n && n.unread), [51])
+
+  const one = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
+  assert.deepEqual(one.messages.map((m) => m.text), texts(1, 50), 'the oldest unread first, 50 of them')
+  assert.ok(one.messages.every((m) => m.new))
+  assert.deepEqual([one.earlier, one.later], [0, 1])
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: false, unread: 1 }], 'one left')
+
+  const two = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
+  assert.deepEqual(two.messages.map((m) => [m.text, m.new]), [['m51', true]])
+  assert.deepEqual([two.earlier, two.later], [50, 0])
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [], 'all read')
+
+  const back = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name, before: two.messages[0]!.number })
+  assert.deepEqual(back.messages.map((m) => [m.text, m.new]), texts(1, 50).map((t) => [t, undefined]))
+  assert.deepEqual([back.earlier, back.later], [0, 1])
+  const latest = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
+  assert.deepEqual(latest.messages.map((m) => m.text), texts(2, 51), 'none unread: the latest 50')
+  assert.deepEqual([latest.earlier, latest.later], [1, 0])
+})
+
+test('two calls at once on one connection take turns: the second reads after the first, and the newer mark stays', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  const conversation = await started(bea, ana, 'm1')
+  await wrote(bea, conversation, 2, 51)
+  const name = await nameIn(conversation, ana)
+  const both = await Promise.all([1, 2].map(() => p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })))
+  const given = both.flatMap((r) => r.messages.map((m) => m.text))
+  assert.deepEqual([...given].sort(), texts(1, 51).sort(), 'each message given once, none twice')
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [], 'the mark past all 51')
+})
+
+test('a check whose answer never reached the AI app loses nothing: the next lists the same, and what came since', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  const first = await started(bea, ana, 'One')
+  await p.ok<Checked>('check_messages') // its answer lost on the way: the connector cannot tell
+  const second = await started(bea, ana, 'Two')
+  const names = (await p.ok<Checked>('check_messages')).news.map((n) => n.conversation)
+  assert.deepEqual(names.sort(), [await nameIn(first, ana), await nameIn(second, ana)].sort())
+})
+
+test('a conversation whose read failed stays listed, as not readable now, until it reads', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  const conversation = await started(bea, ana, 'Hello')
+  const name = await nameIn(conversation, ana)
+  // Bea's own folder does not answer: her entries cannot be read, so neither can the conversation.
+  tamper.now = { match: (method, url, body) => method === 'POST' && url === '/v1/folder' && body.includes(bea.folder), how: 'fail' }
+  const failing = { news: [{ profile: 'market/ana', conversation: name, notReadableNow: true }], notChecked: [] }
+  assert.deepEqual(await p.ok<Checked>('check_messages'), failing)
+  assert.deepEqual(await p.ok<Checked>('check_messages'), failing, 'still listed')
+  assert.match(await p.refused('read_conversation', { profile: 'market/ana', conversation: name }), /^A host did not answer as it should/)
+  tamper.now = null
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 1 }])
+})
+
+test('a call opens at most 20 conversations: the rest stay listed, not opened yet, for the next', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  await Promise.all(Array.from({ length: 22 }, (_, i) => started(bea, ana, `Hello ${i}`)))
+  const one = (await p.ok<Checked>('check_messages')).news
+  assert.equal(one.length, 22)
+  assert.equal(one.filter((n) => 'notOpenedYet' in n).length, 2)
+  const two = (await p.ok<Checked>('check_messages')).news
+  assert.equal(two.length, 22)
+  assert.equal(two.filter((n) => 'unread' in n).length, 22, 'all opened now')
 })
 
 test('read_conversation hides the messages of a member with no check, and check_messages does not count them', async () => {
@@ -265,14 +364,14 @@ test('read_conversation hides the messages of a member with no check, and check_
   const ana = await p.folderOf('market/ana')
   const conversation = await started(cal, ana, 'Buy my stuff')
   await writeMessage(cal, conversation, { text: 'Please' }, {}, reachOf().reach)
-  assert.deepEqual(await p.ok<Checked>('check_messages'), { news: [], unreadable: [], notChecked: [] }, 'nothing came in from a member with a check')
+  assert.deepEqual(await p.ok<Checked>('check_messages'), { news: [], notChecked: [] }, 'nothing came in from a member with a check')
   const read = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: await nameIn(conversation, ana) })
   assert.deepEqual(read.messages, [])
   assert.equal(read.hidden, 2)
   assert.deepEqual(read.with, { label: 'market/cal', checks: [] })
 })
 
-test('send_message arrives, and the other side reads it; the AI app’s own message is no news to it', async () => {
+test('send_message arrives, and the other side reads it; the AI app’s own message reads what came before it', async () => {
   const p = await person()
   const ana = await p.folderOf('market/ana')
   const conversation = await started(bea, ana, 'Is the flat free?')
@@ -286,6 +385,19 @@ test('send_message arrives, and the other side reads it; the AI app’s own mess
   assert.deepEqual((await p.ok<Checked>('check_messages')).news, [], 'its own message raised its flag: nothing unread')
   const read = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: news!.conversation })
   assert.deepEqual(read.messages.map((m) => [m.from, m.text]), [['the other', 'Is the flat free?'], ['this profile', 'Yes, from Monday.']])
+})
+
+test('a write whose answer was lost: the message may have been sent, and the AI is told to read before sending again', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  const conversation = await started(bea, ana, 'Hello')
+  const name = await nameIn(conversation, ana)
+  const hits = tamper.hits
+  tamper.now = { match: (method, url) => method === 'POST' && url === '/v1/items', how: 'lose', once: true }
+  const said = await p.refused('send_message', { profile: 'market/ana', conversation: name, text: 'Maybe' })
+  assert.equal(tamper.hits, hits + 1, 'the write reached the host; its answer never came')
+  assert.equal(said, 'The message may have been sent: a host did not answer as it should. Read the conversation before sending it again.')
+  assert.equal(await lastText(bea, conversation), 'Maybe', 'the host kept it')
 })
 
 test('a conversation out of balance: a few pieces are bought from the profile’s balance, one goes into the conversation, and the message goes; the next time, a piece kept is spent first', async () => {
@@ -338,10 +450,11 @@ test('a buy whose answer was lost is collected at the next call, and the host ta
   await drained(bea, conversation)
   const before = await p.balance()
 
-  lose.next = true
+  const hits = tamper.hits
+  loseNextBuy()
   const said = await p.refused('send_message', { profile: 'market/ana', conversation: name, text: LONG })
-  assert.equal(lose.lost, 1, 'the host took the buy; its answer never came')
-  assert.equal(said, 'A host did not answer as it should, and nothing was lost: try again later.')
+  assert.equal(tamper.hits, hits + 1, 'the host took the buy; its answer never came')
+  assert.equal(said, 'The message was not sent: a host did not answer as it should. Try again later.')
   assert.equal(await lastText(bea, conversation), DRAIN, 'nothing sent')
   assert.equal(await p.balance(), before - 3 * PIECE, 'the host took the credits')
 
@@ -350,13 +463,36 @@ test('a buy whose answer was lost is collected at the next call, and the host ta
   assert.equal(await p.balance(), before - 3 * PIECE, 'the same buy sent again, its pieces collected: the credits taken once')
 })
 
-test('two calls at once each keep their change to the row', async () => {
-  const p = await person(['market/ana', 'market/ann'])
-  await started(bea, await p.folderOf('market/ana'), 'To Ana')
-  await started(bea, await p.folderOf('market/ann'), 'To Ann')
-  const [one, two] = await Promise.all([p.ok<Checked>('check_messages', { profile: 'market/ana' }), p.ok<Checked>('check_messages', { profile: 'market/ann' })])
-  assert.deepEqual([one!.news.length, two!.news.length], [1, 1])
-  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [], 'both places kept: neither conversation shows again')
+test('two collectors of one buy: its pieces go onto the shelf once, and a piece spent meanwhile is not put back', async () => {
+  const { me } = await someone('market/dan')
+  let at: AtHost | undefined
+  let spent: string | undefined
+  const shelf: Shelf = {
+    read: async () => structuredClone(at),
+    change: async (apply) => {
+      const h = (at ??= { pieces: [] })
+      apply(h)
+      // The first pieces to arrive: one spent at once, before the other answer is collected.
+      if (spent === undefined && h.pieces.length) spent = h.pieces.shift()
+    },
+  }
+  loseNextBuy()
+  await assert.rejects(buyPieces(shelf, me, host, 3, reachOf().reach))
+  assert.equal(at?.buying?.length, 1, 'the buy kept, under way')
+  const both = await Promise.all([1, 2].map(() => buyPieces(shelf, me, host, 3, reachOf().reach)))
+  assert.deepEqual(both.map((b) => b.bought).sort(), [0, 3], 'one collector adds them, the other nothing')
+  assert.equal(at!.pieces.length, 2)
+  assert.ok(spent !== undefined && !at!.pieces.includes(spent), 'the spent one stays spent')
+  assert.deepEqual(at!.buying ?? [], [])
+})
+
+test('a short name names one conversation: where two start alike, the name is refused, and longer ones given', () => {
+  const knocks = ['AbCdEfGh1234', 'AbCdEfGh5678', 'Zyxwvuts0000']
+  assert.deepEqual([...namesOf(knocks).values()], ['AbCdEfGh1', 'AbCdEfGh5', 'Zyxwvuts'])
+  assert.equal(knockNamed(knocks, 'Zyxwvuts'), 'Zyxwvuts0000')
+  assert.equal(knockNamed(knocks, 'AbCdEfGh5'), 'AbCdEfGh5678')
+  assert.throws(() => knockNamed(knocks, 'AbCdEfGh'), { message: 'More than one conversation of this profile is named "AbCdEfGh": name one by its longer name, "AbCdEfGh1", "AbCdEfGh5".' })
+  assert.throws(() => knockNamed(knocks, 'AbCd'), /no conversation named "AbCd"/)
 })
 
 /** A row put in a new table as the app hands it over, its token given: the table, and the row as one call reads it. */
@@ -381,19 +517,20 @@ function aRow() {
   }
 }
 
-test('the row: two changes at once both stay, as each is applied again over what the other wrote', async () => {
+test('the row: changes made at once are applied one after another, and all stay', async () => {
   const r = aRow()
   try {
     await r.put()
     const folder = r.shared[0]!.folder
+    const row = r.open()
     await Promise.all([
-      r.open().change((k) => void (k.cursors[folder] = { 'https://host.forest.test': 7 })),
-      r.open().change((k) => void k.marks.push(['one', 3])),
-      r.open().change((k) => void k.marks.push(['two', 4])),
+      row.change((k) => void (k.cursors[folder] = { 'https://host.forest.test': 7 })),
+      row.change((k) => void k.marks.push(['one', 3])),
+      row.change((k) => void k.marks.push(['two', 4])),
     ])
     const kept = await r.open().read()
     assert.deepEqual(kept.cursors, { [folder]: { 'https://host.forest.test': 7 } })
-    assert.deepEqual([...kept.marks].sort(), [['one', 3], ['two', 4]])
+    assert.deepEqual(kept.marks, [['one', 3], ['two', 4]])
   } finally {
     r.end()
   }

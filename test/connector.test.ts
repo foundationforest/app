@@ -151,7 +151,7 @@ test('an AI app signs in, the person picks two profiles, it lists them, and once
     [
       ['list_my_profiles', 'List my profiles', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }],
       ['check_messages', 'Check messages', { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false }],
-      ['read_conversation', 'Read a conversation', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }],
+      ['read_conversation', 'Read a conversation', { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false }],
       ['send_message', 'Send a message', { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }],
     ],
   )

@@ -70,16 +70,25 @@ async function collected(shelf: Shelf, host: string, writer: Writer, pending: Pe
     if (said instanceof HostSaid && (said.status === 200 || (said.status >= 400 && said.status < 500))) await ended(shelf, pending, [])
     throw said
   }
-  await ended(shelf, pending, pieces)
-  return pieces.length
+  return ended(shelf, pending, pieces)
 }
 
-/** A buy under way off the shelf, and its pieces onto it. */
-function ended(shelf: Shelf, pending: Pending, pieces: string[]): Promise<unknown> {
-  return shelf.change((h) => {
+/**
+ * A buy under way off the shelf, and its pieces onto it, only where it is still under way when the
+ * change is applied: a second answer to the same buy, collected late, finds it gone and adds nothing,
+ * so a piece spent since is never put back. How many were added.
+ */
+async function ended(shelf: Shelf, pending: Pending, pieces: string[]): Promise<number> {
+  let added = 0
+  await shelf.change((h) => {
+    const still = (h.buying ?? []).some((b) => b.request === pending.request)
     h.buying = (h.buying ?? []).filter((b) => b.request !== pending.request)
-    h.pieces = withAdded(h.pieces, pieces)
+    if (still) {
+      h.pieces = withAdded(h.pieces, pieces)
+      added = pieces.length
+    }
   })
+  return added
 }
 
 /** The device's shelf at `host`: the stock there, in the keeper. */

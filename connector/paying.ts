@@ -7,9 +7,13 @@
 //
 // A buy is written into the row before it is sent: one whose answer was lost is sent again, the same
 // buy, at the next call that needs pieces there, and the host takes the credits once.
+//
+// What became of the message is said as far as it is known: a write that went wrong in a way that
+// leaves it unknown may have been stored, so the AI reads the conversation before sending it again.
 
 import { HostSaid } from '../host/client.ts'
-import { type Conversation, type Speaker, writeMessage } from '../inside/conversations.ts'
+import { BodyRefused } from '../inside/bodies.ts'
+import { type Conversation, NoRight, NotMember, type Speaker, writeMessage } from '../inside/conversations.ts'
 import { withoutThem } from '../inside/credits.ts'
 import { NeedsPieces, spending } from '../inside/pieces.ts'
 import type { Reach } from '../inside/send.ts'
@@ -20,6 +24,25 @@ import { type RowKept, shelfOf } from './kept.ts'
 export const BUY = 3
 /** Buys one call makes at most: past them, the message is left for the next call. */
 const MOST_BUYS = 3
+
+/** The message was not sent: something it needed first went wrong. */
+export class NotSent extends Error {
+  constructor() {
+    super('The message was not sent: a host did not answer as it should. Try again later.')
+    this.name = 'NotSent'
+  }
+}
+
+/** What became of the message is not known: its write went wrong after it may have been stored. */
+export class MaybeSent extends Error {
+  constructor() {
+    super('The message may have been sent: a host did not answer as it should. Read the conversation before sending it again.')
+    this.name = 'MaybeSent'
+  }
+}
+
+/** Errors a write gives before anything is sent, or where the host refused it for lack of credits: the message was not stored. */
+const known = (err: unknown) => err instanceof NeedsPieces || err instanceof BodyRefused || err instanceof NoRight || err instanceof NotMember
 
 /** The profile's balance at the conversation's host does not pay for one piece. Nothing was sent. */
 export class OutOfCredits extends Error {
@@ -32,7 +55,8 @@ export class OutOfCredits extends Error {
 /**
  * `text` written into `conversation` as `me`, the profile's pieces at its host spent while its
  * balance does not pay, and more bought while none are left: the message's number. OutOfCredits when
- * the profile's balance pays for none; NeedsPieces past MOST_BUYS buys.
+ * the profile's balance pays for none; NeedsPieces past MOST_BUYS buys; NotSent where a buy went
+ * wrong; MaybeSent where the write did, after it may have been stored.
  */
 export async function writePaying(row: RowKept, me: Speaker, conversation: Conversation, text: string, reach: Reach): Promise<{ number: number }> {
   const host = conversation.host
@@ -42,7 +66,10 @@ export async function writePaying(row: RowKept, me: Speaker, conversation: Conve
     try {
       return await spending(
         { [host]: kept },
-        (pieces) => writeMessage(me, conversation, { text }, pieces, reach),
+        (pieces) =>
+          writeMessage(me, conversation, { text }, pieces, reach).catch((err: unknown) => {
+            throw known(err) ? err : new MaybeSent()
+          }),
         (taken) =>
           shelf.change((at) => {
             at.pieces = withoutThem(at.pieces, taken[host] ?? [])
@@ -57,7 +84,7 @@ export async function writePaying(row: RowKept, me: Speaker, conversation: Conve
     } catch (err) {
       // The balance read before the buy paid for it, and then did not: spent meanwhile.
       if (err instanceof HostSaid && err.code === 'not_paid') throw new OutOfCredits()
-      throw err
+      throw new NotSent()
     }
     if (bought === 0) throw new OutOfCredits()
   }

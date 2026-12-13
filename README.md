@@ -614,7 +614,9 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   lands. A buy is kept before it is sent: one whose answer never came, or a host that failed (5xx),
   is sent again, the same buy, and the host takes the credits once. A host that refuses it (4xx,
   `not_paid` among them) took nothing; one that answers 200 with pieces that do not check, or none,
-  gives the same buy the same answer: either way the buy is dropped. Only a started Profiles
+  gives the same buy the same answer: either way the buy is dropped. A buy's pieces go onto the
+  shelf only while it is still under way there: a second answer to it, collected late, adds
+  nothing, so a piece spent since is never put back. Only a started Profiles
   folder's key buys. Buying itself is one core (`buyPieces`, `inside/stock.ts`) on a shelf, where
   one buyer's pieces and buys under way are kept at one host: the stock is the device's shelf, and
   the connector keeps one for each shared profile in its row, bought with that profile's own key
@@ -694,17 +696,19 @@ page is in The test page; the real screen comes with the screens.
 
 With the key it was handed, the AI app lists the profiles shared with it, and reads and answers
 their messages: `list_my_profiles`, `check_messages`, `read_conversation` and `send_message`, one
-tool for each thing done, so an AI app's own switch for each tool limits it. It sees a profile by
-its label and a conversation by a short name, never a folder id, a host or a key; only
-conversations of two, and no message from a member with no check (`memberChecks`). A message it
-sends is paid from that profile's own credits, never the connector's, which has none
-(`connector/README.md`, Its tools).
+tool for each thing done, so an AI app's own switch for each tool limits it. It names a profile by
+its label and a conversation by a short name: the connector never gives out the folder ids, hosts
+or keys it holds, though text that people wrote can hold anything. Only conversations of two, and
+no message from a member with no check (`memberChecks`), except the profile's own, which always
+show. A message it sends is paid from that profile's own credits, never the connector's, which has
+none (`connector/README.md`, Its tools).
 
 ## What a device keeps
 
 The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
 The checks. Connections are kept in the Profiles folder, not on a device; what the connector keeps
-for one, where its AI app has read up to and each profile's pieces, is in its row, locked
+for one, the conversations with news its AI app has not read, where it has read up to, and each
+profile's pieces, is in its row, locked
 (`connector/README.md`, What it has seen). The test page and the
 connect page keep each passkey used on them, its id and its kind, neither secret: asking names
 those, making excludes them, and a manager that gives no handle back still has a kind. A passkey

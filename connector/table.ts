@@ -91,12 +91,9 @@ export class Table {
     this.#db.prepare('UPDATE rows SET day = ? WHERE id = ? AND until IS NULL AND day < ?').run(dayOf(now), id, dayOf(now))
   }
 
-  /**
-   * A row given its token, locked anew: written only while it still holds `before`, so a call that
-   * wrote in between is never written over. False where it does not, or is gone.
-   */
-  swap(id: string, before: Uint8Array, after: Uint8Array): boolean {
-    return this.#db.prepare('UPDATE rows SET locked = ? WHERE id = ? AND until IS NULL AND locked = ?').run(after, id, before).changes === 1
+  /** A row given its token, locked anew by the one call of its connection running (kept.ts): false where it is gone. */
+  rewrite(id: string, locked: Uint8Array): boolean {
+    return this.#db.prepare('UPDATE rows SET locked = ? WHERE id = ? AND until IS NULL').run(locked, id).changes === 1
   }
 
   /** A row deleted: false where there was none. */

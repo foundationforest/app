@@ -15,6 +15,7 @@ import { type Ctx, authorize, challenge, connect, denied, end, opened, request, 
 import { Table } from './table.ts'
 import { keysOf } from './tokens.ts'
 import { type Call, TOOL_CALL_MS, forCall, mcpHandler } from './tools.ts'
+import { inTurnOf } from './turns.ts'
 
 /** What a host's answer may be: a folder's profile entry is the most read. Its time is a whole tool call's (tools.ts). */
 export const HOST_READS = { maxBytes: 4_194_304, timeoutMs: TOOL_CALL_MS } as const
@@ -114,15 +115,18 @@ export async function createConnector(settings: Settings): Promise<Connector> {
       if (req.method !== 'POST') return refused(405, 'method', 'The MCP address takes POST only.', { allow: 'POST' })
       const got = await opened(ctx, req)
       if (got instanceof Response) return got
-      const call: Call = { shared: got.shared, row: new RowKept(table, got.row, got.secret, got.shared), get: forCall(ctx.get.hosts, req.signal), verifier, found: { noKeyCounts: false } }
-      const answer = await mcp.fetch(req, { authInfo: { token: '', clientId: '', scopes: [], extra: { call } } })
-      // No key it shares counts any more, every host having answered: the row goes, and the AI app is asked to connect again.
-      if (call.found.noKeyCounts) {
-        await answer.body?.cancel()
-        table.remove(got.row)
-        return challenge(ctx, 'invalid_token')
-      }
-      return answer
+      // One request of a connection at a time, whole (turns.ts); its time limit starts with its turn.
+      return inTurnOf(got.row, async () => {
+        const call: Call = { shared: got.shared, row: new RowKept(table, got.row, got.secret, got.shared), get: forCall(ctx.get.hosts, req.signal), verifier, found: { noKeyCounts: false } }
+        const answer = await mcp.fetch(req, { authInfo: { token: '', clientId: '', scopes: [], extra: { call } } })
+        // No key it shares counts any more, every host having answered: the row goes, and the AI app is asked to connect again.
+        if (call.found.noKeyCounts) {
+          await answer.body?.cancel()
+          table.remove(got.row)
+          return challenge(ctx, 'invalid_token')
+        }
+        return answer
+      })
     }
     return refused(404, 'not_found', 'Nothing is here.')
   }
