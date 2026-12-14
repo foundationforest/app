@@ -450,10 +450,14 @@ The verification proof). Until the app makes them, no profile is verified to any
   worker on several threads takes a copy of the setup's bytes, so the page still holds them for the
   run on one, with no second fetch: while it runs the page holds them twice, 6.1 MB for the
   verification setup and 17.7 MB for the facts setup. A first proof that fails ends the wait too: the
-  call fails, as any run's failure does. The net is there because a run on several threads can hang
-  where nothing in the page says it will: in Playwright's WebKit on Linux a run on two threads never
-  made its first proof, while a real iPhone 17, also WebKit, made every proof on four on Dec 12: a
-  reports proof of 24 labels in 11.4 s, a trust proof in 0.6 s, a verification proof in about 1 s.
+  call fails, as any run's failure does. The net is there because snarkjs waits for every thread it
+  starts to answer, with no limit of its own: a thread that never starts holds the run forever, and
+  nothing in the page says so. #90 saw that in Playwright's WebKit and gave every WebKit browser one
+  thread. The cause was the browser test's own routes: WebKit hands them the `blob:` URLs snarkjs
+  starts its threads from, which Chromium never does, and they aborted them. Let through, the same
+  WebKit 26.6 made a verification proof on two threads in 1.1 s, and a real iPhone 17, also WebKit,
+  made every proof on four on Dec 12: a reports proof of 24 labels in 11.4 s, a trust proof in 0.6 s,
+  a verification proof in about 1 s. No reason is left to keep WebKit on one thread.
 - **Why 60 s.** In headless Chromium on a 4-core machine, about as fast as that iPhone at the
   verification proof, the first proof from the worker's start took 1.0 to 1.3 s on four threads and
   1.4 to 1.6 s on two for a verification proof, and 3.1 to 3.7 s on four and 5.2 to 5.4 s on two for
@@ -1225,9 +1229,9 @@ for up to a year, as long as it chooses to (The proofs page).
   than ten times slower than an iPhone 17 at its first proof on several threads may be cut, and then
   proves on one thread from then on: slower, never wrong.
 - **A browser where a run on several threads hangs waits 60 s, once, before its proof is made on one
-  thread,** and its runs after start on one. Playwright's WebKit on Linux is one; no real device has
-  been seen to be. A person who leaves the page before the 60 s pass clears the mark (`pagehide`),
-  and waits again on their next visit.
+  thread,** and its runs after start on one. None is known: the one seen, Playwright's WebKit, hung
+  because the browser test's routes aborted snarkjs's threads (Proofs). A person who leaves the page
+  before the 60 s pass clears the mark (`pagehide`), and waits again on their next visit.
 - **A page a phone ended in the background mid-run counts as a run that did not finish:** where the
   browser fires no `pagehide` first, the mark stays set, and that device proves on one thread from
   then on: slower, never wrong.

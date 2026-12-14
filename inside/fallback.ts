@@ -1,8 +1,9 @@
-// A run on several threads has a time limit for its first proof, and falls back to one thread. In
-// Playwright's WebKit on Linux a run on two threads never made its first proof, while a real iPhone
-// made every proof on four: a threaded run can hang where nothing in the page says it will, and the
-// person would wait forever. So a run on several threads has FIRST_PROOF ms, counted while the page
-// is visible, from its worker's start to its first proof. When they pass, its worker is ended, the
+// A run on several threads has a time limit for its first proof, and falls back to one thread.
+// snarkjs waits for every thread it starts to answer, with no limit of its own (ffjavascript's thread
+// manager), so a thread that never starts holds the run forever, and nothing in the page says so:
+// #90 saw it in Playwright's WebKit, whose threads the browser test's own routes aborted. So a run
+// on several threads has FIRST_PROOF ms, counted while the page is visible, from its worker's start
+// to its first proof. When they pass, its worker is ended, the
 // mark is left set (threads.ts: one thread from then on), and the same step is made again on one
 // thread, inside the same call: the caller waits longer, never forever. A run on one thread has no
 // limit: there is nothing left to fall back to.
