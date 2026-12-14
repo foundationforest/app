@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 
 import { resumeAt } from './flows/checks.ts'
+import { openWhenHeld } from './flows/opening.ts'
 import { Connect } from './pages/Connect.tsx'
 import { ConnectAi } from './pages/ConnectAi.tsx'
 import { Emails } from './pages/Emails.tsx'
@@ -29,6 +30,9 @@ export function App() {
   const path = usePath()
   const request = useQuery('request')
   const { passkey, setup } = useSession()
+
+  // Once the seed is held, what the app does by itself: credits settled, waiting listings sent, a shared profile topped up.
+  useEffect(() => openWhenHeld(), [])
 
   // Every check and payment sends the person back to the root: a check under way takes them to its screen, once a page load.
   const [resume] = useState(() => (!request && path === '/' ? resumeAt() : null))

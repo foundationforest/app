@@ -80,6 +80,8 @@ export type Hosts = {
   spend(origin: string, address: string, pieces: string[]): Promise<void>
   /** A folder's balance at each host, or those given, taken down to nothing, as if spent: in the host's own store. */
   empty(folder: string, at?: readonly string[]): void
+  /** A folder's balance at each host, or those given, added up, in millionths: in the host's own store, read with no key. */
+  holds(folder: string, at?: readonly string[]): number
   /** The push endpoints a folder has registered, at every host together: in the host's own store. */
   pushesOf(folder: string): string[]
   stop(): Promise<void>
@@ -148,6 +150,9 @@ export async function startHosts(count: number, sponsors: readonly string[] = []
     },
     empty(folder, at = hosts.map((h) => h.origin)) {
       for (const host of hosts.filter((h) => at.includes(h.origin))) host.store.take({ folder }, host.store.balance({ folder }))
+    },
+    holds(folder, at = hosts.map((h) => h.origin)) {
+      return hosts.filter((h) => at.includes(h.origin)).reduce((sum, h) => sum + h.store.balance({ folder }), 0)
     },
     async stop() {
       await Promise.all(hosts.map((h) => h.close()))

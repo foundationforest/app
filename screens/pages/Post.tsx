@@ -1,13 +1,17 @@
 // Posting: the market's own questions for this role (the shapes' ask, through listingFields), one
 // field after another, each shown only while it applies (its `when`), each said in the market's own
 // words with its hint, and checked as it is answered (checkAnswer). Photos are picked from the
-// device and go with the listing as files. Post writes it, paid from the profile's credits.
+// device, made smaller there (flows/photos.ts), and go with the listing as files. Post writes it,
+// paid from the profile's credits; where the stock cannot pay for it yet, it waits, kept on the
+// device, and says by when it goes up by itself (inside/waiting.ts).
 
 import { useMemo, useState } from 'react'
 
-import { type AskedField, type FileGiven, type Listing, checkAnswer, fileOf, listingFields, newListingId, writeListing } from '../../inside/index.ts'
+import { type AskedField, type Listing, checkAnswer, fileOf, listingFields, newListingId, writeListingOrWait } from '../../inside/index.ts'
 import { HOSTS } from '../config.ts'
+import { smallerPhoto } from '../flows/photos.ts'
 import { keeper, named } from '../flows/profiles.ts'
+import { waitsKeeper } from '../flows/waits.ts'
 import { go } from '../router.ts'
 import { Said } from '../said.ts'
 import { withSeed } from '../session.ts'
@@ -33,6 +37,8 @@ export function Post({ label }: { label: string }) {
   const fields = useMemo(() => listingFields(label), [label])
   const [answers, setAnswers] = useState<Answers>({})
   const [photos, setPhotos] = useState<File[]>([])
+  /** When a listing that waits goes up by, once Post gave that answer. */
+  const [waitsBy, setWaitsBy] = useState<number | null>(null)
   const shownFields = fields.filter((f) => (!f.roles || f.roles.includes(role)) && applies(f, answers))
   const set = (name: string, value: unknown) =>
     setAnswers((a) => {
@@ -43,7 +49,7 @@ export function Post({ label }: { label: string }) {
     })
 
   const post = useAction(async () => {
-    const files: FileGiven[] = await Promise.all(photos.map(async (p) => ({ bytes: new Uint8Array(await p.arrayBuffer()), type: p.type })))
+    const files = await Promise.all(photos.map(smallerPhoto))
     const body: Answers = {}
     for (const f of shownFields) {
       if (f.type === 'photo') continue
@@ -62,9 +68,26 @@ export function Post({ label }: { label: string }) {
         if (wrong) throw new Said(`${f.label}: ${wrong}`)
       }
     }
-    await withSeed(async (seed) => writeListing(seed, await keeper(seed), label, newListingId(), { body: body as Listing['body'], ...(files.length && { files }) }, HOSTS))
+    const listing: Listing = { body: body as Listing['body'], ...(files.length && { files }) }
+    const answer = await withSeed(async (seed) => writeListingOrWait(seed, await keeper(seed), await waitsKeeper(seed), label, newListingId(), listing, HOSTS))
+    if ('waiting' in answer) return setWaitsBy(answer.waiting.by)
     go(`/p/${encodeURIComponent(label)}`, true)
   })
+
+  if (waitsBy !== null) {
+    return (
+      <main className="page">
+        <Top title={`Post in ${n.market}`} back={`/p/${encodeURIComponent(label)}`} />
+        <section className="panel">
+          <h2>Going up soon</h2>
+          <p className="soft">
+            Your credits are being made ready. Your listing goes up by itself by {new Date(waitsBy).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} if Forest is open then, or the next time you open it.
+          </p>
+          <Act onClick={() => go(`/p/${encodeURIComponent(label)}`, true)}>Done</Act>
+        </section>
+      </main>
+    )
+  }
 
   return (
     <main className="page">

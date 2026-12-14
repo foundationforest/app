@@ -10,6 +10,9 @@
 //    makes for the same seeds; a profile entry and a locked entry made on one side check and open on
 //    the other. Message bodies, by the shapes' check in the harness's bundle, are refused and read
 //    in Chromium as in Node.
+// 1b. A photo made smaller as Post makes it (screens/flows/photos.ts), in the harness: a phone's
+//    4,000 by 3,000 JPEG with an Exif block naming a place comes out 1,600 by 1,200, a quarter of
+//    its bytes or less, with no Exif and no place; a small WebP comes out a JPEG of the same size.
 // 2. The test page at app.forest.foundation/test, on a device with no passkey: the line under the two
 //    buttons says none is in use and which to tap; I already use Forest, knowing none, opens the
 //    browser's own window, and with none there the line says nothing happened, and nothing is made;
@@ -70,7 +73,8 @@
 //    verifier holds shown. A second check is refused, face_tries_used, and the signature the
 //    verifier holds is kept instead. Then its credits: what the host sells, its rates and packs; the
 //    smallest pack paid on Stripe's page, answered here, and back on the page; the stock bought,
-//    the pack redeemed first, and not bought again above five; a market profile its host asked to
+//    the pack redeemed first, its size from what the Profiles folder holds, and not bought again
+//    above half that size; a market profile its host asked to
 //    fund, funded from the stock at its rates and started, its balance shown, and started again
 //    giving it back; what the credits part keeps, one locked text. Then listings, in a market profile
 //    of the shapes' own started the same way: its fields the format's ask, in order, each with when it
@@ -209,7 +213,7 @@ import { readEmail } from '../../inside/notify.ts'
 import { type Pushes, type Stripe, startHosts, startStripe } from '../host.ts'
 import { startNotify } from '../notify.ts'
 import { ID_CHECK_FOR_MS, type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
-import type { Credits, Person, Proving, Shared } from './harness.ts'
+import type { Credits, Person, Photos, Proving, Shared } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -451,6 +455,24 @@ test('the key functions in Chromium make what Node makes, entries made on one si
     ],
   )
   assert.deepEqual(inNode.read[2], { shown: { listing: { folder: inNode.read[0]!.shown.listing!.folder, id: 'maths-1' } }, unchecked: {}, skipped: ['place'] })
+})
+
+test('a photo is made smaller in the browser before it is posted: its long side at most 1,600 pixels, a JPEG, with nothing of the file kept beside the picture, the place it was taken among it; a WebP becomes a JPEG', async () => {
+  const { page } = device
+  await page.goto(at('localhost', '/harness/harness.html'))
+  await page.waitForFunction(() => document.title === 'ready')
+  const smaller = (width: number, height: number, type: 'image/jpeg' | 'image/webp') =>
+    page.evaluate(([w, h, t]) => (globalThis as unknown as { photos: Photos }).photos.smaller(w, h, t), [width, height, type] as const)
+
+  // As a phone's camera gives it: 4,000 by 3,000, several MB, with where it was taken.
+  const phone = await smaller(4000, 3000, 'image/jpeg')
+  assert.ok(phone.placeBefore, 'the place was in the photo picked')
+  assert.deepEqual([phone.width, phone.height, phone.type, phone.exif, phone.place], [1600, 1200, 'image/jpeg', false, false])
+  assert.ok(phone.after < phone.before / 4, `${phone.before} bytes made ${phone.after}`)
+
+  // A small WebP, which the host does not take: a JPEG of the same size, never made larger.
+  const webp = await smaller(800, 600, 'image/webp')
+  assert.deepEqual([webp.width, webp.height, webp.type], [800, 600, 'image/jpeg'])
 })
 
 /** What the first passkey gave, to compare with later visits. */
@@ -1250,27 +1272,28 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
 
     const stock = await runStep(page, 'credits-stock')
     assert.equal(lineOf(stock, 'packs redeemed: '), '500 credits')
-    assert.equal(lineOf(stock, 'pieces bought: '), '15')
-    assert.equal(lineOf(stock, `pieces at ${HOST}: `), '15')
+    // Over 500 credits in the Profiles folder: the largest stock, 100 pieces (inside/stock.ts, MAX_SIZE).
+    assert.equal(lineOf(stock, 'pieces bought: '), '100')
+    assert.equal(lineOf(stock, `pieces at ${HOST}: `), '100')
     assert.equal(lineOf(stock, 'buys under way: '), '0; payments not yet redeemed: 0')
-    assert.equal(lineOf(await runStep(page, 'credits-stock'), 'pieces bought: '), '0', 'above five: not due')
-    assert.equal(millionthsIn(await runStep(page, 'credits-balance'), profiles), before + 500_000_000 - 750_000, 'the pack in, fifteen pieces out')
+    assert.equal(lineOf(await runStep(page, 'credits-stock'), 'pieces bought: '), '0', 'above half its size: not due')
+    assert.equal(millionthsIn(await runStep(page, 'credits-balance'), profiles), before + 500_000_000 - 5_000_000, 'the pack in, a hundred pieces out')
     const market = await runStep(page, 'credits-start')
     assert.equal(lineOf(market, 'funded with: '), '0.1 credits', 'its host asked: the pieces its first profile entry costs at its rates')
     const left = millionthsIn(market, `its balance at ${HOST}: `)
     assert.ok(left > 0 && left < 10_000, `the pieces, less its first profile entry: ${left}`)
-    assert.equal(lineOf(market, `pieces at ${HOST}: `), '13')
+    assert.equal(lineOf(market, `pieces at ${HOST}: `), '98')
     assert.equal(lineOf(await runStep(page, 'credits-start'), 'funded with: '), 'nothing', 'started before: given back')
-    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '13')
+    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '98')
     const funded = await runStep(page, 'credits-fund')
     assert.equal(lineOf(funded, 'added: '), '0.1 credits', 'two pieces, into the market profile')
     assert.equal(millionthsIn(funded, `its balance at ${HOST}: `), left + 100_000)
-    assert.equal(lineOf(funded, `pieces at ${HOST}: `), '11')
+    assert.equal(lineOf(funded, `pieces at ${HOST}: `), '96')
 
     // Listings, in a market profile of the shapes' own, started from the stock: its fields the format's ask, in its order and words, each with when it applies.
     const SELLER = 'goods-selling/seller'
     await page.fill('#credits-label', SELLER)
-    assert.equal(lineOf(await runStep(page, 'credits-start'), `pieces at ${HOST}: `), '9')
+    assert.equal(lineOf(await runStep(page, 'credits-start'), `pieces at ${HOST}: `), '94')
     await page.selectOption('#listing-label', SELLER)
     const sellerAsks = listingFields(SELLER)
     assert.deepEqual(await page.$$eval('#listing-fields label', (ls) => ls.map((l) => l.textContent)), sellerAsks.map((f) => f.question), "the format's ask, in its order and words")
@@ -1316,12 +1339,12 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(removed, 'removed: '), `listing/${listingId}`)
     assert.equal(lineOf(removed, 'funded with: '), 'nothing')
     assert.equal(lineOf(await runStep(page, 'listing-list'), 'listings: '), '0')
-    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '8')
+    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '93')
 
     // A review, a report and a handshake each carry or are a handshake signed by a main key, some 23,000
-    // characters, and take several pieces between them, running the stock low: its refill, due at a random
-    // time in the next hour (refillDelay), is made due at once, so the seller's own start below is not left
-    // waiting. Math.random is put back after the seller's handshake.
+    // characters, and take several pieces between them: should they run the stock down to half its size, its
+    // refill, due at a random time in the next hour (refillDelay), is made due at once, so the seller's own
+    // start below is not left waiting. Math.random is put back after the seller's handshake.
     await page.evaluate(() => {
       const w = globalThis as unknown as { realRandom?: () => number }
       w.realRandom = Math.random

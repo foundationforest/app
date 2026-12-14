@@ -101,7 +101,7 @@ export function listingWrong(label: string, body: unknown, files: readonly FileN
  * must fit (listingWrong), and every file must be named by a photo: ListingRefused otherwise, with
  * nothing sent.
  */
-function listingChange(label: string, id: string, listing: Listing): { change: Change; names: FileName[] } {
+export function listingChange(label: string, id: string, listing: Listing): { change: Change; names: FileName[] } {
   const { body, kept } = structuredClone({ body: listing.body, kept: [...(listing.kept ?? [])] })
   // Each file's bytes into a buffer of their own (structuredClone would keep a SharedArrayBuffer shared); what is no bytes stays, for fileOf to refuse.
   const files = (listing.files ?? []).map((f) => ({ bytes: f.bytes instanceof Uint8Array ? new Uint8Array(f.bytes) : f.bytes, type: f.type }))
