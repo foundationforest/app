@@ -353,8 +353,8 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
 - **Every refusal keeps its code,** so a screen can say what happened, never showing the code. Every
   code the app knows is in one list, `CHECK_CODES` (`inside/check-codes.ts`): the verifier's own,
   from its list (`verifier/src/codes.ts` in services, which `./standard.sh` copies to
-  `verifier/codes.ts`, not committed), `under_18` and `face_young`, which the verifier adds for a
-  person's age and the one at `SERVICES` does not answer yet, and the inside's `bad_answer`. A code
+  `verifier/codes.ts`, not committed), `under_18` and `face_young` among them, and the inside's
+  `bad_answer`. A code
   not in the list still comes through, as itself, marked unknown. The verifier's refusal is
   `VerifierSaid`, with its status and its code (the verifier's Its API), and `unknown` for a code
   not in the list: `not_approved` means ask again once the person is done, `expired` means open a
