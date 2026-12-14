@@ -434,15 +434,39 @@ The verification proof). Until the app makes them, no profile is verified to any
   (`Trusted`; People), and each proof says whether its key is one of them. A verifier's name is
   shown only from that list, never from the proof: any key can sign under any name. Ours are the
   default (`trustedOf`).
-- **Threads:** up to four, never more than the device's cores (`provingThreads`); one in WebKit,
-  Safari and every browser on an iPhone or iPad, known by its user agent (`isWebKit`), where a run on
-  two threads never finished its first proof while one thread made all five in 35 seconds; one where
-  the browser says the device has less than 4 GB of memory (`navigator.deviceMemory`); and one from then
-  on where the mark is found set. The mark is one bit: set while a run on several threads is under
-  way, cleared when it ends or the page is hidden (`pagehide`). Found set at the next start, it means
-  the browser ended a run and the page with it. A run on one thread never touches it, so it stays
-  set; a run whose WebAssembly could not get its memory (`RangeError`) leaves it set too. Checking is
-  always on one thread.
+- **Threads:** up to four, never more than the device's cores (`provingThreads`); one where the
+  browser says the device has less than 4 GB of memory (`navigator.deviceMemory`); and one from then
+  on where the mark is found set. Every browser takes this rule, WebKit too. The mark is one bit: set
+  while a run on several threads is under way, cleared when it ends or the page is hidden
+  (`pagehide`). Found set at the next start, it means the browser ended a run and the page with it. A
+  run on one thread never touches it, so it stays set; a run whose WebAssembly could not get its
+  memory (`RangeError`) leaves it set too, and so does a run cut for time (below). Checking is always
+  on one thread.
+- **A run on several threads has 60 s for its first proof** (`FIRST_PROOF`, `inside/fallback.ts`),
+  from its worker's start to its first proof, counted while the page is visible: a phone that
+  suspends a page in the background suspends its run with it. When they pass, its worker is ended,
+  the mark is set (`NoProofInTime`), and the same proofs are made again from the start on one thread,
+  inside the same call: the caller waits longer, never forever. A run on one thread has no limit. The
+  worker on several threads takes a copy of the setup's bytes, so the page still holds them for the
+  run on one, with no second fetch: while it runs the page holds them twice, 6.1 MB for the
+  verification setup and 17.7 MB for the facts setup. A first proof that fails ends the wait too: the
+  call fails, as any run's failure does. The net is there because snarkjs waits for every thread it
+  starts to answer, with no limit of its own: a thread that never starts holds the run forever, and
+  nothing in the page says so. #90 saw that in Playwright's WebKit and gave every WebKit browser one
+  thread. The cause was the browser test's own routes: WebKit hands them the `blob:` URLs snarkjs
+  starts its threads from, which Chromium never does, and they aborted them. Let through, as the
+  test now does, the same WebKit 26.6 made a verification proof on two threads in about 1.1 s, and a
+  real iPhone 17, also WebKit, made every proof on four on Dec 12: a reports proof of 24 labels in
+  11.4 s, a trust proof in 0.6 s, a verification proof in about 1 s. No reason is left to keep WebKit
+  on one thread.
+- **Why 60 s.** In headless Chromium on a 4-core machine, about as fast as that iPhone at the
+  verification proof, the first proof from the worker's start took 1.0 to 1.3 s on four threads and
+  1.4 to 1.6 s on two for a verification proof, and 3.1 to 3.7 s on four and 5.2 to 5.4 s on two for
+  a facts proof, the slowest first proof the app makes on several threads. 60 s is eleven times that,
+  so a phone ten times slower still makes it, loading the worker's code on a first visit with it. A
+  longer limit costs a device that hangs only once, as the mark is then set; but a person who leaves
+  the page before it passes clears the mark (`pagehide`) and waits again on their next visit, so the
+  limit stays near what a person waits (Limits).
 - **Off the page's thread.** In a browser the inside checks and proves in a worker of its own
   (`inside/prover-worker.ts`), started for one step and ended after it; snarkjs starts its threads
   from there, from `blob:` URLs. A worker that stops, or sends a message that cannot be read, ends the
@@ -480,14 +504,16 @@ Bodies).
   kept in the Profiles folder (`keptSignatures`), by its path. A facts proof shows up to eight facts,
   each a name and a value, and is made from the first whose facts list holds them all: a signature
   whose list is missing or lacks a fact asked is passed over. Its time is the device's clock's when
-  proving starts, unless the caller gives one.
+  proving first starts, unless the caller gives one. A run cut for time keeps it for its run on one
+  thread (Proofs), so the proof is older by those 60 s and that run, well inside the ten minutes a
+  reader takes.
 - **Refused before the setup is fetched,** the mark untouched: a reader that is not a folder id; a
   time that is not whole milliseconds from 0 up, the clock's too, read just before proving; no
   signature by that key kept (`NoSignature`); for a facts proof, none kept with its facts list
   (`NoFactsList`), as one fetched from what the verifier holds has none, no list that holds every
   fact asked, or more than eight facts; and the Profiles folder, which has no profile id.
-- **Made as a profile's proofs are:** the same threads rule and mark, in the same turns, and in a
-  browser in the same worker (Proofs), from the setup the caller gives, the verification setup or
+- **Made as a profile's proofs are:** the same threads rule, mark and time for the first proof, in
+  the same turns, and in a browser in the same worker (Proofs), from the setup the caller gives, the verification setup or
   the facts setup, fetched once a call, once the signature is found.
 - **Checked from one message, when a screen or a flow asks** (`checkMessageProofs`), never on every
   read: anyone could send proofs to burn the reader's device. Only in a conversation of exactly two
@@ -1069,8 +1095,8 @@ the country, the session, the person's number, a signature, a fact or the ticket
 reads it).
 
 While a run on several threads is under way, the caller keeps the inside's mark (Proofs), one bit:
-set while it runs, cleared when it ends or the page is hidden. Found set, the device proves on one
-thread from then on. It says nothing about the person. The test page keeps it in local storage at `forest-test/proving`.
+set while it runs, cleared when it ends or the page is hidden, and set for good when its first proof
+does not come in its time. Found set, the device proves on one thread from then on. It says nothing about the person. The test page keeps it in local storage at `forest-test/proving`.
 
 The proofs page keeps nothing itself; the browser keeps the proofs' setup files, 49 MB, in its cache
 for up to a year, as long as it chooses to (The proofs page).
@@ -1207,14 +1233,21 @@ for up to a year, as long as it chooses to (The proofs page).
   check** (the verifier's Limits).
 - **The host's client is written against services' own pin of the standards** and runs here on
   `STANDARD`'s: the tests run it so, and a move of either pin is checked there.
-- **No Android phone and no older phone has been measured,** so the thread rule and its 4 GB line
-  are not yet seen to hold on them (The proofs page).
+- **No Android phone and no older phone has been measured,** so the thread rule, its 4 GB line and
+  the first proof's 60 s are not yet seen to hold on them (The proofs page).
 - **Only Chromium's browsers tell a device's memory, and roughly:** `navigator.deviceMemory` is
   rounded to a power of two and stops at 8, so a 3 GB phone says 2 and proves on one thread, and a
   6 GB phone says 4 and keeps up to four. Firefox says nothing, so a computer running it proves on
   up to four threads until a run there does not finish.
-- **WebKit's one thread was measured in Playwright's WebKit on Linux, not on an iPhone:** an iPhone
-  proves on one thread from its first run, and how long that takes there is not yet seen.
+- **The first proof's 60 s come from one machine and one iPhone, not from a slow phone** (Proofs, Why
+  60 s). Chromium's CPU throttling slows the page's own thread and not the workers where proofs are
+  made, so it is no stand-in for a slower device: the factor of ten is an estimate. A device more
+  than ten times slower than an iPhone 17 at its first proof on several threads may be cut, and then
+  proves on one thread from then on: slower, never wrong.
+- **A browser where a run on several threads hangs waits 60 s, once, before its proof is made on one
+  thread,** and its runs after start on one. None is known: the one seen, Playwright's WebKit, hung
+  because the browser test's routes aborted snarkjs's threads (Proofs). A person who leaves the page
+  before the 60 s pass clears the mark (`pagehide`), and waits again on their next visit.
 - **A page a phone ended in the background mid-run counts as a run that did not finish:** where the
   browser fires no `pagehide` first, the mark stays set, and that device proves on one thread from
   then on: slower, never wrong.
@@ -1364,7 +1397,9 @@ once.
 
 **A verified profile** (`test-page/verified.ts`), for a label typed in: Start starts its folder at
 the host; Make makes and keeps its verification proofs, saying the device's cores, its memory where
-the browser tells it, whether the mark is set, and the threads the run takes and why. Both put the
+the browser tells it, whether the mark is set, and the threads the run takes and why; after a run
+cut for time, that no proof came on those threads in 60 s, so it was made again on one, and the mark
+set. Both put the
 folder's id where Read takes it. Read reads any folder id, with no passkey, as anyone's app would,
 and checks each proof: one by a key this page trusts, the keys the verifier in `test-page/hosts.ts`
 offers, is named by it; any other line starts "by a key this page does not trust". Starting a market
@@ -1567,7 +1602,8 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # handshake a buyer in Node gave, read and removed, two people on
                                # two devices asking, answering, connecting and one removing, a
                                # profile's proofs made
-                               # in the inside's worker and read back, each proof made and
+                               # in the inside's worker and read back, a run on several threads
+                               # cut for time and its proof made again on one, each proof made and
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
@@ -1587,5 +1623,10 @@ Two more, by hand, not in CI:
                                # (test/story/). ./story.sh pins runs it on the pins instead
 FOREST_SCREEN=phone npm run test:browser   # every context on a phone's screen
 FOREST_BROWSER=webkit npm run test:browser # in WebKit, which has no virtual passkey: each step
-                                           # that needs one fails, saying so
+                                           # that needs one fails, saying so. The fallback's
+                                           # test passes there, cut and in time, and the
+                                           # proofs page makes every run, on one thread, two
+                                           # and four, though its table says "not told" for
+                                           # each fetch, where the test asks Chromium's word
+                                           # (5 of 31 passed in Playwright's WebKit 26.6)
 ```

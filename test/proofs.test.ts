@@ -1,17 +1,21 @@
 // The inside's pieces for proving on a device: a proof's setup files fetched from where the caller
 // says, through the reach given, their bytes back; the rule for how many threads a run takes, and the
-// mark, one bit, set while a run on several threads is under way; Worker taken away from the proving
-// worker's global, so snarkjs proves on one thread and starts no blob: worker; and the cores snarkjs
-// is told, so it starts at most so many threads. A profile's proofs are made in verified.test.ts; in
-// a browser, in the browser test.
+// mark, one bit, set while a run on several threads is under way; a run on several threads whose
+// first proof does not come in its time, ended and made again on one, with stand-in provers; Worker
+// taken away from the proving worker's global, so snarkjs proves on one thread and starts no blob:
+// worker; and the cores snarkjs is told, so it starts at most so many threads. A profile's proofs
+// are made in verified.test.ts; in a browser, in the browser test.
 
 import assert from 'node:assert/strict'
 import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, before, test } from 'node:test'
 
-import { SetupNotFetched, fetchSetup, provingThreads } from '../inside/index.ts'
-import { type Mark, isWebKit, oneThread, thisDevice, threads, underWay } from '../inside/threads.ts'
+import { proveOn } from '../inside/fallback.ts'
+import { FIRST_PROOF, NoProofInTime, SetupNotFetched, fetchSetup, provingThreads } from '../inside/index.ts'
+import type { Prover } from '../inside/prover.ts'
+import type { SetupBytes } from '../inside/setups.ts'
+import { type Mark, oneThread, threads, underWay } from '../inside/threads.ts'
 
 const FILES: Record<string, Uint8Array> = { '/a.wasm': crypto.getRandomValues(new Uint8Array(3000)), '/a.zkey': crypto.getRandomValues(new Uint8Array(50_000)) }
 let server: Server
@@ -88,32 +92,6 @@ test('a run proves on one thread where the browser says the device has less than
   assert.deepEqual(provingThreads(false, { cores: 8, memory: 4 }), { threads: 4, why: 'cores' })
 })
 
-/** User agents as each browser sends them. */
-const AGENTS = {
-  safariMac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
-  safariIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
-  chromeIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1',
-  firefoxIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15',
-  playwrightWebkit: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15',
-  chromeAndroid: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
-  chromeMac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  edge: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
-  headless: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36',
-  firefox: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0',
-  node: 'Node.js/24',
-}
-
-test('WebKit proves on one thread: Safari, and every browser on an iPhone; Chromium\'s browsers and Firefox keep the rule', () => {
-  const webkit = Object.entries(AGENTS)
-    .filter(([, agent]) => isWebKit(agent))
-    .map(([name]) => name)
-  assert.deepEqual(webkit, ['safariMac', 'safariIphone', 'chromeIphone', 'firefoxIphone', 'playwrightWebkit'])
-  assert.deepEqual(provingThreads(false, { cores: 6, webkit: true }), { threads: 1, why: 'webkit' })
-  assert.deepEqual(provingThreads(true, { cores: 6, webkit: true }), { threads: 1, why: 'unfinished' }, 'a run that did not finish says so first')
-  assert.deepEqual(provingThreads(false, { cores: 6, webkit: false }), { threads: 4, why: 'cores' })
-  assert.equal(thisDevice().webkit, undefined, 'Node is not WebKit')
-})
-
 test('the mark is set while a run on several threads is under way and cleared when it ends; found set, every run after proves on one thread, and a run on one thread never touches it', async () => {
   const mark = markOf()
   assert.equal(await underWay(mark, 4, async () => (assert.equal(mark.on, true, 'set while it runs'), 'done')), 'done')
@@ -152,5 +130,122 @@ test('the mark is cleared when the page is hidden: a closed tab does not slow a 
   } finally {
     delete g.addEventListener
     delete g.removeEventListener
+  }
+})
+
+test('a run that made no proof in its time leaves the mark set, even where the page was hidden and cleared it', async () => {
+  const page = new EventTarget()
+  const g = globalThis as { addEventListener?: unknown; removeEventListener?: unknown }
+  g.addEventListener = page.addEventListener.bind(page)
+  g.removeEventListener = page.removeEventListener.bind(page)
+  try {
+    const mark = markOf()
+    await assert.rejects(
+      underWay(mark, 4, async () => {
+        page.dispatchEvent(new Event('pagehide'))
+        throw new NoProofInTime(60_000)
+      }),
+      NoProofInTime,
+    )
+    assert.deepEqual(mark.sets, [true, false, true])
+  } finally {
+    delete g.addEventListener
+    delete g.removeEventListener
+  }
+})
+
+/** A setup's bytes, as fetched. */
+const SETUP: SetupBytes = { wasm: new Uint8Array([1, 2, 3]), zkey: new Uint8Array([4, 5, 6, 7]) }
+
+/** A wait of `ms`. */
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Stand-in provers, each started with the threads it is told and the setup it is handed, which it
+ * takes as the worker does (its buffers moved away, so the giver's copy is empty), and ended. `prove`
+ * stands in for each proof, by the threads its prover was started on: a proof a run never makes is
+ * a promise that never settles.
+ */
+function provers(prove: (threads: number, call: number) => Promise<unknown>) {
+  const started: number[] = []
+  const ended: number[] = []
+  const held: SetupBytes[] = []
+  const start = (setup: SetupBytes | null, threads: number): Prover => {
+    started.push(threads)
+    held.push(structuredClone(setup!, { transfer: [setup!.wasm.buffer, setup!.zkey.buffer] }))
+    let calls = 0
+    const proof = () => prove(threads, calls++) as Promise<never>
+    return { check: proof, prove: proof, proveFor: proof, factsFor: proof, checkFor: proof, end: async () => void ended.push(threads) }
+  }
+  return { start, started, ended, held }
+}
+
+/** A fresh copy of SETUP, as each call fetches its own. */
+const fetched = (): SetupBytes => ({ wasm: SETUP.wasm.slice(), zkey: SETUP.zkey.slice() })
+
+test(`a run on several threads has ${FIRST_PROOF / 1000} s for its first proof; when they pass, its worker is ended, the mark set, and the proofs made again on one thread inside the same call; the next run starts on one`, async () => {
+  const mark = markOf()
+  const p = provers((threads) => (threads > 1 ? new Promise(() => {}) : Promise.resolve('made')))
+  const step = async (prover: Prover) => [await prover.prove(new Uint8Array(32), {} as never, 'a/b'), await prover.prove(new Uint8Array(32), {} as never, 'a/b')]
+  const began = performance.now()
+  assert.deepEqual(await proveOn(fetched(), 4, mark, step, p.start, 100), { value: ['made', 'made'], threads: 1 })
+  assert.ok(performance.now() - began >= 95, 'the caller waited the limit, then one thread')
+  assert.deepEqual(p.started, [4, 1], 'on four, then on one')
+  assert.deepEqual(p.ended, [4, 1], 'the run on four was ended')
+  assert.deepEqual(p.held, [SETUP, SETUP], 'the setup, whole, for each: the worker on four took a copy')
+  assert.deepEqual(mark.sets, [true, true], 'set, and set again when cut: never cleared')
+  assert.deepEqual(provingThreads(mark.isSet(), { cores: 8, memory: 8 }), { threads: 1, why: 'unfinished' })
+
+  // The next run starts on one thread, and never touches the mark.
+  const next = provers(() => Promise.resolve('made'))
+  assert.deepEqual(await proveOn(fetched(), provingThreads(mark.isSet(), { cores: 8 }).threads, mark, step, next.start, 100), { value: ['made', 'made'], threads: 1 })
+  assert.deepEqual(next.started, [1])
+  assert.deepEqual(mark.sets, [true, true])
+})
+
+test('a slow run on several threads whose first proof comes inside its time is not cut, however long the proofs after it take; one on one thread has no limit', async () => {
+  const mark = markOf()
+  const p = provers(async (_, call) => (await wait(call === 0 ? 150 : 200), `proof ${call}`))
+  const step = async (prover: Prover) => {
+    const made = []
+    for (let i = 0; i < 3; i++) made.push(await prover.prove(new Uint8Array(32), {} as never, 'a/b'))
+    return made
+  }
+  assert.deepEqual(await proveOn(fetched(), 4, mark, step, p.start, 300), { value: ['proof 0', 'proof 1', 'proof 2'], threads: 4 })
+  assert.deepEqual(p.started, [4])
+  assert.deepEqual(mark.sets, [true, false], 'cleared when it ended')
+
+  const one = provers(async () => (await wait(150), 'made'))
+  assert.deepEqual(await proveOn(fetched(), 1, mark, async (prover) => prover.prove(new Uint8Array(32), {} as never, 'a/b'), one.start, 50), { value: 'made', threads: 1 })
+  assert.deepEqual(mark.sets, [true, false], 'a run on one thread never touches the mark')
+})
+
+test('a run whose first proof fails is not made again: the call fails, and the mark is cleared', async () => {
+  const mark = markOf()
+  const p = provers(() => Promise.reject(new Error('a signature for another proof secret')))
+  await assert.rejects(proveOn(fetched(), 4, mark, async (prover) => prover.prove(new Uint8Array(32), {} as never, 'a/b'), p.start, 1000), /another proof secret/)
+  assert.deepEqual(p.started, [4])
+  assert.deepEqual(mark.sets, [true, false])
+})
+
+test('the time a page is hidden is not counted: a phone that suspends a page in the background suspends its run with it', async () => {
+  const page = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState })
+  const g = globalThis as { document?: unknown }
+  g.document = page
+  try {
+    const mark = markOf()
+    const p = provers(async () => (await wait(250), 'made'))
+    const hide = (state: DocumentVisibilityState) => ((page.visibilityState = state), page.dispatchEvent(new Event('visibilitychange')))
+    setTimeout(() => hide('hidden'), 30)
+    setTimeout(() => hide('visible'), 200)
+    assert.deepEqual(await proveOn(fetched(), 4, mark, async (prover) => prover.prove(new Uint8Array(32), {} as never, 'a/b'), p.start, 150), { value: 'made', threads: 4 }, 'about 80 ms seen of 250')
+    assert.deepEqual(mark.sets, [true, false])
+
+    // Seen the whole time, the same run is cut.
+    const cut = provers(async (threads) => (await wait(threads > 1 ? 250 : 0), 'made'))
+    assert.deepEqual(await proveOn(fetched(), 4, mark, async (prover) => prover.prove(new Uint8Array(32), {} as never, 'a/b'), cut.start, 150), { value: 'made', threads: 1 })
+    assert.equal(mark.on, true)
+  } finally {
+    delete g.document
   }
 })

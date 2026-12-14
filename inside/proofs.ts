@@ -8,7 +8,8 @@
 // must be made: the folder is read first, then the signatures; where each key has a proof naming
 // this profile's id, the call stops there, with no worker and no setup. Otherwise the proofs there
 // are checked on one thread, and the missing ones made on the threads the rule gives (threads.ts),
-// from the setup fetched through the caller's reach and handed to the worker, and kept in one write,
+// again on one where a run on several makes no proof in its time (fallback.ts), from the setup
+// fetched through the caller's reach and handed to the worker, and kept in one write,
 // paid as every write with the app's key is (writePaid): funded from the stock where a host refuses
 // it for lack of credits.
 // Runs take turns, and in a browser check and prove in a worker of the inside's own (proving.ts). A
@@ -24,13 +25,14 @@ import type { VerifierSignature } from '@foundationforest/verifiers'
 
 import { type Offer, keptSignatures } from './checks.ts'
 import type { Keeper } from './credits.ts'
+import { proveOn } from './fallback.ts'
 import { NotStarted, appWriter } from './folders.ts'
 import { writePaid } from './funding.ts'
 import { inTurn, withProver } from './proving.ts'
 import { type Failed, NotAnswered, type Read, readFolderAt } from './read.ts'
 import type { Reach, Sent } from './send.ts'
 import { type SetupUrls, fetchSetup } from './setups.ts'
-import { type Mark, provingThreads, underWay } from './threads.ts'
+import { type Mark, provingThreads } from './threads.ts'
 
 /**
  * Where a folder keeps its verification proofs, and the version this app makes: the standard's
@@ -50,7 +52,7 @@ export type Proving = {
   profiles: readonly string[]
 }
 
-/** What a call made: the verifier keys whose proofs it made and kept, those whose proofs it left, the threads it proved on (0 where it made none), what the hosts made of the write, the hosts it could not read before, and the millionths funded at each host for the write, none where it was not funded. */
+/** What a call made: the verifier keys whose proofs it made and kept, those whose proofs it left, the threads it proved on (0 where it made none, 1 where a run on several was cut for time), what the hosts made of the write, the hosts it could not read before, and the millionths funded at each host for the write, none where it was not funded. */
 export type Made = { made: string[]; left: string[]; threads: number; sent: Sent | null; unread: Failed[]; funded: { [host: string]: number } }
 
 /**
@@ -146,17 +148,14 @@ export function makeVerificationProofs(seed: Uint8Array, keeper: Keeper, label: 
     }
 
     const setup = await fetchSetup(proving.setup, reach)
-    const { threads } = provingThreads(proving.mark.isSet())
-    const made = await withProver(setup, threads, (prover) =>
-      underWay(proving.mark, threads, async () => {
-        const proofs: { path: string; body: Body }[] = []
-        for (const key of missing) {
-          const proof = await prover.prove(seed, signatures.get(key)!, label)
-          proofs.push({ path: proof.path, body: proof.body as unknown as Body })
-        }
-        return proofs
-      }),
-    )
+    const { value: made, threads } = await proveOn(setup, provingThreads(proving.mark.isSet()).threads, proving.mark, async (prover) => {
+      const proofs: { path: string; body: Body }[] = []
+      for (const key of missing) {
+        const proof = await prover.prove(seed, signatures.get(key)!, label)
+        proofs.push({ path: proof.path, body: proof.body as unknown as Body })
+      }
+      return proofs
+    })
     const written = await writePaid(seed, keeper, label, made, [], hosts, reach)
     return { made: made.map((m) => m.path.slice(VERIFICATION.length + 1)), left, threads, sent: written.sent, unread: written.unread, funded: written.funded }
   })

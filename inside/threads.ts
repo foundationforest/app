@@ -3,15 +3,15 @@
 // (navigator.hardwareConcurrency, read when its curve is first built, ffjavascript's thread
 // manager), each a worker it starts from a blob: URL; the standards' prove() passes it no count.
 //
-// The rule: up to four, never more than the device's cores; one in WebKit, Safari and every browser
-// on an iPhone or iPad, where a run on two threads was seen never to finish its first proof while one
-// thread made all five in 35 s; one where the browser says the device has less than 4 GB of memory;
-// and one from then on where a run on several threads did not finish
-// on this device. The caller keeps the mark, one bit, where it outlives the page (README.md, Proofs):
-// set while a run on several threads is under way, cleared when it ends or the page is hidden. Found
-// set at the next start, it means the browser ended a run and the page with it, and it stays set, as
-// a run on one thread never touches it. A run that stopped because WebAssembly could not get its
-// memory (a RangeError) leaves it set too: on several threads again, it would stop again.
+// The rule: up to four, never more than the device's cores; one where the browser says the device
+// has less than 4 GB of memory; and one from then on where a run on several threads did not finish
+// on this device, or made no proof in its time (fallback.ts). The caller keeps the mark, one bit,
+// where it outlives the page (README.md, Proofs): set while a run on several threads is under way,
+// cleared when it ends or the page is hidden. Found set at the next start, it means the browser ended
+// a run and the page with it, and it stays set, as a run on one thread never touches it. A run that
+// stopped because WebAssembly could not get its memory (a RangeError) leaves it set too: on several
+// threads again, it would stop again. So does a run whose first proof did not come in its time
+// (NoProofInTime), which the call then makes again on one thread.
 //
 // In Node snarkjs takes its threads from the machine's cores (ffjavascript's own), so none of this
 // holds the count there: the rule's number is only reported.
@@ -19,42 +19,42 @@
 /** Where the caller keeps the mark: set or not. */
 export type Mark = { isSet(): boolean; set(on: boolean): void }
 
-/** What the rule reads of a device: its cores, its memory in GB where the browser says it, and whether the browser is WebKit. */
-export type Device = { cores: number; memory?: number; webkit?: boolean }
+/** What the rule reads of a device: its cores, and its memory in GB where the browser says it. */
+export type Device = { cores: number; memory?: number }
 
-/** The threads a run takes, and why: a run that did not finish, WebKit, little memory, or the cores. */
-export type Threads = { threads: number; why: 'unfinished' | 'webkit' | 'memory' | 'cores' }
-
-/**
- * Whether a user agent is WebKit's: Safari, and every browser on an iPhone or iPad, which Apple has
- * run on WebKit (Chrome there says CriOS, Firefox FxiOS, Edge EdgiOS). Chromium's browsers say
- * AppleWebKit too, for old sites, but also Chrome/ or Chromium/, which WebKit's never do.
- */
-export function isWebKit(userAgent: string): boolean {
-  return /AppleWebKit\//.test(userAgent) && !/\b(Chrome|Chromium|HeadlessChrome)\//.test(userAgent)
-}
+/** The threads a run takes, and why: a run that did not finish, or not in its time; little memory; or the cores. */
+export type Threads = { threads: number; why: 'unfinished' | 'memory' | 'cores' }
 
 /**
- * This device, as the browser tells it: its cores (navigator.hardwareConcurrency), its memory where
- * the browser says it (navigator.deviceMemory, Chromium's browsers alone, rounded to a power of two
- * and 8 at most), and whether it is WebKit, by its user agent.
+ * This device, as the browser tells it: its cores (navigator.hardwareConcurrency), and its memory
+ * where the browser says it (navigator.deviceMemory, Chromium's browsers alone, rounded to a power
+ * of two and 8 at most).
  */
 export function thisDevice(): Device {
   const nav = globalThis.navigator as (Navigator & { deviceMemory?: unknown }) | undefined
   const memory = nav?.deviceMemory
-  const webkit = typeof nav?.userAgent === 'string' && isWebKit(nav.userAgent)
-  return { cores: nav?.hardwareConcurrency || 1, ...(typeof memory === 'number' && { memory }), ...(webkit && { webkit }) }
+  return { cores: nav?.hardwareConcurrency || 1, ...(typeof memory === 'number' && { memory }) }
 }
 
 /** The threads a run takes on `device`, the mark set or not. */
 export function provingThreads(marked: boolean, device: Device = thisDevice()): Threads {
   if (marked) return { threads: 1, why: 'unfinished' }
-  if (device.webkit) return { threads: 1, why: 'webkit' }
   if (device.memory !== undefined && device.memory < 4) return { threads: 1, why: 'memory' }
   return { threads: Math.max(1, Math.min(4, device.cores)), why: 'cores' }
 }
 
-/** `run` on `threads` threads, the mark set while it runs on several: cleared when it ends, or when the page is hidden, but left by a RangeError. */
+/** A run on several threads whose first proof did not come in its time (fallback.ts): ended, the mark left set. */
+export class NoProofInTime extends Error {
+  constructor(ms: number) {
+    super(`No proof came on several threads in ${ms / 1000} s.`)
+    this.name = 'NoProofInTime'
+  }
+}
+
+/**
+ * `run` on `threads` threads, the mark set while it runs on several: cleared when it ends, or when
+ * the page is hidden; left by a RangeError, and set by NoProofInTime even where the page was hidden.
+ */
 export async function underWay<T>(mark: Mark, threads: number, run: () => Promise<T>): Promise<T> {
   if (threads === 1) return run()
   const hidden = () => mark.set(false)
@@ -65,7 +65,8 @@ export async function underWay<T>(mark: Mark, threads: number, run: () => Promis
     mark.set(false)
     return value
   } catch (err) {
-    if (!(err instanceof RangeError)) mark.set(false)
+    if (err instanceof NoProofInTime) mark.set(true)
+    else if (!(err instanceof RangeError)) mark.set(false)
     throw err
   } finally {
     globalThis.removeEventListener?.('pagehide', hidden)

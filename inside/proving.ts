@@ -56,13 +56,15 @@ function proverInWorker(setup: SetupBytes | null, threads: number): Prover {
   }
 }
 
-/** The prover for where the inside runs: in a page, a worker of its own; elsewhere, this thread. */
-const proverFor = (setup: SetupBytes | null, threads: number): Prover =>
-  typeof document === 'object' && typeof Worker === 'function' ? proverInWorker(setup, threads) : proverHere(setup)
+/** What starts a prover on so many threads, with the setup's bytes, which it may take. */
+export type StartProver = (setup: SetupBytes | null, threads: number) => Prover
 
-/** `step` with a prover, ended after it, whatever happened. */
-export async function withProver<T>(setup: SetupBytes | null, threads: number, step: (prover: Prover) => Promise<T>): Promise<T> {
-  const prover = proverFor(setup, threads)
+/** The prover for where the inside runs: in a page, a worker of its own; elsewhere, this thread. */
+const proverFor: StartProver = (setup, threads) => (typeof document === 'object' && typeof Worker === 'function' ? proverInWorker(setup, threads) : proverHere(setup))
+
+/** `step` with a prover, ended after it, whatever happened; `start` stands in for the inside's own only in the tests. */
+export async function withProver<T>(setup: SetupBytes | null, threads: number, step: (prover: Prover) => Promise<T>, start: StartProver = proverFor): Promise<T> {
+  const prover = start(setup, threads)
   try {
     return await step(prover)
   } finally {

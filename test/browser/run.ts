@@ -124,6 +124,10 @@
 //    made again, nothing, with no worker started; read by its folder id in another browser, with no
 //    passkey, and checked by the verifier's face key, a key the page trusts. With the mark found set,
 //    another profile's proof made on one thread, and the mark stays.
+// 25b. The fallback, from the harness, with no passkey, so WebKit runs it too: a run on several
+//    threads given 200 ms for its first proof, in the inside's own worker, is cut, ended, and the
+//    proof made again on one thread in the same call, the mark set; it checks. Then, with the
+//    inside's own time, the run on several threads makes its proof on them.
 // 26. People, two people each on a device of their own: each through the first run, the stock
 //    bought, People started from it; one asks the other by their People folder id, with words and no
 //    name, as a face signature holds none, no proof made, and a write then writes nothing; the other
@@ -140,13 +144,14 @@
 //
 // Two settings, for a run by hand, not in CI: FOREST_SCREEN=phone gives every context a phone's
 // screen (390 by 844, touch, mobile), and FOREST_BROWSER=webkit runs the same tests in WebKit,
-// where the page's own names are answered from loopback by the routes, as Chromium's flags do here.
-// WebKit has no virtual passkey authenticator, so each step that needs a passkey fails, saying so.
+// where the page's own names are answered from loopback by the routes, as Chromium's flags do here,
+// and the blob: URLs snarkjs starts its threads from, which only WebKit routes, go on. WebKit has
+// no virtual passkey authenticator, so each step that needs a passkey fails, saying so.
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
-import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { type Server, createServer, request as httpRequest } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
@@ -166,7 +171,10 @@ import { type Connector, createConnector } from '../../connector/server.ts'
 import { keysOf, signRequest } from '../../connector/tokens.ts'
 import * as client from '../../host/client.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
+import { withProver } from '../../inside/proving.ts'
 import {
+  FIRST_PROOF,
+  type SetupUrls,
   type VerifierSignature,
   connectionPath,
   deleteFace,
@@ -187,7 +195,7 @@ import { CONNECTORS } from '../../test-page/connectors.ts'
 import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { type Stripe, startHosts, startStripe } from '../host.ts'
 import { ID_CHECK_FOR_MS, type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
-import type { Credits, Person, Shared } from './harness.ts'
+import type { Credits, Person, Proving, Shared } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -281,6 +289,10 @@ async function newDevice(on: Browser = browser, routed = true, options: BrowserC
   if (routed) await context.route('**/*', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
+    // WebKit routes the blob: URLs snarkjs starts its threads from, which Chromium never does. They
+    // are the page's own bytes and never leave the device, so they go on: aborted, as #90's run was,
+    // no thread starts and no proof on several threads ever comes.
+    if (url.protocol === 'blob:') return route.continue()
     sent.push(`${request.method()} ${url.origin}${url.pathname}`)
     const standIn = standIns.get(url.origin)
     if (standIn) {
@@ -328,7 +340,7 @@ function launch(rules: string[], args: string[] = []): Promise<Browser> {
 
 before(async () => {
   await build({ configFile: join(root, 'vite.config.ts'), logLevel: 'warn', build: { outDir: join(out, 'page'), emptyOutDir: true } })
-  await build({ configFile: false, root: here, base: './', logLevel: 'warn', build: { outDir: join(out, 'harness'), emptyOutDir: true, target: 'es2022', rollupOptions: { input: join(here, 'harness.html') } } })
+  await build({ configFile: false, root: here, base: './', logLevel: 'warn', build: { outDir: join(out, 'harness'), emptyOutDir: true, target: 'es2022', rollupOptions: { input: join(here, 'harness.html') } }, worker: { format: 'es' } })
   server = await serve()
   port = (server.address() as AddressInfo).port
   // No proxy, and no name resolved but the page's own, so the browser reaches nothing off this
@@ -930,7 +942,8 @@ test('the proofs page makes each proof on one thread, two and up to four, in its
     await page.evaluate(shown)
     assert.ok(performance.now() - asked < 1000, `the page answered while a proof was made, ${button}`)
     await idle()
-    assert.equal(started, count === 1 ? 0 : count, `the threads snarkjs started, ${button}`)
+    // Playwright tells of the workers a worker starts in Chromium alone.
+    if (ENGINE === 'chromium') assert.equal(started, count === 1 ? 0 : count, `the threads snarkjs started, ${button}`)
     const setups = sent.slice(requested).filter((r) => new URL(r.slice(4)).pathname.startsWith('/setups/'))
     assert.equal(setups.length, 8, setups.join('\n'))
     assert.equal(new Set(setups).size, 8, `each file once, ${button}`)
@@ -942,7 +955,7 @@ test('the proofs page makes each proof on one thread, two and up to four, in its
   const text = (await page.textContent('#out'))!
   const lines = text.split('\n')
   assert.ok(!/…|ERROR|REFUSED|\bNOT?\b|memory/.test(text), text)
-  assert.match(lineOf(lines, 'browser: ')!, /HeadlessChrome/)
+  assert.match(lineOf(lines, 'browser: ')!, ENGINE === 'webkit' ? /Version\/[\d.]+ Safari\// : /HeadlessChrome/)
   assert.equal(lineOf(lines, 'cores: '), String(cores))
   // The tables: a row's name, then one cell a run, apart by three spaces or more.
   const [proofs, lists] = text.split('\n\n').slice(1).map((block) => block.split('\n').map((l) => l.split(/ {3,}/)))
@@ -1878,6 +1891,49 @@ test('anywhere but the app’s own page the ID check is not paid for: the verifi
   }
 })
 
+/** The verification setup's two files, where the page's build put them, named by their contents. */
+function verificationSetup(): SetupUrls {
+  const files = readdirSync(join(out, 'page', 'setups'))
+  const named = (ext: string) => `/setups/${files.find((f) => f.startsWith('verification-') && f.endsWith(ext))!}`
+  return { wasm: named('.wasm'), zkey: named('.zkey') }
+}
+
+test('a run on several threads whose first proof does not come in its time is ended in the inside’s own worker, and its proof made again on one thread in the same call, the mark set; in time, it is made on them; with no passkey, so WebKit runs it too', async () => {
+  const { page, context } = await newDevice()
+  try {
+    await page.goto(at('localhost', '/harness/harness.html'))
+    await page.waitForFunction(() => document.title === 'ready')
+    const threads = Math.min(4, await page.evaluate(() => navigator.hardwareConcurrency))
+    assert.ok(threads >= 2, `several threads need two cores, and this machine has ${threads}`)
+    const workers: string[] = []
+    page.on('worker', (worker) => void workers.push(worker.url()))
+    const prove = (limit?: number) =>
+      page.evaluate(([setup, threads, limit]) => (globalThis as unknown as { proving: Proving }).proving.verification(setup, threads, limit), [verificationSetup(), threads, limit] as const)
+    // Checked in Node by the inside's own prover, which ends snarkjs's threads after, so the process can end.
+    const checks = async (made: Awaited<ReturnType<typeof prove>>) => assert.ok(await withProver(null, 1, (checker) => checker.check(made.entry, made.folder, made.label)), 'it checks')
+    const proverWorkers = () => workers.filter((u) => /\/assets\/prover-worker-[\w-]+\.js$/.test(new URL(u).pathname)).length
+
+    // Cut: no proof comes in 200 ms, time for the worker to start and no more, so the cut is real.
+    const cut = await prove(200)
+    assert.equal(cut.threads, 1, 'made again on one thread')
+    assert.deepEqual(cut.sets, [true, true], 'set while it ran, set again when cut, never cleared')
+    assert.equal(proverWorkers(), 2, `a worker on ${threads} threads, ended, then one on one: ${workers.join('\n')}`)
+    await checks(cut)
+
+    // In time: with the inside's own time, the run on several threads makes its proof on them.
+    workers.length = 0
+    const inTime = await prove()
+    assert.equal(inTime.threads, threads, `made on ${threads} threads, in ${Math.round(inTime.ms)} ms`)
+    assert.ok(inTime.ms < FIRST_PROOF)
+    assert.deepEqual(inTime.sets, [true, false])
+    // Playwright tells of the workers a worker starts in Chromium alone.
+    if (ENGINE === 'chromium') assert.equal(workers.filter((u) => u.startsWith('blob:')).length, threads, 'snarkjs’s threads, started from the inside’s worker')
+    await checks(inTime)
+  } finally {
+    await context.close()
+  }
+})
+
 /** What the verified profile keeps on the device: the inside's mark, set while a run on several threads is under way. */
 const markOn = (page: Page) => page.evaluate(() => localStorage.getItem('forest-test/proving'))
 
@@ -1953,7 +2009,7 @@ test('a verified profile: refused while its folder is not started, then its proo
     await page.evaluate(() => localStorage.setItem('forest-test/proving', 'set'))
     workers.length = 0
     const marked = await runStep(page, 'verified-make')
-    assert.equal(lineOf(marked, 'proves on '), '1 thread: a run on several threads did not finish on this device')
+    assert.equal(lineOf(marked, 'proves on '), '1 thread: a run on several threads did not finish on this device, or made no proof in its time')
     assert.equal(lineOf(marked, 'made and kept: '), `${s.offer.face.key.slice(0, 8)}…`)
     assert.equal(workers.filter((u) => u.startsWith('blob:')).length, 0, 'no thread of snarkjs’s')
     assert.equal(await markOn(page), 'set')
