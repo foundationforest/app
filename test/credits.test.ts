@@ -4,7 +4,8 @@
 // redeemed at the next start, once, then the first stock bought; a paid payment kept through every
 // answer but the host's word that it is done; a payment's id and page checked; a buy whose answer was
 // lost sent again and paid once; a low balance buying fewer pieces, then none, and buying again once
-// credits come in; the stock refilled only when due, never in the step that spends; a market profile
+// credits come in; the stock sized from what the Profiles folder holds, half of it, from 20 pieces to
+// 100, and refilled only when due, once down to half its size, never in the step that spends; a market profile
 // tried first, funded only when its host asks, from the host's rates, and a second try funding nothing
 // twice; pieces from the stock paying for a conversation, and its balance; two changes at once, both
 // kept; nothing kept in the clear, and nothing kept opening with another seed; and only an answer the
@@ -22,6 +23,8 @@ import {
   AlreadyStarted,
   BAD_ANSWER,
   HostSaid,
+  MAX_SIZE,
+  MIN_SIZE,
   NeedsPieces,
   NotOpened,
   NotStarted,
@@ -42,14 +45,13 @@ import {
   withStock,
 } from '../inside/index.ts'
 import { atHost, changeKept, readKept } from '../inside/credits.ts'
+import { sizeFor } from '../inside/stock.ts'
 import { type Hosts, type Stripe, startHosts, startStripe } from './host.ts'
 import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
 
 /** A credit, in the millionths a balance counts. */
 const CREDIT = 1_000_000
 const HOUR = 3_600_000
-/** The pieces a refill buys: from five back up to twenty. */
-const BATCH = 15
 /** The app origin a payment's page sends the person back to. */
 const APP = 'https://app.example'
 
@@ -82,11 +84,20 @@ async function person(credits = 10) {
   return { seed, main, keeper: memoryKeeper() }
 }
 
-/** A person whose first stock is bought. */
+/** What the next refill buys, from the Profiles folder's balance and the stock as they are now: up to the stock's size, half of the two together (sizeFor), as many as the balance pays for. */
+async function nextBuy(p: { seed: Uint8Array; main: Awaited<ReturnType<typeof newMain>>; keeper: ReturnType<typeof memoryKeeper> }): Promise<number> {
+  const pays = Math.floor((await balanceOf(p.main, host)) / piece)
+  const pieces = (await stockAt(p.seed, p.keeper, host)).pieces
+  return Math.max(0, Math.min(pays, sizeFor(pays, pieces) - pieces))
+}
+
+/** A person whose first stock is bought: `size` pieces, half of what their gift left once their Profiles folder started. */
 async function stocked() {
   const p = await person()
-  assert.deepEqual(await refillStock(p.seed, p.keeper, host), { bought: BATCH })
-  return p
+  const size = await nextBuy(p)
+  assert.ok(size > MIN_SIZE && size < MAX_SIZE, `a gift of 10 credits: a first stock of ${size}`)
+  assert.deepEqual(await refillStock(p.seed, p.keeper, host), { bought: size })
+  return { ...p, size }
 }
 
 const pathOf = (input: RequestInfo | URL) => new URL(input instanceof Request ? input.url : String(input)).pathname
@@ -163,8 +174,8 @@ test('a pack: its payment kept before Stripe’s page opens, the page closed bef
   assert.equal(await balanceOf(p.main, host), before + 500 * CREDIT, 'added once')
 
   assert.equal((await stockAt(p.seed, reopened, host)).refill, 0, 'a stock never bought is due at once')
-  assert.deepEqual(await refillStock(p.seed, reopened, host), { bought: BATCH })
-  assert.equal(await balanceOf(p.main, host), before + 500 * CREDIT - BATCH * piece)
+  assert.deepEqual(await refillStock(p.seed, reopened, host), { bought: MAX_SIZE }, 'half of 510 credits is more than the largest stock')
+  assert.equal(await balanceOf(p.main, host), before + 500 * CREDIT - MAX_SIZE * piece)
 })
 
 test('a paid payment stays kept through any answer but the host’s word: a wrong answer, a request that failed, a host or Stripe failing; one whose page expired unpaid is dropped', async () => {
@@ -213,6 +224,7 @@ test('a payment’s id is kept only in Stripe’s form, and taken back out when 
 test('a buy whose answer was lost is sent again, the same buy: the pieces arrive and the Profiles folder’s balance fell once', async () => {
   const p = await person()
   const start = await balanceOf(p.main, host)
+  const size = await nextBuy(p)
   const buys: string[] = []
   const noting = (drop: boolean): Reach => ({
     fetch: async (input, init) => {
@@ -224,14 +236,14 @@ test('a buy whose answer was lost is sent again, the same buy: the pieces arrive
     },
   })
   await assert.rejects(refillStock(p.seed, p.keeper, host, noting(true)), TypeError)
-  assert.deepEqual(await stockAt(p.seed, p.keeper, host), { pieces: 0, refill: 0, buying: 1, payments: 0 })
-  assert.equal(await balanceOf(p.main, host), start - BATCH * piece, 'the host was paid')
+  assert.deepEqual(await stockAt(p.seed, p.keeper, host), { pieces: 0, size, refill: 0, buying: 1, payments: 0 })
+  assert.equal(await balanceOf(p.main, host), start - size * piece, 'the host was paid')
 
-  assert.deepEqual(await refillStock(p.seed, p.keeper, host, noting(false)), { bought: BATCH })
+  assert.deepEqual(await refillStock(p.seed, p.keeper, host, noting(false)), { bought: size })
   assert.equal(buys.length, 2)
   assert.equal(buys[0], buys[1], 'the same buy')
-  assert.deepEqual(await stockAt(p.seed, p.keeper, host), { pieces: BATCH, refill: null, buying: 0, payments: 0 })
-  assert.equal(await balanceOf(p.main, host), start - BATCH * piece, 'paid once')
+  assert.deepEqual(await stockAt(p.seed, p.keeper, host), { pieces: size, size, refill: null, buying: 0, payments: 0 }, 'at its size: no new buy beside the one sent again')
+  assert.equal(await balanceOf(p.main, host), start - size * piece, 'paid once')
 })
 
 test('a low balance buys fewer pieces, then none while it pays for none, and buying goes on once credits come in; a buy the host refuses took nothing and is dropped', async () => {
@@ -245,14 +257,14 @@ test('a low balance buys fewer pieces, then none while it pays for none, and buy
   await startFolder(main, '', { hosts: [host] })
   let now = Date.now()
   const { reach } = reachOf(() => now)
-  assert.deepEqual(await refillStock(seed, keeper, host, reach), { bought: BATCH })
   const affords = Math.floor((await balanceOf(main, host)) / piece)
-  assert.ok(affords >= 1 && affords <= 5, `the balance pays for ${affords}`)
-
-  await fundFolder(seed, keeper, 'shop/low', { [host]: BATCH }, reach)
-  now = (await stockAt(seed, keeper, host)).refill!
-  assert.deepEqual(await refillStock(seed, keeper, host, reach), { bought: affords }, 'fewer: what the balance pays for')
+  assert.ok(affords > 5 && affords < MIN_SIZE, `the balance pays for ${affords}`)
+  assert.deepEqual(await refillStock(seed, keeper, host, reach), { bought: affords }, 'fewer than the smallest stock: what the balance pays for')
+  assert.equal((await stockAt(seed, keeper, host)).size, MIN_SIZE)
   assert.ok((await balanceOf(main, host)) < piece)
+
+  await fundFolder(seed, keeper, 'shop/low', { [host]: affords - 5 }, reach)
+  now = (await stockAt(seed, keeper, host)).refill!
   assert.deepEqual(await refillStock(seed, keeper, host, reach), { bought: 0 }, 'none: the balance pays for none')
   assert.equal((await stockAt(seed, keeper, host)).refill, now, 'still due, to try again')
 
@@ -263,22 +275,23 @@ test('a low balance buys fewer pieces, then none while it pays for none, and buy
   assert.equal(await balanceOf(main, host), start, 'nothing taken')
 
   await hosts.gift(folderIdOf(main.publicKey), 1, [host])
-  assert.deepEqual(await refillStock(seed, keeper, host, reach), { bought: BATCH }, 'credits came in: buying goes on')
+  assert.deepEqual(await refillStock(seed, keeper, host, reach), { bought: MIN_SIZE - 5 }, 'credits came in: buying goes on, up to the smallest stock')
 })
 
-test('the stock refills only when due, at a random time within the hour after the spend that ran it low, never in the step that spends; a host’s address in any form is the same stock', async () => {
+test('the stock refills only when due, once down to half its size, at a random time within the hour after the spend that ran it low, never in the step that spends; a refill sets its size again from what the Profiles folder holds; a host’s address in any form is the same stock', async () => {
   const p = await stocked()
   let now = Date.now()
   const { reach, sent } = reachOf(() => now)
   const buys = () => sent.filter((r) => r.path === '/credits/buy').length
+  const half = Math.floor(p.size / 2)
 
-  assert.deepEqual(await refillStock(p.seed, p.keeper, host, reach), { bought: 0 }, 'above five: not due')
-  await fundFolder(p.seed, p.keeper, 'shop/one', { [host]: BATCH - 6 }, reach)
-  assert.deepEqual(await stockAt(p.seed, p.keeper, host), { pieces: 6, refill: null, buying: 0, payments: 0 }, 'above five: not due')
+  assert.deepEqual(await refillStock(p.seed, p.keeper, host, reach), { bought: 0 }, 'above half its size: not due')
+  await fundFolder(p.seed, p.keeper, 'shop/one', { [host]: p.size - half - 1 }, reach)
+  assert.deepEqual(await stockAt(p.seed, p.keeper, host), { pieces: half + 1, size: p.size, refill: null, buying: 0, payments: 0 }, 'above half its size: not due')
 
   await fundFolder(p.seed, p.keeper, 'shop/one', { [`${host}/`]: 1 }, reach)
   const due = (await stockAt(p.seed, p.keeper, host)).refill!
-  assert.ok(due >= now && due < now + HOUR, 'down to five: due within the hour')
+  assert.ok(due >= now && due < now + HOUR, 'down to half its size: due within the hour')
   assert.ok(sent.some((r) => r.path === '/credits/spend'))
   assert.equal(buys(), 0, 'the step that ran it low bought nothing')
 
@@ -286,8 +299,10 @@ test('the stock refills only when due, at a random time within the hour after th
   assert.deepEqual(await refillStock(p.seed, p.keeper, host, reach), { bought: 0 }, 'not yet due')
   assert.equal(buys(), 0)
   now = due
-  assert.deepEqual(await refillStock(p.seed, p.keeper, `${host.toUpperCase()}/`, reach), { bought: BATCH }, 'due: a batch')
-  assert.deepEqual(await stockAt(p.seed, p.keeper, `${host}/`), { pieces: 20, refill: null, buying: 0, payments: 0 })
+  const size = sizeFor(Math.floor((await balanceOf(p.main, host)) / piece), half)
+  assert.ok(size < p.size, `the Profiles folder holds less now: a stock of ${size}`)
+  assert.deepEqual(await refillStock(p.seed, p.keeper, `${host.toUpperCase()}/`, reach), { bought: size - half }, 'due: back up to its size')
+  assert.deepEqual(await stockAt(p.seed, p.keeper, `${host}/`), { pieces: size, size, refill: null, buying: 0, payments: 0 })
   assert.deepEqual(Object.keys(await readKept(p.seed, p.keeper)), [host], 'kept under its one form')
 })
 
@@ -307,18 +322,18 @@ test('a market profile is tried first, and funded only when its host refuses it 
   const needs = Math.ceil(priceOf(size, (await forSaleAt(host))!.rates.entry) / piece)
   assert.deepEqual(started.funded, { [host]: needs * piece })
   assert.equal(spends.length, needs, 'one piece a request')
-  assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, BATCH - needs)
+  assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, p.size - needs)
   const cost = needs * piece - (await balanceOf(main, host))
   assert.ok(cost > (needs - 1) * piece && cost <= needs * piece, `a first profile entry cost ${cost} millionths, ${needs} pieces`)
 
   const again = await startMarketProfile(p.seed, p.keeper, label, [host], reach)
   assert.deepEqual([again.profile.id, again.app.id, again.funded], [started.profile.id, started.app.id, {}], 'started before: given back, nothing spent')
-  assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, BATCH - needs)
+  assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, p.size - needs)
 
   // The start after the funding, its answer lost though the host took it: the second try finds it started.
   await assert.rejects(startMarketProfile(p.seed, p.keeper, 'market/two', [host], losing('/v1/entries', 2, 'after')), NotTaken)
   assert.deepEqual((await startMarketProfile(p.seed, p.keeper, 'market/two', [host], reach)).funded, {}, 'funded once')
-  assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, BATCH - 2 * needs)
+  assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, p.size - 2 * needs)
 
   // The start after the funding never reached the host: the second try starts it from what the first funded.
   const third = await newMain('market/three', p.seed)
@@ -326,7 +341,7 @@ test('a market profile is tried first, and funded only when its host refuses it 
   assert.deepEqual((await startMarketProfile(p.seed, p.keeper, 'market/three', [host], reach)).funded, {}, 'funded once')
   const left = await balanceOf(third, host)
   assert.ok(left >= 0 && left < piece, `its funding, less its first profile entry: ${left}`)
-  assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, BATCH - 3 * needs)
+  assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, p.size - 3 * needs)
 
   // A folder whose balance pays its start already: taken as it is, nothing spent.
   const fourth = await newMain('market/four', p.seed)
@@ -403,12 +418,13 @@ test('two changes at once lose nothing: both kept; and a step that spends takes 
   })
   const kept = (await readKept(p.seed, p.keeper))[host]!
   assert.deepEqual(kept.payments, ['cs_test_one', 'cs_test_two', 'cs_test_three'])
-  assert.equal(kept.pieces.length, BATCH, 'one taken by the step, one kept by the other page')
+  assert.equal(kept.pieces.length, p.size, 'one taken by the step, one kept by the other page')
   assert.ok(kept.pieces.includes('another-page-piece'))
 })
 
 test('nothing the credits part keeps holds a piece, a buy or a payment in the clear, and another seed opens none of it', async () => {
   const p = await person()
+  const size = await nextBuy(p)
   await payForPack(p.seed, p.keeper, host, 500, `${APP}/#/credits`)
   await assert.rejects(refillStock(p.seed, p.keeper, host, losing('/credits/buy', 1, 'after')), TypeError)
   const buying = (await readKept(p.seed, p.keeper))[host]!
@@ -417,7 +433,7 @@ test('nothing the credits part keeps holds a piece, a buy or a payment in the cl
 
   const pending = buying.buying![0]!
   const secrets = [...kept.pieces, ...buying.payments!, pending.request, ...pending.blinds.flatMap((b) => [b.nonce, b.inverse])]
-  assert.equal(secrets.length, BATCH + 1 + 1 + 2 * BATCH)
+  assert.equal(secrets.length, size + 1 + 1 + 2 * size)
   assert.ok(p.keeper.given.length >= 3, 'kept at each change')
   for (const text of p.keeper.given) {
     const bytes = new TextDecoder('latin1').decode(base64urlnopad.decode(text))
@@ -433,18 +449,21 @@ test('nothing the credits part keeps holds a piece, a buy or a payment in the cl
 test('only an answer the host gave with 200 in the wrong form is bad_answer: a buy’s pieces that do not check, or none, the buy dropped; a directory; a spend’s added; any other failure is given as it is', async () => {
   const p = await person()
   const start = await balanceOf(p.main, host)
+  const first = await nextBuy(p)
   const flipped = answering('/credits/buy', async (res) => {
     const bytes = new Uint8Array(await res.arrayBuffer())
     bytes[bytes.length - 1] = bytes[bytes.length - 1]! ^ 1
     return new Response(bytes, { status: res.status, headers: res.headers })
   })
   await assert.rejects(refillStock(p.seed, p.keeper, host, flipped), isBad)
-  assert.deepEqual(await stockAt(p.seed, p.keeper, host), { pieces: 0, refill: 0, buying: 0, payments: 0 }, 'dropped: the same buy gets the same answer')
+  assert.deepEqual(await stockAt(p.seed, p.keeper, host), { pieces: 0, size: first, refill: 0, buying: 0, payments: 0 }, 'dropped: the same buy gets the same answer')
+  const second = await nextBuy(p)
   const empty = answering('/credits/buy', () => new Response(new Uint8Array(0)))
   await assert.rejects(refillStock(p.seed, p.keeper, host, empty), isBad)
   assert.equal((await stockAt(p.seed, p.keeper, host)).buying, 0, 'an answer with no pieces: dropped, never sent again')
-  assert.deepEqual(await refillStock(p.seed, p.keeper, host), { bought: BATCH }, 'a new buy')
-  assert.equal(await balanceOf(p.main, host), start - 3 * BATCH * piece, 'each buy the host answered was paid')
+  const third = await nextBuy(p)
+  assert.deepEqual(await refillStock(p.seed, p.keeper, host), { bought: third }, 'a new buy')
+  assert.equal(await balanceOf(p.main, host), start - (first + second + third) * piece, 'each buy the host answered was paid')
 
   const directory = '/.well-known/private-token-issuer-directory'
   await assert.rejects(forSaleAt(host, answering(directory, () => Response.json({}))), isBad)
@@ -454,5 +473,5 @@ test('only an answer the host gave with 200 in the wrong form is bad_answer: a b
 
   const lying = answering('/credits/spend', () => Response.json({ added: 'lots' }))
   await assert.rejects(fundFolder(p.seed, p.keeper, 'shop/two', { [host]: 1 }, lying), isBad)
-  assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, BATCH - 1, 'the host took the piece: it left the stock')
+  assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, third - 1, 'the host took the piece: it left the stock')
 })

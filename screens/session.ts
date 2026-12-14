@@ -84,6 +84,9 @@ export function forgetDevice(): void {
   for (const l of listeners) l()
 }
 
+/** `listener` told whenever a seed is held or dropped. Gives back how to stop telling it. */
+export const onHeld = (listener: () => void): (() => void) => hold.onHeld(listener)
+
 /** `action` with the seed of the passkey in use if it is held now, else nothing: never asks. */
 export function ifHeld<T>(action: (seed: Uint8Array) => Promise<T>): Promise<T | undefined> {
   const k = state.passkey
