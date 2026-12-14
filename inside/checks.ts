@@ -228,13 +228,13 @@ export function checkTexts(offer: Offer): Record<TextKey, string> {
 
 /**
  * A country's government step on the strong way, by its id as Didit names it: its register, or the
- * identity apps it takes; null where the strong way has none for the country. The words a person
- * reads for each id are the screens'.
+ * identity apps it takes (the verifier's `wallets`); null where the strong way has none for the
+ * country. The words a person reads for each id are the screens'.
  */
-export function governmentStep(offer: Offer, country: string): { register: string } | { wallets: string[] } | null {
+export function governmentStep(offer: Offer, country: string): { register: string } | { apps: string[] } | null {
   const way = offer.strong.ways.find((w) => w.country === country)
   if (!way) return null
-  return way.register !== undefined ? { register: way.register } : { wallets: way.wallets! }
+  return way.register !== undefined ? { register: way.register } : { apps: way.wallets! }
 }
 
 /** The person's number at the verifier, from the seed and the verifier's name (the standard's verifierNumber), as the decimal text the verifier takes. Not exported: only the checks send it. */

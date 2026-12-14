@@ -155,7 +155,7 @@ export function continueChecks(seed: Uint8Array, at: ChecksAt): Promise<ChecksSt
 export type Step = { page: string; frame: boolean } | { state: ChecksState }
 
 /** Whether a check's page can be framed: all but the strong way's in a country of identity apps, which leaves for the person's app. */
-const framed = (at: ChecksAt, choice: IdChoice) => !(choice.way === 'strong' && 'wallets' in (governmentStep(at.offer, choice.country) ?? {}))
+const framed = (at: ChecksAt, choice: IdChoice) => !(choice.way === 'strong' && 'apps' in (governmentStep(at.offer, choice.country) ?? {}))
 
 /**
  * A face check opened, kept, and the page to send the person to; the page of one under way, opening

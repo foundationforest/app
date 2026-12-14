@@ -146,11 +146,18 @@
 //    the check or Stripe opens is sent back to the root, which takes the person to the check's own
 //    screen, where it is finished; while under way the device keeps the check locked, and once kept,
 //    nothing of it; both show Verified.
+// 29. The test page in frames, as the screens can take a check and a payment without leaving the
+//    app's page: the face check in a frame, a stand-in for Didit's page at Didit's own origin saying
+//    it is ready and then that the person is through, which closes the frame; the ID check paid on
+//    the verifier's own payment page in a frame (its real `/id/pay`, with a stand-in for Stripe's
+//    script), a `payment_done` the app's page posts itself ignored and the verifier's heard, then
+//    the check taken in a frame; and a check's page at an origin the CSP does not frame, which never
+//    answers, so after its time the person goes to it by the door.
 // Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's,
 // the verified profile's, the listings', People's and the reviews and reports' to the verifier and
 // the host (and a listing's photo, put as a file), morning emails' to the host and the notify
 // service, and the screens' checks' to the verifier and the host, nothing leaves this machine, and the CSP refuses
-// nothing, in the workers either; the client's own context, 12, posts to the test host on loopback
+// nothing but 29's frame it is meant to refuse, in the workers either; the client's own context, 12, posts to the test host on loopback
 // alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy the
 // environment may name.
 //
@@ -287,6 +294,28 @@ const standIns = new Map<string, string>()
 const CHECK_PAGE = 'https://verify.example'
 /** The test verifier's stand-in for Stripe's own page, which the ID check pays on, answered here. */
 const ID_STRIPE_PAGE = 'https://checkout.stripe.example'
+/** Didit's own origin, which a check's page is framed from: answered here by DIDIT_PAGE. */
+const DIDIT = 'https://verify.didit.me'
+/**
+ * A stand-in for Didit's page in a frame: it says it is ready, and, on its button, that the person
+ * is through, each posted to the page around it as Didit's page posts them (Didit's docs, InContext
+ * iframe).
+ */
+const DIDIT_PAGE = `<!doctype html><button id="through">Done</button><script>
+parent.postMessage({ type: 'didit:ready', data: {}, timestamp: Date.now() }, '*')
+document.getElementById('through').onclick = () => parent.postMessage({ type: 'didit:completed', data: { status: 'Approved' }, timestamp: Date.now() }, '*')
+</script>`
+/** Stripe's scripts' origin, which the verifier's payment page loads Stripe's script from: answered here by STRIPE_SCRIPT. */
+const STRIPE_JS = 'https://js.stripe.com'
+/** A stand-in for Stripe's script: its embedded form a frame of its own and a button that pays, which calls `onComplete` as Stripe's form does once paid. */
+const STRIPE_SCRIPT = `window.Stripe = () => ({
+  createEmbeddedCheckoutPage: async ({ onComplete }) => ({
+    mount(at) {
+      const pay = Object.assign(document.createElement('button'), { id: 'pay', textContent: 'Pay', onclick: onComplete })
+      document.querySelector(at).append(document.createElement('iframe'), pay)
+    },
+  }),
+})`
 /** Stripe's page for a pack, answered here by its stand-in while a test runs one: paid, and sent back where the payment says. */
 const STRIPE_PAGE = 'https://checkout.stripe.com'
 let stripePages: Stripe | undefined
@@ -317,6 +346,8 @@ async function newDevice(on: Browser = browser, routed = true, options: BrowserC
     }
     if (url.origin === CHECK_PAGE) return route.fulfill({ status: 200, headers: { 'content-type': 'text/html' }, body: "<p>The check's page.</p>" })
     if (url.origin === ID_STRIPE_PAGE) return route.fulfill({ status: 200, headers: { 'content-type': 'text/html' }, body: "<p>Stripe's page.</p>" })
+    if (url.origin === DIDIT) return route.fulfill({ status: 200, headers: { 'content-type': 'text/html' }, body: DIDIT_PAGE })
+    if (url.origin === STRIPE_JS) return route.fulfill({ status: 200, headers: { 'content-type': 'text/javascript' }, body: STRIPE_SCRIPT })
     const session = url.origin === STRIPE_PAGE ? stripePages?.sessions.get(url.pathname.split('/').at(-1)!) : undefined
     if (session) {
       stripePages!.pay(session.id)
@@ -2227,7 +2258,102 @@ test('the app’s screens through a face check and an ID check, each page sendin
   }
 })
 
-test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings, People, the reviews and reports, morning emails and the screens’ checks, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier, the host and the notify service, all answered here, none refused by the CSP', () => {
+/**
+ * The verifier's answers at `path` on `page`, their page moved to Didit's own origin, as the real
+ * verifier's are, Didit's own: the test verifier's stand-in for Didit answers pages of its own.
+ */
+async function pagesAtDidit(page: Page, verifier: Verifier, path: string) {
+  await page.route(`${VERIFIER}${path}`, async (route) => {
+    const response = await route.fetch({ url: `${verifier.address}${path}` })
+    const said = (await response.json()) as { url?: string }
+    await route.fulfill({ response, json: { ...said, ...(said.url && { url: `${DIDIT}${new URL(said.url).pathname}` }) } })
+  })
+}
+
+/** What a step pressed earlier says once it is done: its lines. */
+async function linesOf(page: Page, output: string) {
+  await page.waitForFunction((id) => !['', '…'].includes(document.getElementById(id)!.textContent!), output)
+  const lines = (await page.textContent(`#${output}`))!.split('\n')
+  assert.ok(!lines.some((l) => l.startsWith('ERROR')), lines.join('\n'))
+  return lines
+}
+
+test("the test page in frames: the face check taken in one, Didit's page saying it is through closing it; the ID check paid on the verifier's own payment page in one, payment_done heard from it alone, and the check taken in one; a page the CSP does not frame goes by the door", async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  const home = at('app.forest.foundation', '/test')
+  try {
+    // The face check, in a frame: Didit's page says it is ready, then that the person is through.
+    await pagesAtDidit(page, s.verifier, '/face/session')
+    await readAndTick(page)
+    await page.click('#run-frame')
+    const face = page.frameLocator('#run-check-frame')
+    await face.locator('#through').waitFor()
+    const faceSession = new URL((await page.getAttribute('#run-check-frame', 'src'))!).pathname.split('/').at(-1)!
+    assert.equal(await page.getAttribute('#run-check-frame', 'allow'), 'camera; microphone; fullscreen; autoplay; encrypted-media')
+    s.verifier.face(faceSession, 'flo')
+    await face.locator('#through').click()
+    const through = await linesOf(page, 'run-frame-out')
+    assert.ok(through.includes('its page says the person is through: finish the check (3), which says how it went'), through.join('\n'))
+    assert.ok(await page.isHidden('#run-check-frame'), 'the frame closed')
+    assert.equal(page.url(), home, 'the person never left the page')
+    assert.match(lineOf(await runStep(page, 'run-finish'), 'signature: ')!, /^by the face key/)
+
+    // The ID check paid in a frame: the verifier's own page, Stripe's form in it.
+    await pagesAtDidit(page, s.verifier, '/id/session')
+    await readAndPick(page)
+    await page.click('#id-pay-frame')
+    const pay = page.frameLocator('#id-pay-view')
+    await pay.locator('#pay').waitFor()
+    const [address, secret] = (await page.getAttribute('#id-pay-view', 'src'))!.split('#')
+    assert.equal(address, `${VERIFIER}/id/pay`, "the verifier's own page")
+    assert.equal(await page.getAttribute('#id-pay-view', 'allow'), 'payment')
+    const checkout = secret!.split('_secret_')[0]!
+    await page.evaluate(() => window.postMessage('payment_done', '*'))
+    await page.waitForTimeout(300)
+    assert.equal(await page.textContent('#id-pay-frame-out'), '…', "payment_done from the app's own page is not the verifier's: still paying")
+    s.verifier.pay(checkout)
+    await pay.locator('#pay').click()
+    const paid = await linesOf(page, 'id-pay-frame-out')
+    assert.ok(paid.includes('its page says the person has paid: open the check (3 or 3b)'), paid.join('\n'))
+    assert.ok(await page.isHidden('#id-pay-view'))
+    assert.equal(page.url(), home)
+    assert.match(await nextId(page), /^3, open the check and go to its page\./)
+
+    // The check in a frame.
+    await page.click('#id-open-frame')
+    const check = page.frameLocator('#id-check-frame')
+    await check.locator('#through').waitFor()
+    s.verifier.id(new URL((await page.getAttribute('#id-check-frame', 'src'))!).pathname.split('/').at(-1)!, 'flo')
+    await check.locator('#through').click()
+    const checked = await linesOf(page, 'id-open-frame-out')
+    assert.ok(checked.includes('its page says the person is through: finish the check (4), which says how it went'), checked.join('\n'))
+    assert.equal(page.url(), home)
+    const finished = await runStep(page, 'id-finish')
+    assert.ok(finished.some((l) => /^signature: by the ID key/.test(l)), finished.join('\n'))
+    assert.equal(s.verifier.hold(checkout), 'taken')
+    await page.unroute(`${VERIFIER}/face/session`)
+    await page.unroute(`${VERIFIER}/id/session`)
+
+    // A check's page the CSP does not frame never answers: after its time, the person goes to it by the door.
+    const e = await withPasskey('app.forest.foundation')
+    try {
+      await readAndTick(e.page)
+      const before = refused.length
+      await Promise.all([e.page.waitForURL(`${CHECK_PAGE}/**`, { timeout: 40_000 }), e.page.click('#run-frame')])
+      const blocked = refused.splice(before)
+      assert.ok(blocked.length > 0 && blocked.every((r) => r.startsWith(`frame-src ${CHECK_PAGE}`)), blocked.join('\n'))
+    } finally {
+      await e.context.close()
+    }
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings, People, the reviews and reports, morning emails and the screens’ checks, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier, the host and the notify service, all answered here, none refused by the CSP but the frame the frames’ test means it to refuse', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]
@@ -2237,7 +2363,7 @@ test('nothing was written but by the first run, its credits, the ID check, the v
     // Turning morning emails off is a DELETE at the notify service.
     const off = method === 'DELETE' && url.origin === NOTIFY && url.pathname === '/v1/emails'
     if (method !== 'GET' && !file && !off) assert.ok(method === 'POST' && [VERIFIER, HOST, NOTIFY].includes(url.origin), request)
-    assert.ok(url.port === String(port) || [HOST, VERIFIER, NOTIFY, CHECK_PAGE, STRIPE_PAGE, ID_STRIPE_PAGE].includes(url.origin), request)
+    assert.ok(url.port === String(port) || [HOST, VERIFIER, NOTIFY, CHECK_PAGE, STRIPE_PAGE, ID_STRIPE_PAGE, DIDIT, STRIPE_JS].includes(url.origin), request)
   }
   assert.ok(sent.some((r) => r.startsWith(`POST ${VERIFIER}/`)) && sent.some((r) => r.startsWith(`POST ${HOST}/`)), 'the first run and the verified profile wrote')
   assert.ok(sent.some((r) => r === `POST ${VERIFIER}/id/payment`) && sent.some((r) => r.startsWith(`GET ${ID_STRIPE_PAGE}/`)), 'the ID check paid')

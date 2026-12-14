@@ -226,7 +226,7 @@ test("a camera the app's origin is refused ends a check's frame at the door, ref
 
 test("which pages are framed: the face check's, the photo way's and a register's; never the strong way's in a country of identity apps, which leaves for the person's app", async () => {
   assert.deepEqual(governmentStep(offer, 'ARG'), { register: 'arg_renaper' })
-  assert.deepEqual(governmentStep(offer, 'EST'), { wallets: ['smart_id', 'mobile_id'] })
+  assert.deepEqual(governmentStep(offer, 'EST'), { apps: ['smart_id', 'mobile_id'] })
   assert.equal(governmentStep(offer, 'GBR'), null)
 
   for (const [choice, framed] of [
