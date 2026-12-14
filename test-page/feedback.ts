@@ -78,10 +78,11 @@ export function feedbackPart({ current, withSeed }: Seeds): void {
       read = { label: w.label, conversations }
       steps.say(`conversations: ${conversations.length}`)
       conversations.forEach((c, i) => {
-        const fromThem = c.messages.filter((m) => m.folder !== w.me.folder)
-        const last = newestHandshake({ messages: fromThem })
+        const last = newestHandshake(c)
+        const shown = new Set(c.messages.map((m) => m.number))
         steps.say(`${i}: with ${c.members.find((m) => m !== w.me.folder)}, ${c.messages.length} message${c.messages.length === 1 ? '' : 's'}`)
         for (const m of c.messages.filter((m) => m.handshake)) steps.say(`  message ${m.number}, ${m.folder === w.me.folder ? 'from this profile' : 'from them'}: a handshake ${m.handshake!.holds ? 'that holds' : `that does not hold: ${m.handshake!.why}`}`)
+        for (const h of c.handshakes.filter((h) => !shown.has(h.number))) steps.say(`  item ${h.number}, a message not shown: a handshake that holds`)
         steps.say(`  the last that holds from them: ${last ? `dated ${new Date(last.time).toISOString()}` : 'none'}`)
       })
       for (const failed of found.failed) steps.say(`not read: ${failed.host}`)

@@ -613,21 +613,28 @@ use, which needs `write-conversations` on this profile's entry as last read (`No
 handshake is about 23,000 characters, so its message takes more of the conversation's balance than
 a line of text.
 
-- **Reading checks each one received** as an index will
+- **Reading checks each one by itself,** as an index will
   ([What each index checks](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#what-each-index-checks)):
-  it fits the format, so one signed by an access key, as before, is skipped; it is in a message the
-  other member wrote, given by that writer, for this profile's folder; and its signature checks with
-  keys' `checkMain` under the folder id in its text. Its date is the giver's word, and nothing checks
-  it, as an index does not. The giver's entry is the one read now, never a copy kept: where the
-  folder is deleted, or could not be read now, the handshake does not hold, though the message still
-  reads from the copy kept. A message gives it as `handshake`: `{ holds: true, handshake, time }`,
-  its bytes as sent, or `{ holds: false, why }`. One this profile gave reads as
-  `{ holds: false, why: "this profile gave it" }`.
+  it fits the format, so one signed by an access key, as before, does not hold; the folder in its
+  text is the other member of this conversation of two; it is for this profile's folder; and its
+  signature checks with keys' `checkMain` under that folder id. Nothing else: not whose message
+  carries it, not where it sits in the conversation, and nothing its giver did since. The main key
+  never ends, so no access key ended, no new start and no folder deleted undoes it. Its date is the
+  giver's word, and nothing checks it, as an index does not. A message gives it as `handshake`:
+  `{ holds: true, handshake, time }`, its bytes as sent, or `{ holds: false, why }`. One this profile
+  gave reads as `{ holds: false, why: "this profile gave it" }`. The format's Messages section asks
+  an app to take one only in a message that counts, given by its writer; this app takes more, as an
+  index will, since a handshake checks with nothing but itself.
+- **In a message that is not shown:** a message whose writer's signature cannot be checked now, as
+  its writer's folder is deleted or could not be read now, or that does not count for any other
+  reason, stays out of the conversation's messages, and its handshake is still checked by itself.
+  The conversation gives every handshake that holds, shown or not, by the number of its item, in
+  the host's order (`handshakes`).
 - **Not checked here:** whether the two profiles are in one market, which a review needs and a
   report does not (Reviews and reports).
-- **The one to use** (`newestHandshake`): the handshake of the last message, in the conversation's
-  order, whose handshake holds, for the review or report that will carry it; not by its own date,
-  which is the giver's word. Null where none holds.
+- **The one to use** (`newestHandshake`): the last that holds in the conversation's order, in a
+  message shown or not, for the review or report that will carry it; not by its own date, which is
+  the giver's word. Null where none holds.
 
 **Pieces.** Our host charges for both halves of a conversation: a knock with one piece, an item from
 its conversation's balance, which pieces fill. The inside pays through the host's own client
@@ -680,8 +687,15 @@ Its limits:
   skipped, and named, until the pin moves.
 - **The read does not check a message's proofs:** they stay `unchecked`, and `checkMessageProofs`
   checks one message's when a screen or a flow asks (Proofs for one reader).
-- **A handshake lives only in its conversation:** nothing keeps it in a folder, so with the
-  conversation's host gone there is none to find.
+- **A handshake cannot be taken back:** nothing its giver does later undoes it. It lives only in its
+  conversation, as nothing keeps it in a folder, so it is gone only if the conversation's host is.
+- **A handshake for a profile id does not hold here:** the format takes one for a profile id the
+  reader's folder shows by a verification proof, and the app reads only one for the folder, which is
+  all `giveHandshake` gives; one for a profile id reads as not holding, saying why.
+- **A conversation whose start does not count is not read, a handshake in it neither:** where the
+  giver started it and then deleted the folder, or ended every key as of before the start, nothing
+  in it counts for a reader with no entry kept, as `readConversations` reads, and a review or a
+  report. Read with the entries kept (`readConversation`), a deleted folder's start counts.
 - **A start, a write and a knock again send to every host the other member's entry names,** and a
   followed host is read: none is checked to lead to a public address, as the standard asks of a
   server, so the connector's reads all go through its guard (`connector/guard.ts`).
@@ -899,10 +913,11 @@ neither without one: decided, not built yet, so none is written without one (`in
   the conversation's. A read that failed is not "no proof": where a host asked does not answer, or
   none holds their folder, nothing is written, and the refusal says so.
 - **The handshake it carries:** the last one, in the conversation's order, that holds from the other
-  member, in the conversation read now (Conversations, Handshakes). With none, nothing is written,
-  and `FeedbackRefused` says it would not count; where the conversation cannot be read now, the
-  read's own error says why, and nothing is sent. So a handshake whose giver has since deleted the
-  folder carries no review or report.
+  member, in the conversation read now (Conversations, Handshakes), in a message shown or not. With
+  none, nothing is written, and `FeedbackRefused` says it would not count; where the conversation
+  cannot be read now, the read's own error says why, and nothing is sent. A handshake whose giver
+  has since deleted the folder still holds, but nothing is written about them: their folder cannot
+  be read, so whether a proof names them is not known (About whom).
 - **What it holds** (`writeReview`, `writeReport`): a review a score, "1" to "10" with at most one
   decimal, as the format writes it, words if any, and the deal's listing if any, in the writer's
   folder or the subject's; a report words if any. Words are at most 500 characters, counted as the
@@ -1386,7 +1401,8 @@ made (`test-page/mark.ts`).
 
 **Reviews and reports** (`test-page/feedback.ts`), bare: a profile picked from the labels the
 shapes name, People too. Read lists its conversations, each with its other member, the handshakes
-in its messages, whether each holds and why not, and the last that holds from them. So that two
+in its messages, whether each holds and why not, each that holds in a message not shown, and the
+last that holds from them. So that two
 people can try it, Start begins a conversation with a folder id, and Give gives the other member of
 one a handshake, both from the stock. Review and Report write one about the other member of the
 conversation picked by its number in the list read last, carrying the last handshake that holds
