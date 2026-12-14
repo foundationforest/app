@@ -60,8 +60,8 @@ export async function verifierSecret(): Promise<{ json: string; sponsor: string;
 /** A verifier on loopback, and what its stand-ins let a test do: say how a check came out, pay, move its clock on, sweep, stop. */
 export type Verifier = {
   address: string
-  /** The face check of `sessionId` came to `status` at Didit, Approved unless told, as `person`'s face. */
-  face(sessionId: string, person: string, status?: string): void
+  /** The face check of `sessionId` came to `status` at Didit, Approved unless told, as `person`'s face; or, given Didit's `risks`, Declined for them. */
+  face(sessionId: string, person: string, status?: string, risks?: string[]): void
   /** The ID check of `sessionId` passed, on the photo way, as `person`'s face and passport, or `document`; or, given Didit's `risks`, Declined for them. */
   id(sessionId: string, person: string, how?: { risks?: string[]; document?: object }): void
   /** The payment paid at Stripe, its price held, by its Checkout Session's id or as the verifier answered it. */
@@ -106,7 +106,7 @@ export async function startVerifier(secret: { json: string }, hostUrl: string, e
   })
   return {
     address: verifier.url,
-    face: (sessionId, person, status = 'Approved') => faces.set(sessionId, fakes.passed(person, { status })),
+    face: (sessionId, person, status = 'Approved', risks) => faces.set(sessionId, fakes.passed(person, risks ? { status: 'Declined', risks } : { status })),
     id: (sessionId, person, { risks, document = fakes.doc(person) } = {}) => ids.set(sessionId, fakes.passedId(person, document, risks && { status: 'Declined', risks })),
     pay: (payment) => payments.pay(payment),
     hold: (payment) => payments.state(payment),

@@ -1,7 +1,8 @@
 // The session: the passkey in use, its seed held for 15 minutes since the last action
 // (inside/hold.ts), and what the device remembers between visits, none of it secret: the passkey's
-// id and kind, the checks done, and the profiles started, as last read with the seed. Screens read
-// it through useSession and act through withSeed, which asks the passkey again once the hold ends.
+// id and kind, the checks done and where a check under way stands, and the profiles started, as last
+// read with the seed. Screens read it through useSession and act through withSeed, which asks the
+// passkey again once the hold ends.
 
 import { useSyncExternalStore } from 'react'
 
@@ -12,10 +13,15 @@ import { HOSTS } from './config.ts'
 /** A check the person holds: face, or the ID's (photo or strong). */
 export type Check = 'face' | 'id'
 
+/** The ID check's step on this device, as the ID check's screen draws it: none, a check to open, one to finish, one to keep, or its payment spent. */
+export type IdStep = 'none' | 'open' | 'finish' | 'keep' | 'spent'
+
 /** What the device remembers. */
 export type Remembered = {
   passkey: Known | null
   checks: Check[]
+  /** Where each check stood when last read with the seed, so a screen draws before the passkey is asked again: whether a face check is under way, and the ID check's step. */
+  stands: { face: boolean; id: IdStep }
   /** The labels of the profiles started, as last read; null before the first read. */
   profiles: string[] | null
   /** Where setup stands: verified once a check is kept, then first profiles, then done. */
@@ -23,7 +29,7 @@ export type Remembered = {
 }
 
 const AT = 'forest/app'
-const EMPTY: Remembered = { passkey: null, checks: [], profiles: null, setup: 'verify' }
+const EMPTY: Remembered = { passkey: null, checks: [], stands: { face: false, id: 'none' }, profiles: null, setup: 'verify' }
 
 function load(): Remembered {
   try {
@@ -60,7 +66,7 @@ export async function enterWith(answer: Passkey): Promise<Uint8Array> {
   remember(k)
   const seed = await unlock(answer, HOSTS)
   hold.hold(k.id, seed)
-  if (state.passkey?.id !== k.id) change({ passkey: k, checks: [], profiles: null, setup: 'verify' })
+  if (state.passkey?.id !== k.id) change({ passkey: k, checks: [], stands: EMPTY.stands, profiles: null, setup: 'verify' })
   return seed
 }
 

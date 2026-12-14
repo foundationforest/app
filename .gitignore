@@ -4,6 +4,7 @@ node_modules/
 /test/browser/out/
 /services/
 /host/
+/verifier/
 /shapes/
 /format/
 /.mains/

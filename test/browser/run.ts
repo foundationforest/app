@@ -142,10 +142,14 @@
 //    the link's button pressed, and it is on; read again on a fresh page, still on; nothing in the
 //    browser's storage holds the email or its secret; Turn off, and the service holds that secret no
 //    more.
+// 28. The app's own screens through a face check and an ID check, at setup's first step: each page
+//    the check or Stripe opens is sent back to the root, which takes the person to the check's own
+//    screen, where it is finished; while under way the device keeps the check locked, and once kept,
+//    nothing of it; both show Verified.
 // Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's,
 // the verified profile's, the listings', People's and the reviews and reports' to the verifier and
-// the host (and a listing's photo, put as a file), and morning emails' to the host and the notify
-// service, nothing leaves this machine, and the CSP refuses
+// the host (and a listing's photo, put as a file), morning emails' to the host and the notify
+// service, and the screens' checks' to the verifier and the host, nothing leaves this machine, and the CSP refuses
 // nothing, in the workers either; the client's own context, 12, posts to the test host on loopback
 // alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy the
 // environment may name.
@@ -2166,7 +2170,64 @@ test('morning emails in the app’s screens: shown once the seed is held, turned
   }
 })
 
-test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings, People, the reviews and reports and morning emails, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier, the host and the notify service, all answered here, none refused by the CSP', () => {
+test('the app’s screens through a face check and an ID check, each page sending the person back to the root, which takes them to the check’s screen; what the checks keep locked on the device, and nothing of it once kept', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    // The app's screens, with this passkey in use, at setup's first step.
+    await page.evaluate(() => {
+      const [passkey] = JSON.parse(localStorage.getItem('forest-test/passkeys')!)
+      localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: [], stands: { face: false, id: 'none' }, profiles: null, setup: 'verify' }))
+    })
+    await page.goto(at('app.forest.foundation', '/verify'))
+    await page.getByRole('button', { name: 'Take a selfie' }).click()
+    await page.getByRole('checkbox', { name: s.offer.agree }).check()
+    await Promise.all([page.waitForURL(`${CHECK_PAGE}/**`), page.getByRole('button', { name: 'Continue' }).click()])
+    const faceSession = new URL(page.url()).pathname.split('/').at(-1)!
+    // What the app's origin keeps, read while the page is the check's.
+    const stored = async () => (await d.context.storageState()).origins.find((o) => o.origin === at('app.forest.foundation', ''))?.localStorage ?? []
+    const kept = (await stored()).filter((e) => e.name.startsWith('forest/checks/'))
+    assert.equal(kept.length, 1)
+    assert.match(kept[0]!.value, /^[\w-]+$/, 'kept locked')
+    assert.ok(!JSON.stringify(await stored()).includes(faceSession), 'the check’s session is kept in the clear')
+
+    // Back at the root, as Didit sends the person: the face check's screen, which finishes it.
+    s.verifier.face(faceSession, 'ada')
+    await page.goto(at('app.forest.foundation', '/'))
+    await page.waitForURL(at('app.forest.foundation', '/verify'))
+    await page.getByText('Your face check is back.').waitFor()
+    await page.getByRole('button', { name: 'Finish my check' }).click()
+    await page.getByText('Verified', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Continue' }).waitFor()
+    assert.deepEqual((await stored()).filter((e) => e.name.startsWith('forest/checks/')), [], 'nothing of the check left on the device')
+
+    // The ID check: paid on Stripe's page, back at the root, opened, back at the root again, finished.
+    await page.getByRole('button', { name: 'Verify with your ID' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/verify/id'))
+    await page.selectOption('select', 'GBR')
+    await page.getByRole('checkbox').check()
+    await Promise.all([page.waitForURL(`${ID_STRIPE_PAGE}/**`), page.getByRole('button', { name: /^Pay/ }).click()])
+    s.verifier.pay(new URL(page.url()).pathname.split('/').at(-1)!)
+    await page.goto(at('app.forest.foundation', '/'))
+    await page.waitForURL(at('app.forest.foundation', '/verify/id'))
+    await Promise.all([page.waitForURL(`${CHECK_PAGE}/**`), page.getByRole('button', { name: 'Start my check' }).click()])
+    s.verifier.id(new URL(page.url()).pathname.split('/').at(-1)!, 'ada')
+    await page.goto(at('app.forest.foundation', '/'))
+    await page.waitForURL(at('app.forest.foundation', '/verify/id'))
+    await page.getByRole('button', { name: 'Finish my check' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/verify'))
+    assert.equal(await page.getByText('Verified', { exact: true }).count(), 2, 'face, and face and ID')
+    const remembered = await page.evaluate(() => JSON.parse(localStorage.getItem('forest/app')!) as { checks: string[]; stands: unknown })
+    assert.deepEqual([remembered.checks, remembered.stands], [['face', 'id'], { face: false, id: 'none' }])
+    assert.ok(sent.filter((r) => r === `POST ${VERIFIER}/face/session` || r === `POST ${VERIFIER}/id/payment` || r === `POST ${VERIFIER}/id/session`).length >= 3)
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings, People, the reviews and reports, morning emails and the screens’ checks, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier, the host and the notify service, all answered here, none refused by the CSP', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]

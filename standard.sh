@@ -8,7 +8,8 @@
 # services' host does, so run `npm ci` here after this. Then it takes the host's own client, the
 # buyer's side of credits at a host (host/client/client.ts), from foundationforest/services at the
 # commit in SERVICES, into host/client.ts (not committed): the inside imports it from there, so its
-# packages are the app's own, from standard/. Last, the shapes' one file of code,
+# packages are the app's own, from standard/. From there too the verifier's list of codes,
+# verifier/src/codes.ts, into verifier/codes.ts (not committed). Last, the shapes' one file of code,
 # format/src/shapes.ts in foundationforest/shapes at the commit in SHAPES, into format/shapes.ts (not
 # committed): it imports nothing, and the inside checks message bodies with its checkMessage
 # (inside/bodies.ts). With it, the shapes' own files as one JSON, format/files.json (not committed):
@@ -44,6 +45,11 @@ pinned services "${SERVICES_REPO:-https://github.com/foundationforest/services}"
 mkdir -p host
 cp services/host/client/client.ts host/client.ts
 echo "host/client.ts from services at $(tr -d '[:space:]' < SERVICES)"
+# The verifier's codes, every one it answers, the list it keeps for apps to import as it is: it
+# imports nothing (inside/check-codes.ts).
+mkdir -p verifier
+cp services/verifier/src/codes.ts verifier/codes.ts
+echo "verifier/codes.ts from services at $(tr -d '[:space:]' < SERVICES)"
 
 pinned shapes "${SHAPES_REPO:-https://github.com/foundationforest/shapes}" "$(tr -d '[:space:]' < SHAPES)"
 mkdir -p format
