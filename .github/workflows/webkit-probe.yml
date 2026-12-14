@@ -25,8 +25,7 @@ jobs:
           ./standard.sh
           ./services.sh
           npm ci --no-audit --no-fund
-      - name: The fallback test in WebKit
-        continue-on-error: true
-        run: FOREST_BROWSER=webkit node --test --test-reporter=spec --test-name-pattern="first proof does not come in its time" test/browser/run.ts
+      - name: Build the harness
+        run: node --test --test-reporter=spec --test-name-pattern="first proof does not come in its time" test/browser/run.ts
       - name: Probe
         run: ENGINES=webkit,chromium node test/browser/webkit-probe.mjs
