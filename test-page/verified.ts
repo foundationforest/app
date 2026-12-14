@@ -57,6 +57,7 @@ async function folderOf(steps: Steps, seed: Uint8Array, label: string): Promise<
 
 const WHY: Record<Threads['why'], string> = {
   unfinished: 'a run on several threads did not finish on this device',
+  webkit: 'WebKit, Safari and every browser on an iPhone or iPad, proves on one',
   memory: 'the browser says this device has less than 4 GB of memory',
   cores: 'up to four, never more than the cores',
 }
