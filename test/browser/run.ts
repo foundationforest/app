@@ -1351,8 +1351,10 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
         Math.random = w.realRandom!
       })
     }
-    const refilled = Number(lineOf(await runStep(page, 'credits-stock'), `pieces at ${HOST}: `))
-    assert.ok(refilled >= 3, `enough pieces for a start: ${refilled}`)
+    const afterGive = await runStep(page, 'credits-show')
+    const refill = await runStep(page, 'credits-stock')
+    const refilled = Number(lineOf(refill, `pieces at ${HOST}: `))
+    assert.ok(refilled >= 3, `enough pieces for a start: after the handshake\n${afterGive.join('\n')}\nthen the refill\n${refill.join('\n')}`)
     assert.equal(lineOf(await runStep(page, 'feedback-start'), 'started at: '), HOST)
     const both = await runStep(page, 'feedback-read')
     assert.equal(lineOf(both, 'conversations: '), '2')
