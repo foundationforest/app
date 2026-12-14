@@ -246,3 +246,41 @@ export async function removeBackup(_s: any, id: string) {
   save(s)
 }
 void real
+
+// Credits: the Profiles folder holds 2 credits, the stock 15 pieces of 0.05, each profile 0.12 to start.
+const CREDITS = 'forest/walk/credits'
+type Cr = { spare: number; stock: number; folders: Record<string, number> }
+const cr = (): Cr => JSON.parse(localStorage.getItem(CREDITS) ?? '{"spare":2000000,"stock":15,"folders":{}}')
+const crSave = (c: Cr) => localStorage.setItem(CREDITS, JSON.stringify(c))
+if (q && START[q]) localStorage.removeItem(CREDITS)
+const keyOf = (main: any) => Array.from(main.publicKey as Uint8Array).slice(0, 8).join('.')
+export async function balanceOf(main: any) {
+  await wait(200)
+  const c = cr()
+  const profiles = keyOf(await (await import('@foundationforest/keys')).mainKey(new Uint8Array(32).fill(9), ''))
+  return keyOf(main) === profiles ? c.spare : (c.folders[keyOf(main)] ?? 120000)
+}
+export async function stockAt() {
+  return { pieces: cr().stock, refill: null, buying: 0, payments: 0 }
+}
+export async function forSaleAt() {
+  return { unit: '1', piece: 50000, rates: { entry: 3600, item: 3600, file: 3600 }, packs: [{ credits: 5, price: { amount: 500, currency: 'usd' } }, { credits: 20, price: { amount: 1800, currency: 'usd' } }] }
+}
+export async function redeemPacks() {
+  return {}
+}
+export async function fundFolder(seed: any, _k: any, label: string, counts: Record<string, number>) {
+  await wait(600)
+  const n = Object.values(counts)[0] ?? 0
+  const c = cr()
+  if (n > c.stock) throw new real.NeedsPieces({} as any)
+  const key = keyOf(await (await import('@foundationforest/keys')).mainKey(seed, label))
+  c.folders[key] = (c.folders[key] ?? 120000) + n * 50000
+  c.stock -= n
+  crSave(c)
+  return { x: n * 50000 }
+}
+export async function payForPack() {
+  await wait(400)
+  return location.origin + location.pathname + '?paid=1'
+}
