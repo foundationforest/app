@@ -1,61 +1,53 @@
-// Morning emails, through the notify service (services' notify/, its API as its README says): the
-// app makes a secret for one email and keeps it on this device; the service keeps only its hash,
-// with the email, its time zone and language. Nothing is sent but one confirmation message until its
-// link's button is pressed. Registering each folder's push address at its hosts (the host client's
-// registerPush, under an access key of the app's own) is the inside's to add: until then the service
-// holds the email confirmed, with no address to ping it.
+// Morning emails, for the screens: the inside's (inside/emails.ts), with the seed, the hosts and the
+// notify service the app is set to (config.ts). Nothing of them is kept on the device: the email,
+// its secret and each profile's push address are kept locked in the Profiles folder, where a new
+// device finds them with the seed. What was read is held in memory, for this page's life alone.
 
-import { base64urlnopad } from '@scure/base'
+import { type Emails, type EmailsState, type Listed, emailsState, givePushAddresses, readEmails, readStarted, seenBy, turnOffEmails, turnOnEmails } from '../../inside/index.ts'
+import { HOSTS, NOTIFY } from '../config.ts'
 
-import { NOTIFY } from '../config.ts'
-import { Said } from '../said.ts'
+/** The emails as last read with the seed, for this page's life: undefined until read. */
+let held: Emails | null | undefined
 
-const AT = 'forest/app/notify'
-
-type Kept = { email: string; secret: string }
-
-const kept = (): Kept | null => {
-  try {
-    return JSON.parse(localStorage.getItem(AT) ?? 'null') as Kept | null
-  } catch {
-    return null
-  }
+/** Where morning emails stand: read from the Profiles folder, then asked of their service. Where they are on or waiting, a started profile with no push address yet gets one. */
+export async function readState(seed: Uint8Array): Promise<EmailsState> {
+  const state = await emailsState(seed, HOSTS)
+  held = state.emails
+  if (state.state !== 'off') await giveAddresses(seed).catch(() => undefined)
+  return state
 }
 
-export const keptEmail = () => kept()?.email ?? null
-
-async function call(path: string, init: RequestInit = {}, secret?: string): Promise<Response> {
-  if (!NOTIFY) throw new Said('Morning emails are not available yet.')
-  const res = await fetch(`${NOTIFY}${path}`, {
-    ...init,
-    headers: { ...(init.body && { 'content-type': 'application/json' }), ...(secret && { authorization: `Bearer ${secret}` }) },
-    referrerPolicy: 'no-referrer',
-  })
-  if (!res.ok && res.status !== 202) throw new Said(res.status === 401 ? 'This device no longer holds these emails. Turn them on again.' : 'Forest could not be reached. Try again.')
-  return res
-}
-
-/** Turn on morning emails for `email`: a secret made and kept here, its hash sent with the time zone and language. */
-export async function turnOn(email: string): Promise<void> {
-  const secret = crypto.getRandomValues(new Uint8Array(32))
-  const id = base64urlnopad.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', secret)))
+/** Morning emails turned on for `email`, with this device's time zone and language, each started profile given a push address. */
+export async function turnOn(seed: Uint8Array, email: string): Promise<EmailsState> {
+  if (!NOTIFY) throw new Error('No notify service is set.')
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const lang = navigator.language || 'en'
-  await call('/v1/emails', { method: 'POST', body: JSON.stringify({ email, zone, lang, id }) })
-  localStorage.setItem(AT, JSON.stringify({ email, secret: base64urlnopad.encode(secret) } satisfies Kept))
+  const { folders } = await readStarted(seed, HOSTS)
+  held = undefined
+  const { state } = await turnOnEmails(seed, { service: NOTIFY, email, zone, lang, folders }, HOSTS)
+  // Read again at the next seen: the state was read before the push addresses were made.
+  return state
 }
 
-/** Whether the email kept here is confirmed. */
-export async function confirmed(): Promise<boolean> {
-  const k = kept()
-  if (!k) return false
-  const body = (await (await call('/v1/emails', {}, k.secret)).json()) as { confirmed?: unknown }
-  return !!body.confirmed
+/** Morning emails turned off: the email gone at the service, each push address at its hosts, and what the Profiles folder kept. */
+export async function turnOff(seed: Uint8Array): Promise<void> {
+  held = undefined
+  await turnOffEmails(seed, HOSTS)
+  held = null
 }
 
-/** Stop morning emails: the email and its addresses removed at the service, and the secret here. */
-export async function turnOff(): Promise<void> {
-  const k = kept()
-  if (k) await call('/v1/emails', { method: 'DELETE' }, k.secret)
-  localStorage.removeItem(AT)
+/** A push address for each started profile that has none, where morning emails are kept: after a profile starts, or `folders` as listed then. */
+export async function giveAddresses(seed: Uint8Array, folders?: readonly Listed[]): Promise<void> {
+  await givePushAddresses(seed, folders ?? (await readStarted(seed, HOSTS)).folders, HOSTS)
+  held = undefined
+}
+
+/** The news of `label`'s profile cleared at the service, once the app has read its messages. Never in the way: a failure leaves a morning email to come. */
+export async function seen(seed: Uint8Array, label: string): Promise<void> {
+  try {
+    if (held === undefined) held = (await readEmails(seed, HOSTS)).emails
+    await seenBy(held, label)
+  } catch {
+    // The next read tries again.
+  }
 }

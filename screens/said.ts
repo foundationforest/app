@@ -6,6 +6,7 @@ import {
   BackupNotFound,
   BackupRemoved,
   CannotReach,
+  EmailsOn,
   HostSaid,
   InAppBrowser,
   MadeBeforeRebuild,
@@ -13,10 +14,13 @@ import {
   NoAnswer,
   NoKind,
   NoPrf,
+  NotAsked,
   NotAnswered,
   NotTaken,
+  NotifySaid,
   OldBrowser,
   SameManager,
+  UnknownEmails,
   VerifierSaid,
 } from '../inside/index.ts'
 
@@ -45,6 +49,8 @@ export function sentence(err: unknown): string {
     if (err.code === 'known_face' || err.code === 'known_person') return 'You are verified already with another passkey. Use that one.'
     return 'The check did not pass. Try again.'
   }
+  if (err instanceof NotAsked || err instanceof EmailsOn || err instanceof UnknownEmails) return err.message
+  if (err instanceof NotifySaid) return err.status >= 500 ? 'Forest could not be reached. Try again.' : 'Forest could not do that. Try again later.'
   if (err instanceof HostSaid) return err.status >= 500 ? 'Forest could not be reached. Try again.' : 'Forest could not do that. Try again later.'
   console.error(err)
   return SOMETHING

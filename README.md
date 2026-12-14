@@ -18,8 +18,8 @@ So far it builds getting in, the hold, the keys of a profile, the folders, the l
 folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
 by the shapes format and handshakes in them, proofs made for one reader in a message and checked by
 that reader, credits, a market profile's listings, connecting two people in People, reviews and
-reports, and connecting an AI app through the connector, which lists the profiles shared with it and
-reads and answers their messages. Later parts add the other proofs, the connector's other tools and
+reports, connecting an AI app through the connector, which lists the profiles shared with it and
+reads and answers their messages, and morning emails. Later parts add the other proofs, the connector's other tools and
 the screens.
 
 ## Getting in
@@ -675,7 +675,8 @@ Its limits:
 - **A piece sent to a host that did not answer stays in its list,** though the host may have spent
   it.
 - **News lists at the hosts given:** a host the folder moved to is missed until the caller gives it.
-- **News is asked for:** our host's pushes, which wake an app, are a later part.
+- **News is asked for:** the app reads it when opened. The host's pushes go to the notify service,
+  for morning emails alone (Morning emails): none wakes an app.
 - **The fields this app knows are the format's at `SHAPES`:** a field added to the format later is
   skipped, and named, until the pin moves.
 - **The read does not check a message's proofs:** they stay `unchecked`, and `checkMessageProofs`
@@ -954,7 +955,9 @@ An AI app, such as Claude or ChatGPT, acts in a person's profiles through the co
   never handed. Before any key leaves the device, it writes the connection into the Profiles folder,
   locked, at `connection/<id>`: the connector, the AI app's name, the row's id and secret, each
   profile's label, hosts and key id, and when. Then it locks the row and hands it to the connector,
-  and gives where the browser goes back to, the address the connector answered before. The
+  and gives where the browser goes back to, the address the connector answered before. Where
+  morning emails are on, the row also carries each profile's push address and its notify service,
+  so the connector clears its news once its tools read it (Morning emails). The
   Profiles folder is never shared.
 - **`listConnections`**: any device holding the seed lists them, and the hosts that did not answer,
   one of which could hold a record the others lack.
@@ -985,11 +988,65 @@ a member with no check (`memberChecks`), except the profile's own, which always 
 is paid from that profile's own credits, never the connector's, which has none
 (`connector/README.md`, Its tools).
 
+## Morning emails
+
+A person who turns them on gets at most one email a morning, in their own time zone, saying only
+that there is news in their Forest. A notify service sends it (services' `notify/README.md`): ours,
+https://notify.forest.foundation, unless the app's build names another (The screens). It learns
+of news from the host, which pings it when a folder has some (services' `host/README.md`, Pushes).
+The inside's side is `inside/emails.ts`, on the service's API in `inside/notify.ts`:
+
+- **Turning on** (`turnOnEmails`) makes a secret, 32 random bytes, and keeps it in the Profiles
+  folder with the service and the email. Then it asks the service for the email, `POST /v1/emails`,
+  with the device's time zone and language and the secret's SHA-256, all the service keeps of it,
+  and gives each started folder a push address. The service sends one message with a link, and
+  nothing more until its button is pressed. It sends an email one link a day at most, so turning on
+  again the day it was turned off says no link went (`NotAsked`), the entry kept, as off.
+- **A push address a profile:** `POST /v1/addresses` makes one, and it is registered at each of the
+  folder's hosts with the host client's `registerPush`, signed by the app's own access key of the
+  folder's present life. The host then pings it when a knock for that folder is taken or a flag on
+  one of its knocks rises. One a profile, never one for several: one endpoint for several folders
+  tells a host they belong together. A profile started later gets one as it starts
+  (`givePushAddresses`), and one that lacks it gets it when Morning emails opens. A closed folder's
+  is deleted at the service (`emailsClosed`): the host dropped it with the profile entry that closed
+  the folder, as it keeps those of keys still listed alone.
+- **Seen:** once the app reads a profile's messages, it clears that profile's news at the service,
+  `POST /v1/seen` with its push address. The connector does the same once its tools have read all
+  that came in (`connector/README.md`, What it has seen). So the morning email comes only for news
+  no one read.
+- **Turning off** (`turnOffEmails`): `DELETE /v1/emails`, which removes the email and its push
+  addresses at the service; then each push address removed at each host it was registered at; then
+  the entry deleted from the Profiles folder. The entry stays while the service does not answer,
+  since its secret is the only way to remove the email there.
+- **Where they stand** (`emailsState`), for the screens: off, where nothing is kept or the service
+  holds no such secret (stopped by its link, or never asked); waiting for the link; or on. The
+  service is asked only when Morning emails opens, at a turn on or off, when a profile gets its push
+  address, and at a seen.
+
+They are kept in the Profiles folder, one locked entry at `emails`, as the list of started folders
+is, so a new device finds them with the seed and no device keeps them:
+
+```
+{ "addresses": [ { "address": "<push address>", "hosts": ["<each host it is registered at>"],
+                   "label": "<its label>" }, … ],
+  "email": "<the email>", "pad": "<spaces>", "secret": "<the secret, base64url>",
+  "service": "<the notify service's origin>" }
+```
+
+Sorted by label, and padded to a multiple of 4,096 bytes, so its size does not say how many
+profiles there are. A change is written only once every host the Profiles folder names answered its
+read; fields this app does not know are refused (`UnknownEmails`), as the list's are.
+
+What each side learns: the service, the email, its time zone and language, and a push address for
+each profile, never a folder id; the host, each folder's push endpoint, never the email (the tests
+read every request). Whoever runs both can still join them (Limits).
+
 ## What a device keeps
 
 The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
-The checks. An AI app's connections are kept in the Profiles folder, and two people's in each one's
-People folder, not on a device; what the connector keeps for an AI app's, the conversations with
+The checks. An AI app's connections are kept in the Profiles folder, morning emails too, and two
+people's in each one's People folder, not on a device; the screens hold what they read of morning
+emails in memory, for the page's life; what the connector keeps for an AI app's, the conversations with
 news its AI app has not read, where it has read up to, and each profile's pieces, is in its row,
 locked (`connector/README.md`, What it has seen). The test page and the
 connect page keep each passkey used on them, its id and its kind, neither secret: asking names
@@ -1218,6 +1275,18 @@ for up to a year, as long as it chooses to (The proofs page).
   nothing in the app sees how close a proof comes to the device's limit: a proof that runs out of
   memory shows as the page stopping or reloading. Measured from outside the browser, Chromium here
   peaked at 389 MB proving on one thread and 758 MB on four (The proofs page).
+- **Whoever runs both the host and the notify service can join a folder to an email:** the host
+  pings a push address for that folder, and the service holds that address for the email. Both are
+  ours today.
+- **Morning emails turned on after connecting an AI app are not cleared by what it reads:** the row
+  carries the push addresses as they were at connect, so its reads still bring a morning email until
+  the person connects again.
+- **A morning email can come for news already read or written:** the host pings a folder at most
+  once every 10 seconds, and once more at their end where news came within them, so a message read
+  within seconds of arriving can set the news again after it was cleared. A profile's own message
+  raises its own flag, so it pings too. A seen the service did not take is not sent again.
+- **Two devices turning morning emails on at once can leave one's email at the service with no
+  secret kept:** the later write wins, and only that email's stop link removes the other.
 - **Connecting has limits of its own,** among them that whoever runs the connector sees each row's
   secret as it is handed over, that a token has no end until the person ends the connection or 90
   days pass with no call, and that a stranger can fill the connector's table to its caps and keep
@@ -1504,14 +1573,15 @@ runs with no worker. The pages themselves register none.
 `screens/` is the app a person uses, in React, drawn at the site's root: getting in with a passkey,
 Get verified with its face and ID checks, the first profiles, Connect your AI, Home, a profile with
 its listings and posting, Messages, You (the checks, the passkeys with their backups and the 24
-words, and morning emails where the notify service is set), and the screen an AI app's sign-in
-lands on. It calls the inside through `inside/index.ts`, and keeps what a check needs between its
+words, and morning emails), and the screen an AI app's sign-in lands on. It calls the inside through `inside/index.ts`, and keeps what a check needs between its
 pages where the test page keeps it (`test-page/kept.ts`, `id-kept.ts`), so either can finish a
 check the other began. What the device remembers between visits, none of it secret, is the passkey
 in use, the checks done and the profiles' labels (`screens/session.ts`). The look is dark green and
 cream, Figtree, with the name Forest drawn from Fraunces (`screens/wordmark.tsx`) and the mark from
-the old app (`screens/mark.tsx`). Morning emails turn on only where `VITE_NOTIFY_URL` is set at
-build time, and its origin is in vercel.json's connect-src.
+the old app (`screens/mark.tsx`). Morning emails use our notify service unless `VITE_NOTIFY_URL`
+names another at build time, whose origin must then join vercel.json's connect-src; set empty,
+there is none, and You shows no Morning emails row. Messages clears a profile's news once it reads
+it, and a profile started gets its push address (Morning emails).
 
 ## Run it
 
@@ -1522,8 +1592,8 @@ Node 24.
                                # STANDARD, into standard/, built; the host's client from services
                                # at SERVICES, into host/; the shapes' code and files at
                                # SHAPES, into format/
-./services.sh                  # the host, the verifier and the index from services at
-                               # SERVICES, into services/, for the tests
+./services.sh                  # the host, the verifier, the index and notify from services
+                               # at SERVICES, into services/, for the tests
 npm ci
 npx playwright install chromium
 npm run check                  # the types
@@ -1537,9 +1607,11 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # market profile's listings posted, funded, read and removed
                                # there, two people asking to connect, their connections written
                                # and removed there, reviews and reports written, refused, read and
-                               # removed there, and the connector with a stand-in AI app, its
-                               # message tools, its listing tools against the index on loopback,
-                               # and its guard
+                               # removed there, morning emails against notify there, the host
+                               # pinging it and its morning round sending through its own
+                               # stand-in for Resend, and the connector with a stand-in AI app,
+                               # its message tools, its listing tools against the index on
+                               # loopback, and its guard
 npm run build                  # the app at the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
@@ -1555,7 +1627,8 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
-                               # (needs openssl)
+                               # (needs openssl), and morning emails turned on and off in the
+                               # app's screens, against notify and the host there
 npm run connector              # the connector, with DATA_DIR and PUBLIC_URL, and VERIFIER_URL
                                # and INDEX_URL where not ours (connector/README.md)
 ```

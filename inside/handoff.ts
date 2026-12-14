@@ -7,7 +7,8 @@
 // it shows the person, and acts on, is what that connector answers for it (connections.ts).
 //
 // The row holds, for each profile the person shared, its label, its folder id, its hosts, and the
-// access key handed to the AI app with that key's id. The app locks it, before it leaves the device,
+// access key handed to the AI app with that key's id; where morning emails are on, also its push
+// address at the notify service, with that service, so the connector clears its news (emails.ts). The app locks it, before it leaves the device,
 // with a key made from the row's secret: 32 random bytes that only the AI app's token carries. So the
 // connector stores what it cannot open, and opens it only while it answers a request carrying that
 // token. The row's id is locked in with it, so a row moved under another id does not open. It is
@@ -131,8 +132,15 @@ export function requestBody(request: string): RequestBody {
 /** The connector a request names, read and not checked: only whom to ask about it. */
 export const connectorOf = (request: string): string => requestBody(request).connector
 
-/** One profile a row shares: its label, folder id and hosts, and the access key handed out, its id and its secret in base64url. */
-export type Shared = { label: string; folder: string; hosts: string[]; id: string; key: string }
+/**
+ * One profile a row shares: its label, folder id and hosts, and the access key handed out, its id and
+ * its secret in base64url; and, where morning emails are on, the notify service by its origin and the
+ * profile's push address there, so the connector clears its news once its tools read it.
+ */
+export type Shared = { label: string; folder: string; hosts: string[]; id: string; key: string; notify?: string; address?: string }
+
+/** A profile as a row holds it: its fields, in their order, the push address only with its service. */
+const sharedOf = ({ label, folder, hosts, id, key, notify, address }: Shared): Shared => ({ label, folder, hosts, id, key, ...(notify !== undefined && address !== undefined && { notify, address }) })
 
 /** Why `s` is not a profile as a row shares it, or null. */
 function wrongInShared(s: Partial<Shared>): string | null {
@@ -141,6 +149,9 @@ function wrongInShared(s: Partial<Shared>): string | null {
   if (!Array.isArray(s.hosts) || s.hosts.length < 1 || s.hosts.length > MAX_HOSTS || !s.hosts.every((h) => typeof h === 'string' && normalizeOrigin(h) === h)) return `a profile has 1 to ${MAX_HOSTS} hosts`
   if (!isHex(s.id, 16)) return "a key's id is 16 bytes in hex"
   if (!bytesOf(s.key, 32)) return 'a key is 32 bytes in base64url'
+  if ((s.notify === undefined) !== (s.address === undefined)) return 'a push address comes with its service'
+  if (s.notify !== undefined && (typeof s.notify !== 'string' || normalizeOrigin(s.notify) !== s.notify)) return 'a notify service is an origin'
+  if (s.address !== undefined && !bytesOf(s.address, 32)) return 'a push address is 32 bytes in base64url'
   return null
 }
 
@@ -164,7 +175,7 @@ export const endProof = (secret: Uint8Array) => hkdf(secret, END_TEXT, 32)
  * a whole number of pages. TooLarge past `most` bytes locked, MAX_ROW_BYTES unless given.
  */
 export function rowText(id: string, shared: readonly Shared[], kept?: unknown, most: number = MAX_ROW_BYTES): Uint8Array {
-  const body = { row: id, shared: shared.map(({ label, folder, hosts, id, key }) => ({ label, folder, hosts, id, key })), ...(kept !== undefined && { kept }) }
+  const body = { row: id, shared: shared.map(sharedOf), ...(kept !== undefined && { kept }) }
   const size = new TextEncoder().encode(JSON.stringify({ ...body, pad: '' })).length
   const locked = Math.ceil((size + LOCK_BYTES) / ROW_PAGE) * ROW_PAGE
   if (locked > most) throw new TooLarge()
@@ -187,5 +198,5 @@ export async function openRow(id: string, secret: Uint8Array, locked: Uint8Array
   const opened: { row?: unknown; shared?: unknown; kept?: unknown } = JSON.parse(new TextDecoder().decode(await openWith(await rowKey(secret), locked)))
   if (opened.row !== id || !Array.isArray(opened.shared) || opened.shared.length < 1 || opened.shared.length > MAX_SHARED) throw new Error('This is not that row.')
   for (const s of opened.shared) if (typeof s !== 'object' || s === null || wrongInShared(s)) throw new Error('This is not that row.')
-  return { shared: (opened.shared as Shared[]).map(({ label, folder, hosts, id, key }) => ({ label, folder, hosts, id, key })), kept: opened.kept }
+  return { shared: (opened.shared as Shared[]).map(sharedOf), kept: opened.kept }
 }

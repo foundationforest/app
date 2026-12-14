@@ -1,29 +1,44 @@
-// Morning emails: what they are, in the words the legal chat asked for, then the email to send them
-// to and Turn on, which is the yes: there is no box to tick. Nothing is sent until the person
-// confirms by the link Forest emails. Once on, it says whether it is confirmed, and Turn off.
+// Morning emails: what they are, in the words the legal chat asked for, then where they stand,
+// read with the seed: off, with the email to send them to and Turn on, which is the yes (there is
+// no box to tick); waiting for the link Forest emails, nothing sent until it is pressed; or on. Each
+// but off has Turn off. Nothing of them is kept on the device.
 
 import { useEffect, useState } from 'react'
 
-import { confirmed, keptEmail, turnOff, turnOn } from '../flows/notify.ts'
+import type { EmailsState } from '../../inside/index.ts'
+import { readState, turnOff, turnOn } from '../flows/notify.ts'
 import { Said } from '../said.ts'
+import { ifHeld, withSeed } from '../session.ts'
 import { Act, Note, Top, useAction } from '../ui.tsx'
 
+/** Where they stand, as read last on this page. */
+let read: EmailsState | undefined
+
 export function Emails() {
-  const [email, setEmail] = useState(keptEmail())
+  const [state, setState] = useState(read)
   const [typed, setTyped] = useState('')
-  const [isConfirmed, setConfirmed] = useState<boolean | null>(null)
+  const shown = (s: EmailsState) => {
+    read = s
+    setState(s)
+  }
   useEffect(() => {
-    if (email) void confirmed().then(setConfirmed, () => setConfirmed(null))
-  }, [email])
+    void ifHeld(async (seed) => shown(await readState(seed))).catch(() => undefined)
+  }, [])
+  const show = useAction(async () => shown(await withSeed(readState)))
   const on = useAction(async () => {
     const e = typed.trim()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Said('Type your email address.')
-    await turnOn(e)
-    setEmail(e)
+    try {
+      shown(await withSeed((seed) => turnOn(seed, e)))
+    } catch (err) {
+      // Where it stands now: an ask may have gone, or the entry been kept, before the step that failed.
+      void ifHeld(async (seed) => shown(await readState(seed))).catch(() => undefined)
+      throw err
+    }
   })
   const off = useAction(async () => {
-    await turnOff()
-    setEmail(null)
+    await withSeed(turnOff)
+    shown({ state: 'off', emails: null })
   })
 
   return (
@@ -36,18 +51,15 @@ export function Emails() {
         <li>Nothing is sent until you confirm by the link we email you.</li>
         <li>Every email has a link to stop them.</li>
       </ul>
-      {email ? (
-        <section className="panel">
-          <p>
-            <strong>{email}</strong>
-          </p>
-          <p className="soft">{isConfirmed ? 'On. You get an email on mornings with news.' : 'Check your email and confirm by the link we sent. Nothing is sent until you do.'}</p>
-          <Note text={off.note} />
-          <Act kind="outline" busy={off.busy} onClick={() => off.run()}>
-            Turn off
+      {!state ? (
+        <section>
+          <p className="soft">Unlock to see your morning emails.</p>
+          <Note text={show.note} />
+          <Act kind="outline" busy={show.busy} onClick={() => show.run()}>
+            Show morning emails
           </Act>
         </section>
-      ) : (
+      ) : state.state === 'off' ? (
         <form
           className="form"
           onSubmit={(e) => {
@@ -57,13 +69,34 @@ export function Emails() {
         >
           <label className="field">
             <span className="q">Your email</span>
-            <input type="email" autoComplete="email" value={typed} onChange={(e) => setTyped(e.target.value)} />
+            <input id="emails-email" type="email" autoComplete="email" value={typed} onChange={(e) => setTyped(e.target.value)} />
           </label>
           <Note text={on.note} />
           <Act busy={on.busy} onClick={() => on.run()}>
             Turn on
           </Act>
         </form>
+      ) : (
+        <section className="panel">
+          <p>
+            <strong>{state.emails.email}</strong>
+          </p>
+          <p className="soft" id="emails-state">
+            {state.state === 'on' ? 'On. You get an email on mornings with news.' : 'Check your email and confirm by the link we sent. Nothing is sent until you do.'}
+          </p>
+          {state.state === 'waiting' && (
+            <>
+              <Note text={show.note} />
+              <Act kind="outline" busy={show.busy} onClick={() => show.run()}>
+                I confirmed it
+              </Act>
+            </>
+          )}
+          <Note text={off.note} />
+          <Act kind="outline" busy={off.busy} onClick={() => off.run()}>
+            Turn off
+          </Act>
+        </section>
       )}
     </main>
   )

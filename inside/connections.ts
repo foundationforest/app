@@ -31,6 +31,7 @@ import { type MainKey, mainKey } from '@foundationforest/keys'
 import { base64urlnopad as b64u, hex } from '@scure/base'
 
 import { mustHaveAnswered, newest } from './copies.ts'
+import { EMAILS_PATH, type Emails, emailsIn, pushedFor } from './emails.ts'
 import { Closed, NotHanded, NotStarted, endHandedKey, isClosed, listSpare, openLocked, writeEntries } from './folders.ts'
 import { MAX_SHARED, ROW_ID_BYTES, SECRET_BYTES, type Shared, bytesOf, cleanName, connectorOf, isAddress, isRowId, lockRow, rowText } from './handoff.ts'
 import { keyOf, whose } from './keys.ts'
@@ -154,9 +155,9 @@ async function recordOf(main: MainKey, id: string, e: Entry): Promise<Connection
  * the hosts the folder names. NoHosts when none is given, NotStarted when no host holds it,
  * NotAnswered when none that may hold it answered.
  */
-async function readConnections(main: MainKey, hosts: readonly string[], reach: Reach): Promise<{ connections: Connection[]; failed: Failed[]; named: string[] }> {
+async function readConnections(main: MainKey, hosts: readonly string[], reach: Reach): Promise<{ connections: Connection[]; failed: Failed[]; named: string[]; emails: Emails | null }> {
   if (!hosts.length) throw new NoHosts()
-  const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [CONNECTION_PATH])
+  const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [CONNECTION_PATH, EMAILS_PATH])
   if (!read.profile || isDelete(read.profile)) throw read.failed.length ? new NotAnswered(read.failed) : new NotStarted()
   const connections: Connection[] = []
   for (const [path, e] of read.current) {
@@ -164,7 +165,9 @@ async function readConnections(main: MainKey, hosts: readonly string[], reach: R
     const c = await recordOf(main, path.slice(CONNECTION_PATH.length + 1), e)
     if (c) connections.push(c)
   }
-  return { connections: connections.sort((a, b) => a.made - b.made), failed: read.failed, named: read.hosts }
+  // Morning emails in a form this app does not read are left out of the row, never a reason not to connect.
+  const emails = await emailsIn(main, read).catch(() => null)
+  return { connections: connections.sort((a, b) => a.made - b.made), failed: read.failed, named: read.hosts, emails }
 }
 
 /**
@@ -235,7 +238,7 @@ function sameTarget(back: string, meant: string): boolean {
 }
 
 /** A stand-in for each profile's folder id and key, at their longest, to see before reading whether the profiles fit in one row. */
-const STAND_IN = { folder: '1'.repeat(44), id: '0'.repeat(32), key: 'A'.repeat(43) }
+const STAND_IN = { folder: '1'.repeat(44), id: '0'.repeat(32), key: 'A'.repeat(43), notify: `https://${'n'.repeat(60)}`, address: 'A'.repeat(43) }
 
 /**
  * An AI app connected to the profiles picked: the connector asked what the request holds, a key of
@@ -267,7 +270,7 @@ export async function connect(seed: Uint8Array, how: ConnectHow, reach: Reach = 
     for (const folder of how.folders) {
       const main = await mainKey(seed, folder.label)
       const key = await keyToHand(main, folder, taken, reach)
-      shared.push({ label: folder.label, folder: folderIdOf(main.publicKey), hosts: key.hosts, id: key.id, key: b64u.encode(key.secret) })
+      shared.push({ label: folder.label, folder: folderIdOf(main.publicKey), hosts: key.hosts, id: key.id, key: b64u.encode(key.secret), ...pushedFor(read.emails, folder.label) })
     }
     const secret = crypto.getRandomValues(new Uint8Array(SECRET_BYTES))
     const row = randomHex(ROW_ID_BYTES)

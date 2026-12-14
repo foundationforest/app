@@ -20,7 +20,7 @@ const at = (path: string) => new URL(`../services/host/${path}`, import.meta.url
 if (!existsSync(at('src/host.ts'))) throw new Error('the host is not here: run ./services.sh first')
 
 /** The host's own store, what a test reaches of it: a folder's balance, and taking from it. */
-type Store = { balance(holder: { folder: string }): number; take(holder: { folder: string }, millionths: number): boolean }
+type Store = { balance(holder: { folder: string }): number; take(holder: { folder: string }, millionths: number): boolean; pushesOf(folder: string): string[] }
 type Host = { origin: string; store: Store; listen(): Promise<string>; close(): Promise<void> }
 type Writer = { folder: string; id: string; key: Awaited<ReturnType<typeof accessKey>> }
 type Client = {
@@ -80,16 +80,22 @@ export type Hosts = {
   spend(origin: string, address: string, pieces: string[]): Promise<void>
   /** A folder's balance at each host, or those given, taken down to nothing, as if spent: in the host's own store. */
   empty(folder: string, at?: readonly string[]): void
+  /** The push endpoints a folder has registered, at every host together: in the host's own store. */
+  pushesOf(folder: string): string[]
   stop(): Promise<void>
 }
+
+/** What a host pings with: the push services' hosts it pings, and how it reaches them (test/notify.ts). */
+export type Pushes = { hosts: string[]; fetch: typeof fetch }
 
 /**
  * `count` hosts, each in a scratch directory of its own, taking the tickets of `sponsors` too, each
  * its public key in base58: a verifier's gifts. Each is named by its loopback address unless
  * `origins` gives it another, as a browser test that stands it in for a real host's origin does.
- * With `payments`, each sells the two packs Stripe's stand-in knows; without, none.
+ * With `payments`, each sells the two packs Stripe's stand-in knows; without, none. With `pushes`,
+ * each takes push subscriptions at those push hosts, and pings them through that fetch.
  */
-export async function startHosts(count: number, sponsors: readonly string[] = [], origins: readonly string[] = [], payments?: Payments): Promise<Hosts> {
+export async function startHosts(count: number, sponsors: readonly string[] = [], origins: readonly string[] = [], payments?: Payments, pushes?: Pushes): Promise<Hosts> {
   const sponsor = sponsorOf()
   const dirs: string[] = []
   const hosts: Host[] = []
@@ -98,7 +104,7 @@ export async function startHosts(count: number, sponsors: readonly string[] = []
     const dataDir = mkdtempSync(join(tmpdir(), 'forest-app-host-'))
     dirs.push(dataDir)
     const packs = payments && { stripe: new StripeClient({ secretKey: STRIPE_KEY, baseUrl: payments.stripe.url }), packs: { 500: 'price_small', 2500: 'price_large' }, appOrigins: [payments.app] }
-    const host = new Host({ dataDir, ...(origins[i] && { origin: origins[i] }), money: { sponsors: [sponsor.id, ...sponsors], ...(packs && { payments: packs }) } })
+    const host = new Host({ dataDir, ...(origins[i] && { origin: origins[i] }), money: { sponsors: [sponsor.id, ...sponsors], ...(packs && { payments: packs }) }, ...(pushes && { pushes }) })
     urls.push(await host.listen())
     hosts.push(host)
   }
@@ -136,6 +142,9 @@ export async function startHosts(count: number, sponsors: readonly string[] = []
     },
     async spend(origin, address, pieces) {
       await client.spendInto(origin, { conversation: address }, pieces)
+    },
+    pushesOf(folder) {
+      return hosts.flatMap((h) => h.store.pushesOf(folder))
     },
     empty(folder, at = hosts.map((h) => h.origin)) {
       for (const host of hosts.filter((h) => at.includes(h.origin))) host.store.take({ folder }, host.store.balance({ folder }))

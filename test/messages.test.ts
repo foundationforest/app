@@ -1,6 +1,8 @@
 // The connector's message tools (connector/messages.ts), against the host and the verifier on
 // loopback: a person connects an AI app to a market profile, and other people's profiles write to
-// it, as their app writes (inside/conversations.ts). Bea holds a face check: her market profile
+// it, as their app writes (inside/conversations.ts). The host pings the notify service on loopback
+// (test/notify.ts), so a person with morning emails on gets one only for what the AI app did not read.
+// Bea holds a face check: her market profile
 // keeps a verification proof under the verifier's face key, made once here. Cal holds none. The AI
 // app checks what came in, reads, and answers, paid from the profile's own credits.
 //
@@ -41,10 +43,12 @@ import {
   keepSignatures,
   makeVerificationProofs,
   readConversation,
+  readEmails,
   readVerifier,
   removeKnock,
   startConversation,
   startFolder,
+  turnOnEmails,
   writeMessage,
   writeStarted,
   writerAt,
@@ -52,6 +56,7 @@ import {
 import { type Shelf, buyPieces } from '../inside/stock.ts'
 import { aiApp, mcpClient, signIn, startConnector, stopAll } from './connecting.ts'
 import { type Hosts, startHosts } from './host.ts'
+import { type NotifyRun, ZONE, startNotify } from './notify.ts'
 import { VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from './verifier.ts'
 import { type Proxy, startProxy } from './proxy.ts'
 import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
@@ -66,6 +71,7 @@ const DRAIN = 'x'.repeat(2_000)
 const LONG = 'y'.repeat(2_500)
 
 let hosts: Hosts
+let notify: NotifyRun
 /** The host's origin: the proxy's. */
 let host: string
 let verifier: Verifier
@@ -102,7 +108,8 @@ before(async () => {
   tamper = proxy.tamper
   const origin = proxy.origin
   const secret = await verifierSecret()
-  hosts = await startHosts(1, [secret.sponsor], [origin])
+  notify = await startNotify()
+  hosts = await startHosts(1, [secret.sponsor], [origin], undefined, notify.pushes)
   proxy.to(hosts.urls[0]!)
   host = origin
   verifier = await startVerifier(secret, host)
@@ -137,13 +144,18 @@ after(async () => {
   files.closeAllConnections()
   await new Promise((done) => files.close(done))
   await proxy.stop()
+  await notify.stop()
 })
 afterEach(checkEverySent)
 afterEach(stopAll)
 afterEach(() => void (tamper.now = null))
 
-/** A person who connects an AI app to their profiles `labels`, each with `credits` at the host, their Profiles folder there too: what the AI app calls with. */
-async function person(labels = ['market/ana'], credits = 10) {
+/**
+ * A person who connects an AI app to their profiles `labels`, each with `credits` at the host, their
+ * Profiles folder there too: what the AI app calls with. With `email`, morning emails on to it, its
+ * link pressed, before they connect.
+ */
+async function person(labels = ['market/ana'], credits = 10, email?: string) {
   const seed = newSeed()
   const profiles = await newMain('', seed)
   await hosts.gift(folderIdOf(profiles.publicKey), 10, [host])
@@ -156,6 +168,10 @@ async function person(labels = ['market/ana'], credits = 10) {
     folders.push({ label, hosts: [host] })
   }
   await writeStarted(seed, folders, [host], reachOf().reach)
+  if (email) {
+    await turnOnEmails(seed, { service: notify.url, email, zone: ZONE, lang: 'en', folders }, [host], reachOf().reach)
+    assert.equal(await notify.press(email), 200)
+  }
   const c = await startConnector(undefined, { verifierUrl: verifier.address, verifierName: VERIFIER_NAME })
   const { token, connection } = await signIn(c, await aiApp('Stand-in'), seed, folders, [host])
   const folderOf = async (label: string) => folderIdOf((await mainKey(seed, label)).publicKey)
@@ -394,6 +410,26 @@ test('send_message arrives, and the other side reads it; the AI app’s own mess
   assert.deepEqual((await p.ok<Checked>('check_messages')).news, [], 'its own message raised its flag: nothing unread')
   const read = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: news!.conversation })
   assert.deepEqual(read.messages.map((m) => [m.from, m.text]), [['the other', 'Is the flat free?'], ['this profile', 'Yes, from Monday.']])
+})
+
+test('with morning emails on, what the AI app only lists stays news for the morning; what it reads through read_conversation is cleared, and no email comes', async () => {
+  const email = 'ana-reads-with-ai@example.com'
+  const p = await person(['market/ana'], 10, email)
+  const ana = await p.folderOf('market/ana')
+  const address = (await readEmails(p.seed, [host])).emails!.addresses[0]!.address
+  const conversation = await started(bea, ana, 'Is the flat free?')
+  await notify.pinged(address, 1)
+  const [news] = (await p.ok<Checked>('check_messages')).news
+  assert.ok(news, 'listed')
+  await notify.morning()
+  assert.equal(notify.news(email).length, 1, 'listed, not read: the morning email comes')
+
+  await writeMessage(bea, conversation, { text: 'Hello?' }, {}, reachOf().reach)
+  await notify.pinged(address, 2)
+  const read = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: news!.conversation })
+  assert.deepEqual(read.messages.map((m) => m.text), ['Is the flat free?', 'Hello?'])
+  await notify.morning()
+  assert.equal(notify.news(email).length, 1, 'read by the AI app: no second email')
 })
 
 test('a write whose answer was lost: the message may have been sent, and the AI is told to read before sending again', async () => {
