@@ -45,5 +45,6 @@ RUN node --disable-warning=ExperimentalWarning --input-type=module -e "await imp
   && mkdir -m 0700 /data && chown node:node /data
 ENV DATA_DIR=/data BIND=0.0.0.0 PORT=8080
 EXPOSE 8080
-VOLUME /data
+# No VOLUME line: Railway refuses a Dockerfile that has one. Whoever runs the image mounts a volume
+# at /data (`docker run -v`, or the platform's own volume), or every deploy ends every connection.
 CMD ["sh", "connector/start.sh"]
