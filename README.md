@@ -328,7 +328,8 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   | Open a face check | `openFaceCheck`: the page to go to | `{ sessionId, salt }` |
   | Finish it | `finishFaceCheck`: the face signature, with its facts list, and the gift | what it gave back, locked, on the device, the moment it arrives |
   | Pay for an ID check | `payIdCheck`: Stripe's own page, which sends the person back to the `returnUrl` given | `{ payment, salt }`, before the page opens: the payment comes back nowhere else |
-  | Open it | `openIdCheck`: the way, the document's country and, when the person picks one, its type; it gives back the check's page and the tries the payment has left after it, a whole number from zero up, else `bad_answer` | `{ payment, salt, sessionId }` |
+  | Pay for it in a frame | `payIdCheckInFrame`: the address of the verifier's payment page, `GET /id/pay` with Stripe's client secret after `#`, to frame in the app's page | `{ payment, salt }`, before the frame opens |
+  | Open it | `openIdCheck`: the way and the document's country, never its type, which the check's page asks; it gives back the check's page and the tries the payment has left after it, a whole number from zero up, else `bad_answer` | `{ payment, salt, sessionId }` |
   | Finish it | `finishIdCheck`: each signature, with its list, or null, and the gift | what it gave back, locked, on the device, the moment it arrives |
   | Cancel it | `cancelIdCheck`, until its price is taken | nothing |
 
@@ -353,8 +354,8 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
 - **Every refusal keeps its code,** so a screen can say what happened, never showing the code. Every
   code the app knows is in one list, `CHECK_CODES` (`inside/check-codes.ts`): the verifier's own,
   from its list (`verifier/src/codes.ts` in services, which `./standard.sh` copies to
-  `verifier/codes.ts`, not committed), `under_18` and `face_young`, which the verifier adds for a
-  person's age and the one at `SERVICES` does not answer yet, and the inside's `bad_answer`. A code
+  `verifier/codes.ts`, not committed), `under_18` and `face_young` among them, and the inside's
+  `bad_answer`. A code
   not in the list still comes through, as itself, marked unknown. The verifier's refusal is
   `VerifierSaid`, with its status and its code (the verifier's Its API), and `unknown` for a code
   not in the list: `not_approved` means ask again once the person is done, `expired` means open a
@@ -429,14 +430,52 @@ the site's root; the verifier takes a page on any origin it lists for apps (its 
   for next time.
 - **The steps that send the person away** answer the page to go to: `beginFaceCheck` (where the
   verifier holds a face signature already, it is kept, and the state answers instead),
-  `payForIdCheck`, kept before Stripe's page opens, and `beginIdCheck`, on the choice the payment was
-  made on or a new one. A check already open answers its own page, opening none. `dropIdCheck`
-  cancels the payment and forgets it; `dropFaceCheck` forgets a face check under way or its refusal.
+  `payForIdCheck`, kept before Stripe's page opens, `payInFrame`, kept before its frame opens, and
+  `beginIdCheck`, on the choice the payment was made on or a new one: a way and a country, never the
+  document's type. A check's page comes with whether it can be framed (`frame`). A check already
+  open answers its own page, opening none. `dropIdCheck` cancels the payment and forgets it;
+  `dropFaceCheck` forgets a face check under way or its refusal.
 - **A refusal is the state:** one at a finish, or at opening an ID check, is kept as that check's
   refusal, its code passed through, with the tries the payment has left: none after one that ends it
-  (`known_person`, `known_document`, `known_face`, `payment_used`, `not_paid`, `check_ended`), else
+  (`known_person`, `known_document`, `known_face`, `under_18`, `payment_used`, `not_paid`,
+  `check_ended`), else
   as the verifier last said. A server failing, an answer that is not the verifier's, and a face
   check that would not open are thrown.
+
+**In a frame, with the return address as the door** (`inside/check-frames.ts`). The payment page
+and a check's page can open in a frame of the app's page, so the person never leaves it. A frame
+ends by its own page's message, from that page's origin and from that frame alone; a message from
+anywhere else is never read. Where a frame cannot carry on, the person goes by the door: the same
+page opened on its own, which sends them back by the return address, as with no frame.
+
+- **Paying in a frame:** `payInFrame` keeps the payment and answers the address of the verifier's
+  payment page (its README, The payment): Stripe's form on the verifier's own page, which the
+  verifier lets only its apps frame, and which says `payment_done` to the app once the person has
+  paid. `watchPayment` resolves `done` on that message from the verifier's origin and that frame;
+  then `beginIdCheck` opens the check. The frame needs `PAY_FRAME_ALLOW`, `payment`, for Apple Pay
+  and Google Pay.
+- **A check in a frame:** a step's page with `frame: true`, framed with `CHECK_FRAME_ALLOW`, `camera;
+  microphone; fullscreen; autoplay; encrypted-media`, as Didit's own example frames it.
+  `watchCheck` resolves `done` on Didit's `didit:completed`, whatever status it gives, and `left` on
+  `didit:cancelled` or `didit:close_request`, from the page's origin and that frame. At `done`,
+  `continueChecks` finishes the check, as on a return. Didit's own last screen says the person is
+  verified before the verifier has judged, so the app never waits on it and never says it: the
+  check's state does. At `left`, the check stays under way and its page opens again.
+- **Every page frames but one:** the strong way in a country of identity apps (Smart-ID, BankID,
+  MitID and the like) leaves for the person's app, so its page comes with `frame: false` and opens
+  on its own. `governmentStep` says, for a country, whether the strong way there is a register (its
+  id) or identity apps (their ids), or null where the verifier lists none, so the screens can show a
+  switch for it; their plain names are the screens' words.
+- **The door** (`door`): a frame that says nothing within `ANSWERS_WITHIN_MS`, 20 seconds; for the
+  payment page, which says nothing before the person has paid, that is a frame with no frame
+  inside it by then, Stripe's form; and for a check's page, a camera the app's origin is refused,
+  now or while it runs, as the browser keeps a refusal made inside its frame. At the door, a
+  check's page is opened on its own; a framed payment is dropped (`dropIdCheck`, which releases its
+  hold if the person paid after all) and paid again on Stripe's page (`payForIdCheck`). A watch
+  takes a signal too, which ends it as `left`, for the screens' own way out.
+- **What the app's page lets in:** only frames from the verifier and from `https://verify.didit.me`
+  (`frame-src` in `vercel.json`); no outside script enters it. Stripe's script runs in the
+  verifier's page, inside its frame.
 
 **How the app gets the host's client.** The gift's side at the host, and paying in conversations, is
 the host's own client, `host/client/client.ts` in services, unchanged, at the commit in `SERVICES`:
@@ -1432,6 +1471,16 @@ for up to a year, as long as it chooses to (The proofs page).
   when a check opens.
 - **The screens and the test page keep their checks apart:** a check begun on one is not finished
   on the other.
+- **The payment page's frame is known to work only by the frame inside it:** the verifier's page
+  says nothing before the person has paid, so a page whose Stripe form has not loaded within 20
+  seconds goes by the door, and its payment is dropped for one on Stripe's own page. A word from the
+  page once Stripe's form shows would say it plainly.
+- **Firefox does not tell a page its camera is refused in a frame:** there the frame stays, showing
+  Didit's own help for the camera, and the screens' own way to the door is the way out.
+- **A check's frame lets in Didit's page at `verify.didit.me` alone:** a Didit page served from a
+  domain of our own would be refused until `frame-src` names it, and the frame would go by the door.
+- **A check's frame allows no location:** Didit's docs list `geolocation` among what its frame may
+  use, and a Didit check with a location step would show there that location is off.
 - **A finished check lives on the device alone until it is kept:** a page closed the moment its
   answer arrives, and not opened again within the hour, loses the facts list and the gift.
 - **A finished check is locked to the seed, not to the page** (What a device keeps):
@@ -1565,6 +1614,10 @@ its time, and where it stopped when it failed:
    serves for a face check, what the check does and what deleting a face means, and the line the
    person ticks, "I am 18 or older and I agree".
 2. Once that line is ticked, open a face check, with this page to come back to, and go to its page.
+   Or, 2b, take it here, in a frame below the button (The checks, In a frame): once its page says
+   the person is through, the frame closes and the line says to finish the check; where the frame
+   does not answer within 20 seconds, or the camera is refused in it, the page goes to the check's
+   page, as 2 does.
 3. Back on the page, with anything the check's page adds to the address, finish the check.
 4. Redeem the gift at https://host.forest.foundation.
 5. Start the Profiles folder there.
@@ -1602,11 +1655,16 @@ Stripe (`test-page/id-check.ts`). One button for each step, as the first run has
    lists the country, with its government step. The document's type is not asked: the check's page
    asks it.
 2. Once both lines are ticked and a country picked, pay on Stripe's own page, which sends the person
-   back here.
+   back here. Or, 2b, pay here, in a frame below the button: the verifier's payment page, with
+   Stripe's form in it. Once it says the person has paid, the frame closes and the line says to open
+   the check; where it does not answer, this payment is cancelled and a new one made on Stripe's
+   page, as 2 does.
 3. Open the check, on the way and country picked, and go to its page. They can change before each
    check opens: the verifier takes them with each check, not with the payment. While a check is
    open, 3 is refused, as opening another would delete it at the verifier's provider, passed or
-   not, and use a try; Back to the check's page goes to it again.
+   not, and use a try; Back to the check's page goes to it again. Or, 3b, take it here, in a frame,
+   as the first run's 2b does; the strong way in a country of identity apps opens its page on its
+   own, as 3 does, and says why.
 4. Back on the page, finish the check. Its answer lost and asked for again over an hour later is
    `session_used`: the page then keeps the signatures the verifier holds for the person, and says
    their facts lists and the gift are gone. A check asked for after its time is over is
@@ -1724,7 +1782,7 @@ Their deploy settings are in `vercel.json`: the build; rewrites that serve the t
 the connect page at `/test/connect`, the proofs page at `/test/proofs`, and the root at every other
 path without a dot, so old links land on its one line; and headers. Among them: a strict
 Content-Security-Policy that lets the pages reach only their own address, those hosts, the verifier
-and the connectors listed, compile WebAssembly (`'wasm-unsafe-eval'`, for the proofs, and for the
+and the connectors listed, frame only the verifier's pages and Didit's (`frame-src`), compile WebAssembly (`'wasm-unsafe-eval'`, for the proofs, and for the
 verifiers package, which compiles it as it loads) but run no `eval`, and start their own workers and
 workers from `blob:` URLs, which snarkjs starts as its threads; a Cross-Origin-Opener-Policy of
 `same-origin`, so no other site's window keeps a handle on them; and a year's cache for the proofs'
@@ -1813,7 +1871,8 @@ runs with no worker. The pages themselves register none.
 Get verified with its face and ID checks, the first profiles, Connect your AI, Home, a profile with
 its listings and posting, Messages, You (the checks, the passkeys with their backups and the 24
 words, and morning emails), and the screen an AI app's sign-in lands on. It calls the inside through
-`inside/index.ts`. The checks are the inside's state and continue (The checks); every check and
+`inside/index.ts`. The checks are the inside's state and continue (The checks); they open no frame
+here yet, which would change their look: the test page shows both ways. Every check and
 payment sends the person back to the root, where a check under way takes them to its own screen,
 once a page load, and the passkey that answers there carries it on. What the device remembers
 between visits, none of it secret, is the passkey in use, the checks done and where each stands,
@@ -1846,7 +1905,9 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # handshakes, against the host on loopback, with its pieces, credits
                                # there, its packs paid at its Stripe stand-in, the checks against
                                # the verifier, with its own stand-ins, beside it, their state and
-                               # continue across a reload and each refusal's code, a profile's
+                               # continue across a reload and each refusal's code, their frames'
+                               # messages from the verifier's and Didit's origins alone and the
+                               # door where a frame cannot carry on, a profile's
                                # verification proofs made, kept and checked there, proofs for one
                                # reader made, sent in a message and checked by that reader, a
                                # market profile's listings posted, funded, read and removed
@@ -1874,9 +1935,11 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
                                # (needs openssl), morning emails turned on and off in the
-                               # app's screens, against notify and the host there, and a face
+                               # app's screens, against notify and the host there, a face
                                # check and an ID check through the app's screens, each back at
-                               # the root
+                               # the root, and both checks and the payment in frames on the test
+                               # page, with stand-ins for Didit's page and Stripe's script, and a
+                               # frame the CSP refuses going by the door
 npm run connector              # the connector, with DATA_DIR and PUBLIC_URL, and VERIFIER_URL
                                # and INDEX_URL where not ours (connector/README.md)
 ```
