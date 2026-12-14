@@ -619,12 +619,12 @@ a line of text.
   text is the other member of this conversation of two; it is for this profile's folder; and its
   signature checks with keys' `checkMain` under that folder id. Nothing else: not whose message
   carries it, not where it sits in the conversation, and nothing its giver did since. The main key
-  never ends, so no key ended, no new start and no folder deleted undoes it. Its date is the giver's
+  never ends, so no access key ended, no new start and no folder deleted undoes it. Its date is the giver's
   word, and nothing checks it, as an index does not. A message gives it as `handshake`:
   `{ holds: true, handshake, time }`, its bytes as sent, or `{ holds: false, why }`. One this profile
-  gave reads as `{ holds: false, why: "this profile gave it" }`. This takes more than the format's
-  Messages section asks an app to, one in a message that counts, given by its writer: the app takes
-  a handshake as an index will, as one that checks with nothing but itself.
+  gave reads as `{ holds: false, why: "this profile gave it" }`. The format's Messages section asks
+  an app to take one only in a message that counts, given by its writer; this app takes more, as an
+  index will, since a handshake checks with nothing but itself.
 - **In a message that is not shown:** a message whose writer's signature cannot be checked now, as
   its writer's folder is deleted or could not be read now, or that does not count for any other
   reason, stays out of the conversation's messages, and its handshake is still checked by itself.
@@ -691,7 +691,7 @@ Its limits:
   conversation, as nothing keeps it in a folder, so it is gone only if the conversation's host is.
 - **A handshake for a profile id does not hold here:** the format takes one for a profile id the
   reader's folder shows by a verification proof, and the app reads only one for the folder, which is
-  all `giveHandshake` gives; the rest reads as `{ holds: false }` with why.
+  all `giveHandshake` gives; one for a profile id reads as not holding, saying why.
 - **A conversation whose start does not count is not read, a handshake in it neither:** where the
   giver started it and then deleted the folder, or ended every key as of before the start, nothing
   in it counts for a reader with no entry kept, as `readConversations` reads, and a review or a
