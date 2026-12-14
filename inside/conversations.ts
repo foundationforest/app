@@ -405,11 +405,12 @@ export async function finishStart(me: Speaker, start: { key: Uint8Array; host: s
 
 /**
  * A message written into a conversation this profile is in: a body of the format's fields, the main
- * way `{ text }`, refused as BodyRefused before anything is read, sent or paid unless it fits. Then every
- * member's flag rises at every host its profile entry named when last read, this profile's own
- * too, so each member's devices hear of it. While the conversation's balance cannot pay for it, one
- * of the pieces given at its host goes into that balance and the message is sent again; with none
- * left, NeedsPieces.
+ * way `{ text }`, refused as BodyRefused before anything is read, sent or paid unless it fits. Then
+ * every other member's flag rises at every host its profile entry named when last read. This
+ * profile's own does not, though the standard raises it (flagMembers): a host pings a folder on any
+ * flag, and the person's own message is no news to them, nor worth a morning email. While the
+ * conversation's balance cannot pay for it, one of the pieces given at its host goes into that
+ * balance and the message is sent again; with none left, NeedsPieces.
  */
 export async function writeMessage(me: Speaker, conversation: Conversation, body: MessageBody, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
   const said = bodyToSend(body)
@@ -418,8 +419,8 @@ export async function writeMessage(me: Speaker, conversation: Conversation, body
     if (!listedWith(conversation.profiles.get(me.folder), me.id, 'write-conversations')) throw new NoRight('write-conversations')
     const item = await messageItem(me, conversation.key, said, timeFor(me, reach))
     const number = await addPaying(conversation, [item], pieces, 0, reach)
-    const profiles = [...conversation.profiles.values()].filter((p): p is Entry => p !== null && !isDelete(p))
-    const flags = (await flagMembers(conversation.key, profiles, how(reach))).flatMap((m) => m.outcomes.map((o) => knockedOf(m.folder, o)))
+    const others = [...conversation.profiles.values()].filter((p): p is Entry => p !== null && !isDelete(p) && p.fields.folder !== me.folder)
+    const flags = (await flagMembers(conversation.key, others, how(reach))).flatMap((m) => m.outcomes.map((o) => knockedOf(m.folder, o)))
     return { number, flags }
   })
 }
