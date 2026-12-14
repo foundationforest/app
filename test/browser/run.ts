@@ -124,6 +124,11 @@
 //    made again, nothing, with no worker started; read by its folder id in another browser, with no
 //    passkey, and checked by the verifier's face key, a key the page trusts. With the mark found set,
 //    another profile's proof made on one thread, and the mark stays.
+// 25b. The fallback, from the harness, with no passkey: a run on several threads whose first proof
+//    does not come in its time, in the inside's own worker, ended, and the proof made again on one
+//    thread in the same call, the mark set; it checks. In Chromium, where a run on several threads
+//    makes its proof, its time is 1 ms, so the cut is real; then, with the inside's own time, the
+//    run on several threads makes it there. In WebKit, the inside's own time from the start.
 // 26. People, two people each on a device of their own: each through the first run, the stock
 //    bought, People started from it; one asks the other by their People folder id, with words and no
 //    name, as a face signature holds none, no proof made, and a write then writes nothing; the other
@@ -146,7 +151,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
-import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { type Server, createServer, request as httpRequest } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
@@ -166,7 +171,10 @@ import { type Connector, createConnector } from '../../connector/server.ts'
 import { keysOf, signRequest } from '../../connector/tokens.ts'
 import * as client from '../../host/client.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
+import { withProver } from '../../inside/proving.ts'
 import {
+  FIRST_PROOF,
+  type SetupUrls,
   type VerifierSignature,
   connectionPath,
   deleteFace,
@@ -187,7 +195,7 @@ import { CONNECTORS } from '../../test-page/connectors.ts'
 import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { type Stripe, startHosts, startStripe } from '../host.ts'
 import { ID_CHECK_FOR_MS, type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
-import type { Credits, Person, Shared } from './harness.ts'
+import type { Credits, Person, Proving, Shared } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -328,7 +336,7 @@ function launch(rules: string[], args: string[] = []): Promise<Browser> {
 
 before(async () => {
   await build({ configFile: join(root, 'vite.config.ts'), logLevel: 'warn', build: { outDir: join(out, 'page'), emptyOutDir: true } })
-  await build({ configFile: false, root: here, base: './', logLevel: 'warn', build: { outDir: join(out, 'harness'), emptyOutDir: true, target: 'es2022', rollupOptions: { input: join(here, 'harness.html') } } })
+  await build({ configFile: false, root: here, base: './', logLevel: 'warn', build: { outDir: join(out, 'harness'), emptyOutDir: true, target: 'es2022', rollupOptions: { input: join(here, 'harness.html') } }, worker: { format: 'es' } })
   server = await serve()
   port = (server.address() as AddressInfo).port
   // No proxy, and no name resolved but the page's own, so the browser reaches nothing off this
@@ -1875,6 +1883,51 @@ test('anywhere but the app’s own page the ID check is not paid for: the verifi
   } finally {
     await d.context.close()
     await s.stop()
+  }
+})
+
+/** The verification setup's two files, where the page's build put them, named by their contents. */
+function verificationSetup(): SetupUrls {
+  const files = readdirSync(join(out, 'page', 'setups'))
+  const named = (ext: string) => `/setups/${files.find((f) => f.startsWith('verification-') && f.endsWith(ext))!}`
+  return { wasm: named('.wasm'), zkey: named('.zkey') }
+}
+
+test('a run on several threads whose first proof does not come in its time is ended in the inside’s own worker, and its proof made again on one thread in the same call, the mark set; with no passkey, so WebKit shows it too', async () => {
+  const { page, context } = await newDevice()
+  try {
+    await page.goto(at('localhost', '/harness/harness.html'))
+    await page.waitForFunction(() => document.title === 'ready')
+    const threads = Math.min(4, await page.evaluate(() => navigator.hardwareConcurrency))
+    assert.ok(threads >= 2, `several threads need two cores, and this machine has ${threads}`)
+    const workers: string[] = []
+    page.on('worker', (worker) => void workers.push(worker.url()))
+    const prove = (limit?: number) =>
+      page.evaluate(([setup, threads, limit]) => (globalThis as unknown as { proving: Proving }).proving.verification(setup, threads, limit), [verificationSetup(), threads, limit] as const)
+    // Checked in Node by the inside's own prover, which ends snarkjs's threads after, so the process can end.
+    const checks = async (made: Awaited<ReturnType<typeof prove>>) => assert.ok(await withProver(null, 1, (checker) => checker.check(made.entry, made.folder, made.label)), 'it checks')
+    const proverWorkers = () => workers.filter((u) => /\/assets\/prover-worker-[\w-]+\.js$/.test(new URL(u).pathname)).length
+
+    // Cut: in Chromium no proof comes in 200 ms, time for the worker to start and no more; in WebKit,
+    // none comes on several threads in the inside's own time.
+    const cut = await prove(ENGINE === 'webkit' ? undefined : 200)
+    assert.equal(cut.threads, 1, 'made again on one thread')
+    assert.deepEqual(cut.sets, [true, true], 'set while it ran, set again when cut, never cleared')
+    assert.equal(proverWorkers(), 2, `a worker on ${threads} threads, ended, then one on one: ${workers.join('\n')}`)
+    if (ENGINE === 'webkit') assert.ok(cut.ms >= FIRST_PROOF, `the caller waited the inside's own time, ${Math.round(cut.ms)} ms`)
+    await checks(cut)
+
+    // In time: where a run on several threads makes its proof, the inside's own time does not cut it.
+    if (ENGINE === 'chromium') {
+      workers.length = 0
+      const inTime = await prove()
+      assert.equal(inTime.threads, threads, `made on ${threads} threads, in ${Math.round(inTime.ms)} ms`)
+      assert.deepEqual(inTime.sets, [true, false])
+      assert.equal(workers.filter((u) => u.startsWith('blob:')).length, threads, 'snarkjs’s threads, started from the inside’s worker')
+      await checks(inTime)
+    }
+  } finally {
+    await context.close()
   }
 })
 
