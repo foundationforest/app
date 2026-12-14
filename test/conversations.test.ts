@@ -122,7 +122,11 @@ test('two profiles talk both ways: a start with a first message, both knocked at
 
   const reply = await writeMessage(tutor.me, atTutor, { text: 'Yes, see you then.' }, {}, reach)
   assert.equal(reply.number, 3)
-  assert.ok(reply.flags.length === 3 && reply.flags.every((f) => f.ok), 'every member flagged at every host it names')
+  assert.deepEqual(
+    reply.flags.map((f) => `${f.folder === student.me.folder ? 'student' : 'tutor'} ${f.host} ${f.ok}`),
+    [`student ${h1} true`],
+    'the other member flagged at every host it names; the writer, whose own message is no news, at none',
+  )
 
   const studentRead = await readConversations(student.me, {}, reach)
   const atStudent = studentRead.conversations[0]!
@@ -211,7 +215,7 @@ test('a removed knock stays removed: its conversation no longer shows, and no kn
   assert.ok(!(await news(tutor.me, {}, reach)).knocks.includes(c!.knock))
 })
 
-test('news and cursors across two devices of one person: each keeps its own cursor, and each hears of what the other wrote', async () => {
+test('news and cursors across two devices of one person: each keeps its own cursor; the other member’s message is news to both, the person’s own to neither, and a read shows it', async () => {
   const { reach } = reachOf()
   const student = await profile('tutoring/student', [h1])
   const tutor = await profile('tutoring/tutor', [h1, h2])
@@ -229,7 +233,8 @@ test('news and cursors across two devices of one person: each keeps its own curs
   phone = await news(tutor.me, phone.cursor, reach)
   assert.deepEqual(phone.knocks, [id])
 
-  // The phone answers. The laptop, its cursor from before both messages, hears of the conversation once.
+  // The phone answers. The laptop, its cursor from before both messages, hears of the conversation
+  // once, for the student's message; reading it, it finds the phone's answer too.
   const [atPhone] = (await readConversations(tutor.me, {}, reach)).conversations
   await writeMessage(tutor.me, atPhone!, { text: 'Friday works.' }, {}, reach)
   laptop = await news(tutor.me, laptop.cursor, reach)
@@ -238,9 +243,7 @@ test('news and cursors across two devices of one person: each keeps its own curs
   assert.deepEqual(texts(atLaptop), ['Thursday at 5?', 'Or Friday?', 'Friday works.'])
   assert.deepEqual((await news(tutor.me, laptop.cursor, reach)).knocks, [])
 
-  // The phone's own message raised the tutor's flag too.
-  phone = await news(tutor.me, phone.cursor, reach)
-  assert.deepEqual(phone.knocks, [id])
+  // The phone's own message raised no flag of the tutor's: a person's own message is no news to them.
   assert.deepEqual((await news(tutor.me, phone.cursor, reach)).knocks, [])
 })
 

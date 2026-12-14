@@ -33,9 +33,15 @@ const speaker = async (seed: Uint8Array, label: string): Promise<Speaker> => ({ 
 type Read = { me: Speaker; conversations: Opened[]; names: Map<string, string> }
 const read = new Map<string, Read>()
 
-/** A profile's conversations read, with the name to show for each other member. */
+/** When a conversation's last message was written, for the list's order. */
+const lastAt = (c: Opened) => c.messages.at(-1)?.time ?? 0
+
+/**
+ * A profile's conversations read, with the name to show for each other member. The latest message
+ * last: the hosts' order follows flags, and the person's own message raises none of theirs.
+ */
 async function readAll(me: Speaker): Promise<Read> {
-  const { conversations } = await readConversations(me)
+  const conversations = (await readConversations(me)).conversations.sort((a, b) => lastAt(a) - lastAt(b))
   const names = new Map(await Promise.all(conversations.map(async (c) => [c.knock, await nameIn(c, me.folder)] as const)))
   return { me, conversations, names }
 }

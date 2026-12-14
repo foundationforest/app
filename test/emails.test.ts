@@ -20,6 +20,7 @@ import {
   emailsClosed,
   emailsState,
   givePushAddresses,
+  news,
   readConversations,
   readEmails,
   seenBy,
@@ -27,6 +28,7 @@ import {
   startFolder,
   turnOffEmails,
   turnOnEmails,
+  writeMessage,
   writeStarted,
   writerAt,
 } from '../inside/index.ts'
@@ -153,6 +155,38 @@ test('the same, read in the app before the morning: its news cleared, and no ema
   await seenBy((await readEmails(p.seed, [host])).emails, 'market/ana', reachOf().reach)
   await notify.morning()
   assert.equal(notify.news(p.email).length, 0)
+})
+
+test('a profile writes a message and reads nothing after: the morning round sends it no email, and the other member still gets theirs', async () => {
+  const { reach } = reachOf()
+  const ana = await person(['market/ana'])
+  const cal = await person(['market/cal'])
+  const anaAddress = (await ana.turnOn()).get('market/ana')!
+  const calAddress = (await cal.turnOn()).get('market/cal')!
+  const anaMe = await ana.me('market/ana')
+  const calMe = await cal.me('market/cal')
+  await startConversation(calMe, { folder: anaMe.folder, hosts: [host] }, { text: 'Is the flat free?' }, { [host]: await hosts.pieces(host, 4) }, reach)
+  await notify.pinged(anaAddress, 1)
+  await notify.pinged(calAddress, 1)
+  await notify.morning()
+  const anaBefore = notify.news(ana.email).length
+  const calBefore = notify.news(cal.email).length
+  assert.equal(anaBefore, 1, 'the knock was news to Ana')
+
+  const { cursor } = await news(anaMe, {}, reach)
+  const [c] = (await readConversations(anaMe, {}, reach)).conversations
+  const written = await writeMessage(anaMe, c!, { text: 'Yes, from Monday.' }, {}, reach)
+  assert.deepEqual(
+    written.flags.map((f) => [f.folder, f.ok]),
+    [[calMe.folder, true]],
+    'the other member flagged, not the writer',
+  )
+  assert.deepEqual((await news(anaMe, cursor, reach)).knocks, [], 'nothing new in her own folder, so nothing for her host to ping')
+  await notify.pinged(calAddress, 2)
+  await notify.morning()
+  assert.equal(notify.news(ana.email).length, anaBefore, 'her own message: no email')
+  assert.equal(notify.news(cal.email).length, calBefore + 1, 'the other member gets theirs')
+  assert.equal(notify.pingsTo(anaAddress).length, 1, 'her folder pinged once, for the knock')
 })
 
 test('a second device with the same seed finds emails on, from the Profiles folder alone, and cannot turn them on twice', async () => {

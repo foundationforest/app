@@ -332,7 +332,8 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   | Open a face check | `openFaceCheck`: the page to go to | `{ sessionId, salt }` |
   | Finish it | `finishFaceCheck`: the face signature, with its facts list, and the gift | what it gave back, locked, on the device, the moment it arrives |
   | Pay for an ID check | `payIdCheck`: Stripe's own page, which sends the person back to the `returnUrl` given | `{ payment, salt }`, before the page opens: the payment comes back nowhere else |
-  | Open it | `openIdCheck`: the way, the document's country and, when the person picks one, its type; it gives back the check's page and the tries the payment has left after it, a whole number from zero up, else `bad_answer` | `{ payment, salt, sessionId }` |
+  | Pay for it in a frame | `payIdCheckInFrame`: the address of the verifier's payment page, `GET /id/pay` with Stripe's client secret after `#`, to frame in the app's page | `{ payment, salt }`, before the frame opens |
+  | Open it | `openIdCheck`: the way and the document's country, never its type, which the check's page asks; it gives back the check's page and the tries the payment has left after it, a whole number from zero up, else `bad_answer` | `{ payment, salt, sessionId }` |
   | Finish it | `finishIdCheck`: each signature, with its list, or null, and the gift | what it gave back, locked, on the device, the moment it arrives |
   | Cancel it | `cancelIdCheck`, until its price is taken | nothing |
 
@@ -357,8 +358,8 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
 - **Every refusal keeps its code,** so a screen can say what happened, never showing the code. Every
   code the app knows is in one list, `CHECK_CODES` (`inside/check-codes.ts`): the verifier's own,
   from its list (`verifier/src/codes.ts` in services, which `./standard.sh` copies to
-  `verifier/codes.ts`, not committed), `under_18` and `face_young`, which the verifier adds for a
-  person's age and the one at `SERVICES` does not answer yet, and the inside's `bad_answer`. A code
+  `verifier/codes.ts`, not committed), `under_18` and `face_young` among them, and the inside's
+  `bad_answer`. A code
   not in the list still comes through, as itself, marked unknown. The verifier's refusal is
   `VerifierSaid`, with its status and its code (the verifier's Its API), and `unknown` for a code
   not in the list: `not_approved` means ask again once the person is done, `expired` means open a
@@ -433,14 +434,52 @@ the site's root; the verifier takes a page on any origin it lists for apps (its 
   for next time.
 - **The steps that send the person away** answer the page to go to: `beginFaceCheck` (where the
   verifier holds a face signature already, it is kept, and the state answers instead),
-  `payForIdCheck`, kept before Stripe's page opens, and `beginIdCheck`, on the choice the payment was
-  made on or a new one. A check already open answers its own page, opening none. `dropIdCheck`
-  cancels the payment and forgets it; `dropFaceCheck` forgets a face check under way or its refusal.
+  `payForIdCheck`, kept before Stripe's page opens, `payInFrame`, kept before its frame opens, and
+  `beginIdCheck`, on the choice the payment was made on or a new one: a way and a country, never the
+  document's type. A check's page comes with whether it can be framed (`frame`). A check already
+  open answers its own page, opening none. `dropIdCheck` cancels the payment and forgets it;
+  `dropFaceCheck` forgets a face check under way or its refusal.
 - **A refusal is the state:** one at a finish, or at opening an ID check, is kept as that check's
   refusal, its code passed through, with the tries the payment has left: none after one that ends it
-  (`known_person`, `known_document`, `known_face`, `payment_used`, `not_paid`, `check_ended`), else
+  (`known_person`, `known_document`, `known_face`, `under_18`, `payment_used`, `not_paid`,
+  `check_ended`), else
   as the verifier last said. A server failing, an answer that is not the verifier's, and a face
   check that would not open are thrown.
+
+**In a frame, with the return address as the door** (`inside/check-frames.ts`). The payment page
+and a check's page can open in a frame of the app's page, so the person never leaves it. A frame
+ends by its own page's message, from that page's origin and from that frame alone; a message from
+anywhere else is never read. Where a frame cannot carry on, the person goes by the door: the same
+page opened on its own, which sends them back by the return address, as with no frame.
+
+- **Paying in a frame:** `payInFrame` keeps the payment and answers the address of the verifier's
+  payment page (its README, The payment): Stripe's form on the verifier's own page, which the
+  verifier lets only its apps frame, and which says `payment_done` to the app once the person has
+  paid. `watchPayment` resolves `done` on that message from the verifier's origin and that frame;
+  then `beginIdCheck` opens the check. The frame needs `PAY_FRAME_ALLOW`, `payment`, for Apple Pay
+  and Google Pay.
+- **A check in a frame:** a step's page with `frame: true`, framed with `CHECK_FRAME_ALLOW`, `camera;
+  microphone; fullscreen; autoplay; encrypted-media`, as Didit's own example frames it.
+  `watchCheck` resolves `done` on Didit's `didit:completed`, whatever status it gives, and `left` on
+  `didit:cancelled` or `didit:close_request`, from the page's origin and that frame. At `done`,
+  `continueChecks` finishes the check, as on a return. Didit's own last screen says the person is
+  verified before the verifier has judged, so the app never waits on it and never says it: the
+  check's state does. At `left`, the check stays under way and its page opens again.
+- **Every page frames but one:** the strong way in a country of identity apps (Smart-ID, BankID,
+  MitID and the like) leaves for the person's app, so its page comes with `frame: false` and opens
+  on its own. `governmentStep` says, for a country, whether the strong way there is a register (its
+  id) or identity apps (their ids), or null where the verifier lists none, so the screens can show a
+  switch for it; their plain names are the screens' words.
+- **The door** (`door`): a frame that says nothing within `ANSWERS_WITHIN_MS`, 20 seconds; for the
+  payment page, which says nothing before the person has paid, that is a frame with no frame
+  inside it by then, Stripe's form; and for a check's page, a camera the app's origin is refused,
+  now or while it runs, as the browser keeps a refusal made inside its frame. At the door, a
+  check's page is opened on its own; a framed payment is dropped (`dropIdCheck`, which releases its
+  hold if the person paid after all) and paid again on Stripe's page (`payForIdCheck`). A watch
+  takes a signal too, which ends it as `left`, for the screens' own way out.
+- **What the app's page lets in:** only frames from the verifier and from `https://verify.didit.me`
+  (`frame-src` in `vercel.json`); no outside script enters it. Stripe's script runs in the
+  verifier's page, inside its frame.
 
 **How the app gets the host's client.** The gift's side at the host, and paying in conversations, is
 the host's own client, `host/client/client.ts` in services, unchanged, at the commit in `SERVICES`:
@@ -613,9 +652,10 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   cost by the host's rates, so a long first message is paid for in the same start; a piece goes in
   only when the host refuses an item for lack of credits. A knock its pieces could not pay for comes
   as `NeedsPieces`, so the caller adds pieces and runs it again.
-- **Write** (`writeMessage`), into a conversation the profile is in. Then every member's flag rises
-  at every host its profile entry named at the last read, the writer's own too, so the person's
-  other devices hear of it. Each item a key signs gets a later time than its last in this process:
+- **Write** (`writeMessage`), into a conversation the profile is in. Then every other member's flag
+  rises at every host its profile entry named at the last read. The writer's own does not, though
+  the standard raises it (`flagMembers`): a host pings a folder on any flag, so the person would get
+  a morning email for their own message, and their other devices see it when they read. Each item a key signs gets a later time than its last in this process:
   a message whose signed text already counts counts for nothing, so two with the same words must
   differ. A message whose answer was lost (`NotTaken`, not `known`) is remembered, signed as it was,
   in this process: the same body written again there by the same key sends that same item, which a
@@ -666,7 +706,8 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
 - **News** (`news`): which conversations have something new since the cursor the caller gives, by the
   profile's knock id for each, and the cursor for next time, one place a host. Each device keeps its
   own. It only lists, at the hosts given, and a host gives a knock whole once, then only its id and
-  flag time, 89 bytes, so asking often is cheap.
+  flag time, 89 bytes, so asking often is cheap. The person's own messages raise no flag of theirs
+  (Write), so they are not news: another device of theirs finds them when it reads.
 - **Removing a knock** (`removeKnock`) is how a person blocks: its id is closed at every host the
   profile entry names, for good, so the conversation stops showing and no knock or flag under that id
   is taken there again.
@@ -702,9 +743,10 @@ handshake signed the first time, so the same message, written and paid once (Wri
 - **Reading checks each one by itself,** as an index will
   ([What each index checks](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#what-each-index-checks)):
   it fits the format, so one signed by an access key, as before, does not hold; the folder in its
-  text is the other member of this conversation of two; it is for this profile's folder; and its
-  signature checks with keys' `checkMain` under that folder id. Nothing else: not whose message
-  carries it, not where it sits in the conversation, and nothing its giver did since. The main key
+  text, its giver, is not this profile; where the conversation's start opens and names two members,
+  its giver is the other one; it is for this profile's folder; and its signature checks with keys'
+  `checkMain` under that folder id. Nothing else: not whose message carries it, not where it sits in
+  the conversation, not whether its start counts, and nothing its giver did since. The main key
   never ends, so no access key ended, no new start and no folder deleted undoes it. Its date is the
   giver's word, and nothing checks it, as an index does not. A message gives it as `handshake`:
   `{ holds: true, handshake, time }`, its bytes as sent, or `{ holds: false, why }`. One this profile
@@ -716,6 +758,15 @@ handshake signed the first time, so the same message, written and paid once (Wri
   reason, stays out of the conversation's messages, and its handshake is still checked by itself.
   The conversation gives every handshake that holds, shown or not, by the number of its item, in
   the host's order (`handshakes`).
+- **Where the start no longer counts** (`readHandshakes`): a conversation the caller holds, by its
+  host and key, read whole at its host with no member's profile entry read, gives its members, as
+  the first item that opens as a start names them, and every handshake that holds in any item that
+  opens with its key. So a giver who started the conversation and then deleted the folder, or ended
+  every key as of before the start, still gave it, read by a device that kept nothing: the case the
+  main key was chosen for, someone who deals badly and then deletes the folder still reportable.
+  Nothing of such a conversation is shown: `readConversation` refuses it as counting for nothing,
+  and `readConversations` gives it as not opened. Reviews and reports read this way (Reviews and
+  reports).
 - **Not checked here:** whether the two profiles are in one market, which a review needs and a
   report does not (Reviews and reports).
 - **The one to use** (`newestHandshake`): the last that holds in the conversation's order, in a
@@ -782,10 +833,11 @@ Its limits:
 - **A handshake for a profile id does not hold here:** the format takes one for a profile id the
   reader's folder shows by a verification proof, and the app reads only one for the folder, which is
   all `giveHandshake` gives; one for a profile id reads as not holding, saying why.
-- **A conversation whose start does not count is not read, a handshake in it neither:** where the
-  giver started it and then deleted the folder, or ended every key as of before the start, nothing
-  in it counts for a reader with no entry kept, as `readConversations` reads, and a review or a
-  report. Read with the entries kept (`readConversation`), a deleted folder's start counts.
+- **A conversation whose start does not count is not shown:** where the giver started it and then
+  deleted the folder, or ended every key as of before the start, nothing in it is shown to a reader
+  with no entry kept, as `readConversations` reads; its handshakes are still read
+  (`readHandshakes`), and a review or a report takes them. Read with the entries kept
+  (`readConversation`), a deleted folder's start counts.
 - **A start, a write and a knock again send to every host the other member's entry names,** and a
   followed host is read: none is checked to lead to a public address, as the standard asks of a
   server, so the connector's reads all go through its guard (`connector/guard.ts`).
@@ -811,13 +863,19 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   no such payment. Any other answer keeps it, one not yet paid among them: a request that failed, a
   host or Stripe failing, or a wrong answer is given as it is, never as 0 credits. So each pack adds
   once, whatever closed between.
-- **The stock** (`refillStock`, `stockAt`): the pieces kept for each host, as the host's client's
-  `STOCK` says. Once it is down to 5, the spend that ran it low makes it due a refill at a random
-  time in the next hour (`refillDelay`); a refill before then buys nothing. A refill buys a batch of
-  15, or as many as the Profiles folder's balance pays for, read just before, when that is fewer;
-  when it pays for none, the stock stays due, and the next refill tries again. A stock never bought
-  is due at once, so the first is bought when the caller refills it after the first gift or pack
-  lands. A buy is kept before it is sent: one whose answer never came, or a host that failed (5xx),
+- **The stock** (`refillStock`, `stockAt`): the pieces kept for each host. Its size is half of
+  what the Profiles folder's balance and the stock hold together, from 20 pieces to 100 (`sizeFor`,
+  `MIN_SIZE`, `MAX_SIZE`): 1 to 5 credits, so a lost device loses little, and the other half stays
+  in the Profiles folder, which pays its own writes. A newcomer with the face check's 10 credits
+  gets 99 pieces; anyone holding 10 credits or more, 100. Once it is down to half its size, the
+  spend that ran it low makes it due a refill at a random time in the next hour (`refillDelay`); a
+  refill before then buys nothing. A refill sets the size again from the balance, read just before,
+  and buys back up to it, and what listings that wait need on top (below), in buys of 100 at most,
+  our host's most, or as many as the balance pays for when that is fewer; when it pays for none,
+  the stock stays due, and the next refill tries again. A refill that bought notes when, and the
+  app's own spends that wait for it (a listing that waits, a top-up) wait a random time in the half
+  hour after (`quietDelay`), so none sits beside the buy. A stock never bought is due at once, so
+  the first is bought when the caller refills it after the first gift or pack lands. A buy is kept before it is sent: one whose answer never came, or a host that failed (5xx),
   is sent again, the same buy, and the host takes the credits once. A host that refuses it in its
   own words, a 4xx with its code (`not_paid` among them), took nothing; one that answers 200 with
   pieces that do not check, or none, gives the same buy the same answer: either way the buy is
@@ -836,6 +894,38 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
 - **Funding a folder** (`fundFolder`): pieces from the stock spent into a folder's balance, so many
   at each host, one a request, counted first: short of them, `NeedsPieces`, and nothing is spent.
   Never into the Profiles folder: credits come in there.
+- **One total** (`creditsTotal`), what a screen shows as the person's credits, in millionths: the
+  Profiles folder's balance at each of its hosts, the stock's pieces at what each is worth at its
+  host, and the balance of each folder the list of started folders names, at each of its hosts. The
+  profiles are read one after another, each with its own key, never two side by side (Writing
+  rules). It leaves out what conversations hold, which is spent; pieces in an AI app's row at the
+  connector, bought from that profile's balance; a buy under way; a pack not yet redeemed; and a
+  closed profile, whose balance stays at its host but no key reads until its folder starts again. A
+  host that does not answer leaves its part out, named in `notRead`, and the total is then at least
+  what it says.
+- **A listing that waits** (`writeListingOrWait`, `sendWaiting`, `dropWaiting`, `inside/waiting.ts`):
+  before anything is sent, what funding the listing would take at each host is worked out from the
+  host's rates: its entry, unless the profile's balance pays for it, and each new photo. Where the
+  stock holds fewer pieces and the profile's balance does not pay for the whole write, nothing is
+  sent: the listing, its photos with it, is kept on the device, locked (What a device keeps), and the
+  answer is neither a refusal nor a failure but `{ waiting: { id, by } }`, the time it goes up by,
+  within the hour. The stock is made due within the next half hour, and that refill buys what the
+  listing needs on top of its size. `sendWaiting` writes each listing whose time came: a refill
+  bought at each of its hosts since it began to wait, and the quiet after that buy over. One the
+  stock is still short for after a refill (the Profiles folder held too little) stays, `short`, until
+  a later refill; one that fails another way stays with why, tried again at the next call. Where the
+  stock turns out short once the write is under way, before anything was taken or with only a photo
+  left, it waits the same way. It goes only while the app is open with the seed held: the caller
+  calls `sendWaiting` at each opening and at the time it gives as `next`.
+- **Top-ups** (`topUpShared`, `inside/topups.ts`): a profile shared with an AI app spends only its
+  own balance, so the app tops it up from the stock. One whose balance is below half a credit
+  (`TOP_UP_FLOOR`) is brought back up to 1 credit (`TOP_UP_CEILING`), at most once a day each, so the
+  most an AI spends without the person is about 1 credit a day for each profile shared with it. The
+  profiles are those of every connection not ended, read from the Profiles folder, their balances
+  one after another, the one topped up longest ago first; one a call, none within an hour of the last
+  at that host, none in the quiet after a buy, and none that would run the stock down to half its
+  size. When each was last topped up is kept on the device, in the credits part: a write to the
+  Profiles folder would sit right beside the spend.
 - **Starting a market profile** (`startMarketProfile`): its label and hosts checked first, then the
   start tried (The folders). A host that takes it free, or from what the folder's balance holds,
   funds nothing. Only where a host refuses it for lack of credits is the folder funded there, from
@@ -865,7 +955,20 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   host failing are given as they are, so the step can be tried again.
 
 At each start the caller redeems the packs (`redeemPacks`), then refills each host's stock
-(`refillStock`), which buys only when it is due.
+(`refillStock`), which buys only when it is due, then sends the listings whose time came
+(`sendWaiting`) and tops up one shared profile that is low (`topUpShared`); both wait out the quiet
+after a buy, so neither spends beside it. The screens do this once a page load, when the seed is
+first held, and run the refill and the waiting listings again at the time `sendWaiting` gives, while
+the page is open and the seed still held (`screens/flows/opening.ts`).
+
+Photos are made smaller on the device before they are posted (`screens/flows/photos.ts`): drawn
+again with their long side at most 1,600 pixels, as a JPEG at quality 0.82. Sent as picked, a photo
+of 2 MB costs 0.74 credits at our host's rate for files, 15 pieces, and a listing with five such
+photos 3.7 credits, 75 pieces with its entry. Drawn again, a phone's photo
+should come out at a few hundred KB, about 0.1 credits and 2 or 3 pieces: five, about 0.5 credits.
+That is an estimate, not measured on real photos; the browser test measures only a picture of noise,
+which compresses worst. Drawing it again also drops everything the file held beside the picture, the
+place it was taken among it, and turns a WebP, which our host does not take, into a JPEG.
 
 ## Listings
 
@@ -909,7 +1012,8 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
 - **Written by an AI app** (`writeListingAs`, `removeListingAs`): the same copy, check and write,
   with the access key the person handed it (`writeEntriesAs`), paid from the folder's balance alone.
   Where a host refuses it for lack of credits, `NotTaken` stands (`refusedForCredits`): the connector
-  funds nothing, and the person funds the folder in the app (`fundFolder`, Credits).
+  funds nothing; the person funds the folder in the app (`fundFolder`), and the app tops it up once a
+  day when it is low (Credits, Top-ups).
 - **Reading** (`readListings`; `readListingsAt`, by folder id, for the connector): a profile's own
   listings from its folder, the newest first, each checked with `checkEntry` again. One that does
   not fit is given with why, never left out; a locked
@@ -1001,15 +1105,22 @@ neither without one: decided, not built yet, so none is written without one (`in
   members the caller passes: a conversation whose key reads one with other members than the ones
   given is refused. They are named by the profile id their folder shows through a verification
   proof under a verifier key the person trusts (Proofs), the first such key in the person's list
-  whose proof checks; or else by their folder. Their folder is read now at this profile's hosts and
-  the conversation's. A read that failed is not "no proof": where a host asked does not answer, or
-  none holds their folder, nothing is written, and the refusal says so.
+  whose proof checks; or else by their folder, also where no proof can be read there: no host asked
+  holds the folder started, as it is deleted, or none answers, or some do not and none that answers
+  shows a proof. The index carries a folder to its profile id by its own link, which it keeps after
+  the folder is deleted, so one about the folder still reaches them; the app never reads a profile
+  id from the index. Their folder is read now at this profile's hosts and the conversation's.
 - **The handshake it carries:** the last one, in the conversation's order, that holds from the other
-  member, in the conversation read now (Conversations, Handshakes), in a message shown or not. With
-  none, nothing is written, and `FeedbackRefused` says it would not count; where the conversation
-  cannot be read now, the read's own error says why, and nothing is sent. A handshake whose giver
-  has since deleted the folder still holds, but nothing is written about them: their folder cannot
-  be read, so whether a proof names them is not known (About whom).
+  member, in the conversation read now as `readHandshakes` reads it (Handshakes), in a message shown
+  or not, whether the start still counts or not. With none, nothing is written, and
+  `FeedbackRefused` says it would not count; where the conversation cannot be read now, the read's
+  own error says why, and nothing is sent. A giver who has since deleted the folder still gave it,
+  and a report about them is written about the folder (About whom).
+- **A review's market:** a review needs both profiles in one market, so it needs their label: as
+  their folder states it now, or else as the profile entry the device kept for them states it, where
+  that entry is their folder's, signed by its main key. A folder's label is the one its main key was
+  made from, so one stated before is the folder's still. Where neither states one, a deleted folder
+  read by a device that kept nothing, the review is refused, and a report is still written.
 - **What it holds** (`writeReview`, `writeReport`): a review a score, "1" to "10" with at most one
   decimal, as the format writes it, words if any, and the deal's listing if any, in the writer's
   folder or the subject's; a report words if any. Words are at most 500 characters, counted as the
@@ -1021,9 +1132,9 @@ neither without one: decided, not built yet, so none is written without one (`in
   shapes do not hold, a score or a listing that does not fit; and words too long. Then, from the
   conversation read now: one that is not of two this profile is in, or not between the members
   given; a listing in a third folder; the person's own profile as the subject, by folder (theirs for
-  any label the shapes name) or by profile id (theirs for that label); no handshake that holds; their
-  proofs not read; and, for a review, a subject whose market differs, or whose label is not a role
-  the shapes hold in it. Last, the whole body is checked with `checkEntry`, which checks the
+  any label the shapes name) or by profile id (theirs for that label); no handshake that holds; and,
+  for a review, a subject whose label is not known (A review's market), whose market differs, or
+  whose label is not a role the shapes hold in it. Last, the whole body is checked with `checkEntry`, which checks the
   handshake as far as needs no key, and, where the subject is a folder, that its giver is that
   folder.
 - **Paid as a listing is** (Listings, `writePaid`): from the folder's balance, funded from the stock
@@ -1095,7 +1206,8 @@ people wrote can hold anything. What the index publishes, other people's listing
 ids and photo links, it gives as the index gives it. Only conversations of two, and no message from
 a member with no check (`memberChecks`), except the profile's own, which always show. What it writes
 is paid from that profile's own credits, never the connector's, which has none
-(`connector/README.md`, Its tools).
+(`connector/README.md`, Its tools); the app tops each shared profile up to 1 credit when it is low,
+once a day (Credits, Top-ups).
 
 ## Morning emails
 
@@ -1128,7 +1240,8 @@ The inside's side is `inside/emails.ts`, on the service's API in `inside/notify.
 - **Seen:** once the app reads a profile's messages, it clears that profile's news at the service,
   `POST /v1/seen` with its push address. The connector does the same once its tools have read all
   that came in (`connector/README.md`, What it has seen). So news the app read, or the connector
-  read all it shows of, brings no morning email; Limits has where one comes all the same.
+  read all it shows of, brings no morning email; Limits has where one comes all the same. The
+  person's own message is no news to them: it raises no flag of theirs (Write).
 - **Turning off** (`turnOffEmails`): `DELETE /v1/emails`, which removes the email and its push
   addresses at the service; then each push address removed at each host it was registered at; then
   the entry deleted from the Profiles folder. The entry stays while the service does not answer,
@@ -1200,7 +1313,9 @@ again. Nothing in the browser's storage holds the session, the payment or a sign
 
 What the credits part keeps is one locked text too (`inside/credits.ts`), with the same lock
 (`inside/device.ts`) under the app's text `forest-app/credits`: at each host, the stock's pieces,
-when it is due a refill, the buys under way and the payments not yet redeemed, as JSON. A piece
+its size, when it is due a refill, the buys under way, the payments not yet redeemed, what each
+listing that waits needs, when the last refill bought and when the app's own spends may follow it,
+and when each shared profile was last topped up, as JSON. A piece
 spends like money and a payment's id redeems a pack, so none is kept in the clear; another seed, or a
 changed text, gives `NotOpened`. The caller's keeper gives each change its turn (`Keeper`): the test
 page keeps it in local storage under a name made from the seed, so a main passkey and its backup
@@ -1210,9 +1325,25 @@ share it, each change under `navigator.locks`, so its tabs take turns, or in the
 | Kept | From | Removed |
 |---|---|---|
 | The stock's pieces | When a buy's pieces arrive | Each, once a host took what it paid for, or refused it as a piece |
-| When the stock is due a refill | The spend that ran it down to 5 | A refill that leaves it above 5 |
+| The stock's size | Each refill that buys, from the Profiles folder's balance | Never |
+| When the stock is due a refill | The spend that ran it down to half its size, or a listing that waits | A refill that leaves it above half its size, with what waits |
+| What each listing that waits needs, in pieces | When it begins to wait | When it is written, or dropped |
+| When the last refill bought, and when the app's own spends may follow | A refill that buys | The next refill that buys |
+| When each shared profile was last topped up | Its top-up | The next top-up at that host, once it is a day old |
 | Each buy under way: what finishes its pieces | Before it is sent | When its pieces arrive, or the host refused it, or answered it with pieces that do not check |
 | A pack's payment id | Before Stripe's page is given | Once its host added credits for it, or said it was redeemed before, its page expired unpaid, or it made no such payment; or at once, when the page given is not https |
+
+A listing that waits is kept in one locked text of its own (`inside/waiting.ts`), with the same lock
+under the app's text `forest-app/waiting`: its label, hosts and body, the files it keeps and its new
+photos' bytes, when it began to wait, the time it goes up by, what it needs at each host, and why its
+last try failed, where one did; once none waits, a text holding none. The screens keep it in
+IndexedDB, as its photos can come to more than local storage takes, under a name made from the seed
+with the app's text `forest-app/waiting-name`, each change under `navigator.locks`, or in the page's
+own queue where there are none (`screens/flows/waits.ts`).
+
+| Kept | From | Removed |
+|---|---|---|
+| A listing that waits, with its photos | Before the answer that it waits | When it is written, or dropped (`dropWaiting`) |
 
 The test page's first run keeps, in the browser's local storage, what must survive the trip to the
 check's page (`test-page/kept.ts`), and nothing else:
@@ -1303,9 +1434,11 @@ for up to a year, as long as it chooses to (The proofs page).
   yet. A host that charges for writes, as the host does, takes nothing for a folder with none:
   adding a backup to a folder with none fails and is undone; a market profile is funded where its
   host asks (Credits).
-- **A first market profile can be tied to its Profiles folder by time:** the host sees the first
-  stock bought with the Profiles folder's key and, if the person starts a market profile soon after,
-  a new folder funded with pieces minutes later. Later refills come at a random time.
+- **A market profile started in the screens can be tied to its Profiles folder by time:** Start
+  refills the stock where it is due right before it funds the new folder
+  (`screens/flows/profiles.ts`), so the host sees a buy with the Profiles folder's key and a new
+  folder funded with pieces seconds later. A newcomer's first start always does: their stock is due
+  until it is first bought. Other refills come at a random time.
 - **The first stock waits for the Profiles folder to start:** a gift lands before it (The checks),
   and only its started key buys.
 - **Lack of credits is read from a host's words:** a host refuses an entry its folder's balance
@@ -1317,23 +1450,43 @@ for up to a year, as long as it chooses to (The proofs page).
   in that profile's balance. Exact funding comes when the host's refusal says what is missing.
 - **A stock run out before its refill is due leaves the steps that pay waiting,** `NeedsPieces`, for
   up to an hour, or until credits come in while the balance pays for none: nothing buys beside a
-  spend.
+  spend. A stock of 20 to 100 pieces makes it rare. Only a listing gets an answer that it waits and
+  goes by itself; a start, a knock, a review or a report, a People write and a profile's proofs are
+  refused, `NeedsPieces`, and the person tries again.
+- **A listing that waits goes only while the app is open with the seed held:** closed by the time it
+  goes up by, it goes at the next opening once the passkey is asked. It is kept on that device alone:
+  another device does not see it, and a device lost loses it, its photos with it, unposted.
+- **A listing that waits is not shown on its profile** until it is written: the screens say by when
+  it goes up only as Post answers.
+- **The total ties the person's profiles together by time:** it reads each started profile's balance,
+  each request signed with that profile's own key, one after another in a few seconds, so the host
+  that holds them sees reads for several folders from one device close together. Reading them one at
+  a time keeps them from being side by side, not from being near.
+- **A top-up's times are kept on the device:** two devices of the same person can each top up the
+  same profile the same day, 2 credits at most. Top-ups run only when the app opens with the seed
+  held: an AI app that spends a profile's balance down waits until then. Like any funding, a top-up
+  is pieces spent into that profile's folder, never beside a buy, and at most one an hour at a host.
+- **Buys of 100 pieces at most are our host's own choice** (`maxBuy`), which its directory does not
+  say: a host with a smaller one refuses a refill's buy, `too_many`, and the stock stays as it was.
+- **Photos are made smaller in the screens only:** the test page posts them as picked, and an AI app
+  adds none (`connector/README.md`).
 - **Proofs made while the stock is short are made again:** their write is funded only once its host
   refuses it, so where the stock cannot fund it (`NeedsPieces`) the proofs just made are not kept,
   and the next call proves them again.
 - **A browser with no `navigator.locks` gives the test page's turns to one page only:** two of its
   pages open at once can still each write the credits text over the other's, the one saved last
   winning.
-- **Two pages refilling at once can each buy a batch:** each reads the stock due before either keeps
-  its buy. Both are paid and kept, pieces the stock holds.
+- **Two pages refilling at once can each buy up to the stock's size:** each reads the stock due before
+  either keeps its buy. Both are paid and kept, pieces the stock holds.
 - **A buy answered with pieces that do not check is dropped, and what the host took for it is
   lost:** the same buy would get the same answer.
 - **A buy the host was paid for is dropped where the host then refuses it in its own words,** as
-  `not_signed` once the key that bought ended: its pieces are lost, a batch at most.
+  `not_signed` once the key that bought ended: its pieces are lost, one buy's at most.
 - **A payment its host answers with neither credits nor its word that it is done stays kept,** and
   is tried again at each start.
-- **A device lost loses its stock and any payment not yet redeemed:** the stock is a credit at most;
-  an unredeemed pack stays at the host, and no one can redeem it without its id.
+- **A device lost loses its stock, any payment not yet redeemed and any listing that waits:** the
+  stock is 5 credits at most, more only while a listing waits for what it bought on top; an
+  unredeemed pack stays at the host, and no one can redeem it without its id.
 - **A market profile started at some of its hosts and not others is not finished by a second try:**
   it is given back as started. Funding works only at a host where the Profiles folder has a stock.
 - **The backup's folder stays at the hosts the Profiles folder named when it was added,** and
@@ -1346,6 +1499,16 @@ for up to a year, as long as it chooses to (The proofs page).
   when a check opens.
 - **The screens and the test page keep their checks apart:** a check begun on one is not finished
   on the other.
+- **The payment page's frame is known to work only by the frame inside it:** the verifier's page
+  says nothing before the person has paid, so a page whose Stripe form has not loaded within 20
+  seconds goes by the door, and its payment is dropped for one on Stripe's own page. A word from the
+  page once Stripe's form shows would say it plainly.
+- **Firefox does not tell a page its camera is refused in a frame:** there the frame stays, showing
+  Didit's own help for the camera, and the screens' own way to the door is the way out.
+- **A check's frame lets in Didit's page at `verify.didit.me` alone:** a Didit page served from a
+  domain of our own would be refused until `frame-src` names it, and the frame would go by the door.
+- **A check's frame allows no location:** Didit's docs list `geolocation` among what its frame may
+  use, and a Didit check with a location step would show there that location is off.
 - **A finished check lives on the device alone until it is kept:** a page closed the moment its
   answer arrives, and not opened again within the hour, loses the facts list and the gift.
 - **A finished check is locked to the seed, not to the page** (What a device keeps):
@@ -1431,8 +1594,10 @@ for up to a year, as long as it chooses to (The proofs page).
   the person connects again.
 - **A morning email can come for news already read or written:** the host pings a folder at most
   once every 10 seconds, and once more at their end where news came within them, so a message read
-  within seconds of arriving can set the news again after it was cleared. A profile's own message
-  raises its own flag, so it pings too. A seen the service did not take is not sent again.
+  within seconds of arriving can set the news again after it was cleared. A conversation a profile
+  starts pings it too: its own knock is how its folder lists the conversation, and knocks are
+  unsigned, so no host can tell the starter's apart. A seen the service did not take is not sent
+  again.
 - **A message from a member with no check can still bring one morning email,** where no AI app
   checks that profile: the host pings for it as for any other. The connector neither shows nor
   counts it, so its check clears the news; with none, opening Messages clears it. The screens show
@@ -1485,6 +1650,10 @@ its time, and where it stopped when it failed:
    serves for a face check, what the check does and what deleting a face means, and the line the
    person ticks, "I am 18 or older and I agree".
 2. Once that line is ticked, open a face check, with this page to come back to, and go to its page.
+   Or, 2b, take it here, in a frame below the button (The checks, In a frame): once its page says
+   the person is through, the frame closes and the line says to finish the check; where the frame
+   does not answer within 20 seconds, or the camera is refused in it, the page goes to the check's
+   page, as 2 does.
 3. Back on the page, with anything the check's page adds to the address, finish the check.
 4. Redeem the gift at https://host.forest.foundation.
 5. Start the Profiles folder there.
@@ -1522,11 +1691,16 @@ Stripe (`test-page/id-check.ts`). One button for each step, as the first run has
    lists the country, with its government step. The document's type is not asked: the check's page
    asks it.
 2. Once both lines are ticked and a country picked, pay on Stripe's own page, which sends the person
-   back here.
+   back here. Or, 2b, pay here, in a frame below the button: the verifier's payment page, with
+   Stripe's form in it. Once it says the person has paid, the frame closes and the line says to open
+   the check; where it does not answer, this payment is cancelled and a new one made on Stripe's
+   page, as 2 does.
 3. Open the check, on the way and country picked, and go to its page. They can change before each
    check opens: the verifier takes them with each check, not with the payment. While a check is
    open, 3 is refused, as opening another would delete it at the verifier's provider, passed or
-   not, and use a try; Back to the check's page goes to it again.
+   not, and use a try; Back to the check's page goes to it again. Or, 3b, take it here, in a frame,
+   as the first run's 2b does; the strong way in a country of identity apps opens its page on its
+   own, as 3 does, and says why.
 4. Back on the page, finish the check. Its answer lost and asked for again over an hour later is
    `session_used`: the page then keeps the signatures the verifier holds for the person, and says
    their facts lists and the gift are gone. A check asked for after its time is over is
@@ -1644,7 +1818,7 @@ Their deploy settings are in `vercel.json`: the build; rewrites that serve the t
 the connect page at `/test/connect`, the proofs page at `/test/proofs`, and the root at every other
 path without a dot, so old links land on its one line; and headers. Among them: a strict
 Content-Security-Policy that lets the pages reach only their own address, those hosts, the verifier
-and the connectors listed, compile WebAssembly (`'wasm-unsafe-eval'`, for the proofs, and for the
+and the connectors listed, frame only the verifier's pages and Didit's (`frame-src`), compile WebAssembly (`'wasm-unsafe-eval'`, for the proofs, and for the
 verifiers package, which compiles it as it loads) but run no `eval`, and start their own workers and
 workers from `blob:` URLs, which snarkjs starts as its threads; a Cross-Origin-Opener-Policy of
 `same-origin`, so no other site's window keeps a handle on them; and a year's cache for the proofs'
@@ -1733,7 +1907,8 @@ runs with no worker. The pages themselves register none.
 Get verified with its face and ID checks, the first profiles, Connect your AI, Home, a profile with
 its listings and posting, Messages, You (the checks, the passkeys with their backups and the 24
 words, and morning emails), and the screen an AI app's sign-in lands on. It calls the inside through
-`inside/index.ts`. The checks are the inside's state and continue (The checks); every check and
+`inside/index.ts`. The checks are the inside's state and continue (The checks); they open no frame
+here yet, which would change their look: the test page shows both ways. Every check and
 payment sends the person back to the root, where a check under way takes them to its own screen,
 once a page load, and the passkey that answers there carries it on. What the device remembers
 between visits, none of it secret, is the passkey in use, the checks done and where each stands,
@@ -1742,7 +1917,10 @@ cream, Figtree, with the name Forest drawn from Fraunces (`screens/wordmark.tsx`
 the old app (`screens/mark.tsx`). Morning emails use our notify service unless `VITE_NOTIFY_URL`
 names another at build time, whose origin must then join vercel.json's connect-src; set empty,
 there is none, and You shows no Morning emails row. Messages clears a profile's news once it reads
-it, and a profile started gets its push address (Morning emails).
+it, and a profile started gets its push address (Morning emails). Post makes each photo smaller
+before it goes (Credits), and where the listing waits for the stock it says by when it goes up by
+itself. Once the seed is held, the first time a page load holds it, the screens settle the credits,
+send the listings whose time came and top up one shared profile that is low (Credits).
 
 ## Run it
 
@@ -1763,7 +1941,9 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # handshakes, against the host on loopback, with its pieces, credits
                                # there, its packs paid at its Stripe stand-in, the checks against
                                # the verifier, with its own stand-ins, beside it, their state and
-                               # continue across a reload and each refusal's code, a profile's
+                               # continue across a reload and each refusal's code, their frames'
+                               # messages from the verifier's and Didit's origins alone and the
+                               # door where a frame cannot carry on, a profile's
                                # verification proofs made, kept and checked there, proofs for one
                                # reader made, sent in a message and checked by that reader, a
                                # market profile's listings posted, funded, read and removed
@@ -1791,9 +1971,11 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
                                # (needs openssl), morning emails turned on and off in the
-                               # app's screens, against notify and the host there, and a face
+                               # app's screens, against notify and the host there, a face
                                # check and an ID check through the app's screens, each back at
-                               # the root
+                               # the root, and both checks and the payment in frames on the test
+                               # page, with stand-ins for Didit's page and Stripe's script, and a
+                               # frame the CSP refuses going by the door
 npm run connector              # the connector, with DATA_DIR and PUBLIC_URL, and VERIFIER_URL
                                # and INDEX_URL where not ours (connector/README.md)
 ```

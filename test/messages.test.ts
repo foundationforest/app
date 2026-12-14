@@ -407,12 +407,12 @@ test('send_message arrives, and the other side reads it; the AI app’s own mess
   const theirs = await readConversation(bea, conversation, {}, reachOf().reach)
   assert.equal(theirs.messages.at(-1)!.folder, ana, 'written as the profile')
   assert.equal(await p.balance(), before, 'the conversation’s balance paid it')
-  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [], 'its own message raised its flag: nothing unread')
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [], 'its own message reads what came before it: off the list')
   const read = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: news!.conversation })
   assert.deepEqual(read.messages.map((m) => [m.from, m.text]), [['the other', 'Is the flat free?'], ['this profile', 'Yes, from Monday.']])
 })
 
-test('with morning emails on, what the AI app only lists stays news for the morning; what it reads through read_conversation is cleared, and no email comes', async () => {
+test('with morning emails on, what the AI app only lists stays news for the morning; what it reads through read_conversation or answers with send_message is cleared, and no email comes', async () => {
   const email = 'ana-reads-with-ai@example.com'
   const p = await person(['market/ana'], 10, email)
   const ana = await p.folderOf('market/ana')
@@ -430,6 +430,14 @@ test('with morning emails on, what the AI app only lists stays news for the morn
   assert.deepEqual(read.messages.map((m) => m.text), ['Is the flat free?', 'Hello?'])
   await notify.morning()
   assert.equal(notify.news(email).length, 1, 'read by the AI app: no second email')
+
+  // Answered with send_message alone, nothing read first: its own message reads what came before it.
+  await writeMessage(bea, conversation, { text: 'Still free?' }, {}, reachOf().reach)
+  await notify.pinged(address, 3)
+  assert.equal((await p.ok<Checked>('check_messages')).news.length, 1, 'listed')
+  await p.ok('send_message', { profile: 'market/ana', conversation: news!.conversation, text: 'Yes, still free.' })
+  await notify.morning()
+  assert.equal(notify.news(email).length, 1, 'answered by the AI app: no third email')
 })
 
 test('a write whose answer was lost: the message may have been sent, and the AI is told to read before sending again; sent again all the same, it is there once', async () => {

@@ -1,7 +1,8 @@
 // The first run, by hand: one real face check at the Forest Foundation's verifier and what it brings,
 // each step its own button showing its result and its time, so a failure shows where it happened.
 // Read the verifier and show its face check's texts and the line the person ticks; open a face
-// check, once that line is ticked, and go to its page; back here, finish it; redeem its gift into the
+// check, once that line is ticked, and go to its page, or take it in a frame of this page (2b),
+// which goes to its page all the same where the frame cannot carry on; back here, finish it; redeem its gift into the
 // Profiles folder's balance at the host; start the Profiles folder there; keep the signature in it,
 // which ends the run; show the folder's balance and what the verifier holds for this person.
 //
@@ -21,6 +22,7 @@ import { mainKey } from '@foundationforest/keys'
 import { creditsText } from '../host/client.ts'
 import {
   APP_HOST,
+  CHECK_FRAME_ALLOW,
   type Known,
   type Offer,
   VerifierSaid,
@@ -34,7 +36,9 @@ import {
   redeemGift,
   startFolder,
   verifierHolds,
+  watchCheck,
 } from '../inside/index.ts'
+import { inFrame } from './frames.ts'
 import { HOSTS, VERIFIER } from './hosts.ts'
 import { forgetRun, keep, keepsARun, kept, next } from './kept.ts'
 import { $, type Steps, button } from './steps.ts'
@@ -105,7 +109,8 @@ export function firstRun({ current, withSeed }: Seeds): { shown(): void } {
     steps.say('its texts for a face check are below: read them, and tick the line under them to open one (2)')
   })
 
-  step('run-open', async (steps) => {
+  /** A face check opened and its page gone to, or, `framed`, taken in the frame below. */
+  const open = async (steps: Steps, framed: boolean) => {
     if (keepsARun()) throw new Error(`This device keeps ${kept('finished') ? 'a finished check' : 'a check under way'}: next is ${next()}. To start again, forget this run first.`)
     if ($('run-face').hidden || !$<HTMLInputElement>('run-agree').checked) throw new Error('Read the verifier first (1), then tick the line under its texts: no check is opened before.')
     const k = current()
@@ -116,7 +121,13 @@ export function firstRun({ current, withSeed }: Seeds): { shown(): void } {
         keep('passkey', k!)
         keep('check', check)
         steps.say(`kept on this device: the check, ${short(check.sessionId)}`)
-        steps.say(`going to its page at ${new URL(url).host}`)
+        if (framed) {
+          steps.say(`its page in the frame below, from ${new URL(url).host}`)
+          const end = await inFrame('run-check-frame', url, CHECK_FRAME_ALLOW, (frame) => watchCheck(url, frame))
+          if (end === 'done') return steps.say('its page says the person is through: finish the check (3), which says how it went')
+          if (end === 'left') return steps.say('the person left its page: the check stays open; finish it (3) once done, or forget this run')
+          steps.say('the frame did not answer, or the camera is refused in it: going to its page, which sends the person back here')
+        } else steps.say(`going to its page at ${new URL(url).host}`)
         location.assign(url)
       } catch (err) {
         if (err instanceof VerifierSaid && err.code === 'bad_return_url') {
@@ -138,7 +149,9 @@ export function firstRun({ current, withSeed }: Seeds): { shown(): void } {
         steps.say('kept on this device, locked: that signature, with no facts list and no gift')
       }
     })
-  })
+  }
+  step('run-open', (steps) => open(steps, false))
+  step('run-frame', (steps) => open(steps, true))
 
   step('run-finish', (steps) =>
     withRunSeed(async (seed) => {

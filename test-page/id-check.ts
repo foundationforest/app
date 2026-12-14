@@ -2,8 +2,10 @@
 // what it brings, each step its own button showing its result and its time, as the first run does.
 // Read the verifier, show its ID check's texts, and pick the document's country and a way: photo, any
 // country; strong, where the verifier lists the country. Pay, once both lines are ticked, on Stripe's
-// own page, which sends the person back here. Open the check, on the way and country picked, which
-// can change before each open, and go to its page; back here, finish it; redeem its gift into the
+// own page, which sends the person back here, or in a frame of this page (2b), the verifier's own
+// payment page, which falls back to Stripe's where the frame cannot carry on. Open the check, on the
+// way and country picked, which can change before each open, and go to its page, or take it in a
+// frame (3b), which goes to its page where it cannot carry on there; back here, finish it; redeem its gift into the
 // Profiles folder, which the first run started; keep its signatures there. Cancel cancels a payment
 // whose price was not taken; Forget this check clears the device, after saying what is lost.
 //
@@ -25,12 +27,15 @@
 import { creditsText } from '../host/client.ts'
 import {
   APP_HOST,
+  CHECK_FRAME_ALLOW,
   type Finished,
+  PAY_FRAME_ALLOW,
   type Offer,
   VerifierSaid,
   type VerifierSignature,
   cancelIdCheck,
   finishIdCheck,
+  governmentStep,
   keepSignatures,
   lockFinished,
   lockUnderWay,
@@ -38,11 +43,15 @@ import {
   openIdCheck,
   openUnderWay,
   payIdCheck,
+  payIdCheckInFrame,
   readVerifier,
   redeemGift,
   verifierHolds,
+  watchCheck,
+  watchPayment,
 } from '../inside/index.ts'
 import { countries } from './countries.ts'
+import { inFrame } from './frames.ts'
 import type { Seeds } from './first-run.ts'
 import { HOSTS, VERIFIER } from './hosts.ts'
 import { type IdNext, type IdRun, forgetIdCheck, idDrop, idKeep, idKept, idNext, tries } from './id-kept.ts'
@@ -50,7 +59,7 @@ import { type After, type IdStep, type Tries, afterRefusal } from './id-refusals
 import { $, Plain, type Steps, button, errorLine } from './steps.ts'
 
 /** The section's buttons, all off while one of its steps runs. */
-const BUTTONS = ['id-read', 'id-pay', 'id-open', 'id-back', 'id-finish', 'id-redeem', 'id-keep', 'id-cancel', 'id-forget']
+const BUTTONS = ['id-read', 'id-pay', 'id-pay-frame', 'id-open', 'id-open-frame', 'id-back', 'id-finish', 'id-redeem', 'id-keep', 'id-cancel', 'id-forget']
 /** The steps at which a payment is kept, for Cancel. */
 const PAID: IdNext[] = ['open', 'finish', 'spent']
 const NOT_FOR_SALE = 'The verifier sells no ID check now: none can be paid for.'
@@ -70,6 +79,8 @@ const LOST: Record<IdNext, string> = {
 }
 
 const short = (text: string) => `${text.slice(0, 8)}…`
+/** A cancel that found nothing to release: nothing held, or its price taken. */
+const isNothingHeld = (err: unknown) => err instanceof VerifierSaid && (err.code === 'not_paid' || err.code === 'payment_used')
 const credits = (millionths: number) => `${creditsText(millionths)} credits`
 
 /** A price as Stripe's Price gives it, in the currency's smallest unit, as text. */
@@ -243,7 +254,8 @@ export function idCheck({ current, withSeed }: Seeds): { shown(): void } {
     steps.say('its texts for an ID check are below: read them, pick the country of your document and a way, and tick both lines to pay (2); the way and country can change before each check opens (3)')
   })
 
-  step('id-pay', 'pay', async (steps) => {
+  /** An ID check paid for on Stripe's page, gone to, or, `framed`, on the verifier's payment page in the frame below. */
+  const pay = async (steps: Steps, framed: boolean) => {
     const next = idKept('next')
     if (next) throw new Plain(`This device keeps an ID check. Next: ${idNext()}${PAID.includes(next) ? ' To pay for a new one, cancel this one first.' : ''}`)
     if (read && !read.id.forSale) throw new Plain(NOT_FOR_SALE)
@@ -255,6 +267,25 @@ export function idCheck({ current, withSeed }: Seeds): { shown(): void } {
     await withSeed(k, async (seed) => {
       const o = await offerFor(steps)
       try {
+        if (framed) {
+          const { check, frame } = await steps.time('pay for an ID check in a frame', () => payIdCheckInFrame(seed, o))
+          idKeep('passkey', k!)
+          await keepRun(seed, { check, ...choice, left: o.id.tries, strong: {} }, 'open')
+          steps.say(`kept on this device, locked: the payment, ${short(check.payment)}, the ${choice.way} way and ${choice.country}`)
+          steps.say(`the verifier's payment page in the frame below, from ${new URL(frame).host}`)
+          const end = await inFrame('id-pay-view', frame, PAY_FRAME_ALLOW, (view) => watchPayment(o, view))
+          if (end === 'done') return steps.say('its page says the person has paid: open the check (3 or 3b)')
+          // Paid after all, its message lost: the hold is released, as Cancel releases it.
+          steps.say("the frame did not answer: this payment is cancelled, and a new one made on Stripe's page")
+          await steps.time('cancel the payment', async () => {
+            try {
+              await cancelIdCheck(o, check)
+            } catch (err) {
+              if (!isNothingHeld(err)) throw err
+            }
+          })
+          forget()
+        }
         const { check, url } = await steps.time('pay for an ID check', () => payIdCheck(seed, o, { returnUrl: here() }))
         idKeep('passkey', k!)
         await keepRun(seed, { check, ...choice, left: o.id.tries, strong: {} }, 'open')
@@ -271,9 +302,12 @@ export function idCheck({ current, withSeed }: Seeds): { shown(): void } {
         throw err
       }
     })
-  })
+  }
+  step('id-pay', 'pay', (steps) => pay(steps, false))
+  step('id-pay-frame', 'pay', (steps) => pay(steps, true))
 
-  step('id-open', 'open', async (steps) => {
+  /** A check opened on the payment kept and its page gone to, or, `framed`, taken in the frame below where it can be. */
+  const open = async (steps: Steps, framed: boolean) => {
     const next = idKept('next')
     if (next === 'finish') {
       throw new Plain("A check is open, and it may have passed: opening another would delete it at Didit and use a try. Go back to its page (Back to the check's page), then finish it (4).")
@@ -288,6 +322,15 @@ export function idCheck({ current, withSeed }: Seeds): { shown(): void } {
         const strong = choice.way === 'strong' ? { ...r.strong, [choice.country]: (r.strong[choice.country] ?? 0) + 1 } : r.strong
         await keepRun(seed, { ...r, ...choice, check, url, left: triesLeft, strong }, 'finish')
         steps.say(`kept on this device, locked: the check, ${short(check.sessionId!)}, on the ${choice.way} way and ${choice.country}; this payment has ${tries(triesLeft)} left after it`)
+        if (framed && choice.way === 'strong' && 'apps' in (governmentStep(o, choice.country) ?? {})) {
+          steps.say("the strong way in this country leaves for the person's identity app: its page opens on its own, not in a frame")
+        } else if (framed) {
+          steps.say(`its page in the frame below, from ${new URL(url).host}`)
+          const end = await inFrame('id-check-frame', url, CHECK_FRAME_ALLOW, (frame) => watchCheck(url, frame))
+          if (end === 'done') return steps.say('its page says the person is through: finish the check (4), which says how it went')
+          if (end === 'left') return steps.say("the person left its page: the check stays open; go back to its page, or finish it (4) once done")
+          steps.say('the frame did not answer, or the camera is refused in it: its page opens on its own, and sends the person back here')
+        }
         steps.say(`going to its page at ${new URL(url).host}`)
         location.assign(url)
       } catch (err) {
@@ -298,7 +341,9 @@ export function idCheck({ current, withSeed }: Seeds): { shown(): void } {
         throw new Refused(err, after)
       }
     })
-  })
+  }
+  step('id-open', 'open', (steps) => open(steps, false))
+  step('id-open-frame', 'open', (steps) => open(steps, true))
 
   step('id-back', 'back', async (steps) => {
     if (idKept('next') !== 'finish') throw new Plain(`No check is open on this device. Next: ${idNext()}`)

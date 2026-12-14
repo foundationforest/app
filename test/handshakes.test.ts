@@ -10,8 +10,11 @@
 // conversation's order whatever the dates say; one from the other member that this profile's own
 // message carries, holding. And nothing the giver does later undoes one: every key ended as of before
 // its message, the folder closed and started again, the folder deleted, read with the entry kept and
-// without, where its message is no longer shown and the handshake still holds. What a giver's other
-// app would do is done with the standard's own functions.
+// without, where its message is no longer shown and the handshake still holds. Nor does the start no
+// longer counting: a giver who started the conversation, then deleted the folder or ended every key as
+// of before the start, still gave it, found by a device that kept nothing, though nothing of the
+// conversation is shown; one for someone else found that way does not hold. What a giver's other app
+// would do is done with the standard's own functions.
 
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
@@ -20,7 +23,23 @@ import { type Entry, type Right, endKey, folderIdOf, keysOf, profileEntry, start
 import { type MainKey, checkMain, newSeed, profileId, sign, signMain } from '@foundationforest/keys'
 import { base64urlnopad as b64u } from '@scure/base'
 
-import { BodyRefused, type Holding, type Pieces, type Speaker, closeFolder, giveHandshake, newestHandshake, readConversation, readConversations, startAgain, startConversation, startFolder, writeMessage } from '../inside/index.ts'
+import {
+  BodyRefused,
+  CountsForNothing,
+  type Holding,
+  type Pieces,
+  type Speaker,
+  closeFolder,
+  giveHandshake,
+  newestHandshake,
+  readConversation,
+  readConversations,
+  readHandshakes,
+  startAgain,
+  startConversation,
+  startFolder,
+  writeMessage,
+} from '../inside/index.ts'
 import { readBody } from '../inside/bodies.ts'
 import { readHandshake } from '../inside/handshakes.ts'
 import { type Hosts, startHosts } from './host.ts'
@@ -262,4 +281,83 @@ test("a handshake still holds after its giver deleted the folder: read with no e
   const last = withKept.messages.at(-1)!
   assert.deepEqual([last.shown, last.handshake], [{ text: 'Deal.' }, given.handshake])
   assert.deepEqual(newestHandshake(withKept), given.handshake)
+})
+
+/**
+ * A conversation the tutor starts with the student, at h1, in which the tutor gives the student a
+ * handshake with the text "Deal.", then writes a message carrying `also` if given: the conversation's
+ * host and key, the time of its start, and every handshake the student finds in it, read before
+ * anything is undone.
+ */
+async function startedByGiver(student: { me: Speaker }, tutor: { main: MainKey; me: Speaker }, reach: ReturnType<typeof reachOf>['reach'], also?: string) {
+  const { conversation } = await startConversation(tutor.me, { folder: student.me.folder, hosts: [h1] }, { text: 'I can do Thursday at 5.' }, await piecesOf(3), reach)
+  const [atTutor] = (await readConversations(tutor.me, {}, reach)).conversations
+  await giveHandshake(tutor.me, tutor.main, atTutor!, { text: 'Deal.' }, await piecesOf(3), reach)
+  if (also !== undefined) await writeMessage(tutor.me, atTutor!, { text: 'And one more.', handshake: also }, await piecesOf(3), reach)
+  const at = { host: conversation.host, key: conversation.key }
+  const read = await readConversation(student.me, at, {}, reach)
+  assert.equal(read.starter, tutor.me.folder)
+  return { at, start: read.messages[0]!.time, before: await readHandshakes(student.me, at, reach) }
+}
+
+/** Nothing of the conversation at `at` is shown to `me`: read alone, it counts for nothing; read with the rest, it is not opened. */
+async function nothingShown(me: Speaker, at: { host: string; key: Uint8Array }, reach: ReturnType<typeof reachOf>['reach']) {
+  await assert.rejects(readConversation(me, at, {}, reach), (err: unknown) => err instanceof CountsForNothing && err.message.includes('its start does not count'))
+  const all = await readConversations(me, {}, reach)
+  assert.deepEqual([all.conversations.length, all.unopened.length], [0, 1], 'listed as not opened, nothing of it shown')
+}
+
+test('the giver started the conversation, gave a handshake, then deleted the folder: a device that kept nothing still finds it and it holds, though nothing of the conversation is shown', async () => {
+  const { reach } = reachOf()
+  const student = await profile('tutoring/student')
+  const tutor = await profile('tutoring/tutor')
+  const { at, before } = await startedByGiver(student, tutor, reach)
+  assert.equal(before.handshakes.length, 1)
+  assert.ok(before.handshakes[0]!.handshake.holds)
+
+  // The tutor's folder leaves h1, its only host: a delete at profile, which h1 keeps.
+  const [left] = await write([h1], [profileEntry(tutor.main, null, Date.now())])
+  assert.ok(left!.results[0]?.ok)
+
+  const found = await readHandshakes(student.me, at, reach)
+  assert.deepEqual(found, before, 'the same handshake, at the same item')
+  assert.deepEqual(found.members, [tutor.me.folder, student.me.folder])
+  assert.deepEqual(newestHandshake(found), before.handshakes[0]!.handshake)
+  await nothingShown(student.me, at, reach)
+})
+
+test('the giver started the conversation, gave a handshake, then ended every key as of before the start: a device that kept nothing still finds it and it holds, though nothing is shown', async () => {
+  const { reach } = reachOf()
+  const student = await profile('tutoring/student')
+  const tutor = await profile('tutoring/tutor')
+  const { at, start, before } = await startedByGiver(student, tutor, reach)
+
+  // Another app of the tutor's ends every key 1 ms before the host took the start, with the standard's own endKey.
+  let body = tutor.profile.fields.body!
+  for (const key of keysOf(body)) body = await endKey(tutor.main.secret, body, key.id, start - 1)
+  const [ended] = await write([h1], [profileEntry(tutor.main, body, Date.now())])
+  assert.ok(ended!.results[0]?.ok)
+
+  const found = await readHandshakes(student.me, at, reach)
+  assert.deepEqual(found, before)
+  assert.ok(newestHandshake(found)?.holds)
+  await nothingShown(student.me, at, reach)
+})
+
+test('a handshake for someone else, found where the start no longer counts, does not hold', async () => {
+  const { reach } = reachOf()
+  const student = await profile('tutoring/student')
+  const tutor = await profile('tutoring/tutor')
+  const third = await profile('tutoring/student')
+  const forThird = handshake(tutor.main, tutor.me.folder, third.me.folder, Date.now())
+  const { at, before } = await startedByGiver(student, tutor, reach, forThird)
+  assert.equal(before.handshakes.length, 1, "the student's, and not the third's")
+  assert.deepEqual(readHandshake(forThird, { members: before.members }, student.me), { holds: false, why: 'it is not for this profile' })
+
+  const [left] = await write([h1], [profileEntry(tutor.main, null, Date.now())])
+  assert.ok(left!.results[0]?.ok)
+  const found = await readHandshakes(student.me, at, reach)
+  assert.deepEqual(found.handshakes, before.handshakes, 'the one for the third is not among them')
+  assert.deepEqual(readHandshake(forThird, { members: null }, student.me), { holds: false, why: 'it is not for this profile' }, 'nor where no start opens')
+  await nothingShown(student.me, at, reach)
 })

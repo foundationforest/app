@@ -4,7 +4,7 @@
 // its bundled sjcl, so it is seen to run in a browser; the seed the passkey on this page's host
 // gives, so the test can start a person's folders from Node, as the first run would; and a proof
 // made through the inside's own fallback, in its own worker, with no passkey, so a browser that has
-// none, WebKit, shows it too.
+// none, WebKit, shows it too; and a photo made smaller as Post makes it (screens/flows/photos.ts).
 
 import { folderIdOf } from '@foundationforest/hosts'
 import { mainKey, newSeed, verifierNumber } from '@foundationforest/keys'
@@ -15,6 +15,7 @@ import * as client from '../../host/client.ts'
 import { proveOn } from '../../inside/fallback.ts'
 import { ask } from '../../inside/passkey.ts'
 import { type SetupUrls, fetchSetup } from '../../inside/setups.ts'
+import { smallerPhoto } from '../../screens/flows/photos.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
 const shared = { summary, entriesMade, entriesChecked, bodies }
@@ -66,4 +67,36 @@ const proving = {
 }
 export type Proving = typeof proving
 ;(globalThis as unknown as { proving: Proving }).proving = proving
+/** Text standing in for where a photo was taken, in an Exif block of its own. */
+const PLACE = 'forest-test-place 40.4168 -3.7038'
+
+/**
+ * A photo of `width` by `height`, of noise, as a phone's camera gives one would not compress better,
+ * in `type`, with an Exif block holding PLACE when it is a JPEG; then made smaller as Post makes it.
+ * Gives its bytes before and after, its size and type after, and whether Exif or PLACE is still there.
+ */
+const photos = {
+  async smaller(width: number, height: number, type: 'image/jpeg' | 'image/webp') {
+    const canvas = new OffscreenCanvas(width, height)
+    const draw = canvas.getContext('2d')!
+    const pixels = draw.createImageData(width, height)
+    for (let i = 0; i < pixels.data.length; i += 65_536) crypto.getRandomValues(pixels.data.subarray(i, i + 65_536))
+    for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = 255
+    draw.putImageData(pixels, 0, 0)
+    let bytes = new Uint8Array(await (await canvas.convertToBlob({ type, quality: 0.92 })).arrayBuffer())
+    if (type === 'image/jpeg') {
+      // An APP1 block after the start: Exif, an empty TIFF directory, then PLACE.
+      const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, ...new TextEncoder().encode(PLACE)]
+      const app1 = [...new TextEncoder().encode('Exif\0\0'), ...tiff]
+      const length = app1.length + 2
+      bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, length >> 8, length & 255, ...app1, ...bytes.subarray(2)])
+    }
+    const made = await smallerPhoto(new Blob([bytes], { type }))
+    const after = await createImageBitmap(new Blob([made.bytes as BlobPart]))
+    const text = new TextDecoder('latin1').decode(made.bytes)
+    return { before: bytes.length, after: made.bytes.length, width: after.width, height: after.height, type: made.type, exif: text.includes('Exif'), place: text.includes(PLACE), placeBefore: new TextDecoder('latin1').decode(bytes).includes(PLACE) }
+  },
+}
+export type Photos = typeof photos
+;(globalThis as unknown as { photos: Photos }).photos = photos
 document.title = 'ready'

@@ -3,7 +3,8 @@
 // each member's folder names tells it the conversation is there; a flag on those knocks after each
 // message tells it there is news. A message's body is the shapes format's (bodies.ts): checked before
 // anything is sent or paid, and read field by field, a handshake in it checked by itself, as an index
-// will (handshakes.ts), even in a message that does not count.
+// will (handshakes.ts), even in a message that does not count, and, for a review or a report, even
+// in a conversation whose start does not count (readHandshakes).
 //
 // Every function works with one access key of the profile and what its note opens, never with the
 // seed or the main key: the app passes its own key, an AI app's connector the key it was handed, the
@@ -46,7 +47,7 @@ import { type MainKey, newKey } from '@foundationforest/keys'
 import * as credits from '../host/client.ts'
 import { type BodyShown, type BodyUnchecked, type MessageBody, bodyToSend, readBody } from './bodies.ts'
 import { NoRight, NotStarted, NotTaken } from './folders.ts'
-import { type Handshake, type Holding, handshakeFrom, readHandshake } from './handshakes.ts'
+import { type Handshake, type Holding, handshakeFrom, handshakesIn, readHandshake } from './handshakes.ts'
 import { directoryAt } from './packs.ts'
 import { NeedsPieces, type Pieces, enough, withPiece } from './pieces.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
@@ -449,13 +450,14 @@ export async function finishStart(me: Speaker, start: { key: Uint8Array; host: s
 
 /**
  * A message written into a conversation this profile is in: a body of the format's fields, the main
- * way `{ text }`, refused as BodyRefused before anything is read, sent or paid unless it fits. Then every
- * member's flag rises at every host its profile entry named when last read, this profile's own
- * too, so each member's devices hear of it. While the conversation's balance cannot pay for it, one
- * of the pieces given at its host goes into that balance and the message is sent again; with none
- * left, NeedsPieces. Where the host did not answer, NotTaken, not `known`: it may hold the message.
- * Written again with the same body, it is sent again as it was signed (`unsettled`), so it is there
- * once and paid once.
+ * way `{ text }`, refused as BodyRefused before anything is read, sent or paid unless it fits. Then
+ * every other member's flag rises at every host its profile entry named when last read. This
+ * profile's own does not, though the standard raises it (flagMembers): a host pings a folder on any
+ * flag, and the person's own message is no news to them, nor worth a morning email. While the
+ * conversation's balance cannot pay for it, one of the pieces given at its host goes into that
+ * balance and the message is sent again; with none left, NeedsPieces. Where the host did not answer,
+ * NotTaken, not `known`: it may hold the message. Written again with the same body, it is sent again
+ * as it was signed (`unsettled`), so it is there once and paid once.
  */
 export async function writeMessage(me: Speaker, conversation: Conversation, body: MessageBody, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
   const said = bodyToSend(body)
@@ -477,8 +479,8 @@ export async function writeMessage(me: Speaker, conversation: Conversation, body
       throw err
     }
     unsettled.delete(at)
-    const profiles = [...conversation.profiles.values()].filter((p): p is Entry => p !== null && !isDelete(p))
-    const flags = (await flagMembers(conversation.key, profiles, how(reach))).flatMap((m) => m.outcomes.map((o) => knockedOf(m.folder, o)))
+    const others = [...conversation.profiles.values()].filter((p): p is Entry => p !== null && !isDelete(p) && p.fields.folder !== me.folder)
+    const flags = (await flagMembers(conversation.key, others, how(reach))).flatMap((m) => m.outcomes.map((o) => knockedOf(m.folder, o)))
     return { number, flags }
   })
 }
@@ -559,22 +561,6 @@ async function membersOf(rows: ItemRow[], key: Uint8Array): Promise<string[] | n
 }
 
 /**
- * The handshake in an item that does not count, checked by itself, where it opens as a message: its
- * writer's signature aside, as nothing its giver did since undoes a handshake. The message is not
- * shown; anything in it that does not open, or does not fit, is none.
- */
-async function unshownHandshake(row: ItemRow, key: Uint8Array, members: readonly string[], me: { folder: string }): Promise<Handshake | undefined> {
-  try {
-    const opened = await openItem(row.item, key)
-    if (opened.kind !== 'message') return undefined
-    const { handshake } = readBody((opened.fields as MessageFields).body).unchecked
-    return handshake === undefined ? undefined : readHandshake(handshake, { members }, me)
-  } catch {
-    return undefined
-  }
-}
-
-/**
  * The conversation at `host` under `key`, read whole, with only the items that count. Its start must
  * name two members, this profile one of them, before any member's profile entry is read. A member
  * whose entry is not found, or is a delete, is checked against the one in `kept`; one older than the
@@ -615,12 +601,7 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
     return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, shown, unchecked, ...checked, skipped, profile: view.profiles.get(f.folder)! }]
   })
   // A handshake checks with nothing but itself, so one in a message not shown is read too.
-  const shown = new Map(messages.map((m) => [m.number, m.handshake]))
-  const handshakes: Opened['handshakes'] = []
-  for (const row of [...rows].sort((a, b) => a.number - b.number)) {
-    const handshake = shown.has(row.number) ? shown.get(row.number) : await unshownHandshake(row, key, members, me)
-    if (handshake?.holds) handshakes.push({ number: row.number, handshake })
-  }
+  const handshakes = await handshakesIn(rows, key, members, me)
   const profiles = new Map(await Promise.all(members.map(async (m): Promise<[string, Entry | null]> => [m, view.profiles.get(m) ?? (await profileOf(m)) ?? null])))
   return {
     host,
@@ -635,6 +616,22 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
     held: [...new Set(reads.flatMap((r) => r.held))].sort(),
     failed: byHost(reads.flatMap((r) => r.failed)),
   }
+}
+
+/**
+ * The handshakes that hold in a conversation the caller holds, by its host and key, read whole at its
+ * host with no member's profile entry read: every item that opens with the key is looked at, whether
+ * it counts or not and whether the start counts or not, as a handshake checks with nothing but itself
+ * (handshakes.ts). So a giver who started the conversation, then deleted the folder or ended every
+ * key as of before the start, still gave the handshake, though nothing of the conversation is shown.
+ * With them, the members the first item that opens as a start names, or null where none does: for a
+ * review or a report, which needs only who the other member is and their handshake. Throws as reading
+ * the host's items throws.
+ */
+export async function readHandshakes(me: { folder: string }, conversation: { host: string; key: Uint8Array }, reach: Reach = {}): Promise<{ members: string[] | null; handshakes: Array<{ number: number; handshake: Holding }> }> {
+  const { rows } = await readItems(conversation.host, await addressOf(conversation.key), how(reach))
+  const members = await membersOf(rows, conversation.key)
+  return { members, handshakes: await handshakesIn(rows, conversation.key, members, me) }
 }
 
 /**
