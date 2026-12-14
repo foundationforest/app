@@ -434,8 +434,10 @@ The verification proof). Until the app makes them, no profile is verified to any
   (`Trusted`; People), and each proof says whether its key is one of them. A verifier's name is
   shown only from that list, never from the proof: any key can sign under any name. Ours are the
   default (`trustedOf`).
-- **Threads:** up to four, never more than the device's cores (`provingThreads`); one where the
-  browser says the device has less than 4 GB of memory (`navigator.deviceMemory`); and one from then
+- **Threads:** up to four, never more than the device's cores (`provingThreads`); one in WebKit,
+  Safari and every browser on an iPhone or iPad, known by its user agent (`isWebKit`), where a run on
+  two threads never finished its first proof while one thread made all five in 35 seconds; one where
+  the browser says the device has less than 4 GB of memory (`navigator.deviceMemory`); and one from then
   on where the mark is found set. The mark is one bit: set while a run on several threads is under
   way, cleared when it ends or the page is hidden (`pagehide`). Found set at the next start, it means
   the browser ended a run and the page with it. A run on one thread never touches it, so it stays
@@ -1194,8 +1196,10 @@ for up to a year, as long as it chooses to (The proofs page).
   are not yet seen to hold on them (The proofs page).
 - **Only Chromium's browsers tell a device's memory, and roughly:** `navigator.deviceMemory` is
   rounded to a power of two and stops at 8, so a 3 GB phone says 2 and proves on one thread, and a
-  6 GB phone says 4 and keeps up to four. Safari and Firefox say nothing, so an iPhone of any age
-  proves on up to four threads until a run there does not finish.
+  6 GB phone says 4 and keeps up to four. Firefox says nothing, so a computer running it proves on
+  up to four threads until a run there does not finish.
+- **WebKit's one thread was measured in Playwright's WebKit on Linux, not on an iPhone:** an iPhone
+  proves on one thread from its first run, and how long that takes there is not yet seen.
 - **A page a phone ended in the background mid-run counts as a run that did not finish:** where the
   browser fires no `pagehide` first, the mark stays set, and that device proves on one thread from
   then on: slower, never wrong.
