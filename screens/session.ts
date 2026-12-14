@@ -1,0 +1,85 @@
+// The session: the passkey in use, its seed held for 15 minutes since the last action
+// (inside/hold.ts), and what the device remembers between visits, none of it secret: the passkey's
+// id and kind, the checks done, and the profiles started, as last read with the seed. Screens read
+// it through useSession and act through withSeed, which asks the passkey again once the hold ends.
+
+import { useSyncExternalStore } from 'react'
+
+import { type Known, type Passkey, ask, createHold, unlock } from '../inside/index.ts'
+import { remember } from '../test-page/known.ts'
+import { HOSTS } from './config.ts'
+
+/** A check the person holds: face, or the ID's (photo or strong). */
+export type Check = 'face' | 'id'
+
+/** What the device remembers. */
+export type Remembered = {
+  passkey: Known | null
+  checks: Check[]
+  /** The labels of the profiles started, as last read; null before the first read. */
+  profiles: string[] | null
+  /** Where setup stands: verified once a check is kept, then first profiles, then done. */
+  setup: 'verify' | 'profiles' | 'ai' | 'done'
+}
+
+const AT = 'forest/app'
+const EMPTY: Remembered = { passkey: null, checks: [], profiles: null, setup: 'verify' }
+
+function load(): Remembered {
+  try {
+    const kept = JSON.parse(localStorage.getItem(AT) ?? 'null') as Partial<Remembered> | null
+    return { ...EMPTY, ...(kept ?? {}) }
+  } catch {
+    return EMPTY
+  }
+}
+
+let state = load()
+const listeners = new Set<() => void>()
+
+export function change(patch: Partial<Remembered>): void {
+  state = { ...state, ...patch }
+  localStorage.setItem(AT, JSON.stringify(state))
+  for (const l of listeners) l()
+}
+
+export const remembered = (): Remembered => state
+
+export function useSession(): Remembered {
+  return useSyncExternalStore(
+    (l) => (listeners.add(l), () => listeners.delete(l)),
+    () => state,
+  )
+}
+
+const hold = createHold()
+
+/** A passkey that answered, unlocked: its seed held from now, and it is the one in use. A backup's seed is the one its folder holds. */
+export async function enterWith(answer: Passkey): Promise<Uint8Array> {
+  const k: Known = { id: answer.id, kind: answer.kind }
+  remember(k)
+  const seed = await unlock(answer, HOSTS)
+  hold.hold(k.id, seed)
+  if (state.passkey?.id !== k.id) change({ passkey: k, checks: [], profiles: null, setup: 'verify' })
+  return seed
+}
+
+/** `action` with the seed of the passkey in use: held, or asked again. */
+export function withSeed<T>(action: (seed: Uint8Array) => Promise<T>): Promise<T> {
+  const k = state.passkey
+  if (!k) return Promise.reject(new Error('No passkey is in use.'))
+  return hold.withHeld(k.id, async () => unlock(await ask({ allow: [k] }), HOSTS), action)
+}
+
+/** Forget this device: the passkey in use and all the app remembers. What the test page keeps is its own. */
+export function forgetDevice(): void {
+  localStorage.removeItem(AT)
+  state = EMPTY
+  for (const l of listeners) l()
+}
+
+/** `action` with the seed of the passkey in use if it is held now, else nothing: never asks. */
+export function ifHeld<T>(action: (seed: Uint8Array) => Promise<T>): Promise<T | undefined> {
+  const k = state.passkey
+  return k ? hold.ifHeld(k.id, action) : Promise.resolve(undefined)
+}

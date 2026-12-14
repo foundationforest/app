@@ -12,8 +12,9 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "jsx": "react-jsx"
   },
-  "include": ["inside", "connector", "test-page", "test", "vite.config.ts"],
+  "include": ["inside", "connector", "screens", "test-page", "test", "vite.config.ts"],
   "exclude": ["test-page/dist", "test/browser/out"]
 }
