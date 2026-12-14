@@ -937,3 +937,15 @@ button:focus-visible {
 .wordmark {
   display: block;
 }
+
+/* A profile's credits */
+
+.card.credits-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.sheet .sheet-sub {
+  margin-top: 8px;
+  font-size: 1rem;
+}
