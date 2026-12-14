@@ -76,7 +76,12 @@
 //    of the shapes' own started the same way: its fields the format's ask, in order, each with when it
 //    applies where the format's when says; one posted with a
 //    photo, funded from the stock, the photo sent as a file and read back by its hash; changed under
-//    the same id; refused in the format's words with nothing sent; and removed.
+//    the same id; refused in the format's words with nothing sent; and removed. Then reviews and
+//    reports: a buyer in Node starts a conversation with that seller and gives it a handshake; the
+//    page reads it holding; a review, with the deal's listing, and a report
+//    written carrying it, about the buyer by folder; listed, each fitting; the review removed, then
+//    removed again with nothing written; a handshake given back; a conversation started from the
+//    stock, where no handshake from the buyer holds, so a review there is refused, nothing written.
 // 15. A check refused by Didit uses the free try; Forget this run says what is lost, then, pressed
 //    again, clears it; a check asked for then is refused, face_tries_used, and the page says plainly
 //    the verifier holds no face signature for this person.
@@ -127,10 +132,11 @@
 //    other; the first removes theirs, a delete, the other told nothing, and the first's old ask
 //    writes nothing back.
 // Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's,
-// the verified profile's, the listings' and People's to the verifier and the host, nothing leaves
-// this machine, and the CSP refuses nothing, in the workers either; the client's own context, 12,
-// posts to the test host on loopback alone, and 7b's browser reaches loopback alone. Chromium is
-// started without the proxy the environment may name.
+// the verified profile's, the listings', People's and the reviews and reports' to the verifier and
+// the host (and a listing's photo, put as a file), nothing leaves this machine, and the CSP refuses
+// nothing, in the workers either; the client's own context, 12, posts to the test host on loopback
+// alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy the
+// environment may name.
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -155,7 +161,23 @@ import { type Connector, createConnector } from '../../connector/server.ts'
 import { keysOf, signRequest } from '../../connector/tokens.ts'
 import * as client from '../../host/client.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
-import { type VerifierSignature, connectionPath, deleteFace, fileOf, finishIdCheck, listingFields, openIdCheck, payIdCheck, readVerifier, startFolder, writeStarted } from '../../inside/index.ts'
+import {
+  type VerifierSignature,
+  connectionPath,
+  deleteFace,
+  feedbackId,
+  fileOf,
+  finishIdCheck,
+  giveHandshake,
+  listingFields,
+  openIdCheck,
+  payIdCheck,
+  readConversations,
+  readVerifier,
+  startConversation,
+  startFolder,
+  writeStarted,
+} from '../../inside/index.ts'
 import { CONNECTORS } from '../../test-page/connectors.ts'
 import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
 import { type Stripe, startHosts, startStripe } from '../host.ts'
@@ -397,7 +419,7 @@ test("the test page at app.forest.foundation, on a device with none: the line sa
   const about = await open('app.forest.foundation')
   assert.equal(await device.page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
   for (const line of ['relying party: app.forest.foundation', 'a new passkey is named: Forest', 'passkeys work here: true', 'passkeys this device knows: 0']) assert.ok(about.includes(line), `${line}\n${about.join('\n')}`)
-  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'ID check', 'Credits', 'A verified profile', 'Listings', 'People', 'Other checks'], 'the order to do things')
+  assert.deepEqual(await device.page.$$eval('h2', (hs) => hs.map((h) => h.textContent)), ['Your passkey', 'First run', 'ID check', 'Credits', 'A verified profile', 'Listings', 'People', 'Reviews and reports', 'Other checks'], 'the order to do things')
   assert.deepEqual(await stood(), [NONE, ''])
 
   const none = await press('in-use', 'passkey')
@@ -1011,6 +1033,31 @@ async function openCheck(page: Page, button = '#run-open') {
   return new URL(page.url()).pathname.split('/').at(-1)!
 }
 
+/**
+ * A buyer, in Node: a goods-selling buyer's folder started at the test host with a gift, which starts
+ * a conversation with the seller's `folder` there and gives it a handshake. Node reaches the host at
+ * its loopback address for this alone. Gives the buyer's folder id.
+ */
+async function buyerDeal(hosts: Awaited<ReturnType<typeof services>>['hosts'], folder: string): Promise<string> {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (input, init) => {
+    const address = input instanceof Request ? input.url : String(input)
+    return realFetch(address.startsWith(`${HOST}/`) ? `${hosts.urls[0]}${address.slice(HOST.length)}` : input, init)
+  }
+  try {
+    const BUYER = 'goods-selling/buyer'
+    const main = await mainKey(newSeed(), BUYER)
+    await hosts.gift(folderIdOf(main.publicKey), 10, [HOST])
+    const me = { ...(await startFolder(main, BUYER, { hosts: [HOST] })).app, hosts: [HOST] }
+    await startConversation(me, { folder, hosts: [HOST] }, { text: 'Is the coat still for sale?' }, { [HOST]: await hosts.pieces(HOST, 3) })
+    const [conversation] = (await readConversations(me)).conversations
+    await giveHandshake(me, conversation!, { text: 'Deal.' })
+    return me.folder
+  } finally {
+    globalThis.fetch = realFetch
+  }
+}
+
 const STEPS_LEFT = '4, redeem the gift (if one is left), 5, start the Profiles folder (if it is not started), then 6, keep the signature'
 const NOTHING_KEPT = '1, read the verifier: nothing is kept from a run'
 
@@ -1227,6 +1274,65 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(await runStep(page, 'listing-list'), 'listings: '), '0')
     assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '8')
 
+    // Reviews and reports: a buyer, in Node, starts a conversation with the seller's folder and gives it a handshake.
+    await page.selectOption('#feedback-label', SELLER)
+    const seller = lineOf(await runStep(page, 'feedback-read'), "this profile's folder: ")!
+    const buyer = await buyerDeal(s.hosts, seller)
+
+    // The page reads it holding; a review and a report written carrying it, both about the buyer by folder, with no proof to name a profile id.
+    const conversations = await runStep(page, 'feedback-read')
+    assert.equal(lineOf(conversations, 'conversations: '), '1')
+    assert.equal(lineOf(conversations, '0: with '), `${buyer}, 2 messages`)
+    assert.ok(conversations.some((l) => /^ {2}message \d+, from them: a handshake that holds$/.test(l)), conversations.join('\n'))
+    assert.match(lineOf(conversations, '  the last that holds from them: ')!, /^dated \d{4}-\d\d-\d\dT[\d:.]+Z$/)
+    const reviewAt = `review/${feedbackId(buyer)}`
+    await page.fill('#feedback-number', '0')
+    await page.fill('#feedback-score', '9.5')
+    await page.fill('#feedback-text', 'Quick and kind.')
+    await page.fill('#feedback-listing', JSON.stringify({ folder: seller, id: listingId }))
+    const review = await runStep(page, 'feedback-review')
+    assert.equal(lineOf(review, 'written at: '), reviewAt)
+    assert.equal(lineOf(review, 'about: '), JSON.stringify({ folder: buyer }))
+    assert.equal(lineOf(review, 'carrying the handshake dated: '), lineOf(conversations, '  the last that holds from them: dated '))
+    assert.equal(lineOf(review, 'funded with: '), 'nothing', "the seller's balance at the host covers it")
+    await page.fill('#feedback-text', 'Asked to pay outside Forest.')
+    const report = await runStep(page, 'feedback-report')
+    assert.equal(lineOf(report, 'written at: '), `report/${feedbackId(buyer)}`)
+    assert.equal(lineOf(report, 'about: '), JSON.stringify({ folder: buyer }))
+
+    // Listed, each fitting; the review removed, then removed again with nothing written.
+    const mine = await runStep(page, 'feedback-list')
+    assert.equal(lineOf(mine, 'reviews: '), '1')
+    assert.equal(lineOf(mine, 'reports: '), '1')
+    assert.deepEqual(mine.filter((l) => l.startsWith(`about ${buyer}, `)).map((l) => l.replace(/, [\d:.TZ-]+: /, ', at: ')), [`about ${buyer}, at: fits`, `about ${buyer}, at: fits`])
+    const bodies = mine.filter((l) => l.startsWith('  {')).map((l) => JSON.parse(l) as Record<string, unknown>)
+    assert.deepEqual(bodies.map((b) => Object.keys(b).sort()), [['handshake', 'listing', 'score', 'subject', 'text'], ['handshake', 'subject', 'text']], 'the review, then the report')
+    assert.deepEqual(bodies.map((b) => [b.subject, b.text]), [[{ folder: buyer }, 'Quick and kind.'], [{ folder: buyer }, 'Asked to pay outside Forest.']])
+    assert.deepEqual([bodies[0]!.score, bodies[0]!.listing], ['9.5', { folder: seller, id: listingId }])
+    await page.fill('#feedback-folder', buyer)
+    await page.selectOption('#feedback-kind', 'review')
+    assert.equal(lineOf(await runStep(page, 'feedback-remove'), 'removed: '), reviewAt)
+    assert.equal(lineOf(await runStep(page, 'feedback-remove'), 'removed: '), `${reviewAt}, which was removed already`)
+    const afterRemoval = await runStep(page, 'feedback-list')
+    assert.equal(lineOf(afterRemoval, 'reviews: '), '0')
+    assert.equal(lineOf(afterRemoval, 'reports: '), '1')
+
+    // The seller gives a handshake back, and starts a conversation of its own with the buyer, from the stock: no handshake from the buyer there, so a review in it is refused, with nothing written.
+    assert.match(lineOf(await runStep(page, 'feedback-give'), 'given as message: ')!, /^\d+$/)
+    assert.equal(lineOf(await runStep(page, 'feedback-start'), 'started at: '), HOST)
+    const both = await runStep(page, 'feedback-read')
+    assert.equal(lineOf(both, 'conversations: '), '2')
+    const fresh = both.map((l) => /^(\d+): with (\S+), 1 message$/.exec(l)).find((m) => m?.[2] === buyer)
+    assert.ok(fresh, both.join('\n'))
+    await page.fill('#feedback-number', fresh[1]!)
+    // The conversation and the folders are read, as POSTs; no entry is written.
+    const entryWrites = () => sent.filter((r) => r === `POST ${HOST}/v1/entries`).length
+    const writesBefore = entryWrites()
+    const none = await runStep(page, 'feedback-review', true)
+    assert.equal(none.at(-1), 'ERROR FeedbackRefused: This is not written: no handshake from them holds, and a review without one would not count.')
+    assert.equal(entryWrites(), writesBefore, 'nothing written')
+
+    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '5', 'three for the conversation the seller started, none for the rest')
     const creditsKept = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('forest-test/credits/')).map((k) => localStorage.getItem(k)!))
     assert.equal(creditsKept.length, 1, 'one text, for the seed in use')
     assert.match(creditsKept[0]!, /^[A-Za-z0-9_-]+$/, 'locked')
@@ -1907,7 +2013,7 @@ test('People, two people each on a device of their own: each starts People; one 
   }
 })
 
-test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings and People, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier and the host, all answered here, none refused by the CSP', () => {
+test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings, People and the reviews and reports, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier and the host, all answered here, none refused by the CSP', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]

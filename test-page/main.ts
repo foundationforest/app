@@ -9,21 +9,24 @@
 // profile's verification proofs and keeps them in its folder, and reads any folder's back; then
 // listings (listings.ts), which post, change, list and remove a market profile's listings at those
 // hosts; then People (people.ts), which starts the person's People profile there, asks another
-// People folder to connect, shows the asks, and writes and removes the connection; then the other
-// checks. Getting in and the other checks write to no host; they read GET / of the hosts in
-// hosts.ts, and a backup passkey's folder there. The page keeps the ids of the passkeys used here
-// and their kinds, which are not secret: asking names those, and making excludes them; for the first
-// run and the ID check, what each keeps between its steps (kept.ts, id-kept.ts), what a finished
-// check gave back locked; what the credits part keeps, locked; and the mark while a run on several
-// threads is under way (mark.ts). The seed is held in the page (inside/hold.ts), and every key
-// is made from it inside the action that needs it and kept by nothing after it. Their bytes, and the
-// words, are never wiped: they stay in memory until the browser reuses it (README.md, Limits).
+// People folder to connect, shows the asks, and writes and removes the connection; then reviews and
+// reports (feedback.ts), written in a profile's own folder about the other member of one of its
+// conversations; then the other checks. Getting in and the other checks write to no host; they read
+// GET / of the hosts in hosts.ts, and a backup passkey's folder there. The page keeps the ids of the
+// passkeys used here and their kinds, which are not secret: asking names those, and making excludes
+// them; for the first run and the ID check, what each keeps between its steps (kept.ts, id-kept.ts),
+// what a finished check gave back locked; what the credits part keeps, locked; and the mark while a
+// run on several threads is under way (mark.ts). The seed is held in the page (inside/hold.ts), and
+// every key is made from it inside the action that needs it and kept by nothing after it. Their
+// bytes, and the words, are never wiped: they stay in memory until the browser reuses it (README.md,
+// Limits).
 
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
 import { folderKey, knockKey, mainKey, profileId } from '@foundationforest/keys'
 
 import { type Known, browserRefusal, exportWords, keyOf, listedKeys, passkeyName, profileKeys, rpId } from '../inside/index.ts'
 import { creditsPart } from './credits.ts'
+import { feedbackPart } from './feedback.ts'
 import { firstRun } from './first-run.ts'
 import { gettingIn } from './getting-in.ts'
 import { HOSTS } from './hosts.ts'
@@ -130,7 +133,7 @@ button('host', 'host-out', async (steps) => {
   }
 })
 
-/** The first run and the ID check, told when the passkey in use changes, so each says whether it uses another; credits; listings; and People. */
+/** The first run and the ID check, told when the passkey in use changes, so each says whether it uses another; credits; listings; People; and reviews and reports. */
 const seeds = { current: way.current, withSeed: <T>(k: Known | null, action: (seed: Uint8Array) => Promise<T>) => withSeed(action, k) }
 const run = firstRun(seeds)
 const id = idCheck(seeds)
@@ -141,5 +144,7 @@ verifiedProfile({ withSeed: (action) => withSeed(action) })
 listingsPart(seeds)
 
 peoplePart(seeds)
+
+feedbackPart(seeds)
 
 void about()

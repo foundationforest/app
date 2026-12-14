@@ -17,9 +17,10 @@ makes and times every proof on the device, at `/test/proofs` (The proofs page). 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
 folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
 by the shapes format and handshakes in them, proofs made for one reader in a message and checked by
-that reader, credits, a market profile's listings, connecting two people in People, and connecting
-an AI app through the connector, which lists the profiles shared with it and reads and answers their
-messages. Later parts add the other proofs, the connector's other tools and the screens.
+that reader, credits, a market profile's listings, connecting two people in People, reviews and
+reports, and connecting an AI app through the connector, which lists the profiles shared with it and
+reads and answers their messages. Later parts add the other proofs, the connector's other tools and
+the screens.
 
 ## Getting in
 
@@ -606,7 +607,7 @@ both checked on this profile's entry as last read (`NoRight` otherwise, before a
   time }`, its bytes as sent, or `{ holds: false, why }`. One this profile gave reads as
   `{ holds: false, why: "this profile gave it" }`.
 - **Not checked here:** whether the two profiles are in one market, which a review needs and a
-  report does not. That check comes with reviews.
+  report does not (Reviews and reports).
 - **The one to use** (`newestHandshake`): the handshake of the last message, in the conversation's
   order, whose handshake holds, for the review or report that will carry it; not by its own date,
   which is the giver's word. Null where none holds.
@@ -719,10 +720,11 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   up, and started again with the same start. At our host that is 2 pieces, 0.1 credits, for a first
   profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
   is given back as it is; one not yet started starts from what the first try funded. A closed folder
-  is `AlreadyStarted`: it is started again, not started. A listing's write, a connection's and a
-  profile's verification proofs are funded by the same code (`writePaid`, `fundRefused`,
-  `inside/funding.ts`; Listings, People, Proofs). A delete goes through it only where some host
-  holds an entry at its path: removing what is not there sends nothing and pays nothing.
+  is `AlreadyStarted`: it is started again, not started. A listing's write, a connection's, a
+  review's or a report's, and a profile's verification proofs are funded by the same code
+  (`writePaid`, `fundRefused`, `inside/funding.ts`; Listings, People, Reviews and reports, Proofs). A
+  delete goes through it only where some host holds an entry at its path: removing what is not there
+  sends nothing and pays nothing.
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
@@ -784,8 +786,8 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
 - **One profile at a time** (Writing rules): each write is a step of its own, run whole before the
   next.
 
-Not built yet: the real form and its wording, search and other people's listings, and reviews. The
-connector has no tool that posts one.
+Not built yet: the real form and its wording, search and other people's listings. The connector
+has no tool that posts one.
 
 ## People
 
@@ -845,8 +847,63 @@ The code is `inside/people.ts`; `inside/connections.ts` is the AI apps'.
   conversations given, and one, so no ask the device had read counts again after it, however slow
   its clock. The other is told nothing.
 
-Not built yet: private names for contacts, reports, trust numbers, a link or QR code to share a
+Not built yet: private names for contacts, trust numbers, a link or QR code to share a
 People profile, the connector's tools for it, and connecting from a market conversation.
+
+## Reviews and reports
+
+After a deal, each side reviews the other: a public entry in the writer's own market profile, so the
+profile it is about cannot erase it. A report says "this profile is fake or a scam", from any
+profile, People too. Both are written from a conversation of two, about its other member, and both
+carry the handshake that member gave
+([What entries hold](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#what-entries-hold),
+[The handshake](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#the-handshake)). Our index will count
+neither without one: decided, not built yet, so none is written without one (`inside/feedback.ts`).
+
+- **Where:** a review at `review/<id>` in the writer's market profile, a report at `report/<id>` in
+  the profile that holds the conversation, market or People. `<id>` is the other member's folder id,
+  its 32 bytes as hex (`feedbackId`), so there is one review and one report for each other folder:
+  writing again replaces it, and removing deletes the same path.
+- **About whom** (`inside/subject.ts`): the other member of the conversation as read now, never
+  members the caller passes: a conversation whose key reads one with other members than the ones
+  given is refused. They are named by the profile id their folder shows through a verification
+  proof under a verifier key the person trusts (Proofs), the first such key in the person's list
+  whose proof checks; or else by their folder. Their folder is read now at this profile's hosts and
+  the conversation's. A read that failed is not "no proof": where a host asked does not answer, or
+  none holds their folder, nothing is written, and the refusal says so.
+- **The handshake it carries:** the last one, in the conversation's order, that holds from the other
+  member, in the conversation read now (Conversations, Handshakes). With none, nothing is written,
+  and `FeedbackRefused` says it would not count; where the conversation cannot be read now, the
+  read's own error says why, and nothing is sent. So a handshake whose giver has since deleted the
+  folder carries no review or report.
+- **What it holds** (`writeReview`, `writeReport`): a review a score, "1" to "10" with at most one
+  decimal, as the format writes it, words if any, and the deal's listing if any, in the writer's
+  folder or the subject's; a report words if any. Words are at most 500 characters, counted as the
+  format counts a title's; the format sets no limit of its own.
+- **Refused with nothing written** (`FeedbackRefused`, saying why). What the caller gave, its score,
+  words and listing, is copied first, so what is checked is what is written. Before anything is
+  read: a review with no score; what the format's `checkEntry` refuses with this profile's own
+  folder standing in for the subject, in its words: a review outside a market profile, a label the
+  shapes do not hold, a score or a listing that does not fit; and words too long. Then, from the
+  conversation read now: one that is not of two this profile is in, or not between the members
+  given; a listing in a third folder; the person's own profile as the subject, by folder (theirs for
+  any label the shapes name) or by profile id (theirs for that label); no handshake that holds; their
+  proofs not read; and, for a review, a subject whose market differs, or whose label is not a role
+  the shapes hold in it. Last, the whole body is checked with `checkEntry`, which checks the
+  handshake as far as needs no key, and, where the subject is a folder, that its giver is that
+  folder.
+- **Paid as a listing is** (Listings, `writePaid`): from the folder's balance, funded from the stock
+  only where the host refuses it for lack of credits. Its path is fixed by the other folder, so a
+  write tried again after its answer was lost is the same entry, and pays once.
+- **Removing** (`removeFeedback`) writes a delete at its path, free over a live entry at our host,
+  and only where the folder holds one there (`writePaid`): removing what is not there sends nothing.
+  Never in the Profiles folder.
+- **Reading** (`readFeedback`): a profile's own reviews and reports from its folder, the newest
+  first, each checked with `checkEntry` again: one that does not fit is given with why, never left
+  out, and a locked one does not fit, since both are public. A removed one is not given.
+
+Not built yet: reviews and reports about this profile, which are in other people's folders and come
+with the index; ratings and counts; the AI's tools; the screens.
 
 ## Connecting an AI app
 
@@ -1002,6 +1059,12 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A folder whose profile entry another app deleted cannot be started here.** After a delete no
   host holds the counts, so a start at folder key 1 and knock key 1 would be open to keys of an
   earlier life that held them (the hosts README, Limits). No app deletes one today.
+- **A review or a report tried again after the other member gave a newer handshake pays again,**
+  since the entry changes; so does one whose subject changed between the tries, where their folder
+  shows a profile id by then that it did not before.
+- **A removed review or report still names its folder:** a delete stays at its path, the other
+  folder's id in hex, and is sent only over one that is there, so anyone who reads the folder sees
+  that it once held one about that folder.
 - **A write can lose to a copy on a host it could not read.** A write goes on when some host the
   folder names does not answer, and says which: an entry that host holds at the same path, dated
   later, still wins there and wherever it is copied.
@@ -1135,7 +1198,8 @@ https://forest.foundation, and runs no script.
 The test page, `test/index.html`, at `/test`, is one bare page for a phone, and asks not to be
 indexed. Its first line says that Forest is being rebuilt and that this is a test page. It reads
 top to bottom in the order to do things: the passkey, then the first run, then the ID check, then
-credits, then a verified profile, then listings, then People, then other checks.
+credits, then a verified profile, then listings, then People, then reviews and reports, then other
+checks.
 
 **The passkey** (`test-page/getting-in.ts`) has two buttons, in the words the real Start will use.
 "I already use Forest" asks for the passkeys this device used. Knowing none, or when those did not
@@ -1287,7 +1351,17 @@ them, are the inside's default, the verifier's in `test-page/hosts.ts` (`trusted
 nothing of its own: it spends from the credits part's text, and sets the mark while a name proof is
 made (`test-page/mark.ts`).
 
-**Other checks**, below People, write to no host: the first of the 24 words, the keys
+**Reviews and reports** (`test-page/feedback.ts`), bare: a profile picked from the labels the
+shapes name, People too. Read lists its conversations, each with its other member, the handshakes
+in its messages, whether each holds and why not, and the last that holds from them. So that two
+people can try it, Start begins a conversation with a folder id, and Give gives the other member of
+one a handshake, both from the stock. Review and Report write one about the other member of the
+conversation picked by its number in the list read last, carrying the last handshake that holds
+from them, and say whom it names and what the write was funded with; a listing is typed as JSON.
+List reads the profile's own, each with whether it fits and why not; Remove deletes the one of the
+kind picked about the folder id typed. Nothing of it is kept on the device.
+
+**Other checks**, below reviews and reports, write to no host: the first of the 24 words, the keys
 for a label with each step timed, a signed profile entry and a locked entry built and checked in the page,
 and `GET /` of the hosts.
 
@@ -1415,8 +1489,9 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # reader made, sent in a message and checked by that reader, a
                                # market profile's listings posted, funded, read and removed
                                # there, two people asking to connect, their connections written
-                               # and removed there, and the connector with a stand-in AI app,
-                               # its message tools, and its guard
+                               # and removed there, reviews and reports written, refused, read and
+                               # removed there, and the connector with a stand-in AI app, its
+                               # message tools, and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
@@ -1424,8 +1499,10 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # and the ID check against the verifier and the host there, with
                                # the verifier's stand-in for Stripe, and its credits, a pack
                                # paid on Stripe's page answered here, a listing posted with a
-                               # photo, changed and removed, two people on two devices asking,
-                               # answering, connecting and one removing, a profile's proofs made
+                               # photo, changed and removed, a review and a report carrying a
+                               # handshake a buyer in Node gave, read and removed, two people on
+                               # two devices asking, answering, connecting and one removing, a
+                               # profile's proofs made
                                # in the inside's worker and read back, each proof made and
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to
