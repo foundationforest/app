@@ -1,8 +1,9 @@
 // A folder funded with pieces from the stock, and a write paid that way: tried first, and funded only
 // where a host refuses it for lack of credits, with the pieces its price there needs, from the host's
 // own rates; then sent again. A market profile's start is paid so (startMarketProfile), and a write
-// with the app's key (writePaid): a listing's (listings.ts) and a connection's (people.ts). Only the
-// Profiles folder's credits buy pieces. See README.md, Credits.
+// with the app's key (writePaid): a listing's (listings.ts), a connection's (people.ts) and a
+// profile's verification proofs (proofs.ts). Only the Profiles folder's credits buy pieces. See
+// README.md, Credits.
 
 import { type Entry, type FileName, MAX_HOSTS, type Writer, folderIdOf, isDelete, splitEntries } from '@foundationforest/hosts'
 import { type MainKey, mainKey } from '@foundationforest/keys'
@@ -10,7 +11,7 @@ import { type MainKey, mainKey } from '@foundationforest/keys'
 import { HostSaid, priceOf, spendInto } from '../host/client.ts'
 import { badAnswer } from './answers.ts'
 import { type Keeper, hostOf } from './credits.ts'
-import { AlreadyStarted, type Change, NotTaken, appWriter, isClosed, startFolder, writeEntries } from './folders.ts'
+import { AlreadyStarted, type Change, FileNotTaken, NotTaken, appWriter, isClosed, startFolder, writeEntries } from './folders.ts'
 import { directoryAt } from './packs.ts'
 import { enough, withPiece } from './pieces.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
@@ -159,37 +160,51 @@ export async function fundRefused(seed: Uint8Array, keeper: Keeper, label: strin
 /** A write paid: the entries sent (none when every host held them already), what the hosts made of them, the hosts not read, and the millionths funded at each host. */
 export type PaidWrite = { entries: Entry[]; sent: Sent; unread: Failed[]; funded: { [host: string]: number } }
 
-/** Funded tries in one write, at most: one for its entry, one for its files. */
+/** Funded tries in one write, at most: one for its entries, one for its files. */
 const FUNDED_TRIES = 2
 
 /**
- * One change to the folder of `label`, written with the app's key (writeEntries), `names` the files it
- * names: tried first. Where a host refuses it for lack of credits, the folder is funded there with
- * what it refused (fundRefused: its entry alone, or a file and those after it), then sent again, at
- * most FUNDED_TRIES times; the millionths funded at each host are summed. A change every host holds
+ * Changes to the folder of `label`, in one write with the app's key (writeEntries), `names` the files
+ * they name: tried first. Where a host refuses it for lack of credits, the folder is funded there with
+ * what it refused (fundRefused: its entries, or a file and those after it), then sent again, at most
+ * FUNDED_TRIES times; the millionths funded at each host are summed. A change every host holds
  * already, as it is, is not sent again, so a write tried again after its answer was lost pays once.
  * A delete is sent only where some host read holds an entry at its path that is no delete: removing
  * what is not there sends nothing and pays nothing, so no public delete names a path never written.
+ * Once a file was not taken, its entry being written, whatever fails after it, funding included, is
+ * that FileNotTaken with what failed as its cause, so the error never hides that the entry is written.
  */
-export function writePaid(seed: Uint8Array, keeper: Keeper, label: string, change: Change, names: readonly FileName[], hosts: readonly string[], reach: Reach = {}): Promise<PaidWrite> {
+export function writePaid(seed: Uint8Array, keeper: Keeper, label: string, changes: readonly Change[], names: readonly FileName[], hosts: readonly string[], reach: Reach = {}): Promise<PaidWrite> {
   return oneAtATime(reach, async (reach) => {
     const main = await mainKey(seed, label)
-    if (change.body === null) {
-      const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [change.path])
+    let sending = changes
+    const deletes = changes.filter((c) => c.body === null).map((c) => c.path)
+    if (deletes.length) {
+      const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, deletes)
       if (!read.profile && read.failed.length) throw new NotAnswered(read.failed)
-      const there = [...read.copies.values()].some((view) => {
-        const held = view.current.get(change.path)
-        return held !== undefined && !isDelete(held)
-      })
-      if (read.profile && !isDelete(read.profile) && !there) return { entries: [], sent: { took: [...read.hosts], refused: [], outcomes: [] }, unread: read.failed, funded: {} }
+      const there = (path: string) =>
+        [...read.copies.values()].some((view) => {
+          const held = view.current.get(path)
+          return held !== undefined && !isDelete(held)
+        })
+      if (read.profile && !isDelete(read.profile)) sending = changes.filter((c) => c.body !== null || there(c.path))
+      if (!sending.length) return { entries: [], sent: { took: [...read.hosts], refused: [], outcomes: [] }, unread: read.failed, funded: {} }
     }
     const funded: { [host: string]: number } = {}
+    let written: FileNotTaken | null = null
     for (let tries = 0; ; tries++) {
       const priced = pricing(reach, names)
       try {
-        return { ...(await writeEntries(main, [change], hosts, priced.reach)), funded }
+        return { ...(await writeEntries(main, sending, hosts, priced.reach)), funded }
       } catch (err) {
-        const more = tries < FUNDED_TRIES ? await fundRefused(seed, keeper, label, err, priced, reach) : null
+        if (err instanceof FileNotTaken) written = err
+        else if (written) throw written.after(err)
+        let more: { [host: string]: number } | null
+        try {
+          more = tries < FUNDED_TRIES ? await fundRefused(seed, keeper, label, err, priced, reach) : null
+        } catch (failed) {
+          throw written ? written.after(failed) : failed
+        }
         if (!more) throw err
         for (const [host, millionths] of Object.entries(more)) funded[host] = (funded[host] ?? 0) + millionths
       }

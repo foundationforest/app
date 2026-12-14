@@ -7,9 +7,8 @@ and has twelve tools (Its tools): with them the AI finds what the person looks f
 posts what they offer, writes first to the profile behind a listing, and reads and answers the
 messages.
 
-Nothing runs it yet: deploying waits for Carlos. The connect page lists
-`https://mcp.forest.foundation`, the address the old connector had, as the one connector it hands
-keys to.
+It runs at `https://mcp.forest.foundation`, from main (How we run it). The connect page lists that
+address as the one connector it hands keys to.
 
 ## How it works
 

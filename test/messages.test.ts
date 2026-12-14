@@ -54,7 +54,7 @@ import { aiApp, mcpClient, signIn, startConnector, stopAll } from './connecting.
 import { type Hosts, startHosts } from './host.ts'
 import { VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from './verifier.ts'
 import { type Proxy, startProxy } from './proxy.ts'
-import { checkEverySent, newMain, reachOf } from './world.ts'
+import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
 
 const SETUP = new URL('../standard/verifiers/proof/verification/setup/', import.meta.url)
 const FILES: Record<string, Uint8Array> = { '/verification.wasm': readFileSync(new URL('verification.wasm', SETUP)), '/verification.zkey': readFileSync(new URL('verification.zkey', SETUP)) }
@@ -121,7 +121,7 @@ before(async () => {
   const signature = signPerson(secret.faceKey, { name: VERIFIER_NAME, number: await verifierNumber(b.seed, VERIFIER_NAME), facts: 0n })
   await keepSignatures(b.seed, offer, [signature], [host], reachOf().reach)
   const mark = { isSet: () => false, set: () => {} }
-  const made = await makeVerificationProofs(b.seed, 'market/bea', [host], { setup: { wasm: `${setupAt}/verification.wasm`, zkey: `${setupAt}/verification.zkey` }, mark, profiles: [host] }, reachOf().reach)
+  const made = await makeVerificationProofs(b.seed, memoryKeeper(), 'market/bea', [host], { setup: { wasm: `${setupAt}/verification.wasm`, zkey: `${setupAt}/verification.zkey` }, mark, profiles: [host] }, reachOf().reach)
   assert.deepEqual(made.made, [offer.face.key])
   bea = b.me
   cal = (await someone('market/cal')).me

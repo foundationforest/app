@@ -20,6 +20,7 @@ import { refusedForCredits } from '../inside/funding.ts'
 import { type ListingRead, ListingRefused, newListingId, readListingsAt, removeListingAs, writeListingAs } from '../inside/listings.ts'
 import { listingFields } from '../inside/markets.ts'
 import { NotAnswered } from '../inside/read.ts'
+import { saidNo } from '../inside/send.ts'
 import { type Answer, type Filters, listingAt, marketsAt, searchAt } from './index-api.ts'
 import { RowGone } from './kept.ts'
 import { type Asks, Plain, sharedOf, speakerOf } from './messages.ts'
@@ -95,9 +96,8 @@ function noPhotos(label: string, answers: { [name: string]: unknown }): void {
   if (photos.length) throw new Plain(`A listing’s photos are added and removed in the Forest app: leave out ${photos.join(' and ')}. Nothing was sent.`)
 }
 
-/** Whether every host the write went to answered as a host answers, and said no to it: then nothing is stored anywhere. A 502, or an answer with no result, says nothing of what the host did. */
-const saidNo = (err: unknown): boolean =>
-  err instanceof NotTaken && err.sent.outcomes.length > 0 && err.sent.outcomes.every((o) => o.status === 200 && o.results.length > 0 && o.results.every((r) => !r.ok))
+/** Whether every host the write went to answered as a host answers, and said no to it (saidNo): then nothing is stored anywhere. A 502, or an answer with no result, says nothing of what the host did. */
+const allSaidNo = (err: unknown): boolean => err instanceof NotTaken && err.sent.outcomes.length > 0 && err.sent.outcomes.every(saidNo)
 
 /** `work`, a listing written, its errors said plainly: what does not fit, in the format's words; out of credits; and, where it may have been stored, that my_listings shows whether. */
 async function writing(done: 'posted' | 'changed' | 'removed', id: string, work: () => Promise<unknown>): Promise<void> {
@@ -105,8 +105,8 @@ async function writing(done: 'posted' | 'changed' | 'removed', id: string, work:
     await work()
   } catch (err) {
     if (err instanceof ListingRefused) throw new Plain(`This listing does not fit: ${err.why}. Nothing was ${done}.`)
-    if (saidNo(err) && refusedForCredits(err)) throw new Plain(`This profile is out of credits: the person adds some in the Forest app, then try again. Nothing was ${done}.`)
-    if (saidNo(err)) throw new Plain(`The host refused this, and nothing was ${done}: try again later.`)
+    if (allSaidNo(err) && refusedForCredits(err)) throw new Plain(`This profile is out of credits: the person adds some in the Forest app, then try again. Nothing was ${done}.`)
+    if (allSaidNo(err)) throw new Plain(`The host refused this, and nothing was ${done}: try again later.`)
     if (err instanceof NotAnswered) throw new Plain(`This profile’s hosts did not answer, and nothing was ${done}: try again later.`)
     if (err instanceof NoRight || err instanceof NotStarted || err instanceof Closed || err instanceof Plain || err instanceof RowGone) throw err
     throw new Plain(`The listing may have been ${done}: a host did not answer as it should. my_listings shows whether listing ${id} was, before trying again.`)

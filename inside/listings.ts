@@ -102,7 +102,9 @@ export function listingWrong(label: string, body: unknown, files: readonly FileN
  * nothing sent.
  */
 function listingChange(label: string, id: string, listing: Listing): { change: Change; names: FileName[] } {
-  const { body, kept, files } = structuredClone({ body: listing.body, kept: [...(listing.kept ?? [])], files: [...(listing.files ?? [])] })
+  const { body, kept } = structuredClone({ body: listing.body, kept: [...(listing.kept ?? [])] })
+  // Each file's bytes into a buffer of their own (structuredClone would keep a SharedArrayBuffer shared); what is no bytes stays, for fileOf to refuse.
+  const files = (listing.files ?? []).map((f) => ({ bytes: f.bytes instanceof Uint8Array ? new Uint8Array(f.bytes) : f.bytes, type: f.type }))
   const path = pathOf(id)
   const wrong = placeWrong(label)
   if (wrong) throw new ListingRefused(wrong)
@@ -144,16 +146,17 @@ function removal(label: string, id: string): Change {
  * (writePaid). A listing the host holds already, as it is, is not written again, and its files are
  * offered again, which a host that has them takes at no charge: on one host, a write tried again
  * after its answer was lost pays once. A file no host took once the entry is written is
- * FileNotTaken: the listing is written, that file is not.
+ * FileNotTaken: the listing is written, and that file is not, or, where a host did not answer, not
+ * known to be. So is anything that fails after it, funding included, with what failed as its cause.
  */
 export async function writeListing(seed: Uint8Array, keeper: Keeper, label: string, id: string, listing: Listing, hosts: readonly string[], reach: Reach = {}): Promise<ListingWritten> {
   const { change, names } = listingChange(label, id, listing)
-  return writePaid(seed, keeper, label, change, names, hosts, reach)
+  return writePaid(seed, keeper, label, [change], names, hosts, reach)
 }
 
 /** The listing `id` removed from the market profile `label`: a delete at its path, paid as a write is (writeListing). Removing it again writes nothing. */
 export async function removeListing(seed: Uint8Array, keeper: Keeper, label: string, id: string, hosts: readonly string[], reach: Reach = {}): Promise<ListingWritten> {
-  return writePaid(seed, keeper, label, removal(label, id), [], hosts, reach)
+  return writePaid(seed, keeper, label, [removal(label, id)], [], hosts, reach)
 }
 
 /**
