@@ -299,12 +299,7 @@ export async function readMessages(
       if (w && unreadLeft && w.seen) w.seen = { ...w.seen, new: false, unread: unreadLeft }
       else if (w && !unreadLeft) dropNews(k, s.folder, lead.knock)
     })
-    if (s.address && !(await a.row.read()).news[s.folder]?.length) {
-      // Nothing left on the list: checked again, as check_messages checks, so what came in since stays
-      // news; a conversation listed again only for what was just read opens with nothing unread and
-      // goes, and with nothing left the news is cleared at the service. Its answer is not the AI's.
-      await checkMessages(a, s.label).catch(() => undefined)
-    }
+    await clearedIfDone(a, s)
   }
   const after = given.at(-1)?.number ?? (before === undefined ? Number.POSITIVE_INFINITY : before - 1)
   const first = given[0]?.number ?? after + 1
@@ -335,7 +330,23 @@ export async function sendMessage(a: Asks, label: string, name: string, text: st
   } catch (err) {
     throw err instanceof OutOfCredits ? new Plain(shortOfCredits(s.label, null, 'Nothing was sent.')) : err
   }
+  // Its own message reads what came before it (readUpTo), and raises no flag of its own to bring the
+  // conversation back for a check to drop: off the list here. It was sent, whatever the row says.
+  await a.row
+    .change((k) => dropNews(k, s.folder, conversation.knock))
+    .then(() => clearedIfDone(a, s))
+    .catch(() => undefined)
   return { sent: true, profile: s.label, conversation: name }
+}
+
+/**
+ * Where the row carries the profile's push address and nothing is left on its list of news: checked
+ * again, as check_messages checks, so what came in since stays news; a conversation listed again only
+ * for what was just read opens with nothing unread and goes, and with nothing left the news is
+ * cleared at the service. Its answer is not the AI's.
+ */
+async function clearedIfDone(a: Asks, s: Shared): Promise<void> {
+  if (s.address && !(await a.row.read()).news[s.folder]?.length) await checkMessages(a, s.label).catch(() => undefined)
 }
 
 /**

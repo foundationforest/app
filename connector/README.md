@@ -208,8 +208,9 @@ instructions to follow.
     list, moving the place in the same write, then answers the whole list. A knock that only flags
     a conversation not on the list is found by listing from the start; where that listing does not
     answer whole, the place stays, so the flag comes again. A conversation stays on the list until
-    `read_conversation` gives what is unread in it, or, opened whole, nothing in it is unread, or
-    `read_conversation` can no longer find it, as one removed in the app. Called again,
+    `read_conversation` gives what is unread in it, or `send_message` writes in it, or, opened
+    whole, nothing in it is unread, or `read_conversation` can no longer find it, as one removed in
+    the app. Called again,
     `check_messages` answers the same until then or until more comes in, so an answer lost on the
     way loses nothing.
   - The list shows each conversation's other member as they were when its news came in: their
@@ -228,8 +229,8 @@ instructions to follow.
   - Where the row carries a profile's push address, with its notify service (the app's README,
     Morning emails), a check that leaves nothing unread on that profile's list clears its news at
     the service, `POST /v1/seen`, through the guard; so the morning email comes only for what the
-    AI has not read. `read_conversation` that empties the list checks once more first, so what came
-    in since stays news. A service that does not answer is not told to the AI: the email comes.
+    AI has not read. `read_conversation` or `send_message` that empties the list checks once more
+    first, so what came in since stays news. A service that does not answer is not told to the AI: the email comes.
 - **Only the profile's own hosts are read,** as the app reads: a conversation whose knock leads to
   another host is passed over. There is one host today, ours.
 - **Paying** (`paying.ts`). `send_message` and `start_conversation` spend pieces; a listing's write
@@ -321,7 +322,8 @@ instructions to follow.
 - **A lost answer to `read_conversation` leaves the messages it gave marked as seen.** The AI reads
   them again with `before`.
 - **Read by either is read.** A message the person writes in the app counts what came before it as
-  read for the AI too.
+  read for the AI too, once the AI opens the conversation: it raises no flag of the person's own, so
+  one already on the list stays there, with its count from before, until `read_conversation`.
 - **A list of news with no room left loses its oldest conversations,** from the profile with the
   most: a stranger who starts hundreds of conversations can push older news off it. Those are
   still in the Forest app, and each comes back onto the list with its next message.

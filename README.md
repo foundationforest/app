@@ -609,9 +609,10 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   cost by the host's rates, so a long first message is paid for in the same start; a piece goes in
   only when the host refuses an item for lack of credits. A knock its pieces could not pay for comes
   as `NeedsPieces`, so the caller adds pieces and runs it again.
-- **Write** (`writeMessage`), into a conversation the profile is in. Then every member's flag rises
-  at every host its profile entry named at the last read, the writer's own too, so the person's
-  other devices hear of it. Each item a key signs gets a later time than its last in this process:
+- **Write** (`writeMessage`), into a conversation the profile is in. Then every other member's flag
+  rises at every host its profile entry named at the last read. The writer's own does not, though
+  the standard raises it (`flagMembers`): a host pings a folder on any flag, so the person would get
+  a morning email for their own message, and their other devices see it when they read. Each item a key signs gets a later time than its last in this process:
   a message whose signed text already counts counts for nothing, so two with the same words must
   differ.
 - **Knock again** (`knockMember`): a member of a conversation the caller holds, from its profile
@@ -656,7 +657,8 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
 - **News** (`news`): which conversations have something new since the cursor the caller gives, by the
   profile's knock id for each, and the cursor for next time, one place a host. Each device keeps its
   own. It only lists, at the hosts given, and a host gives a knock whole once, then only its id and
-  flag time, 89 bytes, so asking often is cheap.
+  flag time, 89 bytes, so asking often is cheap. The person's own messages raise no flag of theirs
+  (Write), so they are not news: another device of theirs finds them when it reads.
 - **Removing a knock** (`removeKnock`) is how a person blocks: its id is closed at every host the
   profile entry names, for good, so the conversation stops showing and no knock or flag under that id
   is taken there again.
@@ -1103,7 +1105,7 @@ The inside's side is `inside/emails.ts`, on the service's API in `inside/notify.
 - **Seen:** once the app reads a profile's messages, it clears that profile's news at the service,
   `POST /v1/seen` with its push address. The connector does the same once its tools have read all
   that came in (`connector/README.md`, What it has seen). So the morning email comes only for news
-  no one read.
+  no one read. The person's own message is no news to them: it raises no flag of theirs (Write).
 - **Turning off** (`turnOffEmails`): `DELETE /v1/emails`, which removes the email and its push
   addresses at the service; then each push address removed at each host it was registered at; then
   the entry deleted from the Profiles folder. The entry stays while the service does not answer,
@@ -1404,8 +1406,10 @@ for up to a year, as long as it chooses to (The proofs page).
   the person connects again.
 - **A morning email can come for news already read or written:** the host pings a folder at most
   once every 10 seconds, and once more at their end where news came within them, so a message read
-  within seconds of arriving can set the news again after it was cleared. A profile's own message
-  raises its own flag, so it pings too. A seen the service did not take is not sent again.
+  within seconds of arriving can set the news again after it was cleared. A conversation a profile
+  starts pings it too: its own knock is how its folder lists the conversation, and knocks are
+  unsigned, so no host can tell the starter's apart. A seen the service did not take is not sent
+  again.
 - **Two devices turning morning emails on at once can leave one's email at the service with no
   secret kept:** the later write wins, and only that email's stop link removes the other.
 - **Connecting has limits of its own,** among them that whoever runs the connector sees each row's
