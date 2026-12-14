@@ -24,7 +24,7 @@ import { base64urlnopad as b64u } from '@scure/base'
 import { SECRET_BYTES, type Shared, bytesOf, endProof, isRowId, isRowSize, openRow } from '../inside/handoff.ts'
 import { json, page, redirect } from './answers.ts'
 import { mayGoBackTo, readClient } from './clients.ts'
-import type { Table } from './table.ts'
+import { type Table, isIdle } from './table.ts'
 import { CODE_MS, type Keys, REQUEST_MS, checkRequest, lockCode, lockToken, openCode, openToken, requestId, signRequest } from './tokens.ts'
 
 /** What the sign-in works with: the connector's origin, the app's connect page, its keys and its table, its clock, and its two guarded fetches. */
@@ -226,7 +226,8 @@ export async function opened(ctx: Ctx, req: Request): Promise<{ row: string; sec
   if (!t || !isRowId(t.row)) return challenge(ctx, 'invalid_token')
   const secret = bytesOf(t.secret, SECRET_BYTES)
   const row = ctx.table.get(t.row)
-  if (!row || row.until !== null || !secret) return challenge(ctx, 'invalid_token')
+  // The sweep deletes a row no call used for 90 days, on a timer: one it has not reached yet, as just after a start, opens for no call either.
+  if (!row || row.until !== null || !secret || isIdle(row, ctx.now())) return challenge(ctx, 'invalid_token')
   let shared: Shared[]
   try {
     ;({ shared } = await openRow(row.id, secret, row.locked))

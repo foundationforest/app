@@ -544,6 +544,20 @@ test('the sweep, on its timer and not on requests: a row no token was given for 
   assert.equal((await rawCall(c, used.token)).status, 200)
 })
 
+test('a call opens no row past its 90 days, before any sweep: one in the first seconds after a start cannot bring it back', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const c = await startConnector()
+  const ai = await aiApp('Stand-in')
+  const p = await person(['tutoring/tutor'])
+  const idle = await signIn(c, ai, p, p.folders)
+  // Day 91, and the timer has not run: as in the first seconds after the connector starts.
+  c.skew.ms = 91 * DAY_MS
+  assert.equal((await rawCall(c, idle.token)).status, 401)
+  assert.equal(c.rows(), 1, 'the call deleted nothing')
+  t.mock.timers.tick(SWEEP_MS)
+  assert.equal(c.rows(), 0, 'and it did not count as a use: the sweep takes the row')
+})
+
 test('the person says No: the browser goes back with access_denied, and only for a request the connector signed', async () => {
   const c = await startConnector()
   const ai = await aiApp('Stand-in')
