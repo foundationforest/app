@@ -17,9 +17,9 @@ makes and times every proof on the device, at `/test/proofs` (The proofs page). 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
 folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
 by the shapes format and handshakes in them, proofs made for one reader in a message and checked by
-that reader, credits, a market profile's listings, and connecting an AI app through the connector,
-which lists the profiles shared with it and reads and answers their messages. Later parts add the
-other proofs, the connector's other tools and the screens.
+that reader, credits, a market profile's listings, connecting two people in People, and connecting
+an AI app through the connector, which lists the profiles shared with it and reads and answers their
+messages. Later parts add the other proofs, the connector's other tools and the screens.
 
 ## Getting in
 
@@ -114,13 +114,15 @@ writes, closes and starts it again with the standards' own functions, unchanged:
   nothing counts. A plain entry may name files beside its body, the standard's (`fileOf`): each is
   sent once the entry is taken, to the hosts that took it (the standard's `upload`); a locked entry
   names none here. A change every host the folder names already holds as it is, the same body and
-  files, or a delete, is not sent again, so a write tried again after its answer was lost sends
-  nothing twice. No host taking the entries, or a file, is an error, `NotTaken`. A write goes on when
-  a host the folder names does not answer, and gives back the hosts it could not read (Limits). An
-  access key the profile entry lists with `write`, not ended, writes plain entries the same way, on
-  the same code (`writeEntriesAs`): what an AI app writes with the key handed to it. A closed folder
-  refuses it (`Closed`), and a key not listed so (`NoRight`). Files already at the hosts can be named
-  again without being sent (`kept`), so a change keeps a listing's photos.
+  files, or a delete, is not sent again; its files are offered again, and a host that holds one
+  answers so, at no charge. So on one host a write tried again after its answer was lost pays once
+  (Limits). A write holds one change a path. No host taking the entries is an error, `NotTaken`; no
+  host taking a file once they are written, `FileNotTaken`: the entry is written, that file is not. A
+  write goes on when a host the folder names does not answer, and gives back the hosts it could not
+  read (Limits). An access key the profile entry lists with `write`, not ended, writes plain entries
+  the same way, on the same code (`writeEntriesAs`): what an AI app writes with the key handed to
+  it. A closed folder refuses it (`Closed`), and a key not listed so (`NoRight`). Files already at
+  the hosts can be named again without being sent (`kept`), so a change keeps a listing's photos.
 - **End a handed key:** one profile entry that ends it and lists the next spare, so a spare is
   always listed for the next AI app. The standard's `endKey` moves the
   folder key and the knock key on if the ended key held them, and gives every live key its note
@@ -423,9 +425,10 @@ The verification proof). Until the app makes them, no profile is verified to any
   `proof/verification/` is checked by the standard's `checkVerificationProof` for that folder, on one
   thread. A proof made for another folder checks for none.
 - **A reader's trust is explicit.** The caller hands in the verifier keys it trusts, each with the
-  name it knows its verifier by (`Trusted`), and each proof says whether its key is one of them. A
-  verifier's name is shown only from that list, never from the proof: any key can sign under any
-  name.
+  name it knows its verifier by and, a setting beside it, which of its facts are a person's name
+  (`Trusted`; People), and each proof says whether its key is one of them. A verifier's name is
+  shown only from that list, never from the proof: any key can sign under any name. Ours are the
+  default (`trustedOf`).
 - **Threads:** up to four, never more than the device's cores (`provingThreads`); one where the
   browser says the device has less than 4 GB of memory (`navigator.deviceMemory`); and one from then
   on where the mark is found set. The mark is one bit: set while a run on several threads is under
@@ -715,8 +718,10 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   up, and started again with the same start. At our host that is 2 pieces, 0.1 credits, for a first
   profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
   is given back as it is; one not yet started starts from what the first try funded. A closed folder
-  is `AlreadyStarted`: it is started again, not started. A listing's write is funded by the same
-  code (`fundRefused`, `inside/funding.ts`; Listings).
+  is `AlreadyStarted`: it is started again, not started. A listing's write and a connection's are
+  funded by the same code (`writePaid`, `fundRefused`, `inside/funding.ts`; Listings, People). A
+  delete goes through it only where some host holds an entry at its path: removing what is not there
+  sends nothing and pays nothing.
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
@@ -747,28 +752,39 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
 
 - **What to ask** (`listingFields`): a role's fields in order, as the format's `ask` gives them, each
   with its name and type, the format's own label, question, hint and choices, and `takes`, how an
-  answer is written. `marketLabels` gives every `<market>/<role>` the directory names. The inside
-  adds no words of its own.
+  answer is written. `checkAnswer` says why one answer does not fit its field, in the format's
+  words, for a form to say so as it is typed; how many answers there are, a role's rules and a
+  photo's file are the whole listing's. `marketLabels` gives every `<market>/<role>` the directory
+  names. The inside adds no words of its own.
 - **Checking** (`listingWrong`): each answer of a field the market asks, with the format's
   `checkAnswer`, each answer of a list on its own, and every one that does not fit said at once; then,
-  where each fits, the whole listing and the files its photos name with its `checkEntry`. What it
-  refuses is `ListingRefused`, in the format's words. The Profiles folder, People and a label the
-  directory does not name are refused the same way. The app and the connector both check with it.
-- **Writing** (`writeListing`): only in a started market profile, checked before anything is sent. Then the entry is written with the app's key,
-  its photos as files beside it (The folders, Write), paid from the folder's balance. Only where a
-  host refuses it for lack of credits is the folder funded there, from the stock, with the pieces the
-  write's price needs at the host's rates for entries and files, rounded up, and sent again: the
-  code that funds a market profile's start (Credits). Its id is random (`newListingId`, 16 bytes as
-  hex), made by the caller and kept before the first try, so a write tried again after its answer was
-  lost is the same listing, and pays once.
+  where each fits, the whole listing and the files its photos name with its `checkEntry`. The app and
+  the connector both check with it.
+- **Writing** (`writeListing`): only in a started market profile. The listing's body and files are
+  copied as the write is asked, and the copy is what is checked and written: a change the caller
+  makes to them after is not. The copy is checked (`listingWrong`) before anything is sent, and a
+  file no photo names is refused; what is refused is `ListingRefused`, in the format's words. The
+  Profiles folder, People and a label the directory does not name are refused the same way. Then the
+  entry is written with the app's key, its photos as files beside it (The folders, Write), paid from
+  the folder's balance. Only where a host refuses for lack of credits is the folder funded there,
+  from the stock, with the pieces what it refused costs at the host's rates, rounded up, and sent
+  again: the entry alone when the entry is refused, a photo and those after it when a photo is, at
+  most two funded tries a write. So a change to a listing whose photos the host holds funds its entry
+  alone. It is the code that funds a market profile's start (Credits). A photo no host takes once
+  the entry is written is `FileNotTaken`: the listing is written, that photo is not. Its id is random
+  (`newListingId`, 16 bytes as hex), made by the caller and kept before the first try, so a write
+  tried again after its answer was lost is the same listing; on one host it pays once, its photos
+  offered again at no charge (Limits).
 - **Changing** a listing writes its id again; **removing** one writes a delete at its path
-  (`removeListing`), free over a live entry at our host. Removing it again sends nothing.
-- **Written by an AI app** (`writeListingAs`, `removeListingAs`): the same check and the same write,
+  (`removeListing`), free over a live entry at our host. Removing it again, or one never posted,
+  sends nothing.
+- **Written by an AI app** (`writeListingAs`, `removeListingAs`): the same copy, check and write,
   with the access key the person handed it (`writeEntriesAs`), paid from the folder's balance alone.
   Where a host refuses it for lack of credits, `NotTaken` stands (`refusedForCredits`): the connector
   funds nothing, and the person funds the folder in the app (`fundFolder`, Credits).
 - **Reading** (`readListings`; `readListingsAt`, by folder id, for the connector): a profile's own
-  listings from its folder, the newest first, each checked with `checkEntry` again. One that does not fit is given with why, never left out; a locked
+  listings from its folder, the newest first, each checked with `checkEntry` again. One that does
+  not fit is given with why, never left out; a locked
   one does not fit, since a listing is public. A removed one is not given. A photo is read by its
   hash (`listingFile`), its bytes checked against it.
 - **One profile at a time** (Writing rules): each write is a step of its own, run whole before the
@@ -777,6 +793,67 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
 Search and other people's listings are the index's (`services/index/README.md`, Its API), at
 index.forest.foundation: the connector's tools ask it (Connecting an AI app). Not built yet in the
 app: the real form and its wording, its own search screens, and reviews.
+
+## People
+
+People is each person's one profile in no market, label `people`
+([People and connections](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#people-and-connections)). Two people who know
+each other connect there: each asks the other in a message, then each app writes its own connection,
+a public entry in its People folder that names the other. A connection counts when both hold one.
+The code is `inside/people.ts`; `inside/connections.ts` is the AI apps'.
+
+- **Starting** (`startPeople`): the People folder, started as a market profile is, funded from the
+  stock where its host asks (Credits). `peopleFolder` gives its folder id, which the other person
+  types to ask.
+- **Asking** (`askToConnect`): a message with `connect: true`, from the person's People profile to
+  the other's, in a conversation of the two, the one the caller holds or a new one, paid from the
+  stock ([Messages](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#messages)). It may carry `text`, and the person's name as a
+  facts proof made on the device for the other's folder id (Proofs for one reader), where a signature
+  kept in the Profiles folder holds name facts. With a face check alone it asks with no proof.
+  Answering an ask is asking back.
+- **Which facts are a name** is a setting beside each trusted verifier key (`Trusted`, `nameFacts`).
+  The default, `trustedOf`, trusts our verifier's keys as its `GET /` reads them, each with those of
+  our verifier's name facts it signs (`NAME_FACTS`: `full_name`, `first_name` and `last_name`; the
+  face key signs none). The name sent is the first trusted key's, in the caller's order, that has a
+  kept signature holding any of them: those it holds, in the setting's order.
+- **Only between two People profiles,** never with oneself. Refused (`ConnectRefused`) before
+  anything is read: one's own People folder, and what is no folder id. Then the other's profile
+  entry is read at the hosts given, and must state the label `people`, before any proof is made. A
+  write is refused too where the other's folder shows my own People profile id, by a verification
+  proof that checks: an index refuses a connection whose subject is its writer.
+- **Where two stand** (`connectionWith`): from the conversations of the People profile, as
+  `readConversations` gives them, and from both People folders, read at the hosts given; it writes
+  nothing. In a word, nobody asked, I asked, they asked, both asked, connected (mine written), or
+  removed (by me, with no ask of mine since); with the asks that count, my connection as written,
+  when I removed it, and whether the other's folder holds one about me: an entry under
+  `connection/`, not deleted, that the format's `checkEntry` takes, naming my folder or my People
+  profile id. Asks count only in conversations of exactly the two, both People profiles, every such
+  conversation together, as both may start one at once: the other's newest, whenever it came; mine,
+  only one newer than my last removal of this connection, by the host's time of the ask and the
+  removal's own time (Removing).
+- **Their name** (`theirName`) is checked when a screen asks for it, never on a read: the facts
+  proof in their ask that holds, made for me under a trusted key, gives the facts that key's setting
+  calls a name, with the verifier behind it. Without one, their words stand with no mark; a proof
+  made for someone else holds for no one but them.
+- **Writing** (`writeConnection`), in a call the screen makes with the seed in hand, and only once
+  both have asked: an entry at `connection/<id>`, `<id>` the other's folder id in hex, so there is
+  one for each other folder, writing again replaces it, and removing deletes the same path. Its body
+  is the subject alone: the profile id the other's folder shows by a verification proof that checks
+  under a trusted key, or else their folder; so once they show a profile id, the next write names
+  them by it. Checked with the format's `checkEntry` before it is sent, then paid as a listing is
+  (`writePaid`): tried first, funded only where a host refuses it for lack of credits. Where the two
+  stand is read again in the write's own turn, then the write is decided and sent there, so a removal
+  made while the subject was looked up stands. A connection every host holds already, as it is, is
+  not sent again, so a write tried again after a lost answer pays once, while its subject stays the
+  same (Limits).
+- **Removing** (`removeConnection`): a delete at its path, paid the same way, and sent only where a
+  connection is there: removing it again, or one never written, sends nothing and pays nothing. It
+  is dated by the later of the device's clock and the newest ask between the two in the
+  conversations given, and one, so no ask the device had read counts again after it, however slow
+  its clock. The other is told nothing.
+
+Not built yet: private names for contacts, reports, trust numbers, a link or QR code to share a
+People profile, the connector's tools for it, and connecting from a market conversation.
 
 ## Connecting an AI app
 
@@ -834,10 +911,10 @@ is paid from that profile's own credits, never the connector's, which has none
 ## What a device keeps
 
 The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
-The checks. Connections are kept in the Profiles folder, not on a device; what the connector keeps
-for one, the conversations with news its AI app has not read, where it has read up to, and each
-profile's pieces, is in its row, locked
-(`connector/README.md`, What it has seen). The test page and the
+The checks. An AI app's connections are kept in the Profiles folder, and two people's in each one's
+People folder, not on a device; what the connector keeps for an AI app's, the conversations with
+news its AI app has not read, where it has read up to, and each profile's pieces, is in its row,
+locked (`connector/README.md`, What it has seen). The test page and the
 connect page keep each passkey used on them, its id and its kind, neither secret: asking names
 those, making excludes them, and a manager that gives no handle back still has a kind. A passkey
 made whose secret did not come back is kept with the kind it was made with; one that answers with
@@ -928,17 +1005,23 @@ for up to a year, as long as it chooses to (The proofs page).
   next opening of any device that knows it. The later write wins, and a host answers `older` only to
   a write dated before the list it holds, not to one built from an older read. A folder known to one
   device only, dropped, and that device never opened again, is found as above.
-- **Changing a folder's hosts is not built.** Doing it right needs credits at the hosts joining
-  before a host being left drops the folder, so it comes after the credits part. A device follows a
-  change of hosts another app made all the same: it reads every host any copy names and writes where
-  the newest names. With the change come the backups and the list of started folders following it,
-  and writing again what ended keys wrote, which a host joining takes from no ended key.
+- **The app has no way of its own to change a folder's hosts.** The standard lets a person leave a
+  host (the hosts README, Hosts): the host must take a profile entry that names others. The app's
+  own way to do it comes when a second host exists; there is one host today, ours. A device follows
+  a change of hosts another app made all the same: it reads every host any copy names and writes
+  where the newest names. That way brings the backups and the list of started folders with it, and
+  writes again what ended keys wrote, which a host joining takes from no ended key.
 - **A folder whose profile entry another app deleted cannot be started here.** After a delete no
   host holds the counts, so a start at folder key 1 and knock key 1 would be open to keys of an
   earlier life that held them (the hosts README, Limits). No app deletes one today.
 - **A write can lose to a copy on a host it could not read.** A write goes on when some host the
   folder names does not answer, and says which: an entry that host holds at the same path, dated
   later, still wins there and wherever it is copied.
+- **With more than one host, a write that one host misses can be paid twice at the others, leave a
+  photo missing at one, or leave one host unfunded.** That comes with the second host; there is one
+  today, ours.
+- **A listing's write tried again after another device changed or removed the listing puts the old
+  one back.**
 - **A clock more than ten minutes behind** reads every profile entry as dated ahead: each step stops
   and says so, until the clock is right.
 - **Our host sells packs in Stripe's test mode:** a test card pays, and no money buys credits there
@@ -955,6 +1038,8 @@ for up to a year, as long as it chooses to (The proofs page).
   "costs …". A host that words it otherwise is not funded, and its refusal is given as it is.
 - **A host whose rate for entries is below what it charges** refuses the start once funded, and each
   try funds again, its pieces staying in that folder's balance.
+- **Funding pays the price of what the host refused, not only what was missing.** The surplus stays
+  in that profile's balance. Exact funding comes when the host's refusal says what is missing.
 - **A stock run out before its refill is due leaves the steps that pay waiting,** `NeedsPieces`, for
   up to an hour, or until credits come in while the balance pays for none: nothing buys beside a
   spend.
@@ -987,10 +1072,10 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A signature fetched from what the verifier holds has no facts list:** it backs a verification
   proof, never a facts proof. The list comes only with the answer that signed it, within its hour.
 - **No verifier says which of its facts is a name:** its `GET /` names each key's facts, not which
-  is a person's name, so a check gives every fact as it is, and a screen that shows a name has to
-  know the verifier's names for its facts (the Forest verifier's ID and strong keys list
-  `full_name`, `first_name` and `last_name`; its face key, none). They are to be a setting beside
-  each trusted verifier key, with the connect flow.
+  is a person's name, so the app keeps them as a setting beside each trusted verifier key (People),
+  ours by default: the Forest verifier's ID and strong keys list `full_name`, `first_name` and
+  `last_name`; its face key, none. A verifier that renames them shows no name until the setting
+  follows.
 - **A device clock more than ten minutes off makes proofs every reader refuses.**
 - **The time rule rests on the host's word for when a message came,** so a host that lies about it
   can make an old proof read as fresh. Our host is the only one today.
@@ -998,7 +1083,25 @@ for up to a year, as long as it chooses to (The proofs page).
   included, so it still reads as shown after the writer deleted their folder: it says what was
   shown then.
 - **No browser test makes or checks a proof for one reader:** they run in the worker a profile's
-  proofs run in, which the test page drives, but no page calls them yet.
+  proofs run in, and the test page's People section calls them, but its browser test asks with a
+  face check alone, which holds no name, so nothing is made or checked there.
+- **A removed connection still names the other.** Its delete stays current at `connection/<id>`,
+  and the id is the other's folder id, so anyone who reads a People folder sees that it once held a
+  connection with that folder: this app sends a delete only over one it finds there. A delete proves
+  no more: never that the other held one too, and another app may write one over nothing. A hash of
+  the id would hide nothing: anyone can hash a folder id they know.
+- **A device clock ahead makes a new ask wait after a removal:** the removal is dated by that clock
+  where it is later than the asks read, and an ask counts only once the host's time of it passes
+  the removal's, so one sent sooner brings nothing back until a later one. A host holds back entries
+  dated more than ten minutes ahead, so the wait is ten minutes at most. An ask of mine this device
+  had not read, sent from another device less than its clock is behind before the removal, still
+  counts after it.
+- **A connection written again after a lost answer pays twice when its subject changed between the
+  tries:** where the other's folder shows a profile id by then that it did not before, the second
+  try names them by it, which no host holds yet.
+- **The other's People folder is read only at the hosts the caller gives,** our one host today: a
+  folder held elsewhere reads as holding no connection, and a write with it is refused as no People
+  profile.
 - **For a gift's hour, whoever runs both the verifier and the host can tie the Profiles folder to a
   check** (the verifier's Limits).
 - **The host's client is written against services' own pin of the standards** and runs here on
@@ -1016,8 +1119,8 @@ for up to a year, as long as it chooses to (The proofs page).
   to make.** A call with nothing missing stops at the folder (Proofs) and leaves it. Only a writer of
   the folder could put one there, and every reader's check refuses it all the same.
 - **A host that missed a proof is not sent it again by a later call,** which stops when the hosts it
-  read hold every proof. There is one host today; bringing a folder's hosts level comes with
-  changing its hosts.
+  read hold every proof. There is one host today, ours; bringing a folder's hosts level comes with
+  the app's own way to change its hosts, when a second host exists.
 - **A write that stops halfway on one host** leaves part of a call's proofs there; a second call
   makes and writes the rest.
 - **Any page of ours may start a `blob:` worker,** not only snarkjs's threads: one policy serves
@@ -1029,8 +1132,8 @@ for up to a year, as long as it chooses to (The proofs page).
   peaked at 389 MB proving on one thread and 758 MB on four (The proofs page).
 - **Connecting has limits of its own,** among them that whoever runs the connector sees each row's
   secret as it is handed over, that a token has no end until the person ends the connection or 90
-  days pass with no call, and that a stranger can still grow the connector's table
-  (`connector/README.md`, Its limits).
+  days pass with no call, and that a stranger can fill the connector's table to its caps and keep
+  every sign-in out (`connector/README.md`, Its limits).
 
 ## The test page
 
@@ -1041,7 +1144,7 @@ https://forest.foundation, and runs no script.
 The test page, `test/index.html`, at `/test`, is one bare page for a phone, and asks not to be
 indexed. Its first line says that Forest is being rebuilt and that this is a test page. It reads
 top to bottom in the order to do things: the passkey, then the first run, then the ID check, then
-credits, then a verified profile, then listings, then other checks.
+credits, then a verified profile, then listings, then People, then other checks.
 
 **The passkey** (`test-page/getting-in.ts`) has two buttons, in the words the real Start will use.
 "I already use Forest" asks for the passkeys this device used. Knowing none, or when those did not
@@ -1113,7 +1216,9 @@ Stripe (`test-page/id-check.ts`). One button for each step, as the first run has
    not, and use a try; Back to the check's page goes to it again.
 4. Back on the page, finish the check. Its answer lost and asked for again over an hour later is
    `session_used`: the page then keeps the signatures the verifier holds for the person, and says
-   their facts lists and the gift are gone.
+   their facts lists and the gift are gone. A check asked for after its time is over is
+   `check_ended`: the page says it ended, its price not taken, and that a new one starts with a new
+   payment, and keeps the payment as one that opens no check any more.
 5. Redeem the gift at https://host.forest.foundation, into the Profiles folder.
 6. Keep the signatures there, whether the gift is redeemed or not: one left is kept alone for 5.
 
@@ -1168,14 +1273,28 @@ kept.
 **Listings** (`test-page/listings.ts`), bare: a market profile picked from the labels the shapes
 name, started under Credits, above, with the same label; the fields its market asks of that role as
 plain inputs, in the format's order, each under the format's question with its `takes` as the
-placeholder: a choice a select, a photo a file input, a text, a link and a number as typed, and a
+placeholder, and, where the format's `when` makes a field apply only for some answers, a line under
+the question saying so in the format's labels, such as "only when Subjects includes Languages": a
+choice a select, a photo a file input, a text, a link and a number as typed, and a
 price, a place, a date or a list of texts typed as JSON. An input left empty leaves its field out.
 Post writes the listing under the id in its box, a new one when the box is empty, so posting again
 changes it; List reads the profile's listings, each with whether it fits and why not, and each
 photo read back by its hash; Remove writes a delete at the id. Posting and removing write to the
 host, funded from the stock where the host asks. Nothing of it is kept on the device.
 
-**Other checks**, below the listings, write to no host: the first of the 24 words, the keys
+**People** (`test-page/people.ts`), bare: Start People starts the person's People profile, funded
+from the stock where the host asks, and says its folder id, which the other person types. Ask sends
+a connect to the People folder id typed, in the conversation of the two where one is read, with the
+words typed and the person's name where a signature kept in the Profiles folder holds one; answering
+is asking back. See asks reads, for each conversation of two, where the two stand, their words and
+their name checked then, and whether they hold a connection about the person; it writes nothing.
+Write writes the person's connection with the folder typed once both have asked, and Remove deletes
+it, each funded from the stock where the host asks. The keys it trusts, and the name facts beside
+them, are the inside's default, the verifier's in `test-page/hosts.ts` (`trustedOf`). It keeps
+nothing of its own: it spends from the credits part's text, and sets the mark while a name proof is
+made (`test-page/mark.ts`).
+
+**Other checks**, below People, write to no host: the first of the 24 words, the keys
 for a label with each step timed, a signed profile entry and a locked entry built and checked in the page,
 and `GET /` of the hosts.
 
@@ -1302,9 +1421,10 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # verification proofs made, kept and checked there, proofs for one
                                # reader made, sent in a message and checked by that reader, a
                                # market profile's listings posted, funded, read and removed
-                               # there, and the connector with a stand-in AI app, its message
-                               # tools, its listing tools against the index on loopback, and
-                               # its guard
+                               # there, two people asking to connect, their connections written
+                               # and removed there, and the connector with a stand-in AI app,
+                               # its message tools, its listing tools against the index on
+                               # loopback, and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
@@ -1312,7 +1432,8 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # and the ID check against the verifier and the host there, with
                                # the verifier's stand-in for Stripe, and its credits, a pack
                                # paid on Stripe's page answered here, a listing posted with a
-                               # photo, changed and removed, a profile's proofs made
+                               # photo, changed and removed, two people on two devices asking,
+                               # answering, connecting and one removing, a profile's proofs made
                                # in the inside's worker and read back, each proof made and
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to

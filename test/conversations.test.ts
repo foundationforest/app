@@ -510,14 +510,15 @@ function nestedHandshake(depth: number): string {
   return b64u.encode(framed)
 }
 
-test('a handshake nested too deep for the shapes check is skipped unread, and the conversation still reads: the rest of its message, and the next', async () => {
+test('a handshake nested deep, past 4,096 characters, is skipped unread, and the conversation still reads: the rest of its message, and the next', async () => {
   const { reach } = reachOf()
   const student = await profile('tutoring/student', [h1])
   const tutor = await profile('tutoring/tutor', [h1])
   const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf({ [h1]: 3 }), reach)
   const deep = nestedHandshake(5000)
   assert.ok(deep.length > 4096)
-  assert.equal(typeof checkMessage({ handshake: deep }), 'string', 'the shapes check refuses it, in its own words')
+  // The shapes check is safe on any input: it refuses this one in words. The inside never gives it a handshake this long all the same (bodies.ts).
+  assert.equal(checkMessage({ handshake: deep }), "handshake takes its text an object in canonical JSON, as hosts writes an entry's")
   // The student's other app writes it with the standard's own functions; one more piece pays for its size.
   await hosts.spend(h1, conversation.address, await hosts.pieces(h1, 1))
   const [added] = (await addItems(h1, [await messageItem(student.me, conversation.key, { text: 'My handshake.', handshake: deep }, Date.now() + 1)])).results

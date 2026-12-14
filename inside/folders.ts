@@ -96,6 +96,19 @@ export class NoRight extends Error {
   }
 }
 
+/** The entry at `path` is written, and its file `sha256` is not: no host that took the entry took it. Tried again, the write offers it again. */
+export class FileNotTaken extends NotTaken {
+  readonly path: string
+  readonly sha256: string
+  constructor(path: string, sha256: string, sent: Sent) {
+    super(sent)
+    this.message = `${path} is written; its file ${sha256} is not: ${sent.refused.map((r) => `${r.host} ${r.error}`).join(', ')}.`
+    this.name = 'FileNotTaken'
+    this.path = path
+    this.sha256 = sha256
+  }
+}
+
 /** Only a handed key of the folder's present life is ended this way: the app's own key ends when the folder closes. */
 export class NotHanded extends Error {
   constructor() {
@@ -269,9 +282,11 @@ export type FileGiven = { bytes: Uint8Array; type: string }
 /**
  * One change to a folder's entries: a body at `path`, locked when asked, or null to delete it. A plain
  * entry may name files beside its body: first `kept`, files the hosts hold already, named again and
- * not sent; then `files`, in order, each by the standard's `fileOf`, and uploaded.
+ * not sent; then `files`, in order, each by the standard's `fileOf`, and uploaded. `after`, where
+ * given, is a time it is dated later than, as it is dated later than what it replaces: a removal
+ * dated after the asks it answers (people.ts).
  */
-export type Change = { path: string; body: Body | null; locked?: boolean; kept?: readonly FileName[]; files?: readonly FileGiven[] }
+export type Change = { path: string; body: Body | null; locked?: boolean; kept?: readonly FileName[]; files?: readonly FileGiven[]; after?: number }
 
 /** Whether `view` holds `c` at its path as it is: the same plain body and files, or a delete. A locked change is never held, since its bytes are new each time. */
 function holds(view: View | undefined, c: Change, files: readonly FileName[]): boolean {
@@ -303,13 +318,14 @@ function listedWriter(writer: Writer): (view: View) => Promise<Writer> {
 /**
  * Entries written, replaced or deleted with the app's own key, in one request, to every host the
  * folder names: plain, or locked with the present folder key. Each is dated later than what it
- * replaces, so a slow clock never makes it lose, and no earlier than the folder's start, so it counts.
+ * replaces, and than its `after`, so a slow clock never makes it lose, and no earlier than the
+ * folder's start, so it counts.
  * A plain change every host the folder names holds already, as it is, is not sent again, so a step
  * tried again after its answer was lost pays once. Then each file the changes name goes to the hosts
  * that hold their entries, one upload each, a file a host holds already counting as taken. Gives back
  * the entries sent and the hosts it could not read: an entry one of them holds at the same path, dated
- * later, still wins there and wherever it is copied. No host taking the entries, or a file, throws
- * NotTaken.
+ * later, still wins there and wherever it is copied. No host taking the entries throws NotTaken; no
+ * host taking a file, once the entries are written, FileNotTaken. One change a path.
  */
 export function writeEntries(main: MainKey, changes: readonly Change[], hosts: readonly string[], reach: Reach = {}): Promise<Written> {
   return written(folderIdOf(main.publicKey), (view) => appWriter(main, view), async (count) => lockOf(main, count), changes, hosts, reach)
@@ -331,6 +347,7 @@ export type Written = { entries: Entry[]; sent: Sent; unread: Failed[] }
 /** writeEntries and writeEntriesAs, with the writer the folder's profile entry gives, and `lock` for a locked change, where there is one. */
 function written(folder: string, writerOf: (view: View) => Promise<Writer>, lock: ((count: number) => Promise<{ count: number; key: Uint8Array }>) | null, changes: readonly Change[], hosts: readonly string[], reach: Reach): Promise<Written> {
   return oneAtATime(reach, async (reach) => {
+    if (new Set(changes.map((c) => c.path)).size < changes.length) throw new Error('One change a path in a write.')
     for (const c of changes) {
       if ((c.files?.length || c.kept?.length) && (c.body === null || c.locked)) throw new Error('Only a plain entry names files here: a delete names none, and this app locks none.')
       if (c.locked && !lock) throw new Error('Only the main key locks an entry: an access key writes plain ones.')
@@ -342,7 +359,7 @@ function written(folder: string, writerOf: (view: View) => Promise<Writer>, lock
     const writer = await writerOf(read)
     const body = read.profile.fields.body
     const todo = changes.filter((c) => !read.hosts.every((host) => holds(read.copies.get(host), c, named.get(c)!)))
-    const time = Math.max(nowOf(reach), startOf(body), ...todo.map((c) => (read.current.get(c.path)?.fields.time ?? -1) + 1))
+    const time = Math.max(nowOf(reach), startOf(body), ...todo.map((c) => Math.max(read.current.get(c.path)?.fields.time ?? -1, c.after ?? -1) + 1))
     const count = folderKeyOf(body)
     const entries: Entry[] = []
     for (const c of todo) {
@@ -353,9 +370,12 @@ function written(folder: string, writerOf: (view: View) => Promise<Writer>, lock
     }
     const sent: Sent = entries.length ? await send(read.hosts, entries, reach) : { took: [...read.hosts], refused: [], outcomes: [] }
     if (!sent.took.length) throw new NotTaken(sent)
-    for (const file of changes.flatMap((c) => c.files ?? [])) {
-      const uploaded = await sendFile(sent.took, file.bytes, file.type, reach)
-      if (!uploaded.took.length) throw new NotTaken(uploaded)
+    for (const c of changes) {
+      for (const [i, file] of (c.files ?? []).entries()) {
+        const uploaded = await sendFile(sent.took, file.bytes, file.type, reach)
+        // Its name comes after those of the files kept.
+        if (!uploaded.took.length) throw new FileNotTaken(c.path, named.get(c)![(c.kept?.length ?? 0) + i]!.sha256, uploaded)
+      }
     }
     return { entries, sent, unread: read.failed }
   })

@@ -644,7 +644,7 @@ function aRow() {
   return {
     shared,
     async put() {
-      assert.equal(table.put(randomBytes(32), Date.now() + 60_000, id, Date.now() + 60_000, randomBytes(32), await lockRow(id, secret, shared)), 'put')
+      assert.equal(table.put(randomBytes(32), Date.now() + 60_000, id, Date.now(), Date.now() + 60_000, randomBytes(32), await lockRow(id, secret, shared)), 'put')
       assert.ok(table.claim(id, Date.now()))
     },
     open: () => new RowKept(table, id, secret, shared),
