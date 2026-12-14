@@ -43,7 +43,19 @@ export function Note({ text }: { text: string | null }) {
 }
 
 /** A button that shows the loader while its action runs. */
-export function Act({ kind = 'primary', busy = false, disabled = false, onClick, children }: { kind?: 'primary' | 'outline' | 'quiet' | 'danger'; busy?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+export function Act({
+  kind = 'primary',
+  busy = false,
+  disabled = false,
+  onClick,
+  children,
+}: {
+  kind?: 'primary' | 'outline' | 'quiet' | 'danger'
+  busy?: boolean
+  disabled?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
   return (
     <button type="button" className={kind} disabled={busy || disabled} onClick={onClick}>
       {busy ? <Loader /> : children}
@@ -132,4 +144,45 @@ export function useCopy(text: string) {
     setTimeout(() => setCopied(false), 2000)
   }
   return { copied, copy }
+}
+
+/** Something loading that the screen waits on: the mark filling, in the middle of the space. */
+export function Waiting() {
+  return (
+    <div className="waiting">
+      <Loader big />
+    </div>
+  )
+}
+
+/** A second tap within a few seconds confirms: for what removes or ends something. */
+export function useTwoTap() {
+  const [armed, setArmed] = useState<string | null>(null)
+  useEffect(() => {
+    if (!armed) return
+    const t = setTimeout(() => setArmed(null), 4000)
+    return () => clearTimeout(t)
+  }, [armed])
+  /** True when this tap on `id` is the second: go ahead. */
+  const tap = (id: string) => {
+    if (armed === id) {
+      setArmed(null)
+      return true
+    }
+    setArmed(id)
+    return false
+  }
+  return { armed, tap }
+}
+
+/** A price as people read it: $25, or $25 an hour. */
+export function priceWords(p: { amount?: string; currency?: string; per?: string } | undefined): string {
+  if (!p?.amount) return ''
+  let text = `${p.amount} ${p.currency ?? ''}`.trim()
+  try {
+    text = new Intl.NumberFormat(undefined, { style: 'currency', currency: p.currency ?? 'USD', maximumFractionDigits: 2 }).format(Number(p.amount))
+  } catch {
+    // A currency the browser doesn't know stays as written.
+  }
+  return p.per ? `${text} an ${p.per}` : text
 }

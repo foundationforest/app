@@ -101,6 +101,35 @@ function FieldInput({ field: f, several, value, onChange, photos, onPhotos }: In
   )
   if (f.type === 'choice' && f.choices) {
     const picked = several ? ((value as string[] | undefined) ?? []) : value
+    if (several && f.choices.length > 16) {
+      const list = picked as string[]
+      const label = (v: string) => f.choices!.find((c) => c.value === v)?.label ?? v
+      return (
+        <label className="field">
+          {head}
+          {list.length > 0 && (
+            <span className="picked">
+              {list.map((v) => (
+                <button key={v} type="button" className="chip pick on" aria-label={`Remove ${label(v)}`} onClick={() => onChange(list.filter((x) => x !== v))}>
+                  {label(v)} ×
+                </button>
+              ))}
+            </span>
+          )}
+          <select value="" onChange={(e) => e.target.value && onChange([...list, e.target.value])}>
+            <option value="">{list.length ? 'Add another' : 'Pick one or more'}</option>
+            {[...f.choices]
+              .filter((c) => !list.includes(c.value))
+              .sort((a, b) => a.label.localeCompare(b.label))
+              .map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+          </select>
+        </label>
+      )
+    }
     if (!several && f.choices.length > 8) {
       return (
         <label className="field">
@@ -152,7 +181,7 @@ function FieldInput({ field: f, several, value, onChange, photos, onPhotos }: In
     )
   }
   if (f.type === 'price') {
-    const p = (value as { amount?: string; currency?: string } | undefined) ?? {}
+    const p = (value as { amount?: string; currency?: string; per?: string } | undefined) ?? {}
     const currency = p.currency ?? 'USD'
     return (
       <label className="field">
@@ -161,6 +190,17 @@ function FieldInput({ field: f, several, value, onChange, photos, onPhotos }: In
           <input inputMode="decimal" placeholder="0" value={p.amount ?? ''} onChange={(e) => onChange(e.target.value ? { ...p, amount: e.target.value, currency } : undefined)} />
           <input aria-label="Currency" className="short" value={currency} maxLength={3} onChange={(e) => onChange({ ...p, amount: p.amount ?? '', currency: e.target.value.toUpperCase() })} />
         </span>
+        {f.hourly && (
+          <span className="switch">
+            <input
+              type="checkbox"
+              aria-label="An hour"
+              checked={p.per === 'hour'}
+              onChange={(e) => onChange({ ...p, amount: p.amount ?? '', currency, ...(e.target.checked ? { per: 'hour' } : { per: undefined }) })}
+            />
+            <span>An hour</span>
+          </span>
+        )}
       </label>
     )
   }
@@ -170,11 +210,7 @@ function FieldInput({ field: f, several, value, onChange, photos, onPhotos }: In
         {head}
         <Act
           kind="outline"
-          onClick={() =>
-            navigator.geolocation.getCurrentPosition((at) =>
-              onChange({ lat: at.coords.latitude.toFixed(3), lon: at.coords.longitude.toFixed(3), radiusKm: f.start?.radiusKm ?? 10 }),
-            )
-          }
+          onClick={() => navigator.geolocation.getCurrentPosition((at) => onChange({ lat: at.coords.latitude.toFixed(3), lon: at.coords.longitude.toFixed(3), radiusKm: f.start?.radiusKm ?? 10 }))}
         >
           {value ? 'Near you' : 'Use where I am'}
         </Act>

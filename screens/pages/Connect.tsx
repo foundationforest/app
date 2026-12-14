@@ -11,10 +11,10 @@ import { known } from '../../test-page/known.ts'
 import { CONNECTORS, HOSTS } from '../config.ts'
 import { named } from '../flows/profiles.ts'
 import { Icon } from '../icons.tsx'
-import { Loader, Mark } from '../mark.tsx'
+import { Mark } from '../mark.tsx'
 import { Said } from '../said.ts'
 import { enterWith, useSession, withSeed } from '../session.ts'
-import { Act, Note, useAction } from '../ui.tsx'
+import { Act, Note, Waiting, useAction } from '../ui.tsx'
 
 export function Connect({ request }: { request: string }) {
   const { passkey } = useSession()
@@ -39,7 +39,7 @@ export function Connect({ request }: { request: string }) {
     const { folders } = await readStarted(seed, HOSTS)
     const mine = folders.filter((f) => f.label !== '')
     setStarted(mine)
-    setPicked(new Set(mine.map((f) => f.label)))
+    setPicked(new Set())
   }
   const unlock = useAction(async () => {
     if (passkey) return withSeed(read)
@@ -67,29 +67,30 @@ export function Connect({ request }: { request: string }) {
       {wrong ? (
         <p className="lead center">{wrong}</p>
       ) : !asked ? (
-        <Loader />
+        <Waiting />
       ) : (
         <>
           <h1 className="center">Connect {name}</h1>
-          <p className="lead center">
-            {name} asks to act in the profiles you pick. It gets a key to each, and nothing else. You can end it any time on Your AI.
-          </p>
+          <p className="lead center">{name} asks to act in the profiles you pick. It gets a key to each, and nothing else. You can end it any time on Your AI.</p>
           {started === null ? (
-            <div className="foot">
-              <Note text={unlock.note} />
-              <Act busy={unlock.busy} onClick={() => unlock.run()}>
-                {passkey ? 'Show my profiles' : 'I already use Forest'}
-              </Act>
-              <Act kind="quiet" onClick={no}>
-                No
-              </Act>
-            </div>
+            <>
+              <div className="fill" />
+              <div className="foot">
+                <Note text={unlock.note} />
+                <Act busy={unlock.busy} onClick={() => unlock.run()}>
+                  {passkey ? 'Show my profiles' : 'I already use Forest'}
+                </Act>
+                <Act kind="quiet" onClick={no}>
+                  No
+                </Act>
+              </div>
+            </>
           ) : (
             <>
               {started.length === 0 ? (
                 <p className="soft center">You have no profiles yet. Start one in Forest first, then connect again.</p>
               ) : (
-                <ul className="rows">
+                <ul className="rows card">
                   {started.map((f) => {
                     const n = named(f.label)
                     const on = picked.has(f.label)

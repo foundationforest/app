@@ -10,10 +10,9 @@ import { useEffect, useState } from 'react'
 import type { Offer } from '../../inside/index.ts'
 import { faceWaits, finishFace, forgetFace, idStands, openFace, priceText, theOffer } from '../flows/checks.ts'
 import { Icon } from '../icons.tsx'
-import { Loader } from '../mark.tsx'
 import { go } from '../router.ts'
 import { type Check, change, useSession, withSeed } from '../session.ts'
-import { Act, Note, Sheet, Top, useAction } from '../ui.tsx'
+import { Act, Note, Sheet, Top, Waiting, useAction } from '../ui.tsx'
 
 export function Verify() {
   const { checks, setup } = useSession()
@@ -60,7 +59,7 @@ export function Verify() {
         </section>
       )}
       {failed && <p className="note">Forest could not be reached. Check your connection and reload.</p>}
-      {!offer && !failed && <Loader />}
+      {!offer && !failed && <Waiting />}
       {offer && (
         <div className="cards">
           <CheckCard
@@ -165,13 +164,15 @@ function FaceSheet({ offer, onClose, onDone }: { offer: Offer; onClose: () => vo
     <Sheet label="Face check" onClose={onClose}>
       <h2>Take a selfie</h2>
       <div className="legal">
-        <p>{offer.face.consent}</p>
-        <p>{offer.face.deletion}</p>
+        <div className="legal-text" tabIndex={0}>
+          <p>{offer.face.consent}</p>
+          <p>{offer.face.deletion}</p>
+        </div>
+        <label className="tick">
+          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          <span>{offer.agree}</span>
+        </label>
       </div>
-      <label className="tick">
-        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-        <span>{offer.agree}</span>
-      </label>
       <Note text={open.note} />
       <Act busy={open.busy} disabled={!agreed} onClick={() => open.run()}>
         Continue

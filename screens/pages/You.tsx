@@ -96,50 +96,59 @@ export function Passkeys() {
     <main className="page">
       <Top title="Passkeys" back="/you" />
       <p className="lead">Your passkey is how you get in. A backup passkey, in another password manager or device, gets you in if you lose it.</p>
-      <h2>Backups</h2>
-      {backups === null ? (
-        <>
-          <Note text={load.note} />
-          <Act kind="outline" busy={load.busy} onClick={() => load.run()}>
-            Show my backups
-          </Act>
-        </>
-      ) : (
-        <ul className="rows">
-          {backups.length === 0 && <p className="soft">No backup yet.</p>}
-          {backups.map((b) => (
-            <li key={b.id} className="row">
-              <span className="two">
-                <strong>Backup passkey</strong>
-                <span className="soft small">Added {new Date(b.made).toLocaleDateString()}</span>
-              </span>
-              <Act kind="outline" busy={remove.busy} onClick={() => remove.run(b.id)}>
-                Remove
-              </Act>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Note text={add.note ?? remove.note} />
-      <Act busy={add.busy} onClick={() => add.run()}>
-        Add a backup passkey
-      </Act>
-      <h2>Your 24 words</h2>
-      <p className="soft">They open your Forest on any device, like your passkey. Write them down and keep them where nobody else can read them.</p>
-      {words ? (
-        <ol className="words">
-          {words.split(' ').map((w, i) => (
-            <li key={i}>{w}</li>
-          ))}
-        </ol>
-      ) : (
-        <>
-          <Note text={show.note} />
-          <Act kind="outline" busy={show.busy} onClick={() => show.run()}>
-            Show my 24 words
-          </Act>
-        </>
-      )}
+      <section className="panel">
+        <h2>Backups</h2>
+        {backups === null ? (
+          <>
+            <Note text={load.note} />
+            <Act kind="outline" busy={load.busy} onClick={() => load.run()}>
+              Show my backups
+            </Act>
+          </>
+        ) : (
+          <ul className="rows">
+            {backups.length === 0 && <li className="soft">No backup yet.</li>}
+            {backups.map((b) => (
+              <li key={b.id} className="row">
+                <span className="two">
+                  <strong>Backup passkey</strong>
+                  <span className="soft small">Added {new Date(b.made).toLocaleDateString()}</span>
+                </span>
+                <Act kind="outline" busy={remove.busy} onClick={() => remove.run(b.id)}>
+                  Remove
+                </Act>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Note text={add.note ?? remove.note} />
+        <Act busy={add.busy} onClick={() => add.run()}>
+          Add a backup passkey
+        </Act>
+      </section>
+      <section className="panel">
+        <h2>Your 24 words</h2>
+        <p className="soft">They open your Forest on any device, like your passkey. Write them down and keep them where nobody else can read them.</p>
+        {words ? (
+          <>
+            <ol className="words">
+              {words.split(' ').map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ol>
+            <Act kind="outline" onClick={() => setWords(null)}>
+              Hide my 24 words
+            </Act>
+          </>
+        ) : (
+          <>
+            <Note text={show.note} />
+            <Act kind="outline" busy={show.busy} onClick={() => show.run()}>
+              Show my 24 words
+            </Act>
+          </>
+        )}
+      </section>
     </main>
   )
 }

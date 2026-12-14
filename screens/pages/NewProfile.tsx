@@ -44,12 +44,12 @@ export function NewProfile({ setup }: { setup: boolean }) {
           </Act>
         </div>
       )}
-      {open && <MarketSheet market={open} mine={mine} onClose={() => setOpen(null)} />}
+      {open && <MarketSheet market={open} mine={mine} setup={setup} onClose={() => setOpen(null)} />}
     </main>
   )
 }
 
-function MarketSheet({ market, mine, onClose }: { market: Market; mine: Set<string>; onClose: () => void }) {
+function MarketSheet({ market, mine, setup, onClose }: { market: Market; mine: Set<string>; setup: boolean; onClose: () => void }) {
   const [starting, setStarting] = useState<string | null>(null)
   const start = useAction(async (label: string) => {
     setStarting(label)
@@ -73,9 +73,15 @@ function MarketSheet({ market, mine, onClose }: { market: Market; mine: Set<stri
               <span className="soft small">{r.offers ? 'You offer' : 'You look for'}</span>
             </span>
             {mine.has(r.label) ? (
-              <Act kind="outline" onClick={() => go(`/p/${encodeURIComponent(r.label)}`)}>
-                Open
-              </Act>
+              setup ? (
+                <span className="chip ok">
+                  <Icon name="check" bold size={16} /> Started
+                </span>
+              ) : (
+                <Act kind="outline" onClick={() => go(`/p/${encodeURIComponent(r.label)}`)}>
+                  Open
+                </Act>
+              )
             ) : (
               <Act busy={starting === r.label} disabled={starting !== null} onClick={() => start.run(r.label)}>
                 Start
