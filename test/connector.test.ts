@@ -283,6 +283,35 @@ test('ending with the connector silent ends the keys and keeps the record, marke
   assert.deepEqual((await listConnections(p.seed, [h1], reachOf().reach)).connections, [])
 })
 
+test('ending with the Profiles folder’s host gone quiet once the record is marked: nothing is thrown as if nothing had been written. What was done is given, the row gone and the key ended, and why the record stays; ending again removes it', async () => {
+  const c = await startConnector()
+  const p = await person(['tutoring/tutor'])
+  const { connection } = await signIn(c, await aiApp('Stand-in'), p, p.folders)
+  const { reach } = reachOf()
+  let marked = false
+  const quiet: Reach = {
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      if (marked && url.origin === h1) throw new TypeError(`${url.origin} does not answer`)
+      const res = await reach.fetch!(input, init)
+      if (url.origin === h1 && url.pathname === '/v1/entries' && init?.method === 'POST') marked = true
+      return res
+    },
+  }
+  const { notRemoved, ...ended } = await endConnection(p.seed, connection.id, [h1], quiet)
+  assert.deepEqual(ended, { connector: 'ended', profiles: [{ label: 'tutoring/tutor', key: 'ended' }], removed: false, unread: [] })
+  assert.match(notRemoved!, /did not answer$/)
+  assert.doesNotMatch(notRemoved!, /Nothing was written/)
+  assert.equal(c.rows(), 0, 'the connector deleted the row')
+  assert.deepEqual((await listConnections(p.seed, [h1], reachOf().reach)).connections, [{ ...connection, ended: true }], 'the record stays, marked as ended')
+  assert.deepEqual(await endConnection(p.seed, connection.id, [h1], reachOf().reach), {
+    connector: 'gone',
+    profiles: [{ label: 'tutoring/tutor', key: 'was ended' }],
+    removed: true,
+    unread: [],
+  })
+})
+
 test('the table’s file holds no access key, label, folder id, host or secret in the clear, is its own user’s alone, its rows padded, and a row ended leaves nothing of itself', async () => {
   const c = await startConnector()
   const p = await person()

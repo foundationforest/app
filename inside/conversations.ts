@@ -7,8 +7,9 @@
 //
 // Every function works with one access key of the profile and what its note opens, never with the
 // seed or the main key: the app passes its own key, an AI app's connector the key it was handed, the
-// same way. The inside keeps nothing: the caller keeps each conversation (its host and key), the
-// profile entries messages were checked against, and its cursors.
+// same way. The inside keeps nothing between visits: the caller keeps each conversation (its host and
+// key), the profile entries messages were checked against, and its cursors. In its process alone it
+// remembers a message whose host did not answer, to send it again as it was signed (`unsettled`).
 //
 // Reading goes only to hosts the person agreed to: the profile's own, a conversation's host, and
 // hosts the caller follows. A knock leads to a host its sender chose, and a member's profile entry
@@ -39,7 +40,7 @@ import {
   unlockKnock,
   viewConversation,
 } from '@foundationforest/conversations'
-import { type Entry, type ListedKey, type Right, type WriteOutcome, type Writer, folderIdOf, hostsOf, isDelete, isNewer, keysOf, knockOf, openNote } from '@foundationforest/hosts'
+import { type Entry, type ListedKey, type Right, type WriteOutcome, type Writer, canonical, folderIdOf, hostsOf, isDelete, isNewer, keysOf, knockOf, openNote } from '@foundationforest/hosts'
 import { type MainKey, newKey } from '@foundationforest/keys'
 
 import * as credits from '../host/client.ts'
@@ -200,6 +201,49 @@ async function add(host: string, items: Item[], reach: Reach): Promise<number> {
   if (outcome.status === 200 && !refused && outcome.results.length === items.length) return outcome.results.at(-1)!.number!
   const message = refused?.message ?? outcome.message
   throw new NotTaken({ took: [], refused: [{ host, error: refused?.error ?? outcome.error ?? `status ${outcome.status}`, ...(message !== undefined && { message }) }], outcomes: [outcome] })
+}
+
+/**
+ * Messages whose outcome is not known: each was sent to its conversation's host, which did not
+ * answer, so the host may hold it. One a key a conversation, with the body it was made from, kept in
+ * this process only. The same body written there again by the same key is a retry: that item is sent
+ * again as it was signed, and a host that holds it answers `already here`, with its number, at no
+ * cost, while one that does not takes it now. So it is there once and paid once, with no read first
+ * and no gap between a look and a send. A new item would differ by its time, and be taken and paid
+ * beside the first. Forgotten once the host answers for it, when another body is written there, and
+ * when the profile's own read of the conversation shows the host holds it with something after it:
+ * the conversation went on, so the same words written then are a new message. At most
+ * MAX_UNSETTLED are remembered, the oldest going first, so a process that serves many, as the
+ * connector does, stays bounded whatever a host does.
+ */
+const unsettled = new Map<string, { said: string; item: Item }>()
+export const MAX_UNSETTLED = 500
+const placeOf = (me: Writer, address: string) => `${me.folder} ${me.id} ${address}`
+
+/** A message whose outcome is not known remembered, as the newest; past MAX_UNSETTLED the oldest is forgotten. */
+function remember(at: string, said: string, item: Item): void {
+  unsettled.delete(at)
+  unsettled.set(at, { said, item })
+  for (const oldest of unsettled.keys()) {
+    if (unsettled.size <= MAX_UNSETTLED) break
+    unsettled.delete(oldest)
+  }
+}
+
+/** The body of the message whose outcome is not known, for this key in this conversation: undefined where there is none. */
+function unsettledBody(me: Writer, address: string): MessageBody | undefined {
+  const kept = unsettled.get(placeOf(me, address))
+  return kept && (JSON.parse(kept.said) as MessageBody)
+}
+
+/** The unsettled messages of the profile `folder` in the conversation at `address` forgotten, where `rows`, as that profile read them, hold one with an item after it. */
+function settle(folder: string, address: string, rows: readonly ItemRow[]): void {
+  for (const [at, kept] of unsettled) {
+    if (!at.startsWith(`${folder} `) || !at.endsWith(` ${address}`)) continue
+    const bytes = kept.item.bytes
+    const held = rows.find((r) => r.item.bytes.length === bytes.length && r.item.bytes.every((b, i) => b === bytes[i]))
+    if (held && rows.some((r) => r.number > held.number)) unsettled.delete(at)
+  }
 }
 
 /** The host's words for a knock's piece it will never take. */
@@ -409,15 +453,30 @@ export async function finishStart(me: Speaker, start: { key: Uint8Array; host: s
  * member's flag rises at every host its profile entry named when last read, this profile's own
  * too, so each member's devices hear of it. While the conversation's balance cannot pay for it, one
  * of the pieces given at its host goes into that balance and the message is sent again; with none
- * left, NeedsPieces.
+ * left, NeedsPieces. Where the host did not answer, NotTaken, not `known`: it may hold the message.
+ * Written again with the same body, it is sent again as it was signed (`unsettled`), so it is there
+ * once and paid once.
  */
 export async function writeMessage(me: Speaker, conversation: Conversation, body: MessageBody, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
   const said = bodyToSend(body)
   return oneAtATime(reach, async (reach) => {
     if (!conversation.members.includes(me.folder)) throw new NotMember()
     if (!listedWith(conversation.profiles.get(me.folder), me.id, 'write-conversations')) throw new NoRight('write-conversations')
-    const item = await messageItem(me, conversation.key, said, timeFor(me, reach))
-    const number = await addPaying(conversation, [item], pieces, 0, reach)
+    const at = placeOf(me, conversation.address)
+    const same = canonical(said)
+    const before = unsettled.get(at)
+    const item = before?.said === same ? before.item : await messageItem(me, conversation.key, said, timeFor(me, reach))
+    let number: number
+    try {
+      number = await addPaying(conversation, [item], pieces, 0, reach)
+    } catch (err) {
+      // The host was sent it and did not answer: kept, to send again as it is. Any other failure
+      // came with the host's no, or before anything was sent: the host does not hold it.
+      if (err instanceof NotTaken && !err.known) remember(at, same, item)
+      else unsettled.delete(at)
+      throw err
+    }
+    unsettled.delete(at)
     const profiles = [...conversation.profiles.values()].filter((p): p is Entry => p !== null && !isDelete(p))
     const flags = (await flagMembers(conversation.key, profiles, how(reach))).flatMap((m) => m.outcomes.map((o) => knockedOf(m.folder, o)))
     return { number, flags }
@@ -429,13 +488,18 @@ export async function writeMessage(me: Speaker, conversation: Conversation, body
  * `text` if given: signed by `main`, this profile's main key, behind the person's unlock, for the
  * other member's folder. The main key signs it, so no access key's rights stand behind it; the
  * message itself is written as writeMessage writes, by this access key. Nothing is written to any
- * folder: the conversation holds it. Paid and flagged as writeMessage writes.
+ * folder: the conversation holds it. Paid and flagged as writeMessage writes. Given again with the
+ * same `text` after its host did not answer, the same handshake is sent again as it was signed.
  */
 export async function giveHandshake(me: Speaker, main: Pick<MainKey, 'publicKey' | 'secretKey'>, conversation: Conversation, body: { text?: string } = {}, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
   if (folderIdOf(main.publicKey) !== me.folder) throw new Error("The main key is not this profile's.")
   const other = conversation.members.find((m) => m !== me.folder)
   if (!other || !conversation.members.includes(me.folder)) throw new NotMember()
-  return writeMessage(me, conversation, { ...body, handshake: handshakeFrom(main, other, nowOf(reach)) }, pieces, reach)
+  // A handshake signed now differs from the one whose outcome is not known by its time alone: that
+  // one is given again as it is, so a retry is the same message.
+  const { handshake: given, ...rest } = unsettledBody(me, conversation.address) ?? {}
+  const again = given !== undefined && canonical(rest) === canonical(Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined)))
+  return writeMessage(me, conversation, { ...body, handshake: again ? given : handshakeFrom(main, other, nowOf(reach)) }, pieces, reach)
 }
 
 /**
@@ -522,6 +586,7 @@ async function unshownHandshake(row: ItemRow, key: Uint8Array, members: readonly
 async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folder: string) => Promise<MemberRead>, kept: Map<string, Entry>, reach: Reach): Promise<Opened> {
   const address = await addressOf(key)
   const { rows } = await readItems(host, address, how(reach))
+  settle(me.folder, address, rows)
   const members = await membersOf(rows, key)
   if (!members) throw new CountsForNothing('the conversation it leads to has no start')
   if (members.length !== 2 || members[0] === members[1]) throw new CountsForNothing('its start does not name two members: a conversation here is between two')

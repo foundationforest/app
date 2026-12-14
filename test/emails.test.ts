@@ -13,6 +13,7 @@ import {
   EmailsOn,
   type Listed,
   NotAsked,
+  NotTaken,
   type Reach,
   type Speaker,
   closeFolder,
@@ -217,4 +218,78 @@ test('a profile started later gets its push address then; once its folder is clo
   assert.equal((await readEmail(notify.url, emails!.secret))?.addresses, 1)
   assert.equal(await notify.ping(address), 410)
   assert.equal(await emailsClosed(p.seed, 'market/eva', [host], reachOf().reach), false, 'nothing kept for it now')
+})
+
+test('turned on, the host gone quiet once the link was asked for: nothing is thrown as if nothing had been written. What was done is given, the emails kept and waiting for the link, and each profile with no push address yet, with why; it gets one at the next giving', async () => {
+  const p = await person()
+  const { reach } = reachOf()
+  let quiet = false
+  const through: Reach = {
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      if (quiet && url.origin === host) throw new TypeError(`${url.origin} does not answer`)
+      const res = await reach.fetch!(input, init)
+      if (url.origin === notify.url && url.pathname === '/v1/emails' && init?.method === 'POST') quiet = true
+      return res
+    },
+  }
+  const on = await turnOnEmails(p.seed, { service: notify.url, email: p.email, zone: ZONE, lang: 'en', folders: p.folders }, [host], through)
+  assert.equal(on.state.state, 'waiting', 'done: the emails kept, the link asked for')
+  assert.deepEqual(on.given.given, [])
+  assert.deepEqual(on.given.failed.map((f) => f.label), ['market/ana'], 'not done: its push address')
+  assert.match(on.given.failed[0]!.error, /did not answer$/)
+  assert.doesNotMatch(on.given.failed[0]!.error, /Nothing was written/)
+  await notify.idle()
+  assert.equal(notify.confirmations(p.email).length, 1, 'the link went')
+  assert.equal((await readEmails(p.seed, [host])).emails?.email, p.email, 'and the Profiles folder keeps the emails')
+
+  quiet = false
+  assert.deepEqual(await givePushAddresses(p.seed, p.folders, [host], reach), { given: ['market/ana'], failed: [] })
+})
+
+test('a lost answer on keeping new push addresses leaves them at the service: the host holds the entry that lists them, and the profile’s address still reaches its email. Where the host said no, they are deleted there again, and given anew later', async () => {
+  const p = await person(['market/ana', 'market/dan'])
+  const [ana, dan] = p.folders as [Listed, Listed]
+  // Morning emails on, with no profile given an address yet.
+  await turnOnEmails(p.seed, { service: notify.url, email: p.email, zone: ZONE, lang: 'en', folders: [] }, [host], reachOf().reach)
+  assert.equal(await notify.press(p.email), 200)
+
+  // The host takes the entry that lists Ana's new address, and its answer is lost on the way.
+  const { reach } = reachOf()
+  const lossy: Reach = {
+    fetch: async (input, init) => {
+      const res = await reach.fetch!(input, init)
+      if (new URL(input instanceof Request ? input.url : String(input)).pathname === '/v1/entries' && init?.method === 'POST') throw new TypeError('the answer was lost on the way')
+      return res
+    },
+  }
+  await assert.rejects(givePushAddresses(p.seed, [ana], [host], lossy), (err) => err instanceof NotTaken && !err.known)
+  const address = (await p.addresses()).get('market/ana')!
+  assert.ok(address, 'the Profiles folder lists the address')
+  assert.deepEqual(hosts.pushesOf(await p.folderOf('market/ana')), [`${NOTIFY_ORIGIN}/p/${address}`])
+  await knock(await p.folderOf('market/ana'))
+  await notify.pinged(address, 1)
+  assert.deepEqual(notify.pingsTo(address).map((ping) => ping.status), [201], 'the service still holds it: the ping lands')
+  await notify.morning()
+  assert.equal(notify.news(p.email).length, 1, 'and the morning email comes')
+  assert.deepEqual(await givePushAddresses(p.seed, [ana], [host], reach), { given: [], failed: [] }, 'it has its address: none made again')
+
+  // The host says no to the entry that would list Dan's: its address is deleted at the service again.
+  const profiles = folderIdOf((await mainKey(p.seed, '')).publicKey)
+  hosts.empty(profiles)
+  const made: string[] = []
+  const noting: Reach = {
+    fetch: async (input, init) => {
+      const res = await reach.fetch!(input, init)
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      if (url.origin === notify.url && url.pathname === '/v1/addresses' && init?.method === 'POST') made.push(((await res.clone().json()) as { address: string }).address)
+      return res
+    },
+  }
+  await assert.rejects(givePushAddresses(p.seed, [dan], [host], noting), (err) => err instanceof NotTaken && err.known)
+  assert.equal(made.length, 1)
+  assert.equal(await notify.ping(made[0]!), 410, 'deleted at the service: no entry lists it')
+  assert.equal((await p.addresses()).get('market/dan'), undefined)
+  await hosts.gift(profiles, 10)
+  assert.deepEqual(await givePushAddresses(p.seed, [dan], [host], reach), { given: ['market/dan'], failed: [] }, 'given anew')
 })

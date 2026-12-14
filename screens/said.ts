@@ -50,6 +50,8 @@ export function sentence(err: unknown): string {
   if (err instanceof OldBrowser) return 'This browser cannot use a Forest passkey. Update it, or use another browser.'
   if (err instanceof BackupRemoved) return 'This backup was removed. Pick your main passkey or another backup.'
   if (err instanceof BackupNotFound) return 'No host holds this backup. Pick your main passkey.'
+  // Every host said no: it was reached, and nothing changed.
+  if (err instanceof NotTaken && err.known) return 'Forest could not do that. Try again later.'
   if (err instanceof CannotReach || err instanceof NotAnswered || err instanceof NotTaken) return 'Forest could not be reached. Check your connection and try again.'
   if (err instanceof VerifierSaid) return refusalWords(err.code)
   if (err instanceof NotAsked || err instanceof EmailsOn || err instanceof UnknownEmails) return err.message

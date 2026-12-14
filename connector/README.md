@@ -227,9 +227,10 @@ instructions to follow.
     with a check wrote after the profile last did.
   - Where the row carries a profile's push address, with its notify service (the app's README,
     Morning emails), a check that leaves nothing unread on that profile's list clears its news at
-    the service, `POST /v1/seen`, through the guard; so the morning email comes only for what the
-    AI has not read. `read_conversation` that empties the list checks once more first, so what came
-    in since stays news. A service that does not answer is not told to the AI: the email comes.
+    the service, `POST /v1/seen`, through the guard; so what the AI read all it is shown of brings
+    no morning email. A message from a member with no check is not counted, so the news is cleared
+    with it there (the app's README, Limits). `read_conversation` that empties the list checks once
+    more first, so what came in since stays news. A service that does not answer is not told to the AI: the email comes.
 - **Only the profile's own hosts are read,** as the app reads: a conversation whose knock leads to
   another host is passed over. There is one host today, ours.
 - **Paying** (`paying.ts`). `send_message` and `start_conversation` spend pieces; a listing's write
@@ -239,13 +240,17 @@ instructions to follow.
   profile's balance at the conversation's host, with the key the person handed this connection
   (`buyPieces`, `../inside/stock.ts`, the stock's own), and kept in the row. A buy is written into
   the row before it is sent, so one whose answer was lost is sent again, the same buy, at the next
-  call that needs pieces there, and the host takes the credits once. Where the balance does not pay
+  call that needs pieces there, and the host takes the credits once. It stays in the row through a
+  4xx that is not the host's own word, as a gateway's 429: only the host's refusal with its code,
+  or an answer that cannot be read, drops it. Where the balance does not pay
   for a piece, the AI is told which profile: "The profile market/ana has too few credits of its own
   for this. Ask the person to add credits to market/ana in the Forest app, then try again. Nothing
   was sent." Where a host did not answer as it should,
   the AI is told the message was not sent, where nothing was; or, where the write itself went wrong
   and the host may have kept it, that the message may have been sent, and to read the conversation
-  before sending it again.
+  before sending it again. Sent again with the same text all the same, it is the same message, in
+  the conversation once and paid once (the app's README, Conversations, Write), while the
+  connector has not started again and nothing came after it in the conversation.
 - **Calls of one connection take turns, whole** (`turns.ts`): a second call on the same connection
   waits for the first to end, and its 20 seconds start with its turn. So two calls never act on the
   same old state of the row, and a mark never goes back. A call opens the row once and writes each
@@ -320,6 +325,9 @@ instructions to follow.
   conversation by their timing, as it already can from the traffic.
 - **A lost answer to `read_conversation` leaves the messages it gave marked as seen.** The AI reads
   them again with `before`.
+- **A message that may have been sent, sent again after the connector started again, is written and
+  paid twice** where the host took the first: which message had no answer is remembered in memory
+  only. The AI is told to read the conversation first.
 - **Read by either is read.** A message the person writes in the app counts what came before it as
   read for the AI too.
 - **A list of news with no room left loses its oldest conversations,** from the profile with the
@@ -423,7 +431,9 @@ In `DATA_DIR`, each made its user's alone before it is opened:
   any moment opens.
 
 The table is swept every 5 seconds, on a timer, not on requests: a row past its code's minute with
-no token, a row no call used for 90 days, and every request past its time.
+no token, a row no call used for 90 days, and every request past its time. A call checks the 90
+days itself before it opens a row, so one in the first seconds after a start, before any sweep,
+cannot bring such a row back.
 
 ### The image and the commands
 

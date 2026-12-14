@@ -76,13 +76,24 @@ export class NotClosed extends Error {
   }
 }
 
-/** No host took it: nothing changed. */
+/**
+ * No host took it, one of two ways. `known`: every host asked said no, as a host does, naming why
+ * (send.ts, saidNo), so nothing changed. Not `known`: one that was asked did not answer, or answered
+ * with no word of its own, and may have taken it: look before trying again. A write of entries tried
+ * again looks by itself, and sends only what no host holds; so does a message sent again
+ * (conversations.ts).
+ */
 export class NotTaken extends Error {
   readonly sent: Sent
+  readonly known: boolean
   constructor(sent: Sent) {
-    super(`No host took it: ${sent.refused.map((r) => `${r.host} ${r.error}`).join(', ')}.`)
+    const known = sent.outcomes.every(saidNo)
+    const why = sent.refused.map((r) => `${r.host} ${r.error}${r.message === undefined ? '' : ` (${r.message})`}`).join(', ')
+    const silent = sent.outcomes.filter((o) => !saidNo(o)).map((o) => o.host)
+    super(known ? `No host took it, and nothing changed: ${why || 'none was asked'}.` : `It may have been taken: ${silent.join(', ')} did not answer. Look before trying again.`)
     this.name = 'NotTaken'
     this.sent = sent
+    this.known = known
   }
 }
 
@@ -104,12 +115,10 @@ export class NoRight extends Error {
 export class FileNotTaken extends NotTaken {
   readonly path: string
   readonly sha256: string
-  readonly known: boolean
   constructor(path: string, sha256: string, sent: Sent, cause?: unknown) {
     super(sent)
     this.path = path
     this.sha256 = sha256
-    this.known = sent.outcomes.every(saidNo)
     const silent = sent.outcomes.filter((o) => !saidNo(o)).map((o) => o.host)
     this.message = this.known
       ? `${path} is written; its file ${sha256} is not: ${sent.refused.map((r) => `${r.host} ${r.error}`).join(', ')}.`
@@ -306,12 +315,22 @@ export type FileGiven = { bytes: Uint8Array; type: string }
  */
 export type Change = { path: string; body: Body | null; locked?: boolean; kept?: readonly FileName[]; files?: readonly FileGiven[]; after?: number }
 
-/** Whether `view` holds `c` at its path as it is: the same plain body and files, or a delete. A locked change is never held, since its bytes are new each time. */
-function holds(view: View | undefined, c: Change, files: readonly FileName[]): boolean {
+/**
+ * Whether `view` holds `c` at its path as it is: the same plain body and files, or a delete; for a
+ * locked change, an entry locked with the present folder key, `lock`, that opens to the same body, as
+ * its bytes are new each time it is locked.
+ */
+async function holds(view: View | undefined, c: Change, files: readonly FileName[], lock: { count: number; key: Uint8Array } | null): Promise<boolean> {
   const held = view?.current.get(c.path)
-  if (!held || c.locked) return false
+  if (!held) return false
   if (c.body === null) return isDelete(held)
-  if (isDelete(held) || held.fields.locked !== undefined) return false
+  if (isDelete(held)) return false
+  if (c.locked) {
+    if (!lock || held.fields.locked !== lock.count) return false
+    const opened = await openEntry(held, new Map([[lock.count, lock.key]])).catch(() => null)
+    return opened !== null && canonical(opened.body) === canonical(c.body)
+  }
+  if (held.fields.locked !== undefined) return false
   return canonical(held.fields.body) === canonical(c.body) && canonical(held.fields.files ?? []) === canonical(files)
 }
 
@@ -338,8 +357,9 @@ function listedWriter(writer: Writer): (view: View) => Promise<Writer> {
  * folder names: plain, or locked with the present folder key. Each is dated later than what it
  * replaces, and than its `after`, so a slow clock never makes it lose, and no earlier than the
  * folder's start, so it counts.
- * A plain change every host the folder names holds already, as it is, is not sent again, so a step
- * tried again after its answer was lost pays once. Then each file the changes name goes to the hosts
+ * A change every host the folder names holds already, as it is, is not sent again, so a step tried
+ * again after its answer was lost pays once: a locked one where each holds an entry locked with the
+ * present folder key that opens to the same body. Then each file the changes name goes to the hosts
  * that hold their entries, one upload each, a file a host holds already counting as taken. Gives back
  * the entries sent and the hosts it could not read: an entry one of them holds at the same path, dated
  * later, still wins there and wherever it is copied. No host taking the entries throws NotTaken; no
@@ -376,14 +396,19 @@ function written(folder: string, writerOf: (view: View) => Promise<Writer>, lock
     if (!read.profile || isDelete(read.profile)) throw new NotStarted()
     const writer = await writerOf(read)
     const body = read.profile.fields.body
-    const todo = changes.filter((c) => !read.hosts.every((host) => holds(read.copies.get(host), c, named.get(c)!)))
-    const time = Math.max(nowOf(reach), startOf(body), ...todo.map((c) => Math.max(read.current.get(c.path)?.fields.time ?? -1, c.after ?? -1) + 1))
     const count = folderKeyOf(body)
+    const present = count && lock && changes.some((c) => c.body !== null && c.locked) ? await lock(count) : null
+    const todo: Change[] = []
+    for (const c of changes) {
+      const held = await Promise.all(read.hosts.map((host) => holds(read.copies.get(host), c, named.get(c)!, present)))
+      if (!held.every(Boolean)) todo.push(c)
+    }
+    const time = Math.max(nowOf(reach), startOf(body), ...todo.map((c) => Math.max(read.current.get(c.path)?.fields.time ?? -1, c.after ?? -1) + 1))
     const entries: Entry[] = []
     for (const c of todo) {
       if (c.body !== null && c.locked) {
-        if (!count) throw new Error('This folder has no folder key to lock with.')
-        entries.push(await lockedEntry(writer, c.path, c.body, time, await lock!(count)))
+        if (!present) throw new Error('This folder has no folder key to lock with.')
+        entries.push(await lockedEntry(writer, c.path, c.body, time, present))
       } else entries.push(entry(writer, c.path, c.body, time, named.get(c)!.length ? named.get(c) : undefined))
     }
     const sent: Sent = entries.length ? await send(read.hosts, entries, reach) : { took: [...read.hosts], refused: [], outcomes: [] }

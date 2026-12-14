@@ -115,12 +115,16 @@ writes, closes and starts it again with the standards' own functions, unchanged:
   nothing counts. A plain entry may name files beside its body, the standard's (`fileOf`): each is
   sent once the entry is taken, to the hosts that took it (the standard's `upload`); a locked entry
   names none here. A change every host the folder names already holds as it is, the same body and
-  files, or a delete, is not sent again; its files are offered again, and a host that holds one
-  answers so, at no charge. So on one host a write tried again after its answer was lost pays once
-  (Limits). A write holds one change a path. No host taking the entries is an error, `NotTaken`; no
-  host taking a file once they are written, `FileNotTaken`: the entry is written, and that file is
-  not where every host sent it said no (`known`); where one did not answer, or answered with no word of
-  its own, whether it holds the file is not known, and the error says to try again. A
+  files, or a delete, is not sent again; a locked one is held where the entry there, locked with
+  the present folder key, opens to the same body. Its files are offered again, and a host that
+  holds one answers so, at no charge. So on one host a write tried again after its answer was lost
+  pays once (Limits). A write holds one change a path. No host taking the entries is an error,
+  `NotTaken`, and it says which of two things happened (`known`): every host asked said no, as a
+  host does, so nothing changed, and its words give each host's why; or one that was asked did not
+  answer, or answered with no word of its own, so it may have been taken, and its words say to look
+  before trying again. No host taking a file once the entries are written is `FileNotTaken`, told
+  apart the same way: the entry is written, and that file is not where every host sent it said no;
+  where one did not answer, whether it holds the file is not known, and the error says to try again. A
   write goes on when a host the folder names does not answer, and gives back the hosts it could not
   read (Limits). An access key the profile entry lists with `write`, not ended, writes plain entries
   the same way, on the same code (`writeEntriesAs`): what an AI app writes with the key handed to
@@ -613,7 +617,13 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   at every host its profile entry named at the last read, the writer's own too, so the person's
   other devices hear of it. Each item a key signs gets a later time than its last in this process:
   a message whose signed text already counts counts for nothing, so two with the same words must
-  differ.
+  differ. A message whose answer was lost (`NotTaken`, not `known`) is remembered, signed as it was,
+  in this process: the same body written again there by the same key sends that same item, which a
+  host that took it answers as already there, with its number, at no charge. So a message tried
+  again is in the conversation once and paid once, with no read first. It is forgotten once a host
+  answers for it, once that key writes another body there, or once the profile's own read shows it
+  with something after it: from then on the same words are a new message. At most 500 are
+  remembered, the oldest going first, so the connector's memory stays bounded.
 - **Knock again** (`knockMember`): a member of a conversation the caller holds, from its profile
   entry read again, at every host it names now. For a knock a host did not take: without it, that
   member never hears of the conversation there.
@@ -686,7 +696,8 @@ which names no key: the main key's public key is the folder id. A main key that 
 profile's is refused before anything is sent. The message itself is written by the access key in
 use, which needs `write-conversations` on this profile's entry as last read (`NoRight` otherwise). A
 handshake is about 23,000 characters, so its message takes more of the conversation's balance than
-a line of text.
+a line of text. Given again after its answer was lost, with the same text or none, it is the
+handshake signed the first time, so the same message, written and paid once (Write).
 
 - **Reading checks each one by itself,** as an index will
   ([What each index checks](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#what-each-index-checks)):
@@ -748,6 +759,9 @@ Its limits:
 - **A folder closed and started again still lists its earlier knocks,** and its new keys open them.
 - **`writeMessage` and `giveHandshake` trust the conversation as last read:** a key ended since can
   still send what will not count.
+- **A message tried again after the page was loaded again, or after the connector started again,
+  is a new message:** the one whose answer was lost is remembered in memory only, so where the host
+  took it, the second is written and paid beside it. So is one tried again from another device.
 - **A conversation is read whole at each read,** and `readConversations` opens every knock.
 - **Of knocks under one id, the first listed is the one opened:** with two hosts, a broken knock at
   one can hide a good one at the other.
@@ -804,9 +818,11 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   when it pays for none, the stock stays due, and the next refill tries again. A stock never bought
   is due at once, so the first is bought when the caller refills it after the first gift or pack
   lands. A buy is kept before it is sent: one whose answer never came, or a host that failed (5xx),
-  is sent again, the same buy, and the host takes the credits once. A host that refuses it (4xx,
-  `not_paid` among them) took nothing; one that answers 200 with pieces that do not check, or none,
-  gives the same buy the same answer: either way the buy is dropped. A buy's pieces go onto the
+  is sent again, the same buy, and the host takes the credits once. A host that refuses it in its
+  own words, a 4xx with its code (`not_paid` among them), took nothing; one that answers 200 with
+  pieces that do not check, or none, gives the same buy the same answer: either way the buy is
+  dropped. A 4xx with no code of the host's, as a gateway's 429 or an error page, says nothing of
+  what the host did with a buy sent before, so the buy stays kept and is sent again. A buy's pieces go onto the
   shelf only while it is still under way there: a second answer to it, collected late, adds
   nothing, so a piece spent since is never put back. Only a started Profiles
   folder's key buys. Buying itself is one core (`buyPieces`, `inside/stock.ts`) on a shelf, where
@@ -1055,7 +1071,10 @@ An AI app, such as Claude or ChatGPT, acts in a person's profiles through the co
   the row's secret, then ends each key, one after another (`endHandedKey`), at the hosts the record
   holds, so ending does not depend on the list of started folders. It removes the record only once
   the connector said the row is gone and every key is ended; until then the record stays, marked,
-  and ending is finished later. A connector that does not answer stops no key from ending. Where no
+  and ending is finished later. A connector that does not answer stops no key from ending. Once the
+  record is marked, a host that goes quiet throws nothing: the answer says what was done, the
+  connector's row and each key, and where only removing the record failed, that it was not removed
+  and why (`removed: false`, `notRemoved`); ending again finishes it. Where no
   record has the id, it says which hosts did not answer (`NotAnswered`) when one could hold it.
 
 A record is padded to a multiple of 4,096 bytes, as the list of started folders is, so its size
@@ -1091,19 +1110,25 @@ The inside's side is `inside/emails.ts`, on the service's API in `inside/notify.
   with the device's time zone and language and the secret's SHA-256, all the service keeps of it,
   and gives each started folder a push address. The service sends one message with a link, and
   nothing more until its button is pressed. It sends an email one link a day at most, so turning on
-  again the day it was turned off says no link went (`NotAsked`), the entry kept, as off.
+  again the day it was turned off says no link went (`NotAsked`), the entry kept, as off. Once the
+  service says it waits for the link, nothing is thrown: a host gone quiet while the push addresses
+  are given comes back as each profile that got none, with why (`given.failed`), never as nothing
+  written.
 - **A push address a profile:** `POST /v1/addresses` makes one, and it is registered at each of the
   folder's hosts with the host client's `registerPush`, signed by the app's own access key of the
   folder's present life. The host then pings it when a knock for that folder is taken or a flag on
   one of its knocks rises. One a profile, never one for several: one endpoint for several folders
   tells a host they belong together. A profile started later gets one as it starts
-  (`givePushAddresses`), and one that lacks it gets it when Morning emails opens. A closed folder's
-  is deleted at the service (`emailsClosed`): the host dropped it with the profile entry that closed
-  the folder, as it keeps those of keys still listed alone.
+  (`givePushAddresses`), and one that lacks it gets it when Morning emails opens. New addresses are
+  kept in the entry after they are registered. Where every host refused that write, they are
+  deleted at the service, as no entry will name them; where its answer was lost, they stay, since
+  a host may hold the entry that names them, and the profile keeps its email (Limits). A closed
+  folder's is deleted at the service (`emailsClosed`): the host dropped it with the profile entry
+  that closed the folder, as it keeps those of keys still listed alone.
 - **Seen:** once the app reads a profile's messages, it clears that profile's news at the service,
   `POST /v1/seen` with its push address. The connector does the same once its tools have read all
-  that came in (`connector/README.md`, What it has seen). So the morning email comes only for news
-  no one read.
+  that came in (`connector/README.md`, What it has seen). So news the app read, or the connector
+  read all it shows of, brings no morning email; Limits has where one comes all the same.
 - **Turning off** (`turnOffEmails`): `DELETE /v1/emails`, which removes the email and its push
   addresses at the service; then each push address removed at each host it was registered at; then
   the entry deleted from the Profiles folder. The entry stays while the service does not answer,
@@ -1303,6 +1328,8 @@ for up to a year, as long as it chooses to (The proofs page).
   its buy. Both are paid and kept, pieces the stock holds.
 - **A buy answered with pieces that do not check is dropped, and what the host took for it is
   lost:** the same buy would get the same answer.
+- **A buy the host was paid for is dropped where the host then refuses it in its own words,** as
+  `not_signed` once the key that bought ended: its pieces are lost, a batch at most.
 - **A payment its host answers with neither credits nor its word that it is done stays kept,** and
   is tried again at each start.
 - **A device lost loses its stock and any payment not yet redeemed:** the stock is a credit at most;
@@ -1406,6 +1433,14 @@ for up to a year, as long as it chooses to (The proofs page).
   once every 10 seconds, and once more at their end where news came within them, so a message read
   within seconds of arriving can set the news again after it was cleared. A profile's own message
   raises its own flag, so it pings too. A seen the service did not take is not sent again.
+- **A message from a member with no check can still bring one morning email,** where no AI app
+  checks that profile: the host pings for it as for any other. The connector neither shows nor
+  counts it, so its check clears the news; with none, opening Messages clears it. The screens show
+  such a message today, and are to hide it as the connector does (`memberChecks`).
+- **A push address can stay at the service with no entry naming it,** where the write that keeps it
+  got no answer and no host took it. The host pings it until the profile is given one again, when
+  Morning emails next opens, and no seen clears it, so one morning email can come for news already
+  read. It goes with the email when morning emails are turned off.
 - **Two devices turning morning emails on at once can leave one's email at the service with no
   secret kept:** the later write wins, and only that email's stop link removes the other.
 - **Connecting has limits of its own,** among them that whoever runs the connector sees each row's

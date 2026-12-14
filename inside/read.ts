@@ -59,7 +59,11 @@ export async function readFolderAt(folder: string, hosts: readonly string[], rea
   return { ...viewFolder(folder, entries, nowOf(reach)), copies, failed, asked: [...asked] }
 }
 
-/** Some host did not answer, or answered with a copy this device cannot use: nothing was written. */
+/**
+ * Some host did not answer, or answered with a copy this device cannot use: the step that read
+ * wrote nothing. A call of several steps never throws it from a step after one that wrote: it gives
+ * back what was done and what was not, the failure in `whyNot`'s words.
+ */
 export class NotAnswered extends Error {
   readonly failed: Failed[]
   constructor(failed: Failed[]) {
@@ -68,3 +72,7 @@ export class NotAnswered extends Error {
     this.failed = failed
   }
 }
+
+/** Why a step did not go through, for a call that gives it back beside what its earlier steps did: a NotAnswered by its hosts alone, never as "Nothing was written", since by then something was. */
+export const whyNot = (err: unknown): string =>
+  err instanceof NotAnswered ? `${err.failed.map((f) => `${f.host} (${f.error})`).join(', ')} did not answer` : err instanceof Error ? err.message : String(err)

@@ -432,7 +432,7 @@ test('with morning emails on, what the AI app only lists stays news for the morn
   assert.equal(notify.news(email).length, 1, 'read by the AI app: no second email')
 })
 
-test('a write whose answer was lost: the message may have been sent, and the AI is told to read before sending again', async () => {
+test('a write whose answer was lost: the message may have been sent, and the AI is told to read before sending again; sent again all the same, it is there once', async () => {
   const p = await person()
   const ana = await p.folderOf('market/ana')
   const conversation = await started(bea, ana, 'Hello')
@@ -443,6 +443,10 @@ test('a write whose answer was lost: the message may have been sent, and the AI 
   assert.equal(tamper.hits, hits + 1, 'the write reached the host; its answer never came')
   assert.equal(said, 'The message may have been sent: a host did not answer as it should. Read the conversation before sending it again.')
   assert.equal(await lastText(bea, conversation), 'Maybe', 'the host kept it')
+  // Sent again all the same, with no read first: the same message, as it was signed, so it is there once.
+  await p.ok('send_message', { profile: 'market/ana', conversation: name, text: 'Maybe' })
+  const fromAna = (await readConversation(bea, conversation, {}, reachOf().reach)).messages.filter((m) => m.folder === ana)
+  assert.deepEqual(fromAna.map((m) => m.shown.text), ['Maybe'], 'once')
 })
 
 test('a conversation out of balance: a few pieces are bought from the profile’s balance, one goes into the conversation, and the message goes; the next time, a piece kept is spent first', async () => {
@@ -506,6 +510,31 @@ test('a buy whose answer was lost is collected at the next call, and the host ta
   await p.ok('send_message', { profile: 'market/ana', conversation: name, text: LONG })
   assert.equal(await lastText(bea, conversation), LONG)
   assert.equal(await p.balance(), before - 3 * PIECE, 'the same buy sent again, its pieces collected: the credits taken once')
+})
+
+test('a buy the host was paid for stays kept in the row through a 429 that is not the host’s word, and is collected at the call after: the credits taken once', async () => {
+  const p = await person()
+  const ana = await p.folderOf('market/ana')
+  const conversation = await started(bea, ana, 'Hello')
+  const name = await nameIn(conversation, ana)
+  await drained(bea, conversation)
+  const before = await p.balance()
+
+  loseNextBuy()
+  await p.refused('send_message', { profile: 'market/ana', conversation: name, text: LONG })
+  assert.equal(await p.balance(), before - 3 * PIECE, 'the host took the credits; its answer never came')
+
+  // The same buy, sent again: something between the connector and the host answers 429, in no words of the host's.
+  const hits = tamper.hits
+  tamper.now = { match: (method, url) => method === 'POST' && url === '/credits/buy', how: () => ({ status: 429, body: 'Too many requests' }), once: true }
+  const said = await p.refused('send_message', { profile: 'market/ana', conversation: name, text: LONG })
+  assert.equal(tamper.hits, hits + 1)
+  assert.equal(said, 'The message was not sent: a host did not answer as it should. Try again later.')
+  assert.equal(await lastText(bea, conversation), DRAIN, 'nothing sent')
+
+  await p.ok('send_message', { profile: 'market/ana', conversation: name, text: LONG })
+  assert.equal(await lastText(bea, conversation), LONG, 'the buy was still kept: its pieces came, and paid for the message')
+  assert.equal(await p.balance(), before - 3 * PIECE, 'the credits taken once')
 })
 
 test('two collectors of one buy: its pieces go onto the shelf once, and a piece spent meanwhile is not put back', async () => {
