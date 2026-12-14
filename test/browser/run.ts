@@ -137,6 +137,11 @@
 // nothing, in the workers either; the client's own context, 12, posts to the test host on loopback
 // alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy the
 // environment may name.
+//
+// Two settings, for a run by hand, not in CI: FOREST_SCREEN=phone gives every context a phone's
+// screen (390 by 844, touch, mobile), and FOREST_BROWSER=webkit runs the same tests in WebKit,
+// where the page's own names are answered from loopback by the routes, as Chromium's flags do here.
+// WebKit has no virtual passkey authenticator, so each step that needs a passkey fails, saying so.
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -153,7 +158,7 @@ import { fileURLToPath } from 'node:url'
 import { folderIdOf } from '@foundationforest/hosts'
 import { mainKey, newSeed } from '@foundationforest/keys'
 import { base58, base64urlnopad as b64u } from '@scure/base'
-import { type Browser, type BrowserContext, type BrowserContextOptions, type CDPSession, type Page, chromium } from 'playwright'
+import { type Browser, type BrowserContext, type BrowserContextOptions, type CDPSession, type Page, chromium, webkit } from 'playwright'
 import { build } from 'vite'
 
 import { serve as serveConnector } from '../../connector/http.ts'
@@ -233,6 +238,13 @@ function serve(): Promise<Server> {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)))
 }
 
+/** The engine, Chromium unless FOREST_BROWSER is webkit. */
+const ENGINE = process.env.FOREST_BROWSER === 'webkit' ? 'webkit' : 'chromium'
+/** Every context's screen: a phone's where FOREST_SCREEN is phone, else Playwright's own. */
+const SCREEN: BrowserContextOptions = process.env.FOREST_SCREEN === 'phone' ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } : {}
+/** In WebKit, which has no virtual passkey authenticator: each call to it fails, naming why. */
+const NO_PASSKEYS = { send: async () => { throw new Error('this step needs a passkey, from Chromium’s virtual authenticator: WebKit has none') }, on: () => undefined } as unknown as CDPSession
+
 /** A browser context with a virtual passkey authenticator on its page, empty. */
 type Device = { context: BrowserContext; page: Page; cdp: CDPSession; authenticator: string; made: number; asked: number }
 
@@ -261,7 +273,7 @@ const answered: { path: string; body: string }[] = []
 
 /** A device in `on`, its every request answered by the routes below unless `routed` is false, as a browser of its own with no route needs. */
 async function newDevice(on: Browser = browser, routed = true, options: BrowserContextOptions = {}): Promise<Device> {
-  const context = await on.newContext(options)
+  const context = await on.newContext({ ...SCREEN, ...options })
   await context.exposeBinding('refusedByCsp', (_source, what: string) => void refused.push(what))
   await context.addInitScript(() =>
     document.addEventListener('securitypolicyviolation', (e) => void (globalThis as unknown as { refusedByCsp: (w: string) => void }).refusedByCsp(`${e.violatedDirective} ${e.blockedURI}`)),
@@ -287,10 +299,12 @@ async function newDevice(on: Browser = browser, routed = true, options: BrowserC
     if (url.origin === HOST && url.pathname === '/' && request.method() === 'GET') {
       return route.fulfill({ status: 200, headers: { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }, body: `${ABOUT}\n` })
     }
-    if (url.port === String(port)) return route.continue()
+    // WebKit has no flag to map a name: the page's own port is answered from loopback, whatever its name.
+    if (url.port === String(port)) return ENGINE === 'webkit' ? route.fulfill({ response: await route.fetch({ url: `http://127.0.0.1:${port}${url.pathname}${url.search}` }) }) : route.continue()
     return route.abort()
   })
   const page = await context.newPage()
+  if (ENGINE === 'webkit') return { context, page, cdp: NO_PASSKEYS, authenticator: '', made: 0, asked: 0 }
   const cdp = await context.newCDPSession(page)
   await cdp.send('WebAuthn.enable', { enableUI: false })
   const { authenticatorId: authenticator } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -307,6 +321,7 @@ const NO_PROXY_ENV = Object.fromEntries(Object.entries(process.env).filter(([k])
 
 /** Chromium with no proxy, resolving the names `rules` map and loopback, and no other. */
 function launch(rules: string[], args: string[] = []): Promise<Browser> {
+  if (ENGINE === 'webkit') return webkit.launch({ env: NO_PROXY_ENV })
   const resolved = `--host-resolver-rules=${[...rules, 'MAP localhost 127.0.0.1', 'EXCLUDE 127.0.0.1', 'MAP * ~NOTFOUND'].join(', ')}`
   return chromium.launch({ channel: 'chromium', args: ['--no-proxy-server', resolved, ...args], env: NO_PROXY_ENV })
 }
@@ -863,7 +878,7 @@ test('the old app leaves: a root its worker holds is reloaded with no worker, no
 
 test('the host’s client runs in Chromium: a gift’s reference made and its ticket redeemed at the test host, and a piece request built', async () => {
   const hosts = await startHosts(1)
-  const context = await browser.newContext()
+  const context = await browser.newContext(SCREEN)
   try {
     const page = await context.newPage()
     await page.goto(at('localhost', '/harness/harness.html'))
@@ -892,7 +907,8 @@ test('the proofs page makes each proof on one thread, two and up to four, in its
   // its flag, as app.forest.foundation is here; on the real https address it does. In a context of
   // its own: the hold's test put Playwright's clock on the other page, and the page counts seconds.
   const { page, context } = await newDevice()
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: at('localhost', '') })
+  // WebKit names no clipboard permission: there Copy is left to its own rules.
+  if (ENGINE === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: at('localhost', '') })
   await page.goto(at('localhost', '/test/proofs'))
   assert.equal(await page.textContent('h1'), 'Forest is being rebuilt. This is a test page.')
   const cores = await page.evaluate(() => navigator.hardwareConcurrency)
