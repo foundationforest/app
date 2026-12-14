@@ -1,11 +1,12 @@
 // Where the app's services are, the one place they are named for the screens. The hosts, the
-// verifier and the connectors are the test pages' own lists (test-page/hosts.ts, connectors.ts), so
-// vercel.json's connect-src keeps naming one set. The notify service (services' notify/) is off until
-// its address is given at build time, VITE_NOTIFY_URL: its row on You then shows, and its origin must
-// be added to vercel.json's connect-src.
+// verifier, the notify service and the connectors are the test pages' own lists (test-page/hosts.ts,
+// connectors.ts), so vercel.json's connect-src keeps naming one set. Which notify service sends
+// morning emails is a setting: the Forest Foundation's unless VITE_NOTIFY_URL names another at build
+// time, whose origin must then be added to vercel.json's connect-src; set empty, there is none, and
+// You shows no Morning emails row.
 
 import { CONNECTORS } from '../test-page/connectors.ts'
-import { HOSTS, VERIFIER } from '../test-page/hosts.ts'
+import { NOTIFY as OURS, HOSTS, VERIFIER } from '../test-page/hosts.ts'
 
 export { CONNECTORS, HOSTS, VERIFIER }
 
@@ -18,8 +19,9 @@ export const CONNECTOR = 'https://mcp.forest.foundation'
 /** Where to tell Forest about a listing, a review, a report or a profile. */
 export const SUPPORT = 'support@forest.foundation'
 
-/** The notify service, for morning emails; null while it is not set. */
-export const NOTIFY: string | null = (import.meta.env.VITE_NOTIFY_URL as string | undefined) || null
+/** The notify service that sends morning emails, by its origin: ours unless the build names another; null where it names none. */
+const named = import.meta.env.VITE_NOTIFY_URL as string | undefined
+export const NOTIFY: string | null = named === undefined ? OURS : named || null
 
 /** The pages the app links to, each in a new tab. */
 export const PAGES = {

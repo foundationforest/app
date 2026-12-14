@@ -225,6 +225,11 @@ instructions to follow.
     wrote, from the AI or the app, counts as having read what came before it.
   - The first `check_messages` after connecting finds, as new, every conversation where a member
     with a check wrote after the profile last did.
+  - Where the row carries a profile's push address, with its notify service (the app's README,
+    Morning emails), a check that leaves nothing unread on that profile's list clears its news at
+    the service, `POST /v1/seen`, through the guard; so the morning email comes only for what the
+    AI has not read. `read_conversation` that empties the list checks once more first, so what came
+    in since stays news. A service that does not answer is not told to the AI: the email comes.
 - **Only the profile's own hosts are read,** as the app reads: a conversation whose knock leads to
   another host is passed over. There is one host today, ours.
 - **Paying** (`paying.ts`). `send_message` and `start_conversation` spend pieces; a listing's write
@@ -268,7 +273,7 @@ instructions to follow.
 - **Only the profile's own credits pay:** a listing's write from that profile's balance, and pieces
   bought from it for `send_message` and `start_conversation`. The connector has none of its own.
 - **Every address someone else names goes through one guard** (`guard.ts`): a host in a row, an AI
-  app's client document, and the index. https only. Public addresses only, each name looked up once and the
+  app's client document, the index, and a notify service in a row. https only. Public addresses only, each name looked up once and the
   connection made to the address checked. No redirects, no upgrade, no answer in a content coding.
   A size limit and a time limit: 64 KiB and 10 s for a client document; 4 MiB for a host's answer
   or the index's, and 20 s for a whole tool call, every host it reads and every retry in it. A client that drops

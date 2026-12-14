@@ -11,6 +11,7 @@ import { mainKey } from '@foundationforest/keys'
 import { type Opened, type Speaker, giveHandshake, readConversations, withStock, writeMessage, writerAt } from '../../inside/index.ts'
 import { HOST, HOSTS } from '../config.ts'
 import { nameIn } from '../flows/names.ts'
+import { seen } from '../flows/notify.ts'
 import { keeper, named } from '../flows/profiles.ts'
 import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
@@ -50,6 +51,8 @@ export function Messages() {
     const r = await readAll(await speaker(seed, l))
     read.set(l, r)
     if (l === label) setShown(r)
+    // Read: no morning email says there is news in this profile.
+    void seen(seed, l)
   }
   useEffect(() => {
     setShown(label ? read.get(label) : undefined)

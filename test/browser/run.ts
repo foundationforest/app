@@ -135,9 +135,17 @@
 //    naming the first by their folder, once; the first writes theirs, and each holds one about the
 //    other; the first removes theirs, a delete, the other told nothing, and the first's old ask
 //    writes nothing back.
+// 27. Morning emails, in the app's own screens, on a device through the first run, against the test
+//    host and notify (test/notify.ts) standing in for https://host.forest.foundation and
+//    https://notify.forest.foundation: You shows the row, ours being the service by default; the
+//    screen shows nothing till the seed is held, then off; Turn on, and it waits for the link;
+//    the link's button pressed, and it is on; read again on a fresh page, still on; nothing in the
+//    browser's storage holds the email or its secret; Turn off, and the service holds that secret no
+//    more.
 // Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's,
 // the verified profile's, the listings', People's and the reviews and reports' to the verifier and
-// the host (and a listing's photo, put as a file), nothing leaves this machine, and the CSP refuses
+// the host (and a listing's photo, put as a file), and morning emails' to the host and the notify
+// service, nothing leaves this machine, and the CSP refuses
 // nothing, in the workers either; the client's own context, 12, posts to the test host on loopback
 // alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy the
 // environment may name.
@@ -192,8 +200,10 @@ import {
   writeStarted,
 } from '../../inside/index.ts'
 import { CONNECTORS } from '../../test-page/connectors.ts'
-import { HOSTS, VERIFIER } from '../../test-page/hosts.ts'
-import { type Stripe, startHosts, startStripe } from '../host.ts'
+import { HOSTS, NOTIFY, VERIFIER } from '../../test-page/hosts.ts'
+import { readEmail } from '../../inside/notify.ts'
+import { type Pushes, type Stripe, startHosts, startStripe } from '../host.ts'
+import { startNotify } from '../notify.ts'
 import { ID_CHECK_FOR_MS, type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Person, Proving, Shared } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
@@ -1018,11 +1028,11 @@ const nextStep = async (page: Page) => (await page.textContent('#run-next'))!.re
 const keptOn = (page: Page, at = 'forest-test/run/') =>
   page.evaluate((at) => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith(at)).map((k) => [k.slice(at.length), JSON.parse(localStorage.getItem(k)!)])), at)
 
-/** The test verifier and host, standing in for the real ones, the verifier taking the page's own origin at app.forest.foundation alone, unless told others. */
-async function services(origins: readonly string[] = [at('app.forest.foundation', '')]) {
+/** The test verifier and host, standing in for the real ones, the verifier taking the page's own origin at app.forest.foundation alone, unless told others; the host pinging a push service where given `pushes`. */
+async function services(origins: readonly string[] = [at('app.forest.foundation', '')], pushes?: Pushes) {
   const secret = await verifierSecret()
   const stripe = await startStripe()
-  const hosts = await startHosts(1, [secret.sponsor], [HOST], { stripe, app: at('app.forest.foundation', '') })
+  const hosts = await startHosts(1, [secret.sponsor], [HOST], { stripe, app: at('app.forest.foundation', '') }, pushes)
   const verifier = await startVerifier(secret, HOST, { VERIFIER_NAME: new URL(VERIFIER).host, APP_ORIGINS: origins.join(',') })
   standIns.set(HOST, hosts.urls[0]!)
   standIns.set(VERIFIER, verifier.address)
@@ -2104,17 +2114,72 @@ test('People, two people each on a device of their own: each starts People; one 
   }
 })
 
-test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings, People and the reviews and reports, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier and the host, all answered here, none refused by the CSP', () => {
+test('morning emails in the app’s screens: shown once the seed is held, turned on, waiting for the link, on once it is pressed and on a fresh page too; nothing of them in the browser’s storage; turned off, and the service holds the secret no more', async () => {
+  const notify = await startNotify()
+  const s = await services(undefined, notify.pushes)
+  standIns.set(NOTIFY, notify.url)
+  const d = await withPasskey('app.forest.foundation')
+  const email = 'ada.morning@example.com'
+  // What the page sent the notify service as its secret: the bearer token of its reads.
+  const secrets = new Set<string>()
+  d.page.on('request', (r) => {
+    const auth = r.headers().authorization
+    if (r.url().startsWith(`${NOTIFY}/`) && auth?.startsWith('Bearer ')) secrets.add(auth.slice('Bearer '.length))
+  })
+  try {
+    await firstRunThrough(d.page, s.verifier, 'ada')
+    // The app's screens, with this passkey in use and setup done, as the device remembers them once through.
+    await d.page.evaluate(() => {
+      const [passkey] = JSON.parse(localStorage.getItem('forest-test/passkeys')!)
+      localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: ['face'], profiles: [], setup: 'done' }))
+    })
+    await d.page.goto(at('app.forest.foundation', '/you'))
+    await d.page.getByRole('button', { name: 'Morning emails' }).click()
+    await d.page.waitForURL(at('app.forest.foundation', '/you/emails'))
+    await d.page.getByRole('button', { name: 'Show morning emails' }).click()
+    await d.page.getByRole('button', { name: 'Turn on' }).waitFor()
+    await d.page.fill('#emails-email', email)
+    await d.page.getByRole('button', { name: 'Turn on' }).click()
+    await d.page.getByText('Check your email and confirm by the link we sent. Nothing is sent until you do.').waitFor()
+    assert.equal(await notify.press(email), 200)
+    await d.page.getByRole('button', { name: 'I confirmed it' }).click()
+    await d.page.getByText('On. You get an email on mornings with news.').waitFor()
+
+    // A fresh page: nothing held, read again from the Profiles folder and the service.
+    await d.page.goto(at('app.forest.foundation', '/you/emails'))
+    await d.page.getByRole('button', { name: 'Show morning emails' }).click()
+    await d.page.getByText('On. You get an email on mornings with news.').waitFor()
+    assert.equal(secrets.size, 1, 'one secret, read from the Profiles folder each time')
+    const [secret] = [...secrets] as [string]
+    const stored = await storedOn(d.page)
+    for (const [what, value] of [['the email', email], ['its secret', secret], ['the service', NOTIFY]]) assert.ok(!stored.includes(value!), `${what} is kept on the device`)
+
+    await d.page.getByRole('button', { name: 'Turn off' }).click()
+    await d.page.getByRole('button', { name: 'Turn on' }).waitFor()
+    assert.equal(await readEmail(notify.url, secret), null, 'the service holds that secret no more')
+    assert.ok(!(await storedOn(d.page)).includes(email))
+  } finally {
+    standIns.delete(NOTIFY)
+    await d.context.close()
+    await s.stop()
+    await notify.stop()
+  }
+})
+
+test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings, People, the reviews and reports and morning emails, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier, the host and the notify service, all answered here, none refused by the CSP', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]
     const url = new URL(address)
     // A listing's photo goes up as a file: PUT /v1/files/<sha256> at the host.
     const file = method === 'PUT' && url.origin === HOST && /^\/v1\/files\/[0-9a-f]{64}$/.test(url.pathname)
-    if (method !== 'GET' && !file) assert.ok(method === 'POST' && [VERIFIER, HOST].includes(url.origin), request)
-    assert.ok(url.port === String(port) || [HOST, VERIFIER, CHECK_PAGE, STRIPE_PAGE, ID_STRIPE_PAGE].includes(url.origin), request)
+    // Turning morning emails off is a DELETE at the notify service.
+    const off = method === 'DELETE' && url.origin === NOTIFY && url.pathname === '/v1/emails'
+    if (method !== 'GET' && !file && !off) assert.ok(method === 'POST' && [VERIFIER, HOST, NOTIFY].includes(url.origin), request)
+    assert.ok(url.port === String(port) || [HOST, VERIFIER, NOTIFY, CHECK_PAGE, STRIPE_PAGE, ID_STRIPE_PAGE].includes(url.origin), request)
   }
   assert.ok(sent.some((r) => r.startsWith(`POST ${VERIFIER}/`)) && sent.some((r) => r.startsWith(`POST ${HOST}/`)), 'the first run and the verified profile wrote')
   assert.ok(sent.some((r) => r === `POST ${VERIFIER}/id/payment`) && sent.some((r) => r.startsWith(`GET ${ID_STRIPE_PAGE}/`)), 'the ID check paid')
+  assert.ok(sent.includes(`POST ${NOTIFY}/v1/emails`) && sent.includes(`DELETE ${NOTIFY}/v1/emails`), 'morning emails turned on and off')
   assert.deepEqual(refused, [])
 })

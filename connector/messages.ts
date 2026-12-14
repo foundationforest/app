@@ -19,6 +19,11 @@
 // to the back of the line. Where the row has no room, the oldest go. read_conversation moves the
 // conversation's mark past only the messages it gave. A message the profile wrote, from the AI or the
 // app, counts as having read what came before it.
+//
+// Morning emails: where the row carries a profile's push address, its news is cleared at the notify
+// service once a check, its knocks listed whole and each conversation on its list opened, leaves
+// nothing unread on its list (clearRead): the AI has read all that came in, so no morning email says
+// there is news. read_conversation that empties the list checks so once more.
 
 import { accessKeyFrom } from '@foundationforest/keys'
 import { base64urlnopad as b64u } from '@scure/base'
@@ -30,6 +35,7 @@ import { type Opened as ConversationRead, CountsForNothing, type Lead, type Mess
 import { Closed, NoRight, NotStarted } from '../inside/folders.ts'
 import { type Shared, TooLarge } from '../inside/handoff.ts'
 import { memberChecks } from '../inside/members.ts'
+import { seenAt } from '../inside/notify.ts'
 import { NeedsPieces } from '../inside/pieces.ts'
 import type { Reach } from '../inside/send.ts'
 import { type Opened, type Other, RowGone, type RowKept, type Waiting, addNews, dropNews, mark, markOf } from './kept.ts'
@@ -238,6 +244,7 @@ export async function checkMessages(a: Asks, label?: string): Promise<{ news: Ne
     }
   })
 
+  await clearRead(a, profiles.filter((s) => !notChecked.some((n) => n.profile === s.label)), now)
   const failed = new Set(outcomes.filter((o) => 'failed' in o).map((o) => o.knock))
   const news = profiles.flatMap((s) => {
     const listing = now.news[s.folder] ?? []
@@ -292,6 +299,12 @@ export async function readMessages(
       if (w && unreadLeft && w.seen) w.seen = { ...w.seen, new: false, unread: unreadLeft }
       else if (w && !unreadLeft) dropNews(k, s.folder, lead.knock)
     })
+    if (s.address && !(await a.row.read()).news[s.folder]?.length) {
+      // Nothing left on the list: checked again, as check_messages checks, so what came in since stays
+      // news; a conversation listed again only for what was just read opens with nothing unread and
+      // goes, and with nothing left the news is cleared at the service. Its answer is not the AI's.
+      await checkMessages(a, s.label).catch(() => undefined)
+    }
   }
   const after = given.at(-1)?.number ?? (before === undefined ? Number.POSITIVE_INFINITY : before - 1)
   const first = given[0]?.number ?? after + 1
@@ -323,6 +336,17 @@ export async function sendMessage(a: Asks, label: string, name: string, text: st
     throw err instanceof OutOfCredits ? new Plain(shortOfCredits(s.label, null, 'Nothing was sent.')) : err
   }
   return { sent: true, profile: s.label, conversation: name }
+}
+
+/**
+ * The news of each of `profiles` cleared at its notify service, where the row carries its push address
+ * and nothing is on its list of news in `kept`, as a listing of its knocks, whole, left it. Never said
+ * to the AI: a service that does not answer only leaves a morning email to come.
+ */
+async function clearRead(a: Asks, profiles: readonly Shared[], kept: { news: { [folder: string]: Waiting[] } }): Promise<void> {
+  const by = new Map<string, string[]>()
+  for (const s of profiles) if (s.notify && s.address && !kept.news[s.folder]?.length) by.set(s.notify, [...(by.get(s.notify) ?? []), s.address])
+  await Promise.all([...by].map(([service, addresses]) => seenAt(service, addresses, a.reach).catch(() => undefined)))
 }
 
 /** An error in plain words for the AI: never a folder id, a host or a key, so never an error's own message but ours. */

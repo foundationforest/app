@@ -1,6 +1,6 @@
 // The person's profiles: the list of started folders read with the seed, and a market profile
 // started, paid from the stock of pieces the Profiles folder's credits buy, then added to that list
-// so every device finds it. A profile is never created or deleted: its folder is started and closed.
+// so every device finds it, and, where morning emails are on, given its push address. A profile is never created or deleted: its folder is started and closed.
 // The markets and their words are the shapes' own (format/files.json).
 
 import { type Keeper, NeedsPieces, readStarted, refillStock, startMarketProfile, writeStarted } from '../../inside/index.ts'
@@ -8,6 +8,7 @@ import { shapes } from '../../inside/markets.ts'
 import { keeperOf } from '../../test-page/credits.ts'
 import { HOST, HOSTS } from '../config.ts'
 import { Said } from '../said.ts'
+import { giveAddresses } from './notify.ts'
 import { change } from '../session.ts'
 
 /** The People profile's label: no market. */
@@ -66,5 +67,7 @@ export async function startProfile(seed: Uint8Array, label: string): Promise<str
   const { folders } = await writeStarted(seed, [{ label, hosts: [...HOSTS] }], HOSTS)
   const labels = folders.map((f) => f.label).filter((l) => l !== '')
   change({ profiles: labels })
+  // With morning emails on, its push address: one that fails now is given when Morning emails opens.
+  await giveAddresses(seed, folders).catch(() => undefined)
   return labels
 }
