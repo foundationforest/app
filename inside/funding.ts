@@ -1,9 +1,9 @@
 // A folder funded with pieces from the stock, and a write paid that way: tried first, and funded only
 // where a host refuses it for lack of credits, with the pieces its price there needs, from the host's
 // own rates; then sent again. A market profile's start is paid so (startMarketProfile), and a write
-// with the app's key (writePaid): a listing's (listings.ts), a connection's (people.ts) and a
-// profile's verification proofs (proofs.ts). Only the Profiles folder's credits buy pieces. See
-// README.md, Credits.
+// with the app's key (writePaid): a listing's (listings.ts), a connection's (people.ts), a review's
+// or a report's (feedback.ts) and a profile's verification proofs (proofs.ts). Only the Profiles
+// folder's credits buy pieces. See README.md, Credits.
 
 import { type Entry, type FileName, MAX_HOSTS, type Writer, folderIdOf, isDelete, splitEntries } from '@foundationforest/hosts'
 import { type MainKey, mainKey } from '@foundationforest/keys'
