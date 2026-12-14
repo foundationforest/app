@@ -1310,7 +1310,8 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(review, 'written at: '), reviewAt)
     assert.equal(lineOf(review, 'about: '), JSON.stringify({ folder: buyer }))
     assert.equal(lineOf(review, 'carrying the handshake dated: '), lineOf(conversations, '  the last that holds from them: dated '))
-    assert.equal(lineOf(review, 'funded with: '), 'nothing', "the seller's balance at the host covers it")
+    // It carries the buyer's handshake, signed by a main key, some 23,000 characters: more than the seller's balance holds, so the stock funds the rest.
+    assert.equal(lineOf(review, 'funded with: '), '0.1 credits', 'the stock funds what the balance does not cover')
     await page.fill('#feedback-text', 'Asked to pay outside Forest.')
     const report = await runStep(page, 'feedback-report')
     assert.equal(lineOf(report, 'written at: '), `report/${feedbackId(buyer)}`)

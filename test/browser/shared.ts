@@ -5,7 +5,7 @@
 
 import { signText } from '@foundationforest/conversations'
 import { type Body as Json, checkProfileSignature, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
-import { exportWords, folderKey, importWords, knockKey, sign } from '@foundationforest/keys'
+import { exportWords, folderKey, importWords, knockKey, signMain } from '@foundationforest/keys'
 import { base64, base64urlnopad as b64u, hex } from '@scure/base'
 
 import { BodyRefused, type MessageBody, bodyToSend, readBody } from '../../inside/bodies.ts'
@@ -57,13 +57,14 @@ export async function entriesChecked(seedHex: string, label: string, start: numb
 /**
  * Message bodies as the inside writes and reads them, by the shapes' check: why each body to send is
  * refused, or null where it fits; and each body read in its three parts. The first
- * holds every field the format names, a handshake among them, given by one profile of the seed to another.
+ * holds every field the format names, a handshake among them, given by one profile of the seed to another
+ * and signed by its main key.
  */
 export async function bodies(seedHex: string, time: number) {
   const seed = hex.decode(seedHex)
   const giver = await profileKeys(seed, 'tutoring/student', time)
   const reader = (await profileKeys(seed, 'tutoring/tutor', time)).folder
-  const handshake = b64u.encode(signText({ v: 1, folder: giver.folder, key: giver.app.id, time, handshake: { folder: reader } }, (bytes) => sign(giver.app.key, bytes)).bytes)
+  const handshake = b64u.encode(signText({ v: 1, folder: giver.folder, time, handshake: { folder: reader } }, (bytes) => signMain(giver.main, bytes)).bytes)
   const place = { lat: '25.6866', lon: '-100.3161', radiusKm: 5 }
   const every = { text: 'Thursday at 5?', place, listing: { folder: reader, id: 'maths-1' }, handshake, connect: true, factsProof: { version: 'stand-in' }, verificationProof: { version: 'stand-in' } }
   const toSend: unknown[] = [every, { connect: false }, { text: 5 }, { listing: { folder: 'nowhere', id: 'maths-1' } }, { handshake: 'not a handshake' }, { text: 'Thursday?', colour: 'red' }]
