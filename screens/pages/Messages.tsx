@@ -17,6 +17,14 @@ import { go } from '../router.ts'
 import { ifHeld, useSession, withSeed } from '../session.ts'
 import { Act, Note, Tabs, TellForest, Top, useAction } from '../ui.tsx'
 
+/** A day as a list shows it: the time today, else the day. */
+const day = (t: number) =>
+  new Date(t).toDateString() === new Date().toDateString()
+    ? new Date(t).toLocaleTimeString(undefined, { timeStyle: 'short' })
+    : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+/** A name's first letter, for its round mark. */
+const initial = (name: string) => name.trim().charAt(0).toUpperCase() || '?'
+
 /** The app's key of `label`'s folder, as a speaker at the hosts. */
 const speaker = async (seed: Uint8Array, label: string): Promise<Speaker> => ({ ...(await writerAt(await mainKey(seed, label), HOST)), hosts: HOSTS })
 
@@ -64,7 +72,8 @@ export function Messages() {
             ))}
           </div>
           {!shown ? (
-            <section className="panel">
+            <section>
+              <p className="soft">Unlock to read this profile's messages.</p>
               <Note text={open.note} />
               <Act kind="outline" busy={open.busy} onClick={() => open.run()}>
                 Show messages
@@ -79,14 +88,14 @@ export function Messages() {
                 return (
                   <li key={c.knock}>
                     <button type="button" className="row link" onClick={() => go(`/messages/${encodeURIComponent(label!)}/${encodeURIComponent(c.knock)}`)}>
-                      <span className="check-icon">
-                        <Icon name="chat" />
+                      <span className="avatar" aria-hidden>
+                        {initial(shown.names.get(c.knock) ?? 'Someone')}
                       </span>
                       <span className="two">
                         <strong>{shown.names.get(c.knock) ?? 'Someone'}</strong>
                         <span className="soft small clip1">{last?.shown.text ?? 'No message yet'}</span>
                       </span>
-                      {last && <span className="soft small">{new Date(last.time).toLocaleDateString()}</span>}
+                      {last && <span className="soft small">{day(last.time)}</span>}
                     </button>
                   </li>
                 )
@@ -135,19 +144,25 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
     <main className="page thread">
       <Top title={other} back="/messages" />
       <ol className="bubbles">
-        {c.messages.map((m) => {
+        {c.messages.flatMap((m) => {
           const mine = m.folder === kept.me.folder
-          return (
-            <li key={m.number} className={mine ? 'bubble mine' : 'bubble'}>
-              {m.shown.text && <p>{m.shown.text}</p>}
-              {m.handshake?.holds && (
-                <p className="fact">
-                  <Icon name="seal-check" fill size={16} /> {other} shook hands with you on {when(m.handshake.time)}.
-                </p>
-              )}
-              <span className="soft small">{when(m.time)}</span>
-            </li>
-          )
+          const items = []
+          if (m.shown.text) {
+            items.push(
+              <li key={m.number} className={mine ? 'bubble mine' : 'bubble'}>
+                <p>{m.shown.text}</p>
+                <span className="soft small">{when(m.time)}</span>
+              </li>,
+            )
+          }
+          if (m.handshake?.holds) {
+            items.push(
+              <li key={`${m.number}-hand`} className="fact-line">
+                <Icon name="seal-check" fill size={16} /> {other} shook hands with you, {when(m.handshake.time)}
+              </li>,
+            )
+          }
+          return items
         })}
       </ol>
       <Note text={send.note ?? shake.note} />

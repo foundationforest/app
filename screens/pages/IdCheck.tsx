@@ -10,10 +10,10 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Offer } from '../../inside/index.ts'
 import { countries } from '../../test-page/countries.ts'
 import { type IdChoice, backToId, cancelId, finishId, idStands, openId, payId, priceText, theOffer } from '../flows/checks.ts'
-import { Loader } from '../mark.tsx'
+import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
 import { useSession, withSeed } from '../session.ts'
-import { Act, Note, Top, useAction } from '../ui.tsx'
+import { Act, Note, Top, Waiting, useAction } from '../ui.tsx'
 
 export function IdCheck() {
   const { checks } = useSession()
@@ -79,7 +79,10 @@ export function IdCheck() {
       {way && (
         <label className="switch">
           <input type="checkbox" checked={strong} onChange={(e) => setStrong(e.target.checked)} />
-          <span>{way.wallets?.length ? `Also check with ${way.wallets.join(' or ')}` : `Also check with ${way.register}`}</span>
+          <span className="two">
+            <span>{way.wallets?.length ? `Also check with ${way.wallets.join(' or ')}` : `Also check with ${way.register}`}</span>
+            <span className="soft small">{way.wallets?.length ? 'You sign in to it, and it confirms your name and birth date.' : 'Your government confirms your name and birth date.'}</span>
+          </span>
         </label>
       )}
     </>
@@ -89,16 +92,18 @@ export function IdCheck() {
     <main className="page">
       <Top title="Verify with your ID" back="/verify" />
       {!offer ? (
-        <Loader />
+        <Waiting />
       ) : stands === 'none' ? (
         !offer.id.forSale ? (
           <p className="lead">ID checks are not available right now.</p>
         ) : (
           <>
-            <p className="lead">Have your ID in hand. It takes a few minutes.</p>
+            <p className="lead">Have your ID in hand.</p>
             <section className="panel">{picker}</section>
             <section className="panel legal">
-              <p>{offer.consent}</p>
+              <div className="legal-text" tabIndex={0}>
+                <p>{offer.consent}</p>
+              </div>
               <label className="tick">
                 <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
                 <span>
@@ -118,7 +123,10 @@ export function IdCheck() {
         )
       ) : stands === 'open' ? (
         <>
-          <p className="lead">{again ?? 'Your payment went through. Start your check when your ID is in hand.'}</p>
+          <span className="hero">
+            <Icon name="identification-card" size={48} />
+          </span>
+          <p className="lead center">{again ?? 'Start your check when your ID is in hand.'}</p>
           {again && <section className="panel">{picker}</section>}
           <div className="fill" />
           <div className="foot">
@@ -133,7 +141,10 @@ export function IdCheck() {
         </>
       ) : stands === 'finish' ? (
         <>
-          <p className="lead">Done on the check's page? Finish here.</p>
+          <span className="hero">
+            <Icon name="identification-card" size={48} />
+          </span>
+          <p className="lead center">Done on the check's page? Finish here.</p>
           <div className="fill" />
           <div className="foot">
             <Note text={finish.note ?? back.note} />
@@ -147,7 +158,10 @@ export function IdCheck() {
         </>
       ) : stands === 'keep' ? (
         <>
-          <p className="lead">Your check passed. One more step keeps it.</p>
+          <span className="hero">
+            <Icon name="seal-check" size={48} />
+          </span>
+          <p className="lead center">Your check passed. One more step keeps it.</p>
           <div className="fill" />
           <div className="foot">
             <Note text={finish.note} />

@@ -12,7 +12,11 @@ import { CONNECTOR, HOSTS } from '../config.ts'
 import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
 import { change, ifHeld, withSeed } from '../session.ts'
-import { Act, Note, Tabs, Top, useAction, useCopy } from '../ui.tsx'
+import { named } from '../flows/profiles.ts'
+import { Act, Note, Tabs, Top, useAction, useCopy, useTwoTap } from '../ui.tsx'
+
+/** Claude's own page for adding a connector, as its help page names it. */
+const CLAUDE_CONNECTORS = 'https://claude.ai/customize/connectors'
 
 /** What the middle rolls through, one at a time. */
 export const ASKS = ['find a tennis coach', 'sell my old bike', 'post me as a math tutor', 'find a plumber', 'find a city tour', 'hire a web developer']
@@ -96,6 +100,16 @@ export function AddSteps() {
           </li>
         ))}
       </ol>
+      {app === 'claude' && (
+        <Act
+          onClick={() => {
+            void copy()
+            open(CLAUDE_CONNECTORS, '_blank', 'noopener,noreferrer')
+          }}
+        >
+          Copy the address and open Claude
+        </Act>
+      )}
       {note[app] && <p className="soft small">{note[app]}</p>}
     </section>
   )
@@ -104,7 +118,7 @@ export function AddSteps() {
 export function ConnectAi({ setup }: { setup: boolean }) {
   return (
     <main className={setup ? 'page' : 'page with-tabs'}>
-      <Top title="Connect your AI" back={setup ? undefined : '/'} />
+      <Top title="Connect your AI" />
       <Asks />
       <AddSteps />
       <p className="soft small center">Forest can't see your chats or memory.</p>
@@ -134,6 +148,7 @@ function Connected() {
   const read = async (seed: Uint8Array) => setList((await listConnections(seed, HOSTS)).connections)
   useEffect(() => void ifHeld(read).catch(() => undefined), [])
   const load = useAction(async () => withSeed(read))
+  const sure = useTwoTap()
   const end = useAction(async (id: string) =>
     withSeed(async (seed) => {
       await endConnection(seed, id, HOSTS)
@@ -141,7 +156,7 @@ function Connected() {
     }),
   )
   return (
-    <section>
+    <section className="connected">
       <h2>Connected</h2>
       {list === null ? (
         <>
@@ -158,10 +173,10 @@ function Connected() {
             <li key={c.id} className="row">
               <span className="two">
                 <strong>{cleanName(c.name) ?? 'An AI app'}</strong>
-                <span className="soft small">{c.ended ? 'Ending' : c.profiles.map((p) => p.label).join(', ')}</span>
+                <span className="soft small">{c.ended ? 'Ending' : c.profiles.map((p) => `${named(p.label).market} ${named(p.label).role.toLowerCase()}`).join(', ')}</span>
               </span>
-              <Act kind="outline" busy={end.busy} onClick={() => end.run(c.id)}>
-                End
+              <Act kind={sure.armed === c.id ? 'danger' : 'outline'} busy={end.busy} onClick={() => sure.tap(c.id) && void end.run(c.id)}>
+                {sure.armed === c.id ? 'Tap to end' : 'End'}
               </Act>
             </li>
           ))}

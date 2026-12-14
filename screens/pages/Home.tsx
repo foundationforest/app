@@ -66,7 +66,7 @@ export function Home() {
           <Act onClick={() => go('/new')}>Start a profile</Act>
         </section>
       ) : (
-        <ul className="rows">
+        <ul className="rows card">
           {profiles.map((label) => {
             const n = named(label)
             return (

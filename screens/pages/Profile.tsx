@@ -10,15 +10,14 @@ import { keeper, named } from '../flows/profiles.ts'
 import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
 import { ifHeld, withSeed } from '../session.ts'
-import { Act, Note, TellForest, Top, useAction } from '../ui.tsx'
+import { Act, Note, TellForest, Top, priceWords, useAction, useTwoTap } from '../ui.tsx'
 
 /** A listing's body as a screen reads it: its title, its words, its price. */
 export function shown(body: unknown): { title: string; text: string; price: string } {
   const b = (body ?? {}) as Record<string, unknown>
   const title = typeof b.title === 'string' ? b.title : 'A listing'
   const text = typeof b.description === 'string' ? b.description : ''
-  const p = b.price as { amount?: string; currency?: string; per?: string } | undefined
-  const price = p?.amount ? `${p.amount} ${p.currency ?? ''}${p.per ? ` an ${p.per}` : ''}`.trim() : ''
+  const price = priceWords(b.price as { amount?: string; currency?: string; per?: string } | undefined)
   return { title, text, price }
 }
 
@@ -28,6 +27,7 @@ export function Profile({ label }: { label: string }) {
   const read = async (seed: Uint8Array) => setListings((await readListings(seed, label, HOSTS)).listings)
   useEffect(() => void ifHeld(read).catch(() => undefined), [label])
   const load = useAction(async () => withSeed(read))
+  const sure = useTwoTap()
   const remove = useAction(async (id: string) =>
     withSeed(async (seed) => {
       await removeListing(seed, await keeper(seed), label, id, HOSTS)
@@ -77,9 +77,9 @@ export function Profile({ label }: { label: string }) {
                 {s.text && <p className="clip">{s.text}</p>}
                 <div className="listing-foot">
                   <TellForest about={`the listing ${s.title}`} />
-                  <Act kind="quiet" busy={remove.busy} onClick={() => remove.run(l.id)}>
-                    Remove
-                  </Act>
+                  <button type="button" className={sure.armed === l.id ? 'quiet confirm' : 'quiet'} disabled={remove.busy} onClick={() => sure.tap(l.id) && void remove.run(l.id)}>
+                    {sure.armed === l.id ? 'Tap again to remove' : 'Remove'}
+                  </button>
                 </div>
               </li>
             )
