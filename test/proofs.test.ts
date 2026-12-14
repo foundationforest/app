@@ -164,9 +164,9 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
  * Stand-in provers, each started with the threads it is told and the setup it is handed, which it
  * takes as the worker does (its buffers moved away, so the giver's copy is empty), and ended. `prove`
  * stands in for each proof, by the threads its prover was started on: a proof a run never makes is
- * a promise that never settles.
+ * a promise that never settles. `takeIn` stands in for taking a list in.
  */
-function provers(prove: (threads: number, call: number) => Promise<unknown>) {
+function provers(prove: (threads: number, call: number) => Promise<unknown>, takeIn: () => Promise<unknown> = async () => undefined) {
   const started: number[] = []
   const ended: number[] = []
   const held: SetupBytes[] = []
@@ -175,7 +175,7 @@ function provers(prove: (threads: number, call: number) => Promise<unknown>) {
     held.push(structuredClone(setup!, { transfer: [setup!.wasm.buffer, setup!.zkey.buffer] }))
     let calls = 0
     const proof = () => prove(threads, calls++) as Promise<never>
-    return { check: proof, prove: proof, proveFor: proof, factsFor: proof, checkFor: proof, end: async () => void ended.push(threads) }
+    return { check: proof, prove: proof, proveFor: proof, factsFor: proof, checkFor: proof, reports: proof, trust: proof, takeIn: () => takeIn() as Promise<never>, end: async () => void ended.push(threads) }
   }
   return { start, started, ended, held }
 }
@@ -248,4 +248,22 @@ test('the time a page is hidden is not counted: a phone that suspends a page in 
   } finally {
     delete g.document
   }
+})
+
+test('the time a list is taken in is not counted: hashing it starts no thread, and the proofs on it, reports or trust, are timed as any', async () => {
+  const mark = markOf()
+  const p = provers(async () => (await wait(100), 'made'), async () => wait(250))
+  const step = async (prover: Prover) => {
+    await prover.takeIn(new Uint8Array(0), 'a key', new Uint8Array(32))
+    return prover.reports(new Uint8Array(32), 'people')
+  }
+  assert.deepEqual(await proveOn(fetched(), 4, mark, step, p.start, 150), { value: 'made', threads: 4 }, '100 ms counted of 350')
+  assert.deepEqual(mark.sets, [true, false])
+
+  // A trust proof that does not come in its time is cut, and made again on one thread, its list taken in again.
+  const cut = provers(async (threads) => (await wait(threads > 1 ? 250 : 0), 'made'))
+  let taken = 0
+  const trust = async (prover: Prover) => (await prover.takeIn(new Uint8Array(0), 'a key', new Uint8Array(32)), taken++, prover.trust(new Uint8Array(32), 'a/b'))
+  assert.deepEqual(await proveOn(fetched(), 4, mark, trust, cut.start, 150), { value: 'made', threads: 1 })
+  assert.equal(taken, 2)
 })

@@ -1,0 +1,234 @@
+// The proofs on an index's lists, made on the device when due (inside/index-proofs.ts), against the
+// host and the index on loopback (test/host.ts, test/index.ts), in this process, all on one clock,
+// which the tests move on, never back, and a verifier key of the test's own, listed at the index, whose signatures are
+// kept locked in each person's Profiles folder as a check's app keeps one. A newcomer's People starts
+// with its verification and reports proofs; once the trust list holds them, a market profile gets its
+// trust proof beside its own verification proof, and the index shows its trust number. Nothing is
+// fetched of the lists or the setups, and nothing written, while no proof is due, nor asked of the
+// index at all without a signature. Two profiles due at once are written an hour apart. A list
+// signed again unchanged renews the proof by its signing alone; one whose root moved has its proof
+// made again. After each test, every profile entry the inside sent goes through the standard's checks.
+
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { type Server, createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { after, afterEach, before, test } from 'node:test'
+import { type Body, folderIdOf, isDelete } from '@foundationforest/hosts'
+import { REPORTS_PATH, TRUST_PATH } from '@foundationforest/indexes'
+import { mainKey, newSeed, profileId, verifierNumber } from '@foundationforest/keys'
+import { VERIFICATION_PATH, factsNumber, newFact, signPerson, signaturePath, verifierKey } from '@foundationforest/verifiers'
+
+import { type DueSettings, type Keeper, type Mark, PEOPLE, proveDue, readFolderAt, refillStock, startFolder, startMarketProfile, writeEntries, writeStarted } from '../inside/index.ts'
+import { REPORTS, TRUST } from '../inside/index-lists.ts'
+import { type Hosts, startHosts } from './host.ts'
+import { type TestIndex, startIndex } from './index.ts'
+import { type Log, checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+
+/**
+ * The clock this process reads, the host's, the index's and the app's alike: real time, moved on by
+ * the tests, never back. Set before the host and the index start, which keep it; the app also signs
+ * its requests to the host with it, which the host takes within ten minutes of its own.
+ */
+const real = Date.now
+let ahead = 0
+Date.now = () => real() + ahead
+const now = () => Date.now()
+
+/** A verifier key of the test's own, listed at the index. */
+const ID = { name: 'Test ID verifier', key: verifierKey(crypto.getRandomValues(new Uint8Array(32))) }
+const LIST = [newFact('date_of_birth', '1815-12-10'), newFact('full_name', 'Ada Lovelace')]
+
+const SETUPS: Record<string, URL> = {
+  '/verification.wasm': new URL('../standard/verifiers/proof/verification/setup/verification.wasm', import.meta.url),
+  '/verification.zkey': new URL('../standard/verifiers/proof/verification/setup/verification.zkey', import.meta.url),
+  '/reports.wasm': new URL('../standard/indexes/proof/reports/setup/reports.wasm', import.meta.url),
+  '/reports.zkey': new URL('../standard/indexes/proof/reports/setup/reports.zkey', import.meta.url),
+  '/trust.wasm': new URL('../standard/indexes/proof/trust/setup/trust.wasm', import.meta.url),
+  '/trust.zkey': new URL('../standard/indexes/proof/trust/setup/trust.zkey', import.meta.url),
+}
+
+let hosts: Hosts
+let host: string
+let index: TestIndex
+let server: Server
+let setups: string
+let settings: DueSettings
+
+before(async () => {
+  hosts = await startHosts(1)
+  host = hosts.origins[0]!
+  index = await startIndex([host], [{ key: ID.key.key, name: ID.name }])
+  const files = Object.fromEntries(Object.entries(SETUPS).map(([path, url]) => [path, readFileSync(url)]))
+  server = createServer((req, res) => {
+    const body = files[req.url ?? '']
+    if (body) res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(body)
+    else res.writeHead(404).end()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  setups = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const at = (name: string) => ({ wasm: `${setups}/${name}.wasm`, zkey: `${setups}/${name}.zkey` })
+  settings = { hosts: [host], index: index.url, setups: { verification: at('verification'), reports: at('reports'), trust: at('trust') }, mark: markOf() }
+})
+after(async () => {
+  await index.stop()
+  await hosts.stop()
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+  Date.now = real
+})
+afterEach(checkEverySent)
+
+/** A mark kept in memory, as a caller keeps it in local storage. */
+function markOf(): Mark {
+  let on = false
+  return { isSet: () => on, set: (v) => void (on = v) }
+}
+
+type Person = { seed: Uint8Array; keeper: Keeper }
+
+/**
+ * A person: their Profiles folder started at the host with credits, a signature by the test's
+ * verifier key kept there unless `signed` is false, their stock bought, and a market profile started
+ * and listed for each label given, as the screens start one; then an hour on, past the quiet after
+ * the buy (stock.ts), which no write the app makes by itself sits in. Their People folder is not
+ * started.
+ */
+async function person(labels: string[], signed = true): Promise<Person> {
+  const seed = newSeed()
+  const { reach } = reachOf()
+  const profiles = await newMain('', seed)
+  for (const label of [PEOPLE, ...labels]) await newMain(label, seed)
+  await hosts.gift(folderIdOf(profiles.publicKey), 10, [host])
+  await startFolder(profiles, '', { hosts: [host] }, reach)
+  if (signed) {
+    const signature = signPerson(ID.key, { name: ID.name, number: await verifierNumber(seed, ID.name), facts: factsNumber(LIST), factList: LIST })
+    await writeEntries(profiles, [{ path: signaturePath(), body: signature as unknown as Body, locked: true }], [host], reach)
+  }
+  const keeper = memoryKeeper()
+  await refillStock(seed, keeper, host, reach)
+  for (const label of labels) await startMarketProfile(seed, keeper, label, [host], reach)
+  if (labels.length) await writeStarted(seed, labels.map((label) => ({ label, hosts: [host] })), [host], reach)
+  ahead += HOUR
+  return { seed, keeper }
+}
+
+/** The proofs `label`'s folder of `p` holds now, by path, each body. */
+async function proofsOf(p: Person, label: string): Promise<{ [path: string]: { [field: string]: unknown } }> {
+  const main = await mainKey(p.seed, label)
+  const read = await readFolderAt(folderIdOf(main.publicKey), [host], reachOf().reach, [VERIFICATION_PATH, REPORTS_PATH, TRUST_PATH])
+  return Object.fromEntries([...read.current].filter(([path, e]) => path.startsWith('proof/') && !isDelete(e)).map(([path, e]) => [path, e.fields.body as { [field: string]: unknown }]))
+}
+
+/** What the index says of itself, and of a profile id. */
+const indexed = async (path = '/') => (await fetch(index.url + path)).json() as Promise<any>
+
+/** The requests in `sent` that fetched a list or a setup's file, or wrote entries. */
+const heavy = (sent: Log) => sent.filter((r) => r.path === '/v1/reports' || r.path === '/v1/trust' || r.host === setups || r.path === '/v1/entries').map((r) => `${r.method} ${r.path}`)
+
+let ada: Person
+let indexKey: string
+
+test("the paths a folder keeps an index's proofs at are the standard's", () => {
+  assert.equal(REPORTS, REPORTS_PATH)
+  assert.equal(TRUST, TRUST_PATH)
+})
+
+test('a newcomer: People starts with its verification and reports proofs; once the trust list holds them, a market profile gets its trust proof, and the index shows its trust number', async () => {
+  ada = await person(['tutoring/tutor'])
+  await index.pass()
+  indexKey = (await indexed()).indexKey
+  const { reach, sent } = reachOf()
+
+  const first = await proveDue(ada.seed, ada.keeper, settings, reach)
+  assert.deepEqual(first.wrote, { label: PEOPLE, how: 'proved' })
+  assert.equal(first.states[PEOPLE]?.state, 'fresh')
+  assert.deepEqual(first.states['tutoring/tutor'], { state: 'waiting' })
+  const people = await proofsOf(ada, PEOPLE)
+  assert.deepEqual(Object.keys(people).sort(), [`${REPORTS_PATH}/${indexKey}`, `${VERIFICATION_PATH}/${ID.key.key}`])
+  assert.equal(people[`${REPORTS_PATH}/${indexKey}`]!.total, 0, 'an empty reports list proves a total of 0')
+
+  // An hour must pass before the next write: nothing is fetched of the lists or the setups meanwhile.
+  sent.length = 0
+  const spaced = await proveDue(ada.seed, ada.keeper, settings, reach)
+  assert.equal(spaced.wrote, null)
+  assert.deepEqual(heavy(sent), [])
+  assert.ok(spaced.next! >= now() + HOUR - 60_000, 'asked again once the hour has passed')
+
+  // The index reads People; its trust list now holds the person.
+  await index.pass()
+  ahead += HOUR
+  const second = await proveDue(ada.seed, ada.keeper, settings, reach)
+  assert.deepEqual(second.wrote, { label: 'tutoring/tutor', how: 'proved' })
+  assert.equal(second.states['tutoring/tutor']?.state, 'fresh')
+  assert.deepEqual(Object.keys(await proofsOf(ada, 'tutoring/tutor')).sort(), [`${TRUST_PATH}/${indexKey}`, `${VERIFICATION_PATH}/${ID.key.key}`], 'with its own verification proof')
+
+  await index.pass()
+  const shown = await indexed(`/v1/profiles/${await profileId(ada.seed, 'tutoring/tutor')}`)
+  assert.equal(typeof shown.trust, 'number', `a trust number: ${JSON.stringify(shown)}`)
+})
+
+test('nothing is fetched of the lists or the setups, and nothing written, while no proof is due; without a signature the index is not even asked', async () => {
+  ahead += HOUR
+  const { reach, sent } = reachOf()
+  const quiet = await proveDue(ada.seed, ada.keeper, settings, reach)
+  assert.equal(quiet.wrote, null)
+  assert.deepEqual(heavy(sent), [])
+  assert.ok(quiet.next! > now() + 13 * DAY, `next when a proof nears its end: ${new Date(quiet.next!).toISOString()}`)
+
+  const unsigned = await person(['tutoring/student'], false)
+  const asked = reachOf()
+  assert.deepEqual(await proveDue(unsigned.seed, unsigned.keeper, settings, asked.reach), { wrote: null, states: {}, next: null })
+  assert.deepEqual(asked.sent.filter((r) => r.host === new URL(index.url).origin), [])
+})
+
+test('two profiles due at once are written an hour apart, the list taken in only for the write that goes', async () => {
+  const ben = await person(['tutoring/student', 'tutoring/tutor'])
+  const { reach, sent } = reachOf()
+  assert.deepEqual((await proveDue(ben.seed, ben.keeper, settings, reach)).wrote, { label: PEOPLE, how: 'proved' })
+  await index.pass()
+  ahead += HOUR
+
+  const first = await proveDue(ben.seed, ben.keeper, settings, reach)
+  assert.deepEqual(first.wrote, { label: 'tutoring/student', how: 'proved' })
+  assert.deepEqual(first.states['tutoring/tutor'], { state: 'waiting' })
+  sent.length = 0
+  const between = await proveDue(ben.seed, ben.keeper, settings, reach)
+  assert.equal(between.wrote, null)
+  assert.deepEqual(heavy(sent), [], 'not side by side')
+  assert.ok(between.next! >= now() + HOUR - 60_000)
+
+  ahead += HOUR
+  assert.deepEqual((await proveDue(ben.seed, ben.keeper, settings, reach)).wrote, { label: 'tutoring/tutor', how: 'proved' })
+  await index.pass()
+})
+
+test('a list signed again unchanged renews the proof by its signing alone; one whose root moved has its proof made again', async () => {
+  const people = `${REPORTS_PATH}/${indexKey}`
+  const trust = `${TRUST_PATH}/${indexKey}`
+  const before = { people: (await proofsOf(ada, PEOPLE))[people]!, trust: (await proofsOf(ada, 'tutoring/tutor'))[trust]! }
+
+  // Sixteen days on, the index signs both lists again: the reports list unchanged, the trust list
+  // with Ben since Ada's trust proof was made. Both of Ada's proofs have under half their days left.
+  ahead += 16 * DAY
+  await index.pass()
+  const { reach, sent } = reachOf()
+  const renewed = await proveDue(ada.seed, ada.keeper, settings, reach)
+  assert.deepEqual(renewed.wrote, { label: PEOPLE, how: 'renewed' })
+  const after = (await proofsOf(ada, PEOPLE))[people]!
+  assert.notEqual(after.signing, before.people.signing, 'the newer signing')
+  assert.deepEqual({ ...after, signing: null }, { ...before.people, signing: null }, 'the same proof')
+  assert.deepEqual(sent.filter((r) => r.host === setups), [], 'no setup fetched')
+  assert.ok(renewed.states[PEOPLE]?.state === 'fresh' && renewed.states[PEOPLE].until > now() + 29 * DAY)
+
+  ahead += HOUR
+  sent.length = 0
+  const remade = await proveDue(ada.seed, ada.keeper, settings, reach)
+  assert.deepEqual(remade.wrote, { label: 'tutoring/tutor', how: 'proved' })
+  assert.ok(sent.some((r) => r.path === '/trust.zkey'), 'the trust setup fetched')
+  assert.notEqual((await proofsOf(ada, 'tutoring/tutor'))[trust]!.proof, before.trust.proof, 'a new proof')
+  await index.pass()
+  assert.equal(typeof (await indexed(`/v1/profiles/${await profileId(ada.seed, 'tutoring/tutor')}`)).trust, 'number')
+})

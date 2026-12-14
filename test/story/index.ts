@@ -15,7 +15,7 @@ if (!existsSync(at('node_modules'))) throw new Error('the index is not here: run
 type Verifier = { key: string; name: string; confidence: number }
 type Running = { pass(): Promise<unknown>; listen(): Promise<string>; close(): Promise<void> }
 const { Index } = (await import(at('src/index.ts').href)) as {
-  Index: new (options: { dataDir: string; lists: { hosts: string[]; verifiers: Verifier[] }; url: string; readSeconds: number; fetch: typeof fetch; log: (line: string) => void }) => Running
+  Index: new (options: { secret: Uint8Array; dataDir: string; lists: { hosts: string[]; verifiers: Verifier[] }; url: string; readSeconds: number; fetch: typeof fetch; log: (line: string) => void }) => Running
 }
 const { guardedFetch } = (await import(at('src/fetch.ts').href)) as { guardedFetch(options: { loopback: boolean }): typeof fetch }
 
@@ -27,7 +27,9 @@ export async function startIndex(hosts: string[], verifiers: Verifier[]): Promis
   const dir = mkdtempSync(join(tmpdir(), 'forest-app-index-'))
   const logs: string[] = []
   // A day between passes: the story asks for each one.
-  const index = new Index({ dataDir: dir, lists: { hosts, verifiers }, url: 'https://index.test', readSeconds: 86_400, fetch: guardedFetch({ loopback: true }), log: (l) => logs.push(l) })
+  // Its key, which signs its reports and trust lists, from a secret of the story's own.
+  const secret = crypto.getRandomValues(new Uint8Array(32))
+  const index = new Index({ secret, dataDir: dir, lists: { hosts, verifiers }, url: 'https://index.test', readSeconds: 86_400, fetch: guardedFetch({ loopback: true }), log: (l) => logs.push(l) })
   const url = await index.listen()
   return {
     url,
