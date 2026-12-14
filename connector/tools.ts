@@ -170,7 +170,7 @@ function serverFor(call: Call): McpServer {
       title: 'Send a message',
       description:
         'Sends text in a conversation the profile is already in. The conversation’s own balance pays for it; when that runs out, a few pieces are bought from the profile’s own credits. ' +
-        'When the profile is out of credits, nothing is sent, and the answer says so: the person adds credits in the Forest app. Where a host did not answer as it should, the answer says whether the message may have been sent: then read the conversation before sending it again.',
+        'When the profile has too few credits, nothing is sent, and the answer names the profile the person adds credits to in the Forest app. Where a host did not answer as it should, the answer says whether the message may have been sent: then read the conversation before sending it again.',
       inputSchema: input<{ profile: string; conversation: string; text: string }>({ profile: PROFILE, conversation: CONVERSATION, text: 'The message’s text.' }, ['profile', 'conversation', 'text']),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -248,7 +248,7 @@ function serverFor(call: Call): McpServer {
       description:
         `Posts a listing in a shared market profile: its answers by field name, as list_markets gives the fields of that profile’s market and role. ${ASK_FIRST} ` +
         'Each answer is checked, then the whole listing: what does not fit is said in the format’s words, and nothing is posted. A listing’s photos are added in the Forest app. ' +
-        'It is paid from that profile’s own credits: when it is out of credits, nothing is posted, and the answer says so; the person adds credits in the Forest app. Where a host did not answer as it should, the answer says the listing may be there: my_listings shows whether, before posting it again. Gives the listing’s id.',
+        'It is paid from that profile’s own credits: when it has too few, nothing is posted, and the answer names the profile the person adds credits to in the Forest app and what the post costs. Where a host did not answer as it should, the answer says the listing may be there: my_listings shows whether, before posting it again. Gives the listing’s id.',
       inputSchema: input<{ profile: string; answers: { [name: string]: unknown } }>({ profile: MARKET_PROFILE, answers: 'The listing’s answers, by field name.' }, ['profile', 'answers'], [], { answers: 'any' }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -287,7 +287,7 @@ function serverFor(call: Call): McpServer {
       title: 'Start a conversation',
       description:
         'Writes first to the profile behind a listing the index lists, from a shared profile: a new conversation, its first message the text, naming the listing. Never to a profile the person shared with this connection. ' +
-        'It costs pieces bought from that profile’s own credits: one for each host either profile is at, and at the conversation’s host what the start and the first message cost there, one piece for a short message, more for a long one. When it is out of credits, the answer says so; the person adds credits in the Forest app. ' +
+        'It costs pieces bought from that profile’s own credits: one for each host either profile is at, and at the conversation’s host what the start and the first message cost there, one piece for a short message, more for a long one. When it has too few, the answer names the profile the person adds credits to in the Forest app. ' +
         'It is started once both profiles are told of it at each of their hosts; then it gives the conversation’s short name, for read_conversation and send_message, and the other member’s answers come in at check_messages. ' +
         'Short of that, the answer says the start is kept: calling again for the same listing from the same profile finishes that conversation, and its first message is sent once.' +
         others('The index’s words in a refusal'),

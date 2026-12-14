@@ -106,6 +106,17 @@ const short = (r: Sent['refused'][number]): boolean => r.error === 'refused' && 
 /** Whether `err` is a write no host took, and a host refused it for lack of credits in the folder's balance. */
 export const refusedForCredits = (err: unknown): boolean => err instanceof NotTaken && err.sent.refused.some(short)
 
+/**
+ * What a write refused for lack of credits costs, by the hosts' own word: the largest price a host
+ * gave in its refusal's `payment` field, as decimal credits, or null where none gave one. Only text
+ * that reads as credits is taken.
+ */
+export function priceRefused(err: unknown): string | null {
+  if (!(err instanceof NotTaken)) return null
+  const prices = err.sent.refused.filter(short).flatMap((r) => (r.payment !== undefined && /^\d{1,12}(\.\d{1,6})?$/.test(r.payment) ? [r.payment] : []))
+  return prices.sort((a, b) => Number(b) - Number(a))[0] ?? null
+}
+
 /** What a write sent a host last, as the host prices it: a request's entries, by their sizes, or one file, by its hash. */
 type Last = { entries: number[] } | { file: string }
 

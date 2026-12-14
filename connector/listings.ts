@@ -16,7 +16,8 @@ import type { Body } from '@foundationforest/hosts'
 
 import type { Asked } from '../format/shapes.ts'
 import { Closed, NoRight, NotStarted, NotTaken } from '../inside/folders.ts'
-import { refusedForCredits } from '../inside/funding.ts'
+import { priceRefused, refusedForCredits } from '../inside/funding.ts'
+import { shortOfCredits } from './short.ts'
 import { type ListingRead, ListingRefused, newListingId, readListingsAt, removeListingAs, writeListingAs } from '../inside/listings.ts'
 import { listingFields } from '../inside/markets.ts'
 import { NotAnswered } from '../inside/read.ts'
@@ -100,12 +101,12 @@ function noPhotos(label: string, answers: { [name: string]: unknown }): void {
 const allSaidNo = (err: unknown): boolean => err instanceof NotTaken && err.sent.outcomes.length > 0 && err.sent.outcomes.every(saidNo)
 
 /** `work`, a listing written, its errors said plainly: what does not fit, in the format's words; out of credits; and, where it may have been stored, that my_listings shows whether. */
-async function writing(done: 'posted' | 'changed' | 'removed', id: string, work: () => Promise<unknown>): Promise<void> {
+async function writing(label: string, done: 'posted' | 'changed' | 'removed', id: string, work: () => Promise<unknown>): Promise<void> {
   try {
     await work()
   } catch (err) {
     if (err instanceof ListingRefused) throw new Plain(`This listing does not fit: ${err.why}. Nothing was ${done}.`)
-    if (allSaidNo(err) && refusedForCredits(err)) throw new Plain(`This profile is out of credits: the person adds some in the Forest app, then try again. Nothing was ${done}.`)
+    if (allSaidNo(err) && refusedForCredits(err)) throw new Plain(shortOfCredits(label, priceRefused(err), `Nothing was ${done}.`))
     if (allSaidNo(err)) throw new Plain(`The host refused this, and nothing was ${done}: try again later.`)
     if (err instanceof NotAnswered) throw new Plain(`This profile’s hosts did not answer, and nothing was ${done}: try again later.`)
     if (err instanceof NoRight || err instanceof NotStarted || err instanceof Closed || err instanceof Plain || err instanceof RowGone) throw err
@@ -119,7 +120,7 @@ export async function postListing(a: Asks, label: string, answers: { [name: stri
   noPhotos(s.label, answers)
   const me = await speakerOf(s)
   const id = newListingId()
-  await writing('posted', id, () => writeListingAs(me, s.label, id, { body: answers as Body }, s.hosts, a.reach))
+  await writing(s.label, 'posted', id, () => writeListingAs(me, s.label, id, { body: answers as Body }, s.hosts, a.reach))
   return { posted: true, profile: s.label, id }
 }
 
@@ -143,7 +144,7 @@ export async function changeListing(a: Asks, label: string, id: string, answers:
     if (answer === null) delete body[name]
     else body[name] = answer
   }
-  await writing('changed', id, () => writeListingAs(me, s.label, id, { body: body as Body, ...(old.files.length && { kept: old.files }) }, s.hosts, a.reach))
+  await writing(s.label, 'changed', id, () => writeListingAs(me, s.label, id, { body: body as Body, ...(old.files.length && { kept: old.files }) }, s.hosts, a.reach))
   return { changed: true, profile: s.label, id }
 }
 
@@ -152,6 +153,6 @@ export async function removeListing(a: Asks, label: string, id: string): Promise
   const s = sharedOf(a.shared, label)
   const me = await speakerOf(s)
   await ownListing(a, s.label, id)
-  await writing('removed', id, () => removeListingAs(me, s.label, id, s.hosts, a.reach))
+  await writing(s.label, 'removed', id, () => removeListingAs(me, s.label, id, s.hosts, a.reach))
   return { removed: true, profile: s.label, id }
 }

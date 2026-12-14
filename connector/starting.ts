@@ -23,6 +23,7 @@ import { checkIds, hostsAt, listingAt } from './index-api.ts'
 import type { Start } from './kept.ts'
 import { type Asks, Plain, namesOf, sharedOf, speakerOf } from './messages.ts'
 import { OutOfCredits, paying } from './paying.ts'
+import { shortOfCredits } from './short.ts'
 
 /** What the AI is told when a start is kept and not finished: what is known, and that calling again finishes it. */
 const KEPT = 'The conversation is not started yet, or only part way. This start is kept: start_conversation again for this listing from this profile finishes the same conversation, and its first message is sent once.'
@@ -70,7 +71,7 @@ export async function startFromListing(a: Asks, label: string, folder: string, i
   try {
     done = await paying(a.row, me, [start.host], (pieces) => finishStart(me, { key: b64u.decode(start.key), host: start.host, other: folder }, body, pieces, a.reach), a.reach)
   } catch (err) {
-    if (err instanceof OutOfCredits) throw new Plain(`This profile is out of credits: the person adds some in the Forest app. ${KEPT}`)
+    if (err instanceof OutOfCredits) throw new Plain(shortOfCredits(s.label, null, KEPT))
     if (err instanceof TakesNoKnocks) throw new Plain(`The profile behind this listing takes no new conversations now. ${KEPT}`)
     if (err instanceof NoRight) throw err
     throw new Plain(KEPT)

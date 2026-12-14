@@ -335,7 +335,11 @@ test('a profile with no balance gets the plain refusal, and nothing is posted; w
   await connect()
   hosts.empty(ana.buyer.folder)
   const listing = { title: 'Wellington boots wanted', category: 'clothing', kind: 'shoes' }
-  assert.equal(await ana.refused('post_listing', { profile: BUYER, answers: listing }), 'This profile is out of credits: the person adds some in the Forest app, then try again. Nothing was posted.')
+  // Which profile to add credits to, and what the post costs, in the host's own words in its refusal's payment field.
+  assert.match(
+    await ana.refused('post_listing', { profile: BUYER, answers: listing }),
+    /^The profile goods-selling\/buyer has too few credits of its own for this: this costs \d+(\.\d+)? credits\. Ask the person to add credits to goods-selling\/buyer in the Forest app, then try again\. Nothing was posted\.$/,
+  )
   assert.deepEqual((await ana.ok('my_listings', { profile: BUYER })).listings, [])
 
   await hosts.gift(ana.buyer.folder, 1, [host])

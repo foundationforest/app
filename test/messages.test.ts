@@ -441,7 +441,7 @@ test('an empty balance: the plain refusal, and nothing lost; with credits added,
   const name = await nameIn(conversation, ana)
   await drained(bea, conversation)
   const said = await p.refused('send_message', { profile: 'market/ana', conversation: name, text: LONG })
-  assert.equal(said, 'This profile is out of credits: the person adds some in the Forest app, then the message can be sent. Nothing was sent.')
+  assert.equal(said, 'The profile market/ana has too few credits of its own for this. Ask the person to add credits to market/ana in the Forest app, then try again. Nothing was sent.')
   assert.equal(await lastText(bea, conversation), DRAIN, 'nothing sent')
   assert.equal(await p.balance(), left, 'nothing taken')
 
