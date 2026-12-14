@@ -1336,6 +1336,9 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
 
     // The seller gives a handshake back, and starts a conversation of its own with the buyer, from the stock: no handshake from the buyer there, so a review in it is refused, with nothing written.
     assert.match(lineOf(await runStep(page, 'feedback-give'), 'given as message: ')!, /^\d+$/)
+    // A handshake, signed by a main key, is some 23,000 characters, and its message takes several pieces: the stock is refilled where it is due.
+    const refilled = Number(lineOf(await runStep(page, 'credits-stock'), `pieces at ${HOST}: `))
+    assert.ok(refilled >= 3, `enough pieces for a start: ${refilled}`)
     assert.equal(lineOf(await runStep(page, 'feedback-start'), 'started at: '), HOST)
     const both = await runStep(page, 'feedback-read')
     assert.equal(lineOf(both, 'conversations: '), '2')
@@ -1349,7 +1352,7 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(none.at(-1), 'ERROR FeedbackRefused: This is not written: no handshake from them holds, and a review without one would not count.')
     assert.equal(entryWrites(), writesBefore, 'nothing written')
 
-    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '5', 'three for the conversation the seller started, none for the rest')
+    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), String(refilled - 3), 'three for the conversation the seller started, none for the rest')
     const creditsKept = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('forest-test/credits/')).map((k) => localStorage.getItem(k)!))
     assert.equal(creditsKept.length, 1, 'one text, for the seed in use')
     assert.match(creditsKept[0]!, /^[A-Za-z0-9_-]+$/, 'locked')
