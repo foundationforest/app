@@ -103,6 +103,9 @@ async function startedBefore(main: MainKey, hosts: readonly string[], reach: Rea
 /** Whether a host refused an entry or a file for lack of credits: it says so only in words, as for an item (conversations.ts). */
 const short = (r: Sent['refused'][number]): boolean => r.error === 'refused' && /^costs /.test(r.message ?? '')
 
+/** Whether `err` is a write no host took, and a host refused it for lack of credits in the folder's balance. */
+export const refusedForCredits = (err: unknown): boolean => err instanceof NotTaken && err.sent.refused.some(short)
+
 /** What a write sent a host last, as the host prices it: a request's entries, by their sizes, or one file, by its hash. */
 type Last = { entries: number[] } | { file: string }
 

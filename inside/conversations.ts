@@ -44,8 +44,9 @@ import { newKey } from '@foundationforest/keys'
 
 import * as credits from '../host/client.ts'
 import { type BodyShown, type BodyUnchecked, type MessageBody, bodyToSend, readBody } from './bodies.ts'
-import { NotStarted, NotTaken } from './folders.ts'
+import { NoRight, NotStarted, NotTaken } from './folders.ts'
 import { type Handshake, handshakeFrom, readHandshake } from './handshakes.ts'
+import { directoryAt } from './packs.ts'
 import { NeedsPieces, type Pieces, enough, withPiece } from './pieces.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
 import { type Reach, nowOf, oneAtATime } from './send.ts'
@@ -102,16 +103,6 @@ export type Opened = Conversation & {
 
 /** What leaving a knock, or raising a flag, at one host came to. */
 export type Knocked = { folder: string; host: string; ok: boolean; error?: string; message?: string }
-
-/** The access key is not listed with this right, or it ended. */
-export class NoRight extends Error {
-  readonly right: Right
-  constructor(right: Right) {
-    super(`This access key is not listed with ${right}, or it ended.`)
-    this.name = 'NoRight'
-    this.right = right
-  }
-}
 
 /** The other profile's folder takes no knocks: closed, or never listing a knock key. */
 export class TakesNoKnocks extends Error {
@@ -294,24 +285,12 @@ async function knockAt(key: Uint8Array, host: string, profile: Entry, pieces: Pi
 export async function startConversation(me: Speaker, other: { folder: string; hosts: readonly string[] }, body: MessageBody, pieces: Pieces, reach: Reach = {}): Promise<{ conversation: Conversation; number: number; knocks: Knocked[] }> {
   const said = bodyToSend(body)
   return oneAtATime(reach, async (reach) => {
-    if (other.folder === me.folder) throw new Error('A conversation is with another profile.')
-    const mine = await own(me, 'write-conversations', reach)
-    const theirs = await profileOf(other.folder, other.hosts, reach)
-    if (!takesKnocks(theirs)) throw new TakesNoKnocks()
-    const theirHosts = hostsOf(theirs.fields.body)
-    const host = theirHosts.find((h) => mine.hosts.includes(h)) ?? theirHosts[0]!
-    const knocked = [mine.profile, theirs].filter(takesKnocks)
-    const knocking = knocked.flatMap((p) => hostsOf(p.fields.body))
+    const { host, knocked, knocking, conversationOf } = await startingWith(me, other, null, reach)
     enough(pieces, [host, ...knocking])
 
     const key = newKey()
-    const members = [me.folder, other.folder]
-    const items = [await startItem(me, key, host, members, timeFor(me, reach)), await messageItem(me, key, said, timeFor(me, reach))]
-    const profiles = new Map<string, Entry | null>([
-      [me.folder, mine.profile],
-      [other.folder, theirs],
-    ])
-    const conversation: Conversation = { host, key, address: await addressOf(key), knock: await knockIdOf(key, me.folder), members, profiles }
+    const conversation = await conversationOf(key)
+    const items = [await startItem(me, key, host, conversation.members, timeFor(me, reach)), await messageItem(me, key, said, timeFor(me, reach))]
     await fill(pieces, host, conversation.address, reach)
     try {
       const number = await addPaying(conversation, items, pieces, knocking.filter((h) => h === host).length, reach)
@@ -320,6 +299,100 @@ export async function startConversation(me: Speaker, other: { folder: string; ho
     } catch (err) {
       throw new Unfinished(conversation, err)
     }
+  })
+}
+
+/**
+ * A conversation with `other` about to start: this profile's entry and theirs, read now; its host,
+ * `host` where given, or one the other's entry names, one both use where there is one; the members to
+ * knock, and the hosts that takes. NoRight, NotStarted and TakesNoKnocks as startConversation says.
+ */
+async function startingWith(me: Speaker, other: { folder: string; hosts: readonly string[] }, host: string | null, reach: Reach) {
+  if (other.folder === me.folder) throw new Error('A conversation is with another profile.')
+  const mine = await own(me, 'write-conversations', reach)
+  const theirs = await profileOf(other.folder, other.hosts, reach)
+  if (!takesKnocks(theirs)) throw new TakesNoKnocks()
+  const theirHosts = hostsOf(theirs.fields.body)
+  const at = host ?? theirHosts.find((h) => mine.hosts.includes(h)) ?? theirHosts[0]!
+  const knocked = [mine.profile, theirs].filter(takesKnocks)
+  const members = [me.folder, other.folder]
+  const conversationOf = async (key: Uint8Array): Promise<Conversation> => ({
+    host: at,
+    key,
+    address: await addressOf(key),
+    knock: await knockIdOf(key, me.folder),
+    members,
+    profiles: new Map<string, Entry | null>([
+      [me.folder, mine.profile],
+      [other.folder, theirs],
+    ]),
+  })
+  return { host: at, knocked, knocking: knocked.flatMap((p) => hostsOf(p.fields.body)), conversationOf }
+}
+
+/**
+ * The host a conversation with `other` starts at, as startConversation chooses it, with nothing sent:
+ * for a caller that keeps a start before it sends anything, and goes on with finishStart. Throws as
+ * startConversation does before it sends.
+ */
+export function startHostFor(me: Speaker, other: { folder: string; hosts: readonly string[] }, reach: Reach = {}): Promise<string> {
+  return oneAtATime(reach, async (reach) => (await startingWith(me, other, null, reach)).host)
+}
+
+/** What the host holds under a conversation's key now: whether its start, and the number of this profile's first message, null where none. */
+async function heldAt(c: Conversation, folder: string, reach: Reach): Promise<{ start: boolean; mine: number | null }> {
+  const { rows } = await readItems(c.host, c.address, how(reach))
+  const held = { start: false, mine: null as number | null }
+  for (const row of [...rows].sort((a, b) => a.number - b.number)) {
+    const opened = await openItem(row.item, c.key).catch(() => null)
+    if (opened?.fields.folder !== folder) continue
+    if (opened.kind === 'start') held.start = true
+    else held.mine ??= row.number
+  }
+  return held
+}
+
+/** How many of `host`'s pieces pay for `items` there, by the rates its directory gives: none where it sells none. */
+async function piecesFor(host: string, items: readonly Item[], reach: Reach): Promise<number> {
+  const service = await directoryAt(host, reach)
+  if (!service || !items.length) return 0
+  const price = items.reduce((sum, item) => sum + credits.priceOf(item.bytes.length, service.rates.item), 0)
+  return Math.max(1, Math.ceil(price / service.piece))
+}
+
+/**
+ * A start kept before anything was sent, brought as far as it goes: the conversation under `key`
+ * with the profile `other` at `host`, its start and this profile's first message added where the host
+ * holds neither yet, and both members knocked at every host each folder names. It runs again and
+ * again on the same key, each time from what the host holds, read first, so the start and the first
+ * message are added once; a knock the host holds already it takes as already here, at no cost.
+ *
+ * It takes pieces: at the host as many as the items left cost by its rates, the first message's
+ * length counted, and one for each knock. Too few to begin with, NeedsPieces says how many more each
+ * host needs, and nothing is sent. A piece goes into the conversation's balance only when the host
+ * refuses an item for lack of credits, so one spent before whose answer was lost is not spent again.
+ * A knock left short of pieces comes as NeedsPieces too, once the items are there: given more, it is
+ * run again. `body` is refused as BodyRefused before anything is read or sent, unless it fits the
+ * format; it is sent only while the host holds no message of this profile's.
+ */
+export async function finishStart(me: Speaker, start: { key: Uint8Array; host: string; other: string }, body: MessageBody, pieces: Pieces, reach: Reach = {}): Promise<{ conversation: Conversation; number: number; knocks: Knocked[] }> {
+  const said = bodyToSend(body)
+  return oneAtATime(reach, async (reach) => {
+    // Their entry read at the conversation's host, one it named, and every host a copy names.
+    const { host, knocked, knocking, conversationOf } = await startingWith(me, { folder: start.other, hosts: [start.host] }, start.host, reach)
+    const conversation = await conversationOf(start.key)
+    const held = await heldAt(conversation, me.folder, reach)
+    const items = [
+      ...(held.start ? [] : [await startItem(me, start.key, host, conversation.members, timeFor(me, reach))]),
+      ...(held.mine === null ? [await messageItem(me, start.key, said, timeFor(me, reach))] : []),
+    ]
+    const cost = await piecesFor(host, items, reach)
+    enough(pieces, [...Array<string>(cost).fill(host), ...knocking])
+    const number = items.length ? await addPaying(conversation, items, pieces, knocking.filter((h) => h === host).length, reach) : held.mine!
+    const knocks = (await Promise.all(knocked.map((p) => knockAt(start.key, host, p, pieces, reach)))).flat()
+    const short = knocks.filter((k) => k.error === 'pieces')
+    if (short.length) throw new NeedsPieces(Object.fromEntries([...new Set(short.map((k) => k.host))].map((h) => [h, short.filter((k) => k.host === h).length])))
+    return { conversation, number, knocks }
   })
 }
 

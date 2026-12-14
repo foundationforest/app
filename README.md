@@ -122,7 +122,10 @@ writes, closes and starts it again with the standards' own functions, unchanged:
   not where every host sent it said no (`known`); where one did not answer, or answered with no word of
   its own, whether it holds the file is not known, and the error says to try again. A
   write goes on when a host the folder names does not answer, and gives back the hosts it could not
-  read (Limits).
+  read (Limits). An access key the profile entry lists with `write`, not ended, writes plain entries
+  the same way, on the same code (`writeEntriesAs`): what an AI app writes with the key handed to
+  it. A closed folder refuses it (`Closed`), and a key not listed so (`NoRight`). Files already at
+  the hosts can be named again without being sent (`kept`), so a change keeps a listing's photos.
 - **End a handed key:** one profile entry that ends it and lists the next spare, so a spare is
   always listed for the next AI app. The standard's `endKey` moves the
   folder key and the knock key on if the ended key held them, and gives every live key its note
@@ -292,7 +295,7 @@ the verifier signs for their number at it: a verifier's signature, which the app
 person's Profiles folder. A new signature also brings a gift of credits at a host, which is how a
 new person pays for their first folder, so this runs before the person has any folder. A verifier is
 any that answers the Forest Foundation's verifier's API
-([services](https://github.com/foundationforest/services/blob/f2213623ce8a4d57f6909e577f4514691a949bf6/verifier/README.md#its-api),
+([services](https://github.com/foundationforest/services/blob/723c1a69a8dc1462fea4845e8c2207a704eee3b3/verifier/README.md#its-api),
 at the commit in `SERVICES`); its address is passed in, and the inside names none.
 
 - **What a verifier offers** is read from `GET /` at its address (`readVerifier`): its name; its
@@ -521,6 +524,14 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   start and the first message are made first and go in one request, then each member is knocked
   with one knock, left at every host its folder names, its own included, so every one of its
   devices finds it at any of them.
+- **Start from a kept key** (`startHostFor`, then `finishStart`), for a caller that keeps a start
+  before sending anything, as the connector does: the host chosen as Start chooses it, with nothing
+  sent; then, on the kept key, what the host holds is read first, the start and the first message
+  added where it holds neither, and both members knocked. It runs again on the same key as often as
+  it takes, the start and the first message added once. Its pieces at the host are what those items
+  cost by the host's rates, so a long first message is paid for in the same start; a piece goes in
+  only when the host refuses an item for lack of credits. A knock its pieces could not pay for comes
+  as `NeedsPieces`, so the caller adds pieces and runs it again.
 - **Write** (`writeMessage`), into a conversation the profile is in. Then every member's flag rises
   at every host its profile entry named at the last read, the writer's own too, so the person's
   other devices hear of it. Each item a key signs gets a later time than its last in this process:
@@ -759,10 +770,14 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
   words, for a form to say so as it is typed; how many answers there are, a role's rules and a
   photo's file are the whole listing's. `marketLabels` gives every `<market>/<role>` the directory
   names. The inside adds no words of its own.
+- **Checking** (`listingWrong`): each answer of a field the market asks, with the format's
+  `checkAnswer`, each answer of a list on its own, and every one that does not fit said at once; then,
+  where each fits, the whole listing and the files its photos name with its `checkEntry`. The app and
+  the connector both check with it.
 - **Writing** (`writeListing`): only in a started market profile. The listing's body and files are
   copied as the write is asked, each file's bytes into a buffer of their own, and the copy is what
-  is checked and written: a change the caller makes to them after is not. The body, and the files its photos name, are checked with the format's
-  `checkEntry` before anything is sent, and a file no photo names is refused; what is refused is
+  is checked and written: a change the caller makes to them after is not. The copy is checked
+  (`listingWrong`) before anything is sent, and a file no photo names is refused; what is refused is
   `ListingRefused`, in the format's words. The Profiles folder, People and a label the directory does
   not name are refused the same way. Then the entry is written with the app's key, its photos as
   files beside it (The folders, Write), paid from the folder's balance. Only where a host refuses for
@@ -773,21 +788,27 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
   (Credits). A photo no host takes once the entry is written is `FileNotTaken` (The folders, Write):
   the listing is written, that photo is not, or not known to be. Whatever fails after that, funding
   included, is that same error with what failed as its `cause`, so it never hides that the listing is
-  public. Its id is random (`newListingId`, 16 bytes as hex), made by the caller
-  and kept before the first try, so a write tried again after its answer was lost is the same
-  listing; on one host it pays once, its photos offered again at no charge (Limits).
+  public. Its id is random (`newListingId`, 16 bytes as hex), made by the caller and kept before the
+  first try, so a write tried again after its answer was lost is the same listing; on one host it
+  pays once, its photos offered again at no charge (Limits).
 - **Changing** a listing writes its id again; **removing** one writes a delete at its path
   (`removeListing`), free over a live entry at our host. Removing it again, or one never posted,
   sends nothing.
-- **Reading** (`readListings`): a profile's own listings from its folder, the newest first, each
-  checked with `checkEntry` again. One that does not fit is given with why, never left out; a locked
+- **Written by an AI app** (`writeListingAs`, `removeListingAs`): the same copy, check and write,
+  with the access key the person handed it (`writeEntriesAs`), paid from the folder's balance alone.
+  Where a host refuses it for lack of credits, `NotTaken` stands (`refusedForCredits`): the connector
+  funds nothing, and the person funds the folder in the app (`fundFolder`, Credits).
+- **Reading** (`readListings`; `readListingsAt`, by folder id, for the connector): a profile's own
+  listings from its folder, the newest first, each checked with `checkEntry` again. One that does
+  not fit is given with why, never left out; a locked
   one does not fit, since a listing is public. A removed one is not given. A photo is read by its
   hash (`listingFile`), its bytes checked against it.
 - **One profile at a time** (Writing rules): each write is a step of its own, run whole before the
   next.
 
-Not built yet: the real form and its wording, search and other people's listings. The connector
-has no tool that posts one.
+Search and other people's listings are the index's (`services/index/README.md`, Its API), at
+index.forest.foundation: the connector's tools ask it (Connecting an AI app). Not built yet in the
+app: the real form and its wording, and its own search screens.
 
 ## People
 
@@ -944,14 +965,19 @@ id in its path is random and not the row's, but a host still sees when a record 
 what is read and written beside it (`connector/README.md`, What a host can see). The bare connect
 page is in The test page; the real screen comes with the screens.
 
-With the key it was handed, the AI app lists the profiles shared with it, and reads and answers
-their messages: `list_my_profiles`, `check_messages`, `read_conversation` and `send_message`, one
-tool for each thing done, so an AI app's own switch for each tool limits it. It names a profile by
-its label and a conversation by a short name: the connector never gives out the folder ids, hosts
-or keys it holds, though text that people wrote can hold anything. Only conversations of two, and
-no message from a member with no check (`memberChecks`), except the profile's own, which always
-show. A message it sends is paid from that profile's own credits, never the connector's, which has
-none (`connector/README.md`, Its tools).
+With the key it was handed, the AI app finds what the person looks for, posts what they offer, and
+writes first to the profile behind a listing; then it reads and answers the messages. Twelve tools,
+one for each thing done, so an AI app's own switch for each tool limits it: `list_my_profiles`;
+`list_markets`, `search_listings` and `read_listing`, which ask the index (`INDEX_URL`, ours by
+default); `my_listings`, `post_listing`, `change_listing` and `remove_listing`, in a shared market
+profile's own folder, on the listings code above; `start_conversation`; and `check_messages`,
+`read_conversation` and `send_message`. It names a profile by its label and a conversation by a
+short name: the connector never gives out the folder ids, hosts or keys it holds, though text that
+people wrote can hold anything. What the index publishes, other people's listings with their folder
+ids and photo links, it gives as the index gives it. Only conversations of two, and no message from
+a member with no check (`memberChecks`), except the profile's own, which always show. What it writes
+is paid from that profile's own credits, never the connector's, which has none
+(`connector/README.md`, Its tools).
 
 ## What a device keeps
 
@@ -1475,8 +1501,8 @@ Node 24.
                                # STANDARD, into standard/, built; the host's client from services
                                # at SERVICES, into host/; the shapes' code and files at
                                # SHAPES, into format/
-./services.sh                  # the host and the verifier from services at SERVICES, into
-                               # services/, for the tests
+./services.sh                  # the host, the verifier and the index from services at
+                               # SERVICES, into services/, for the tests
 npm ci
 npx playwright install chromium
 npm run check                  # the types
@@ -1491,7 +1517,8 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # there, two people asking to connect, their connections written
                                # and removed there, reviews and reports written, refused, read and
                                # removed there, and the connector with a stand-in AI app, its
-                               # message tools, and its guard
+                               # message tools, its listing tools against the index on loopback,
+                               # and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
@@ -1509,5 +1536,5 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # end, through the connector behind a TLS front on loopback
                                # (needs openssl)
 npm run connector              # the connector, with DATA_DIR and PUBLIC_URL, and VERIFIER_URL
-                               # where not ours (connector/README.md)
+                               # and INDEX_URL where not ours (connector/README.md)
 ```

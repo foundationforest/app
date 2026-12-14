@@ -1,0 +1,473 @@
+// The connector's listing tools (connector/listings.ts, connector/starting.ts), against the host, the
+// verifier and the index, all on loopback: the index reads the host and counts a folder by a proof
+// under the verifier's face key (test/index.ts). Bea and Ana each hold a face check, and their market
+// profiles a verification proof, made once here, so the index lists what they post. Cal holds none,
+// so his listing is held and not listed. Ana connects an AI app to her buyer's and seller's profiles:
+// it finds Bea's listings, posts and keeps Ana's own, and writes first to Bea, paid from Ana's
+// profile's own credits.
+//
+// The host and the index are each named by a proxy in front of it (proxy.ts), so a test can lose an
+// answer, fail a request, or change what comes back.
+//
+// Every answer a tool gives is kept, and the last test checks that none holds a key, or a folder id
+// or a host of Ana's own. What the index publishes, Bea's and Cal's folder ids among it, is the
+// index's to show.
+
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { type Server, createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { after, afterEach, before, test } from 'node:test'
+import { fetchFile, fileOf, folderIdOf } from '@foundationforest/hosts'
+import { mainKey, newSeed, verifierNumber } from '@foundationforest/keys'
+import { signPerson } from '@foundationforest/verifiers'
+
+import { shapes } from '../inside/markets.ts'
+import { type Offer, type Speaker, balanceOf, keepSignatures, listingFields, listingWrong, makeVerificationProofs, newListingId, readConversations, readListings, readVerifier, startFolder, writeEntries, writeStarted, writerAt } from '../inside/index.ts'
+import { aiApp, mcpClient, signIn, startConnector, stopAll } from './connecting.ts'
+import { type Hosts, startHosts } from './host.ts'
+import { type TestIndex, startIndex } from './index.ts'
+import { type Proxy, startProxy } from './proxy.ts'
+import { VERIFIER_NAME, startVerifier, type Verifier, verifierSecret } from './verifier.ts'
+import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
+
+const SETUP = new URL('../standard/verifiers/proof/verification/setup/', import.meta.url)
+const FILES: Record<string, Uint8Array> = { '/verification.wasm': readFileSync(new URL('verification.wasm', SETUP)), '/verification.zkey': readFileSync(new URL('verification.zkey', SETUP)) }
+
+/** A piece at the test host, in millionths. */
+const PIECE = 50_000
+const SELLER = 'goods-selling/seller'
+const BUYER = 'goods-selling/buyer'
+/** London, as a place's answer. */
+const LONDON = { lat: '51.5072', lon: '-0.1276', radiusKm: 20 }
+
+let hosts: Hosts
+let host: string
+let verifier: Verifier
+let offer: Offer
+let files: Server
+let index: TestIndex
+/** In front of the host, and of the index as the connector asks it. */
+let hostProxy: Proxy
+let indexProxy: Proxy
+/** Makes a person's face signature and their market profile's proof from it. */
+let verified: (seed: Uint8Array, label: string) => Promise<void>
+
+/** Every answer a tool gave, as its text. */
+const answers: string[] = []
+/** Every folder id, key id and key of Ana's that must never show in an answer. */
+const secrets: string[] = []
+
+/** A person, their Profiles folder and their market profiles `labels` started at the host, each with 10 credits there, and with `proof`, the first verified. */
+async function someone(labels: string[], proof: boolean) {
+  const seed = newSeed()
+  const profiles = await newMain('', seed)
+  await hosts.gift(folderIdOf(profiles.publicKey), 10, [host])
+  await startFolder(profiles, '', { hosts: [host] }, reachOf().reach)
+  const folders: Array<{ label: string; folder: string; me: Speaker }> = []
+  for (const label of labels) {
+    const main = await newMain(label, seed)
+    await hosts.gift(folderIdOf(main.publicKey), 10, [host])
+    await startFolder(main, label, { hosts: [host] }, reachOf().reach)
+    folders.push({ label, folder: folderIdOf(main.publicKey), me: { ...(await writerAt(main, host)), hosts: [host] } })
+  }
+  if (proof) await verified(seed, labels[0]!)
+  return { seed, profiles: folderIdOf(profiles.publicKey), folders }
+}
+
+/** Listings written into the market profile `label` of `seed`, as its app writes them: their ids, in order. */
+async function posted(seed: Uint8Array, label: string, bodies: Array<{ [name: string]: unknown }>): Promise<string[]> {
+  const ids = bodies.map(() => newListingId())
+  for (const body of bodies) assert.equal(listingWrong(label, body, []), null, 'each fits')
+  await writeEntries(await mainKey(seed, label), bodies.map((body, i) => ({ path: `listing/${ids[i]}`, body: body as never })), [host], reachOf().reach)
+  return ids
+}
+
+let bea: Awaited<ReturnType<typeof someone>>
+let cal: Awaited<ReturnType<typeof someone>>
+/** Bea's listings: a coat, a lamp, and one more coat. */
+let beas: string[]
+let cals: string[]
+
+before(async () => {
+  const secret = await verifierSecret()
+  hostProxy = await startProxy()
+  hosts = await startHosts(1, [secret.sponsor], [hostProxy.origin])
+  hostProxy.to(hosts.urls[0]!)
+  host = hostProxy.origin
+  verifier = await startVerifier(secret, host)
+  offer = await readVerifier(verifier.address, { name: VERIFIER_NAME })
+  index = await startIndex([host], [{ key: secret.faceKey.key, name: VERIFIER_NAME }])
+  indexProxy = await startProxy()
+  indexProxy.to(index.url)
+  files = createServer((req, res) => {
+    const body = FILES[req.url ?? '']
+    if (body) res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(body)
+    else res.writeHead(404).end()
+  })
+  await new Promise<void>((done) => files.listen(0, '127.0.0.1', done))
+  const setupAt = `http://127.0.0.1:${(files.address() as AddressInfo).port}`
+  verified = async (seed, label) => {
+    const signature = signPerson(secret.faceKey, { name: VERIFIER_NAME, number: await verifierNumber(seed, VERIFIER_NAME), facts: 0n })
+    await keepSignatures(seed, offer, [signature], [host], reachOf().reach)
+    const mark = { isSet: () => false, set: () => {} }
+    const made = await makeVerificationProofs(seed, memoryKeeper(), label, [host], { setup: { wasm: `${setupAt}/verification.wasm`, zkey: `${setupAt}/verification.zkey` }, mark, profiles: [host] }, reachOf().reach)
+    assert.deepEqual(made.made, [offer.face.key])
+  }
+
+  bea = await someone([SELLER], true)
+  beas = await posted(bea.seed, SELLER, [
+    { title: 'Wool coat', category: 'clothing', kind: 'clothes', condition: 'good', size: 'm', wearer: ['women'], price: { amount: '40', currency: 'GBP' }, delivery: ['in-person'], area: LONDON },
+    { title: 'Desk lamp', category: 'home', condition: 'like-new', price: { amount: '15', currency: 'GBP' }, delivery: ['shipped'], shipTo: ['GB'] },
+  ])
+  beas.push(...(await posted(bea.seed, SELLER, [{ title: 'Rain coat', category: 'clothing', kind: 'clothes', condition: 'new', size: 'l', wearer: ['men'], delivery: ['in-person'], area: LONDON }])))
+  cal = await someone([SELLER], false)
+  cals = await posted(cal.seed, SELLER, [{ title: 'Bicycle', category: 'sports', condition: 'fair', delivery: ['in-person'], area: LONDON }])
+  await index.pass()
+})
+after(async () => {
+  // Checking a proof builds snarkjs's curve, and its threads: ended here, so the process can end.
+  await (globalThis as { curve_bn128?: { terminate(): Promise<void> } | null }).curve_bn128?.terminate()
+  await index.stop()
+  await verifier.stop()
+  await hosts.stop()
+  files.closeAllConnections()
+  await new Promise((done) => files.close(done))
+  await hostProxy.stop()
+  await indexProxy.stop()
+})
+afterEach(checkEverySent)
+afterEach(stopAll)
+afterEach(() => void (hostProxy.tamper.now = indexProxy.tamper.now = null))
+
+/** What the index answers at `path`, as anyone reads it. */
+async function atIndex(path: string): Promise<{ status: number; body: any }> {
+  const res = await fetch(new URL(path, index.url))
+  return { status: res.status, body: await res.json() }
+}
+
+/** Ana: her buyer's profile, verified, and her seller's, both shared with an AI app; what it calls with. */
+let ana: Awaited<ReturnType<typeof connected>>
+async function connected() {
+  const p = await someone([BUYER, SELLER], true)
+  const folders = p.folders.map((f) => ({ label: f.label, hosts: [host] }))
+  await writeStarted(p.seed, folders, [host], reachOf().reach)
+  const c = await startConnector(undefined, { verifierUrl: verifier.address, verifierName: VERIFIER_NAME, indexUrl: indexProxy.origin })
+  const { token, connection } = await signIn(c, await aiApp('Stand-in'), p.seed, folders, [host])
+  secrets.push(p.profiles, ...p.folders.flatMap((f) => [f.folder, f.me.id]), ...connection.profiles.map((s) => s.key))
+
+  /** One tool call, as the AI app makes it: its answer kept for the last test. */
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const client = await mcpClient(c, token)
+    try {
+      const got = await client.callTool({ name, arguments: args })
+      const text = (got.content as Array<{ type: string; text: string }>).map((b) => b.text).join('\n')
+      answers.push(text)
+      return { got, text }
+    } finally {
+      await client.close()
+    }
+  }
+  return {
+    ...p,
+    origin: c.origin,
+    buyer: p.folders[0]!,
+    seller: p.folders[1]!,
+    balance: async (label = BUYER) => balanceOf(await mainKey(p.seed, label), host),
+    /** A tool's answer, which must not be an error. */
+    ok: async (name: string, args: Record<string, unknown> = {}): Promise<any> => {
+      const { got, text } = await call(name, args)
+      assert.equal(got.isError, undefined, text)
+      return got.structuredContent
+    },
+    /** A tool's error, in its words. */
+    refused: async (name: string, args: Record<string, unknown>): Promise<string> => {
+      const { got, text } = await call(name, args)
+      assert.equal(got.isError, true, text)
+      return text
+    },
+  }
+}
+// The connector is stopped after each test (stopAll): each test connects a new Ana's app.
+const connect = async () => (ana = await connected())
+
+test('list_markets gives the index’s markets as it gives them; with a market, what each role is asked, as the format asks it', async () => {
+  await connect()
+  const all = await ana.ok('list_markets')
+  assert.deepEqual(all, (await atIndex('/v1/markets')).body, 'the index’s answer, as it is')
+  const goods = all.markets.find((m: { name: string }) => m.name === 'goods-selling')
+  assert.equal(goods.offers, 3, 'Bea’s three listed; Cal’s is held, not listed')
+
+  const one = await ana.ok('list_markets', { market: 'goods-selling' })
+  assert.deepEqual(one.market, goods)
+  assert.deepEqual(one.fields, JSON.parse(JSON.stringify({ seller: listingFields(SELLER), buyer: listingFields(BUYER) })), 'the format’s ask, from the shapes this connection is built with')
+  assert.equal(await ana.refused('list_markets', { market: 'goods-trading' }), 'The index holds no market named "goods-trading": list_markets without market names them.')
+})
+
+test('a search passes its filters through untouched and gives the index’s page back, its cursor with it', async () => {
+  await connect()
+  const where = JSON.stringify(LONDON)
+  // A cursor past every listing: the walk starts from the newest, as with none.
+  const after = String(Number.MAX_SAFE_INTEGER)
+  const page = await ana.ok('search_listings', { market: 'goods-selling', side: 'offers', q: 'coat', where, fields: { size: '["m","l"]', wearer: '"women"' }, after })
+  const query = new URLSearchParams({ market: 'goods-selling', side: 'offers', q: 'coat', where, 'f.size': '["m","l"]', 'f.wearer': '"women"', after })
+  assert.deepEqual(page, (await atIndex(`/v1/listings?${query}`)).body, 'the index’s page, as it is')
+  assert.deepEqual(
+    page.listings.map((l: { id: string; folder: string }) => [l.folder, l.id]),
+    [[bea.folders[0]!.folder, beas[0]]],
+    'the wool coat for women in size m; the rain coat is for men',
+  )
+  assert.equal(page.cursor, null)
+
+  const beasOwn = await ana.ok('search_listings', { folder: bea.folders[0]!.folder, order: 'newest' })
+  assert.deepEqual(beasOwn, (await atIndex(`/v1/listings?folder=${bea.folders[0]!.folder}&order=newest`)).body, 'folder and order passed through too')
+  assert.equal(beasOwn.listings.length, 3)
+
+  // A profile id shows once a page: Bea's newest listing of the two coats.
+  const coats = await ana.ok('search_listings', { q: 'coat' })
+  assert.deepEqual(coats, (await atIndex('/v1/listings?q=coat')).body)
+  assert.deepEqual(coats.listings.map((l: { id: string }) => l.id), [beas[2]])
+})
+
+test('a filter the index refuses comes back in the index’s words', async () => {
+  await connect()
+  for (const [filters, query] of [
+    [{ market: 'goods-selling', fields: { colour: '"red"' } }, 'market=goods-selling&f.colour=%22red%22'],
+    [{ fields: { size: '"m"' } }, 'f.size=%22m%22'],
+    [{ where: '{"lat":51}' }, 'where=%7B%22lat%22%3A51%7D'],
+    [{ after: 'the start' }, 'after=the+start'],
+  ] as const) {
+    const index = await atIndex(`/v1/listings?${query}`)
+    assert.equal(index.status, 400)
+    assert.equal(await ana.refused('search_listings', filters), `The index refused this search: ${index.body.why}`)
+  }
+})
+
+test('read_listing gives one listing whole, listed or not, with why not; one the index does not hold is said so', async () => {
+  await connect()
+  const coat = await ana.ok('read_listing', { folder: bea.folders[0]!.folder, id: beas[0] })
+  assert.deepEqual(coat, (await atIndex(`/v1/listings/${bea.folders[0]!.folder}/${beas[0]}`)).body)
+  assert.equal(coat.listed, true)
+  const bicycle = await ana.ok('read_listing', { folder: cal.folders[0]!.folder, id: cals[0] })
+  assert.equal(bicycle.listed, false)
+  assert.equal(typeof bicycle.why, 'string', 'why it is not listed, in the index’s words')
+  assert.equal(await ana.refused('read_listing', { folder: bea.folders[0]!.folder, id: newListingId() }), 'The index holds no listing with this folder and id.')
+
+  // Ids not in their form never reach the index: `..` for both would ask for its front page.
+  const hits = indexProxy.tamper.hits
+  indexProxy.tamper.now = { match: () => true, how: 'fail' }
+  assert.equal(await ana.refused('read_listing', { folder: '..', id: '..' }), 'This is not a folder id: give the folder as search_listings or read_listing gave it.')
+  assert.equal(await ana.refused('read_listing', { folder: bea.folders[0]!.folder, id: '..' }), 'This is not a listing id: give the id as search_listings or read_listing gave it.')
+  assert.equal(await ana.refused('start_conversation', { profile: BUYER, folder: '..', id: '..', text: 'Hello' }), 'This is not a folder id: give the folder as search_listings or read_listing gave it.')
+  assert.equal(indexProxy.tamper.hits, hits, 'nothing asked of the index')
+})
+
+test('a listing posted by the AI is read back from the folder and found by the index; changed, the rest stays; removed, it goes', async () => {
+  await connect()
+  const before = await ana.balance()
+  const answersGiven = { title: 'Winter coat wanted', category: 'clothing', kind: 'clothes', condition: ['new', 'like-new'], size: ['m'], wearer: ['women'], delivery: ['in-person'], area: LONDON }
+  const { posted: done, profile, id } = await ana.ok('post_listing', { profile: BUYER, answers: answersGiven })
+  assert.deepEqual([done, profile], [true, BUYER])
+  assert.ok((await ana.balance()) < before, 'paid from the profile’s own balance')
+
+  const mine = await ana.ok('my_listings', { profile: BUYER })
+  assert.deepEqual(mine.listings, [{ id, time: mine.listings[0].time, answers: answersGiven, photos: 0, fits: true }])
+  assert.equal(mine.more, 0)
+  const { listings } = await readListings(ana.seed, BUYER, [host], reachOf().reach)
+  assert.deepEqual(listings.map((l) => [l.id, l.body, l.why]), [[id, answersGiven, null]], 'the app reads it from the folder as it reads its own')
+
+  await index.pass()
+  const found = await atIndex(`/v1/listings?folder=${ana.buyer.folder}`)
+  assert.deepEqual(found.body.listings.map((l: { id: string; listed: boolean; body: unknown }) => [l.id, l.listed, l.body]), [[id, true, answersGiven]], 'the index found it, and lists it')
+
+  await ana.ok('change_listing', { profile: BUYER, id, answers: { title: 'Warm winter coat wanted', size: null } })
+  const { size: _, ...kept } = answersGiven
+  assert.deepEqual((await ana.ok('my_listings', { profile: BUYER })).listings.map((l: { id: string; answers: unknown }) => [l.id, l.answers]), [[id, { ...kept, title: 'Warm winter coat wanted' }]])
+  assert.equal(await ana.refused('change_listing', { profile: BUYER, id: 'nothing-here', answers: { title: 'x' } }), 'This profile has no listing "nothing-here": my_listings names them.')
+
+  await ana.ok('remove_listing', { profile: BUYER, id })
+  assert.deepEqual((await ana.ok('my_listings', { profile: BUYER })).listings, [])
+  await index.pass()
+  assert.deepEqual((await atIndex(`/v1/listings?folder=${ana.buyer.folder}`)).body.listings, [], 'the index no longer lists it')
+})
+
+test('a change keeps the photos the app added: named again, and the listing still fits', async () => {
+  await connect()
+  const picture = { bytes: new Uint8Array(randomBytes(2_000)), type: 'image/jpeg' }
+  const name = fileOf(picture.bytes, picture.type)
+  const id = newListingId()
+  const body = { title: 'Leather boots', photos: [name.sha256], category: 'clothing', kind: 'shoes' }
+  await writeEntries(await mainKey(ana.seed, SELLER), [{ path: `listing/${id}`, body, files: [picture] }], [host], reachOf().reach)
+
+  await ana.ok('change_listing', { profile: SELLER, id, answers: { title: 'Brown leather boots' } })
+  const [read] = (await readListings(ana.seed, SELLER, [host], reachOf().reach)).listings
+  assert.deepEqual([read!.id, read!.body, read!.files, read!.why], [id, { ...body, title: 'Brown leather boots' }, [name], null])
+  const fetched = await fetchFile([host], name.sha256)
+  assert.deepEqual([fetched?.bytes, fetched?.type], [picture.bytes, picture.type], 'the photo itself, fetched from the host, not only named')
+  assert.deepEqual((await ana.ok('my_listings', { profile: SELLER })).listings.map((l: { photos: number; fits: boolean }) => [l.photos, l.fits]), [[1, true]])
+  await ana.ok('remove_listing', { profile: SELLER, id })
+})
+
+test('an answer that does not fit is refused in the format’s words, every answer that does not at once, with nothing sent', async () => {
+  await connect()
+  const balance = await ana.balance()
+  const field = (name: string) => listingFields(BUYER).find((f) => f.name === name)!
+  const two = { title: 'A coat for the long walk to school in the deep snow of winter', price: { amount: 'forty', currency: 'GBP' }, category: 'clothing' }
+  const words = [shapes.checkAnswer(field('title'), two.title), shapes.checkAnswer(field('price'), two.price)]
+  assert.ok(words.every((w) => typeof w === 'string'))
+  assert.equal(await ana.refused('post_listing', { profile: BUYER, answers: two }), `This listing does not fit: ${words.join('; ')}. Nothing was posted.`)
+
+  const asked = { title: 'A coat', colour: 'red' }
+  assert.equal(await ana.refused('post_listing', { profile: BUYER, answers: asked }), `This listing does not fit: ${shapes.checkEntry(BUYER, 'listing', asked, [])}. Nothing was posted.`)
+  const several = { title: 'A coat', size: ['m', 'huge'] }
+  assert.equal(await ana.refused('post_listing', { profile: BUYER, answers: several }), `This listing does not fit: ${shapes.checkAnswer(field('size'), 'huge')}. Nothing was posted.`, 'each answer of a list on its own')
+
+  const photo = 'ab'.repeat(32)
+  assert.equal(await ana.refused('post_listing', { profile: SELLER, answers: { title: 'A coat', photos: [photo] } }), 'A listing’s photos are added and removed in the Forest app: leave out photos. Nothing was sent.')
+
+  assert.deepEqual((await ana.ok('my_listings', { profile: BUYER })).listings, [])
+  assert.deepEqual((await ana.ok('my_listings', { profile: SELLER })).listings, [])
+  assert.equal(await ana.balance(), balance, 'nothing sent, nothing paid')
+})
+
+test('a profile with no balance gets the plain refusal, and nothing is posted; with credits added, the same listing posts', async () => {
+  await connect()
+  hosts.empty(ana.buyer.folder)
+  const listing = { title: 'Wellington boots wanted', category: 'clothing', kind: 'shoes' }
+  assert.equal(await ana.refused('post_listing', { profile: BUYER, answers: listing }), 'This profile is out of credits: the person adds some in the Forest app, then try again. Nothing was posted.')
+  assert.deepEqual((await ana.ok('my_listings', { profile: BUYER })).listings, [])
+
+  await hosts.gift(ana.buyer.folder, 1, [host])
+  const { id } = await ana.ok('post_listing', { profile: BUYER, answers: listing })
+  assert.deepEqual((await ana.ok('my_listings', { profile: BUYER })).listings.map((l: { id: string }) => l.id), [id])
+  await ana.ok('remove_listing', { profile: BUYER, id })
+})
+
+test('start_conversation reaches the lister, who reads the text and the listing it names; three pieces, from the profile’s own balance', async () => {
+  await connect()
+  const before = await ana.balance()
+  const coat = { folder: bea.folders[0]!.folder, id: beas[0]! }
+  const { started, conversation } = await ana.ok('start_conversation', { profile: BUYER, ...coat, text: 'Is the wool coat still for sale?' })
+  assert.equal(started, true)
+  assert.equal(await ana.balance(), before - 3 * PIECE, 'three pieces bought, one for each knock and one for the conversation')
+
+  const { conversations } = await readConversations(bea.folders[0]!.me, {}, reachOf().reach)
+  const at = conversations.find((c) => c.members.includes(ana.buyer.folder))!
+  assert.ok(at, 'Bea’s app finds it')
+  assert.deepEqual(at.messages.map((m) => [m.folder, m.shown.text, m.shown.listing]), [[ana.buyer.folder, 'Is the wool coat still for sale?', coat]])
+
+  const read = await ana.ok('read_conversation', { profile: BUYER, conversation })
+  assert.deepEqual(read.messages.map((m: { from: string; text: string; also: string }) => [m.from, m.text, m.also]), [['this profile', 'Is the wool coat still for sale?', 'a listing: open the Forest app to see it']])
+})
+
+test('start_conversation refuses a listing the index does not list, one it does not hold, and one in a profile the person shared; nothing is sent', async () => {
+  await connect()
+  const before = await ana.balance()
+  const bicycle = (await atIndex(`/v1/listings/${cal.folders[0]!.folder}/${cals[0]}`)).body
+  assert.equal(bicycle.listed, false)
+  assert.equal(
+    await ana.refused('start_conversation', { profile: BUYER, folder: cal.folders[0]!.folder, id: cals[0], text: 'Hello' }),
+    `The index does not list this listing (${bicycle.why}): a conversation starts from a listed one. Nothing was sent.`,
+  )
+  assert.equal(await ana.refused('start_conversation', { profile: BUYER, folder: bea.folders[0]!.folder, id: newListingId(), text: 'Hello' }), 'The index holds no listing with this folder and id. Nothing was sent.')
+  assert.equal(
+    await ana.refused('start_conversation', { profile: BUYER, folder: ana.seller.folder, id: newListingId(), text: 'Hello' }),
+    'This listing is in a profile the person shared with this connection: a conversation is with someone else. Nothing was sent.',
+  )
+  assert.equal(await ana.balance(), before, 'nothing bought')
+})
+
+test('a listing write the host may have stored is never said not posted: after an empty 200 or a 502, my_listings shows whether', async () => {
+  await connect()
+  const ids: string[] = []
+  for (const [answer, title] of [
+    [{ status: 200, body: '' }, 'Snow boots wanted'],
+    [{ status: 502, body: 'bad gateway' }, 'Rain boots wanted'],
+  ] as const) {
+    hostProxy.tamper.now = { match: (method, url) => method === 'POST' && url === '/v1/entries', how: () => answer, once: true }
+    const said = await ana.refused('post_listing', { profile: BUYER, answers: { title, category: 'clothing', kind: 'shoes' } })
+    assert.match(said, /^The listing may have been posted: a host did not answer as it should\. my_listings shows whether listing [0-9a-f]{32} was, before trying again\.$/)
+    ids.push(said.match(/listing ([0-9a-f]{32})/)![1]!)
+  }
+  const mine = await ana.ok('my_listings', { profile: BUYER })
+  assert.deepEqual(mine.listings.map((l: { id: string }) => l.id).sort(), [...ids].sort(), 'the host took both: the answers were what went wrong')
+  for (const id of ids) await ana.ok('remove_listing', { profile: BUYER, id })
+})
+
+test('change_listing refuses a listing it cannot read: a locked one stays as it was', async () => {
+  await connect()
+  const id = newListingId()
+  const body = { title: 'Boots, kept private', category: 'clothing', kind: 'shoes' }
+  await writeEntries(await mainKey(ana.seed, SELLER), [{ path: `listing/${id}`, body, locked: true }], [host], reachOf().reach)
+  assert.deepEqual((await ana.ok('my_listings', { profile: SELLER })).listings.map((l: { id: string; answers: unknown; fits: boolean }) => [l.id, l.answers, l.fits]), [[id, null, false]])
+  assert.equal(await ana.refused('change_listing', { profile: SELLER, id, answers: { title: 'Boots' } }), `Listing ${id} cannot be read here, so it is changed only in the Forest app. Nothing was changed.`)
+  const [read] = (await readListings(ana.seed, SELLER, [host], reachOf().reach)).listings
+  assert.deepEqual([read!.id, read!.why], [id, 'it is locked, and a listing is public'], 'still the locked entry')
+})
+
+test('an index answer that names another listing, or another folder, is refused, and nothing is spent', async () => {
+  await connect()
+  const before = await ana.balance()
+  const folder = bea.folders[0]!.folder
+  const wrong = 'The index did not answer as it should: try again later.'
+  indexProxy.tamper.now = { match: (method, url) => method === 'GET' && url === `/v1/listings/${folder}/${beas[0]}`, how: ({ status, body }) => ({ status, body: body.replaceAll(beas[0]!, beas[1]!) }) }
+  assert.equal(await ana.refused('read_listing', { folder, id: beas[0] }), wrong)
+  assert.equal(await ana.refused('start_conversation', { profile: BUYER, folder, id: beas[0], text: 'Hello' }), wrong)
+  indexProxy.tamper.now = { match: (method, url) => method === 'GET' && url === `/v1/folders/${folder}`, how: ({ status, body }) => ({ status, body: body.replaceAll(folder, cal.folders[0]!.folder) }) }
+  assert.equal(await ana.refused('start_conversation', { profile: BUYER, folder, id: beas[0], text: 'Hello' }), wrong)
+  assert.equal(await ana.balance(), before, 'nothing bought')
+})
+
+/** The conversations Bea's app finds with Ana's buyer's profile: each with its messages' texts. */
+async function withAna(): Promise<string[][]> {
+  const { conversations } = await readConversations(bea.folders[0]!.me, {}, reachOf().reach)
+  return conversations.filter((c) => c.members.includes(ana.buyer.folder)).map((c) => c.messages.map((m) => m.shown.text ?? ''))
+}
+
+test('a knock that fails once the conversation is there is not answered as started; the next call finishes the same conversation', async () => {
+  await connect()
+  const lamp = { folder: bea.folders[0]!.folder, id: beas[1]! }
+  const hits = hostProxy.tamper.hits
+  hostProxy.tamper.now = { match: (method, url) => method === 'POST' && url === '/v1/knocks', how: 'fail', once: true }
+  const first = await ana.refused('start_conversation', { profile: BUYER, ...lamp, text: 'Is the lamp still here?' })
+  assert.equal(hostProxy.tamper.hits, hits + 1, 'one knock failed')
+  assert.match(first, /^The conversation and its first message are at its host, but not every knock was left: .+\. The conversation is not started yet, or only part way\. This start is kept/)
+  const { started, conversation } = await ana.ok('start_conversation', { profile: BUYER, ...lamp, text: 'Is the lamp still here? I wrote before.' })
+  assert.equal(started, true)
+  assert.deepEqual(await withAna(), [['Is the lamp still here?']], 'one conversation, its first message sent once')
+  assert.deepEqual((await ana.ok('read_conversation', { profile: BUYER, conversation })).messages.map((m: { text: string }) => m.text), ['Is the lamp still here?'])
+})
+
+test('a lost answer to the first piece: one conversation in the end, and that piece not spent again', async () => {
+  await connect()
+  const before = await ana.balance()
+  const coat = { folder: bea.folders[0]!.folder, id: beas[2]! }
+  const hits = hostProxy.tamper.hits
+  hostProxy.tamper.now = { match: (method, url) => method === 'POST' && url === '/credits/spend', how: 'lose', once: true }
+  const first = await ana.refused('start_conversation', { profile: BUYER, ...coat, text: 'Is the rain coat waterproof?' })
+  assert.equal(hostProxy.tamper.hits, hits + 1, 'the host took the piece; its answer never came')
+  assert.match(first, /This start is kept/)
+  assert.doesNotMatch(first, /nothing was lost|Nothing was sent/i)
+  assert.deepEqual((await ana.ok('start_conversation', { profile: BUYER, ...coat, text: 'Is the rain coat waterproof?' })).started, true)
+  assert.deepEqual(await withAna(), [['Is the rain coat waterproof?']])
+  assert.equal(await ana.balance(), before - 3 * PIECE, 'three pieces bought, once: the one whose answer was lost paid for the conversation, and no other went in')
+})
+
+test('a first message of 16,000 characters is paid for in the same start: one conversation', async () => {
+  await connect()
+  const long = `${'A long question about the coat. '.repeat(500)}`
+  assert.equal(long.length, 16_000)
+  const { started } = await ana.ok('start_conversation', { profile: BUYER, folder: bea.folders[0]!.folder, id: beas[0], text: long })
+  assert.equal(started, true)
+  assert.deepEqual(await withAna(), [[long]])
+})
+
+test('no tool answer holds a key, or a folder id or host of the person’s own', () => {
+  assert.ok(answers.length > 25, `answers kept: ${answers.length}`)
+  assert.ok(secrets.length > 6)
+  for (const text of answers) {
+    for (const secret of secrets) assert.ok(!text.includes(secret), `${secret} in ${text}`)
+    assert.ok(!text.includes(host) && !text.includes(new URL(host).host), `the host in ${text}`)
+  }
+})

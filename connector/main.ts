@@ -15,6 +15,7 @@ const connector = await createConnector({
   publicUrl: env.PUBLIC_URL,
   ...(env.APP_URL && { appUrl: env.APP_URL }),
   ...(env.VERIFIER_URL && { verifierUrl: env.VERIFIER_URL }),
+  ...(env.INDEX_URL && { indexUrl: env.INDEX_URL }),
   ...(env.MAX_WAITING !== undefined && { maxWaiting: Number(env.MAX_WAITING) }),
   ...(env.MAX_ROWS !== undefined && { maxRows: Number(env.MAX_ROWS) }),
 })

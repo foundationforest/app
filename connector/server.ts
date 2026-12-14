@@ -14,10 +14,11 @@ import { connectorKey } from './key.ts'
 import { type Ctx, authorize, challenge, connect, denied, end, opened, request, resourceMetadata, serverMetadata, token } from './signin.ts'
 import { MAX_ROWS, MAX_WAITING, Table } from './table.ts'
 import { keysOf } from './tokens.ts'
+import { INDEX_URL } from './index-api.ts'
 import { type Call, TOOL_CALL_MS, forCall, mcpHandler } from './tools.ts'
 import { inTurnOf } from './turns.ts'
 
-/** What a host's answer may be: a folder's profile entry is the most read. Its time is a whole tool call's (tools.ts). */
+/** What a host's answer, or the index's, may be: a folder's profile entry is the most read. Its time is a whole tool call's (tools.ts). */
 export const HOST_READS = { maxBytes: 4_194_304, timeoutMs: TOOL_CALL_MS } as const
 /** The table's file in DATA_DIR. */
 export const TABLE_FILE = 'connector.sqlite'
@@ -41,6 +42,8 @@ export type Settings = {
   maxRows?: number
   /** For tests alone, never from the environment: the name the verifier answers with, where it is not its address's host. */
   verifierName?: string
+  /** The index whose listings the AI finds: an origin. INDEX_URL unless given. */
+  indexUrl?: string
   /** The clock, Date.now unless given. */
   now?: () => number
   /** For tests alone, never from the environment: lets loopback through the guard, and http on loopback in the two addresses. */
@@ -77,6 +80,7 @@ export async function createConnector(settings: Settings): Promise<Connector> {
   const origin = publicUrl.origin
   const appOrigin = settings.appUrl === undefined ? undefined : addressOf('APP_URL', settings.appUrl, loopback).origin
   const verifier = { address: addressOf('VERIFIER_URL', settings.verifierUrl ?? VERIFIER_URL, loopback).origin, ...(settings.verifierName !== undefined && { name: settings.verifierName }) }
+  const index = addressOf('INDEX_URL', settings.indexUrl ?? INDEX_URL, loopback).origin
   const caps = { waiting: capOf('MAX_WAITING', settings.maxWaiting ?? MAX_WAITING), rows: capOf('MAX_ROWS', settings.maxRows ?? MAX_ROWS) }
   mkdirSync(settings.dataDir, { recursive: true, mode: 0o700 })
   chmodSync(settings.dataDir, 0o700)
@@ -128,7 +132,7 @@ export async function createConnector(settings: Settings): Promise<Connector> {
       if (got instanceof Response) return got
       // One request of a connection at a time, whole (turns.ts); its time limit starts with its turn.
       return inTurnOf(got.row, async () => {
-        const call: Call = { shared: got.shared, row: new RowKept(table, got.row, got.secret, got.shared), get: forCall(ctx.get.hosts, req.signal), verifier, found: { noKeyCounts: false } }
+        const call: Call = { shared: got.shared, row: new RowKept(table, got.row, got.secret, got.shared), get: forCall(ctx.get.hosts, req.signal), verifier, index, found: { noKeyCounts: false } }
         const answer = await mcp.fetch(req, { authInfo: { token: '', clientId: '', scopes: [], extra: { call } } })
         // No key it shares counts any more, every host having answered: the row goes, and the AI app is asked to connect again.
         if (call.found.noKeyCounts) {
