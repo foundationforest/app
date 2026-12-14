@@ -118,7 +118,9 @@ writes, closes and starts it again with the standards' own functions, unchanged:
   files, or a delete, is not sent again; its files are offered again, and a host that holds one
   answers so, at no charge. So on one host a write tried again after its answer was lost pays once
   (Limits). A write holds one change a path. No host taking the entries is an error, `NotTaken`; no
-  host taking a file once they are written, `FileNotTaken`: the entry is written, that file is not. A
+  host taking a file once they are written, `FileNotTaken`: the entry is written, and that file is
+  not where every host sent it said no (`known`); where one did not answer, or answered with no word of
+  its own, whether it holds the file is not known, and the error says to try again. A
   write goes on when a host the folder names does not answer, and gives back the hosts it could not
   read (Limits).
 - **End a handed key:** one profile entry that ends it and lists the next spare, so a spare is
@@ -406,7 +408,9 @@ The verification proof). Until the app makes them, no profile is verified to any
   verifier key the person holds a signature of in the Profiles folder (`keptSignatures`), from any
   one of that key's, at `proof/verification/<key>`, its body `{ name, profileId, version: "2",
   proof }`, made by the standard's `verificationProof` for that label's folder. A call keeps all it
-  makes in one write, with the app's key. The Profiles folder shows none.
+  makes in one write, with the app's key, paid as every such write is (`writePaid`): tried first,
+  and funded from the stock only where a host refuses it for lack of credits (Credits). The Profiles
+  folder shows none.
 - **Nothing heavy starts until a proof must be made.** A call reads the profile's folder first, and
   is refused there when it is not started (`NotStarted`), closed (`Closed`) or its profile entry
   states another label. Then it reads the person's signatures: they are what say which keys need a proof.
@@ -716,10 +720,10 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   up, and started again with the same start. At our host that is 2 pieces, 0.1 credits, for a first
   profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
   is given back as it is; one not yet started starts from what the first try funded. A closed folder
-  is `AlreadyStarted`: it is started again, not started. A listing's write and a connection's are
-  funded by the same code (`writePaid`, `fundRefused`, `inside/funding.ts`; Listings, People). A
-  delete goes through it only where some host holds an entry at its path: removing what is not there
-  sends nothing and pays nothing.
+  is `AlreadyStarted`: it is started again, not started. A listing's write, a connection's and a
+  profile's verification proofs are funded by the same code (`writePaid`, `fundRefused`,
+  `inside/funding.ts`; Listings, People, Proofs). A delete goes through it only where some host
+  holds an entry at its path: removing what is not there sends nothing and pays nothing.
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
@@ -755,8 +759,8 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
   photo's file are the whole listing's. `marketLabels` gives every `<market>/<role>` the directory
   names. The inside adds no words of its own.
 - **Writing** (`writeListing`): only in a started market profile. The listing's body and files are
-  copied as the write is asked, and the copy is what is checked and written: a change the caller
-  makes to them after is not. The body, and the files its photos name, are checked with the format's
+  copied as the write is asked, each file's bytes into a buffer of their own, and the copy is what
+  is checked and written: a change the caller makes to them after is not. The body, and the files its photos name, are checked with the format's
   `checkEntry` before anything is sent, and a file no photo names is refused; what is refused is
   `ListingRefused`, in the format's words. The Profiles folder, People and a label the directory does
   not name are refused the same way. Then the entry is written with the app's key, its photos as
@@ -765,8 +769,10 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
   the host's rates, rounded up, and sent again: the entry alone when the entry is refused, a photo and
   those after it when a photo is, at most two funded tries a write. So a change to a listing whose
   photos the host holds funds its entry alone. It is the code that funds a market profile's start
-  (Credits). A photo no host takes once the entry is written is `FileNotTaken`: the listing is
-  written, that photo is not. Its id is random (`newListingId`, 16 bytes as hex), made by the caller
+  (Credits). A photo no host takes once the entry is written is `FileNotTaken` (The folders, Write):
+  the listing is written, that photo is not, or not known to be. Whatever fails after that, funding
+  included, is that same error with what failed as its `cause`, so it never hides that the listing is
+  public. Its id is random (`newListingId`, 16 bytes as hex), made by the caller
   and kept before the first try, so a write tried again after its answer was lost is the same
   listing; on one host it pays once, its photos offered again at no charge (Limits).
 - **Changing** a listing writes its id again; **removing** one writes a delete at its path
@@ -1087,6 +1093,9 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A stock run out before its refill is due leaves the steps that pay waiting,** `NeedsPieces`, for
   up to an hour, or until credits come in while the balance pays for none: nothing buys beside a
   spend.
+- **Proofs made while the stock is short are made again:** their write is funded only once its host
+  refuses it, so where the stock cannot fund it (`NeedsPieces`) the proofs just made are not kept,
+  and the next call proves them again.
 - **A browser with no `navigator.locks` gives the test page's turns to one page only:** two of its
   pages open at once can still each write the credits text over the other's, the one saved last
   winning.
@@ -1312,8 +1321,10 @@ and checks each proof: one by a key this page trusts, the keys the verifier in `
 offers, is named by it; any other line starts "by a key this page does not trust". Starting a market
 profile's folder needs credits at its host: Credits, above, funds and starts it under the same
 label. Start here sends none, so a host refuses it; Start says where to go when the host refuses,
-and Make when the folder is not started. The signatures it proves from are those the first run
-kept.
+and Make when the folder is not started. Make pays for its write from the stock Credits buys, only
+where the host refuses it for lack of credits, and says what it funded; where the stock is short,
+it says to buy the stock under Credits and Make again. The signatures it proves from are those the
+first run kept.
 
 **Listings** (`test-page/listings.ts`), bare: a market profile picked from the labels the shapes
 name, started under Credits, above, with the same label; the fields its market asks of that role as

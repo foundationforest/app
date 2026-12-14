@@ -69,6 +69,15 @@ function sentOf(outcomes: WriteOutcome[], count: number): Sent {
   return sent
 }
 
+/**
+ * Whether a host's answer said no: it answered, and named why, as a host does. One that did not answer,
+ * or answered with no word of its own, such as a gateway's page, may have done what was asked.
+ */
+export function saidNo(outcome: WriteOutcome): boolean {
+  if (outcome.status === 0) return false
+  return (outcome.status === 200 ? outcome.results.find((r) => !r.ok)?.error : outcome.error) !== undefined
+}
+
 /** One request, one folder's `entries`, to each of `hosts`, by the standard's `write`. */
 export async function send(hosts: readonly string[], entries: Entry[], reach: Reach): Promise<Sent> {
   const outcomes = await write([...new Set(hosts)], entries, { ...(reach.fetch && { fetch: reach.fetch }) })

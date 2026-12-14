@@ -137,7 +137,7 @@ async function write(kind: FeedbackKind, w: Writing, conversation: Conversation,
   const body = bodyOf(about.subject, given, handshake.handshake)
   const why = shapes.checkEntry(label, kind, body, [])
   if (why) throw new FeedbackRefused(why)
-  const written = await writePaid(seed, credits, label, { path: `${kind}/${feedbackId(other)}`, body }, [], me.hosts, reach)
+  const written = await writePaid(seed, credits, label, [{ path: `${kind}/${feedbackId(other)}`, body }], [], me.hosts, reach)
   return { ...written, subject: about.subject, handshake }
 }
 
@@ -165,7 +165,7 @@ export function writeReport(w: Writing, conversation: Conversation, report: Repo
 export async function removeFeedback(seed: Uint8Array, credits: Keeper, label: string, kind: FeedbackKind, folder: string, hosts: readonly string[], reach: Reach = {}): Promise<PaidWrite> {
   if (!KINDS.includes(kind)) throw new Error(`No such kind here: ${String(kind)}.`)
   if (label === '') throw new FeedbackRefused(`the Profiles folder holds no ${kind}`)
-  return writePaid(seed, credits, label, { path: `${kind}/${feedbackId(folder)}`, body: null }, [], hosts, reach)
+  return writePaid(seed, credits, label, [{ path: `${kind}/${feedbackId(folder)}`, body: null }], [], hosts, reach)
 }
 
 /** A review or a report read from its folder: its id, the folder that id is made from (null for one this app did not make), its body, its time, and why it does not fit, or null when it does. */

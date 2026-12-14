@@ -47,6 +47,9 @@ export async function keeperOf(seed: Uint8Array): Promise<Keeper> {
   }
 }
 
+/** What a write was funded with at the first host, as a line: People's writes and a profile's proofs. */
+export const fundedLine = ({ funded }: { funded: { [host: string]: number } }) => `funded with: ${funded[HOST] === undefined ? 'nothing' : credits(funded[HOST])}`
+
 /** The Credits section's buttons. */
 export function creditsPart({ current, withSeed }: Seeds): void {
   /** `action` with the seed of the passkey in use, read once, and its keeper. */
