@@ -1335,8 +1335,22 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(afterRemoval, 'reports: '), '1')
 
     // The seller gives a handshake back, and starts a conversation of its own with the buyer, from the stock: no handshake from the buyer there, so a review in it is refused, with nothing written.
-    assert.match(lineOf(await runStep(page, 'feedback-give'), 'given as message: ')!, /^\d+$/)
-    // A handshake, signed by a main key, is some 23,000 characters, and its message takes several pieces: the stock is refilled where it is due.
+    // A handshake, signed by a main key, is some 23,000 characters, and its message takes several pieces,
+    // running the stock low: its refill, due at a random time in the next hour (refillDelay), is made due
+    // now, so the next step is not left waiting. Math.random is put back right after.
+    await page.evaluate(() => {
+      const w = globalThis as unknown as { realRandom?: () => number }
+      w.realRandom = Math.random
+      Math.random = () => 0
+    })
+    try {
+      assert.match(lineOf(await runStep(page, 'feedback-give'), 'given as message: ')!, /^\d+$/)
+    } finally {
+      await page.evaluate(() => {
+        const w = globalThis as unknown as { realRandom?: () => number }
+        Math.random = w.realRandom!
+      })
+    }
     const refilled = Number(lineOf(await runStep(page, 'credits-stock'), `pieces at ${HOST}: `))
     assert.ok(refilled >= 3, `enough pieces for a start: ${refilled}`)
     assert.equal(lineOf(await runStep(page, 'feedback-start'), 'started at: '), HOST)
