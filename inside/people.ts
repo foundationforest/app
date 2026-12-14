@@ -294,7 +294,7 @@ export async function writeConnection(
   return oneAtATime(reach, async (reach) => {
     const standing = await connectionWith(seed, conversations, other, hosts, reach)
     if (!standing.mine || !standing.theirs) return { standing, subject: null, written: null }
-    return { standing, subject, written: await writePaid(seed, keeper, PEOPLE, { path: connectionPath(other), body }, [], hosts, reach) }
+    return { standing, subject, written: await writePaid(seed, keeper, PEOPLE, [{ path: connectionPath(other), body }], [], hosts, reach) }
   })
 }
 
@@ -309,5 +309,5 @@ export async function removeConnection(seed: Uint8Array, keeper: Keeper, convers
   const { me, path } = await someoneElse(seed, other)
   const two = between(conversations, me, other)
   const newest = Math.max(-1, ...[newestAsk(two, me, -1), newestAsk(two, other, -1)].map((a) => a?.message.time ?? -1))
-  return writePaid(seed, keeper, PEOPLE, { path, body: null, ...(newest >= 0 && { after: newest }) }, [], hosts, reach)
+  return writePaid(seed, keeper, PEOPLE, [{ path, body: null, ...(newest >= 0 && { after: newest }) }], [], hosts, reach)
 }

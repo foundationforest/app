@@ -407,7 +407,9 @@ The verification proof). Until the app makes them, no profile is verified to any
   verifier key the person holds a signature of in the Profiles folder (`keptSignatures`), from any
   one of that key's, at `proof/verification/<key>`, its body `{ name, profileId, version: "2",
   proof }`, made by the standard's `verificationProof` for that label's folder. A call keeps all it
-  makes in one write, with the app's key. The Profiles folder shows none.
+  makes in one write, with the app's key, paid as every such write is (`writePaid`): tried first,
+  and funded from the stock only where a host refuses it for lack of credits (Credits). The Profiles
+  folder shows none.
 - **Nothing heavy starts until a proof must be made.** A call reads the profile's folder first, and
   is refused there when it is not started (`NotStarted`), closed (`Closed`) or its profile entry
   states another label. Then it reads the person's signatures: they are what say which keys need a proof.
@@ -717,10 +719,10 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   up, and started again with the same start. At our host that is 2 pieces, 0.1 credits, for a first
   profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
   is given back as it is; one not yet started starts from what the first try funded. A closed folder
-  is `AlreadyStarted`: it is started again, not started. A listing's write and a connection's are
-  funded by the same code (`writePaid`, `fundRefused`, `inside/funding.ts`; Listings, People). A
-  delete goes through it only where some host holds an entry at its path: removing what is not there
-  sends nothing and pays nothing.
+  is `AlreadyStarted`: it is started again, not started. A listing's write, a connection's and a
+  profile's verification proofs are funded by the same code (`writePaid`, `fundRefused`,
+  `inside/funding.ts`; Listings, People, Proofs). A delete goes through it only where some host
+  holds an entry at its path: removing what is not there sends nothing and pays nothing.
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
@@ -1029,6 +1031,9 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A stock run out before its refill is due leaves the steps that pay waiting,** `NeedsPieces`, for
   up to an hour, or until credits come in while the balance pays for none: nothing buys beside a
   spend.
+- **Proofs made while the stock is short are made again:** their write is funded only once its host
+  refuses it, so where the stock cannot fund it (`NeedsPieces`) the proofs just made are not kept,
+  and the next call proves them again.
 - **A browser with no `navigator.locks` gives the test page's turns to one page only:** two of its
   pages open at once can still each write the credits text over the other's, the one saved last
   winning.
@@ -1253,8 +1258,10 @@ and checks each proof: one by a key this page trusts, the keys the verifier in `
 offers, is named by it; any other line starts "by a key this page does not trust". Starting a market
 profile's folder needs credits at its host: Credits, above, funds and starts it under the same
 label. Start here sends none, so a host refuses it; Start says where to go when the host refuses,
-and Make when the folder is not started. The signatures it proves from are those the first run
-kept.
+and Make when the folder is not started. Make pays for its write from the stock Credits buys, only
+where the host refuses it for lack of credits, and says what it funded; where the stock is short,
+it says to buy the stock under Credits and Make again. The signatures it proves from are those the
+first run kept.
 
 **Listings** (`test-page/listings.ts`), bare: a market profile picked from the labels the shapes
 name, started under Credits, above, with the same label; the fields its market asks of that role as

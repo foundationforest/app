@@ -9,7 +9,6 @@
 // as a listing is. The section keeps nothing of its own: credits' text (credits.ts), and the mark
 // while a proof is made (mark.ts).
 
-import { creditsText } from '../host/client.ts'
 import {
   ConnectRefused,
   type Keeper,
@@ -27,18 +26,13 @@ import {
   theirName,
   writeConnection,
 } from '../inside/index.ts'
-import { keeperOf } from './credits.ts'
+import { fundedLine, keeperOf } from './credits.ts'
 import type { Seeds } from './first-run.ts'
 import { HOSTS, VERIFIER } from './hosts.ts'
 import { mark } from './mark.ts'
 import { SETUPS } from './setups.ts'
 import { $, type Steps, button } from './steps.ts'
 import { trustedKeys } from './verified.ts'
-
-const HOST = HOSTS[0]!
-
-/** What a write was funded with at the host. */
-const fundedLine = ({ funded }: { funded: { [host: string]: number } }) => `funded with: ${funded[HOST] === undefined ? 'nothing' : `${creditsText(funded[HOST])} credits`}`
 
 /** A name as a line: its facts' values, and the verifier whose key signed them. */
 const nameLine = (named: Named) => `${named.name.map((f) => f.value).join(', ')}, checked under ${named.verifier}`

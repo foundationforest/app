@@ -8,7 +8,8 @@
 // bring: it goes to the Profiles folder. Credits, above (credits.ts), funds the folder of a label
 // with pieces and starts it. Start here sends none, so a host refuses it; Start says where to go when
 // the host refuses, and Make when the folder is not started. Start is the browser test's way in:
-// there the host is a stand-in, given credits first.
+// there the host is a stand-in, given credits first. Make pays for its write as every write is paid:
+// from the stock Credits buys, only where the host refuses it for lack of credits.
 //
 // The page keeps one thing for this section: the inside's mark (mark.ts).
 
@@ -16,6 +17,7 @@ import { folderIdOf } from '@foundationforest/hosts'
 import { mainKey } from '@foundationforest/keys'
 
 import {
+  NeedsPieces,
   NotStarted,
   NotTaken,
   type Shown,
@@ -29,6 +31,7 @@ import {
   thisDevice,
   trustedOf,
 } from '../inside/index.ts'
+import { fundedLine, keeperOf } from './credits.ts'
 import { HOSTS, VERIFIER } from './hosts.ts'
 import { mark } from './mark.ts'
 import { SETUPS } from './setups.ts'
@@ -104,14 +107,17 @@ export function verifiedProfile({ withSeed }: Seeds): void {
       await folderOf(steps, seed, label)
       steps.say(threadsLine())
       try {
-        const made = await steps.time('make and keep its verification proofs', () => makeVerificationProofs(seed, label, HOSTS, { setup: SETUPS.verification, mark, profiles: HOSTS }))
+        const keeper = await keeperOf(seed)
+        const made = await steps.time('make and keep its verification proofs', () => makeVerificationProofs(seed, keeper, label, HOSTS, { setup: SETUPS.verification, mark, profiles: HOSTS }))
         steps.say(`made and kept: ${made.made.length ? made.made.map(short).join(', ') : 'none'}`)
         if (made.made.length) steps.say(`on ${made.threads} thread${made.threads === 1 ? '' : 's'}`)
         steps.say(`left: ${made.left.length ? made.left.map(short).join(', ') : 'none'}`)
         if (!made.made.length && !made.left.length) steps.say('the Profiles folder keeps no signature: take a check first (the first run)')
         if (made.sent) steps.say(`taken by: ${made.sent.took.join(', ')}`)
+        if (made.made.length) steps.say(fundedLine(made))
       } catch (err) {
         if (err instanceof NotStarted) steps.say(`its folder is not started: ${NO_CREDITS}`)
+        if (err instanceof NeedsPieces) steps.say('not kept: its host wants credits for the write, and the stock is short: Buy the stock under Credits, above, then Make again')
         throw err
       }
     }),
