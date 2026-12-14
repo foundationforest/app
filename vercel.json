@@ -18,7 +18,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self'; connect-src 'self' https://host.forest.foundation https://verifier.forest.foundation https://notify.forest.foundation https://mcp.forest.foundation; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self'; connect-src 'self' https://host.forest.foundation https://verifier.forest.foundation https://notify.forest.foundation https://mcp.forest.foundation; frame-src https://verifier.forest.foundation https://verify.didit.me; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         },
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
         { "key": "Referrer-Policy", "value": "no-referrer" },

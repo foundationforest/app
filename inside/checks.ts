@@ -226,6 +226,17 @@ export function checkTexts(offer: Offer): Record<TextKey, string> {
   return { 'face.consent': offer.face.consent, 'face.deletion': offer.face.deletion, consent: offer.consent, agree: offer.agree, 'id.cancelRight': offer.id.cancelRight }
 }
 
+/**
+ * A country's government step on the strong way, by its id as Didit names it: its register, or the
+ * identity apps it takes; null where the strong way has none for the country. The words a person
+ * reads for each id are the screens'.
+ */
+export function governmentStep(offer: Offer, country: string): { register: string } | { wallets: string[] } | null {
+  const way = offer.strong.ways.find((w) => w.country === country)
+  if (!way) return null
+  return way.register !== undefined ? { register: way.register } : { wallets: way.wallets! }
+}
+
 /** The person's number at the verifier, from the seed and the verifier's name (the standard's verifierNumber), as the decimal text the verifier takes. Not exported: only the checks send it. */
 async function numberAt(seed: Uint8Array, offer: Pick<Offer, 'name'>): Promise<string> {
   return (await verifierNumber(seed, offer.name)).toString()
@@ -311,8 +322,22 @@ export async function payIdCheck(seed: Uint8Array, offer: Offer, options: { retu
   return ask(offer.address, '/id/payment', body, reach, (said) => ({ check: { payment: text(said, 'payment'), salt: credits.newSalt() }, url: page(said) }))
 }
 
-/** How an ID check is taken: its way, the document's country (ISO 3166-1 alpha-3), and, when the person picks one, its type: `P`, `ID`, `DL` or `RP`. */
-export type IdHow = { way: 'photo' | 'strong'; country: string; documentType?: string; returnUrl?: string }
+/**
+ * An ID check paid for in a frame of the app's page: its payment, as `payIdCheck`'s, and the address
+ * of the verifier's payment page to frame, `GET /id/pay`, with the client secret of its Stripe form
+ * after the `#`, which no browser sends. The verifier sends the person nowhere: the page says when
+ * they have paid (check-frames.ts). Keep `check` before framing it.
+ */
+export async function payIdCheckInFrame(seed: Uint8Array, offer: Offer, reach: Reach = {}): Promise<{ check: IdCheck; frame: string }> {
+  const body = { number: await numberAt(seed, offer) }
+  return ask(offer.address, '/id/payment', body, reach, (said) => ({
+    check: { payment: text(said, 'payment'), salt: credits.newSalt() },
+    frame: `${new URL('/id/pay', offer.address).href}#${text(said, 'clientSecret')}`,
+  }))
+}
+
+/** How an ID check is taken: its way, the document's country (ISO 3166-1 alpha-3), and where Didit sends the person back. Never the document's type: the app does not ask it, and Didit's page does. */
+export type IdHow = { way: 'photo' | 'strong'; country: string; returnUrl?: string }
 
 /**
  * An ID check's session opened with its payment: the page the person goes to, the check to keep, its session added, and

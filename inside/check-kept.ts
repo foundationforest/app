@@ -22,8 +22,8 @@ export type CheckKeeper = {
   turn<T>(work: () => Promise<T>): Promise<T>
 }
 
-/** What an ID check is opened on: its way, the document's country (ISO 3166-1 alpha-3), and, when the person picks one, its type. */
-export type IdChoice = { way: 'photo' | 'strong'; country: string; documentType?: string }
+/** What an ID check is opened on: its way and the document's country (ISO 3166-1 alpha-3). */
+export type IdChoice = { way: 'photo' | 'strong'; country: string }
 
 /**
  * An ID check's payment on this device: the payment, its gift's salt and, while a check is open on

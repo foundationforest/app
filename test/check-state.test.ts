@@ -178,7 +178,7 @@ test('continue called twice, at once and again after, redeems one gift and write
 async function faceCame(status: string, risks?: string[]) {
   const { seed } = await person()
   const at = atOf()
-  verifier.face(lastOf(pageOf(await beginFaceCheck(seed, at))), `face-${status}-${risks?.join('') ?? ''}`, status, risks)
+  verifier.face(lastOf(pageOf(await beginFaceCheck(seed, at))), `face-${status}-${risks?.join('') ?? ''}`, { status, risks })
   return { seed, at, state: await continueChecks(seed, at) }
 }
 
@@ -186,9 +186,10 @@ async function faceCame(status: string, risks?: string[]) {
 async function idOpened(choice = { way: 'photo' as const, country: 'GBR' }, who = newSeed()) {
   await newMain('', who)
   const at = atOf()
-  verifier.pay(lastOf((await payForIdCheck(who, at, choice)).page))
+  const payment = lastOf((await payForIdCheck(who, at, choice)).page)
+  verifier.pay(payment)
   const page = pageOf(await beginIdCheck(who, at))
-  return { seed: who, at, sessionId: lastOf(page) }
+  return { seed: who, at, sessionId: lastOf(page), payment }
 }
 
 test('each refusal the verifier’s stand-in gives reaches the state as its code: the face check’s with the free tries left, the ID check’s with its payment’s', async () => {
@@ -255,17 +256,24 @@ test('each refusal the verifier’s stand-in gives reaches the state as its code
   assert.deepEqual((await checksState(nowhere.seed, strong)).id, { at: 'under_way', page, triesLeft: offer.id.tries - 1, cancellable: true }, 'another choice opens, the refusal gone')
 })
 
-test('a code the app knows arrives as itself, under_18 among them; one it does not know arrives as itself, marked unknown', async () => {
-  for (const [code, refusal] of [
-    ['under_18', { code: 'under_18' }],
-    ['face_young', { code: 'face_young' }],
-    ['too_soon_to_say', { code: 'too_soon_to_say', unknown: true }],
-  ] as const) {
-    const { seed, at, sessionId } = await idOpened()
-    verifier.id(sessionId, `age-${code}`)
-    const answered = { ...at, reach: answering('/id/signature', 403, code) }
-    assert.deepEqual((await continueChecks(seed, answered)).id, { at: 'refused', refusal, triesLeft: offer.id.tries - 1, cancellable: true }, code)
-  }
+test('the two age codes come from the verifier as themselves: a face Didit takes for under 16, a free try used; an ID under 18, its payment over and its hold released', async () => {
+  const { seed } = await person()
+  const at = atOf()
+  verifier.face(lastOf(pageOf(await beginFaceCheck(seed, at))), 'kit', { age: 12 })
+  assert.deepEqual((await continueChecks(seed, at)).face, { at: 'refused', refusal: { code: 'face_young' }, triesLeft: 0 })
+
+  const minor = await idOpened()
+  const birth = new Date(Date.now() - 10 * 365 * 24 * 3_600_000).toISOString().slice(0, 10)
+  verifier.id(minor.sessionId, 'lou', { document: doc('lou', { date_of_birth: birth }) })
+  assert.deepEqual((await continueChecks(minor.seed, minor.at)).id, { at: 'refused', refusal: { code: 'under_18' }, triesLeft: 0, cancellable: false })
+  assert.equal(verifier.hold(minor.payment), 'cancelled', 'the verifier released its hold')
+})
+
+test('a code the app does not know arrives as itself, marked unknown', async () => {
+  const { seed: who, at, sessionId } = await idOpened()
+  verifier.id(sessionId, 'age-unknown')
+  const answered = { ...at, reach: answering('/id/signature', 403, 'too_soon_to_say') }
+  assert.deepEqual((await continueChecks(who, answered)).id, { at: 'refused', refusal: { code: 'too_soon_to_say', unknown: true }, triesLeft: offer.id.tries - 1, cancellable: true })
   const { seed } = await person()
   await assert.rejects(beginFaceCheck(seed, { ...atOf(), reach: answering('/face/session', 400, 'bad_thing') }), (err) => err instanceof VerifierSaid && err.code === 'bad_thing' && err.unknown)
 })

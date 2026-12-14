@@ -14,22 +14,25 @@ import { type CheckKept, type IdChoice, readKept, writeKept } from './check-kept
 import { type ChecksAt, type ChecksState, notKept, readHeld, stateOf } from './check-state.ts'
 import {
   type Gift,
+  type IdCheck,
   type VerifierSignature,
   VerifierSaid,
   cancelIdCheck,
   finishFaceCheck,
   finishIdCheck,
+  governmentStep,
   keepSignatures,
   openFaceCheck,
   openIdCheck,
   payIdCheck,
+  payIdCheckInFrame,
   redeemGift,
   verifierHolds,
 } from './checks.ts'
 import { AlreadyStarted, startFolder } from './folders.ts'
 
 /** Refusals after which an ID check's payment opens no other check: the verifier cancelled its hold, or it holds none. */
-const PAYMENT_OVER = ['known_person', 'known_document', 'known_face', 'payment_used', 'not_paid', 'check_ended']
+const PAYMENT_OVER = ['known_person', 'known_document', 'known_face', 'under_18', 'payment_used', 'not_paid', 'check_ended']
 
 /** A refusal the verifier answered with its code, which a check's state can carry: not a server failing, nor an answer that was not the verifier's. */
 const refusedBy = (err: unknown): err is VerifierSaid & { code: string } => err instanceof VerifierSaid && err.code !== undefined && err.status < 500
@@ -144,8 +147,15 @@ export function continueChecks(seed: Uint8Array, at: ChecksAt): Promise<ChecksSt
   return at.keeper.turn(() => carryOn(seed, at))
 }
 
-/** Where a step sends the person, or, where it sends them nowhere, the state. */
-export type Step = { page: string } | { state: ChecksState }
+/**
+ * Where a step sends the person, and whether that page can be framed in the app's page
+ * (check-frames.ts) or is opened on its own, by the return address; or, where it sends them
+ * nowhere, the state.
+ */
+export type Step = { page: string; frame: boolean } | { state: ChecksState }
+
+/** Whether a check's page can be framed: all but the strong way's in a country of identity apps, which leaves for the person's app. */
+const framed = (at: ChecksAt, choice: IdChoice) => !(choice.way === 'strong' && 'wallets' in (governmentStep(at.offer, choice.country) ?? {}))
 
 /**
  * A face check opened, kept, and the page to send the person to; the page of one under way, opening
@@ -155,11 +165,11 @@ export type Step = { page: string } | { state: ChecksState }
 export function beginFaceCheck(seed: Uint8Array, at: ChecksAt): Promise<Step> {
   return at.keeper.turn(async () => {
     const kept = await readKept(seed, at.keeper)
-    if (kept.face && 'check' in kept.face) return { page: kept.face.page }
+    if (kept.face && 'check' in kept.face) return { page: kept.face.page, frame: true }
     try {
       const { check, url } = await openFaceCheck(seed, at.offer, { returnUrl: at.returnUrl }, at.reach)
       await writeKept(seed, at.keeper, { ...kept, face: { check, page: url } })
-      return { page: url }
+      return { page: url, frame: true }
     } catch (err) {
       if (!(err instanceof VerifierSaid && (err.code === 'face_kept' || err.code === 'face_tries_used'))) throw err
       const held = (await verifierHolds(seed, at.offer, at.reach)).face
@@ -170,15 +180,33 @@ export function beginFaceCheck(seed: Uint8Array, at: ChecksAt): Promise<Step> {
   })
 }
 
-/** An ID check paid for: its payment kept on this device before Stripe's page, the page answered. The check opens on `choice` once the person is back. */
-export function payForIdCheck(seed: Uint8Array, at: ChecksAt, choice: IdChoice): Promise<{ page: string }> {
+/** A payment made by `pay` and kept on this device, on `choice`, before the person goes to pay. */
+function paying<T>(seed: Uint8Array, at: ChecksAt, choice: IdChoice, pay: () => Promise<{ check: IdCheck } & T>): Promise<T> {
   return at.keeper.turn(async () => {
     const kept = await readKept(seed, at.keeper)
     if (kept.id) throw new Error('An ID check is paid for on this device already: open it, or drop it first.')
-    const { check, url } = await payIdCheck(seed, at.offer, { returnUrl: at.returnUrl }, at.reach)
+    const { check, ...rest } = await pay()
     await writeKept(seed, at.keeper, { ...kept, id: { check, choice, left: at.offer.id.tries } })
-    return { page: url }
+    return rest as T
   })
+}
+
+/** An ID check paid for: its payment kept on this device before Stripe's page, the page answered. The check opens on `choice` once the person is back. */
+export function payForIdCheck(seed: Uint8Array, at: ChecksAt, choice: IdChoice): Promise<{ page: string }> {
+  return paying(seed, at, choice, async () => {
+    const { check, url } = await payIdCheck(seed, at.offer, { returnUrl: at.returnUrl }, at.reach)
+    return { check, page: url }
+  })
+}
+
+/**
+ * An ID check paid for in a frame of the app's page: its payment kept on this device first, the
+ * address of the verifier's payment page to frame answered. Once `watchPayment` says it is done,
+ * `beginIdCheck` opens the check on `choice`. At the door, `dropIdCheck`, which releases a hold if
+ * the person paid after all, then `payForIdCheck`: Stripe's own page.
+ */
+export function payInFrame(seed: Uint8Array, at: ChecksAt, choice: IdChoice): Promise<{ frame: string }> {
+  return paying(seed, at, choice, () => payIdCheckInFrame(seed, at.offer, at.reach))
 }
 
 /**
@@ -191,12 +219,12 @@ export function beginIdCheck(seed: Uint8Array, at: ChecksAt, choice?: IdChoice):
     const kept = await readKept(seed, at.keeper)
     const run = kept.id
     if (!run) throw new Error('No ID check is paid for on this device.')
-    if (run.check.sessionId && run.page) return { page: run.page }
+    if (run.check.sessionId && run.page) return { page: run.page, frame: framed(at, run.choice) }
     const on = choice ?? run.choice
     try {
       const { check, url, triesLeft } = await openIdCheck(at.offer, run.check, { ...on, returnUrl: at.returnUrl }, at.reach)
       await writeKept(seed, at.keeper, { ...kept, id: { check, page: url, choice: on, left: triesLeft } })
-      return { page: url }
+      return { page: url, frame: framed(at, on) }
     } catch (err) {
       if (!refusedBy(err)) throw err
       const left = err.code === 'not_paid' || err.code === 'payment_used' ? 0 : run.left
