@@ -4,20 +4,20 @@
 #   docker build -f connector/Dockerfile -t forest-connector .
 #   docker run -p 8080:8080 -v forest-connector:/data -e PUBLIC_URL=https://... -e APP_URL=https://... forest-connector
 #
-# Node's official image from Google's Docker Hub mirror, as our services take it: Docker Hub's pull
-# limit failed their builds. The first stage fetches the standards at STANDARD, the host's client at
-# SERVICES and the shapes' check at SHAPES (./standard.sh, which needs git), and installs the
-# production dependencies. The second takes only what the connector runs: its own files, the inside,
-# the host's client and the shapes' check it sits beside, the four standard packages it imports
-# (keys, hosts, conversations and verifiers, each built) and the production dependencies; then loads
-# every file the connector imports, and the verifiers package and snarkjs, which load only when a
-# proof is first checked, so a file left out fails the build, not a call. It runs as the node
-# user, its key and table in /data, which is its alone (0700, set again at every start:
-# connector/server.ts).
+# Node's official images from Google's Docker Hub mirror, as our services take them: Docker Hub's pull
+# limit failed their builds. The first stage, on Node's full image, which holds git, fetches the
+# standards at STANDARD, the host's client at SERVICES and the shapes' check at SHAPES (./standard.sh),
+# and installs the production dependencies. The second, on the slim image, takes only what the
+# connector runs: its own files, the inside, the host's client and the shapes' check it sits beside,
+# the four standard packages it imports (keys, hosts, conversations and verifiers, each built) and
+# the production dependencies; then loads every file the connector imports, and the verifiers
+# package and snarkjs, which load only when a proof is first checked, so a file left out fails the
+# build, not a call. It starts as root only to
+# give /data to the node user, then runs as node (connector/start.sh), so a volume a platform mounts
+# as root works as Docker's own does. Its key and table are in /data, which is node's alone (0700, set
+# again at every start: connector/server.ts).
 
-FROM mirror.gcr.io/library/node:24.23.0-bookworm-slim AS build
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
+FROM mirror.gcr.io/library/node:24.23.0-bookworm AS build
 WORKDIR /app
 COPY STANDARD SERVICES SHAPES standard.sh package.json package-lock.json ./
 RUN ./standard.sh && npm ci --omit=dev --no-audit --no-fund
@@ -43,8 +43,8 @@ COPY inside/ inside/
 COPY connector/ connector/
 RUN node --disable-warning=ExperimentalWarning --input-type=module -e "await import('/app/connector/server.ts'); await import('/app/connector/http.ts'); await import('@foundationforest/verifiers'); await import('snarkjs')" \
   && mkdir -m 0700 /data && chown node:node /data
-USER node
 ENV DATA_DIR=/data BIND=0.0.0.0 PORT=8080
 EXPOSE 8080
-VOLUME /data
-CMD ["node", "--disable-warning=ExperimentalWarning", "connector/main.ts"]
+# No VOLUME line: Railway refuses a Dockerfile that has one. Whoever runs the image mounts a volume
+# at /data (`docker run -v`, or the platform's own volume), or every deploy ends every connection.
+CMD ["sh", "connector/start.sh"]

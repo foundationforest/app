@@ -81,7 +81,7 @@ connection ends its key alone.
 | `GET /.well-known/oauth-authorization-server` | the AI app | RFC 8414: code with S256, no client secret, client documents, `iss` in every answer, no registration by request |
 | `GET /authorize` | the browser, sent by the AI app | On to `APP_URL?request=…`; back to the AI app with an OAuth error; or a 400 page that sends the browser nowhere and says nothing of the network. 503 with no `APP_URL` |
 | `GET /request?request=…` | the connect page | `{name, redirect, until}`. 400 `not_ours` or `expired`; 409 `used` |
-| `POST /connect` | the connect page | `{request, row, secret, locked}` gives `{redirect}`. 400 `not_ours`, `expired` or `bad_row`; 409 `used` or `taken` |
+| `POST /connect` | the connect page | `{request, row, secret, locked}` gives `{redirect}`. 400 `not_ours`, `expired` or `bad_row`; 409 `used` or `taken`; 503 `busy`, with `Retry-After: 60`, past a cap of the table (How we run it), keeping nothing |
 | `GET /denied?request=…` | the browser, after No | Back to the AI app with `access_denied`, only for a request this connector signed and still good; otherwise a 400 page |
 | `POST /token` | the AI app | A form: `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id`, `code_verifier`, and `resource` if sent. Gives `{access_token, token_type: "Bearer"}`, or `invalid_grant` and the other OAuth errors |
 | `POST /end` | the connect page | `{row, secret}` gives 200 `{ended: true}`; 404 `gone`; 403 `not_yours` |
@@ -185,35 +185,6 @@ seen for this connection. Neither is idempotent, since a second call can answer 
   buys and places never go: news is pulled onto the list only where it fits, and a change that
   would not fit is refused before what it was for is sent.
 
-## Its settings
-
-| Setting | | What it is |
-|---|---|---|
-| `DATA_DIR` | needed | Where it keeps its key and its table. Made, or set, its user's alone (0700) at every start |
-| `PUBLIC_URL` | needed | Its origin, as AI apps reach it: https, no path, no user, no fragment. The resource, the issuer, and what its keys are made with |
-| `APP_URL` | | The app's connect page, such as `https://app.forest.foundation/test/connect`: https, no user, no fragment. Without it, sign-ins wait (503) |
-| `VERIFIER_URL` | `https://verifier.forest.foundation` | The verifier whose checks it trusts: https, no user, no fragment. Its keys are read as the app reads them, at each call that checks a member |
-| `PORT` | 8080 | Where it listens |
-| `BIND` | 127.0.0.1 | The address it listens on; 0.0.0.0 in the image |
-
-http is taken in the two addresses only on loopback, and only with the loopback setting, which the
-tests alone set; it is no environment variable.
-
-In `DATA_DIR`, each made its user's alone before it is opened:
-
-- `connector-key`: 32 random bytes, made at its first start. Keys made from it and the connector's
-  address sign the requests and lock the codes and the tokens. It opens no row. A new key ends
-  every token: each AI app gets 401 and asks the person to connect again, and the old rows go
-  after 90 days unused.
-- `connector.sqlite`: the table. A row for each connection: its id, the proof that ends it, what the
-  app locked, locked again by the connector with what its tools keep, up to 64 KiB, and one time: until when it waits for its token, then only the day a call last used
-  it. No time of making once a token is given, and no order (`WITHOUT ROWID`). Beside the rows, each
-  request a row was made for, by its SHA-256, until the request's time ends. Deleted bytes are
-  overwritten. The journal and sync settings are the host's store's: a rollback journal, full sync.
-
-The table is swept every 5 seconds, on a timer, not on requests: a row past its code's minute with
-no token, a row no call used for 90 days, and every request past its time.
-
 ## Its promises
 
 - **The table alone opens nothing, and neither does the connector's key.** A row is locked with a
@@ -249,10 +220,16 @@ no token, a row no call used for 90 days, and every request past its time.
   change at each use. Those need storing, which this first part avoids.
 - **The AI app's name is what its own document says.** Anyone can name themselves Claude. The
   connect page shows the full origin the browser goes back to, and the person must read it.
-- **A stranger can still grow the table.** With a client document of their own, anyone can run
-  `/authorize`, `/connect` with a made-up row, then `/token`, as often as they like: there is no
-  limit on how often anyone may call any route. Each row is at most 32 KiB. One with no token goes
-  within its minute and one sweep; one given a token stays 90 days, and longer while it is called.
+- **A stranger can fill the table, and then no one signs in.** With a client document of their own,
+  anyone can run `/authorize`, `/connect` with a made-up row, then `/token`, as often as they like:
+  nothing counts who calls, as no Forest service keeps or counts a network address. The caps bound
+  the table: past 1,000 rows waiting for their token, or 100,000 in all, `/connect` takes no row. A
+  row waiting frees its place when its minute ends, but one given a token stays 90 days, and longer
+  while it is called, so rows made and called by a stranger can keep every sign-in out. Each row is
+  at most 32 KiB.
+- **A person who signs in while the table is full ends what the app wrote.** The app writes the
+  connection into their Profiles folder before `/connect` answers, so a refusal leaves it listed,
+  marked by `NotConnected`, its keys counted as handed out: End ends them, and they connect again.
 - **A connection the connector did not take stays listed,** marked by `NotConnected`, its keys
   counted as handed out: End ends them.
 - **Two devices connecting at once could hand one key to two AI apps:** both read the records
@@ -302,7 +279,51 @@ No delay is added for any of these.
 - **The connector reads every shared profile's knocks and conversations from its one address,** at
   each `check_messages`, and the other member's proofs. A host sees which conversations each
   connection reads, and when.
+
 ## How we run it
+
+One replica, never more: the table is one SQLite file written by one process, and a connection's
+turns, the sweep and the proof checks' turns are that process's alone. A volume holds `DATA_DIR`, or
+a deploy ends every connection: the key that made every token, and the table, go with it.
+
+### Settings
+
+| Setting | | What it is |
+|---|---|---|
+| `DATA_DIR` | needed | Where it keeps its key and its table. Made, or set, its user's alone (0700) at every start. `/data` in the image |
+| `PUBLIC_URL` | needed | Its origin, as AI apps reach it: https, no path, no user, no fragment. The resource, the issuer, and what its keys are made with |
+| `APP_URL` | | The app's connect page, such as `https://app.forest.foundation/test/connect`: https, no user, no fragment. Without it, sign-ins wait (503) |
+| `VERIFIER_URL` | `https://verifier.forest.foundation` | The verifier whose checks it trusts: https, no user, no fragment. Its keys are read as the app reads them, at each call that checks a member |
+| `MAX_WAITING` | 1,000 | Rows waiting for their token, within their code's minute, at most. Past it, `/connect` answers 503 `busy` and keeps nothing |
+| `MAX_ROWS` | 100,000 | Rows in all, waiting or given their token, at most, the same way: at 64 KiB a row at most, about 6.6 GB |
+| `PORT` | 8080 | Where it listens |
+| `BIND` | 127.0.0.1 | The address it listens on; 0.0.0.0 in the image |
+
+A cap is a whole number, 1 or more, or the connector does not start. A row whose minute ended frees
+its place at once, before the sweep. The two counts read the table's two small indexes, never its
+rows. http is taken in the two addresses only on loopback, and only with the loopback setting, which
+the tests alone set; it is no environment variable.
+
+### What the volume holds
+
+In `DATA_DIR`, each made its user's alone before it is opened:
+
+- `connector-key`: 32 random bytes, made at its first start. Keys made from it and the connector's
+  address sign the requests and lock the codes and the tokens. It opens no row. A new key ends
+  every token: each AI app gets 401 and asks the person to connect again, and the old rows go
+  after 90 days unused.
+- `connector.sqlite`: the table. A row for each connection: its id, the proof that ends it, what the
+  app locked, locked again by the connector with what its tools keep, up to 64 KiB, and one time:
+  until when it waits for its token, then only the day a call last used it. No time of making once
+  a token is given, and no order (`WITHOUT ROWID`). Beside the rows, each request a row was made for,
+  by its SHA-256, until the request's time ends. Deleted bytes are overwritten. The journal and sync
+  settings are the host's store's: a rollback journal, full sync, so a copy of the volume taken at
+  any moment opens.
+
+The table is swept every 5 seconds, on a timer, not on requests: a row past its code's minute with
+no token, a row no call used for 90 days, and every request past its time.
+
+### The image and the commands
 
 Node 24, after `./standard.sh` and `npm ci` at the repo's root:
 
@@ -310,26 +331,33 @@ Node 24, after `./standard.sh` and `npm ci` at the repo's root:
 DATA_DIR=./data PUBLIC_URL=https://mcp.example APP_URL=https://app.example/test/connect npm run connector
 ```
 
-Or its image, built from the repo's root (`Dockerfile`), on the mirrored Node image our services
-use. It holds only what the connector runs: its own files, the inside, the host's client, the
-shapes' check, the four standard packages it imports, built, and the production dependencies. The
-build loads every file the connector imports, and the verifiers package and snarkjs, which load only
-when a proof is first checked, so one left out fails the build, not a call. It runs as the node user,
-its data in `/data` (0700). A platform that mounts the volume as root needs the volume given to the
-node user, or the image run as root.
+Or its image, built from the repo's root (`Dockerfile`), on the mirrored Node images our services
+use: the full one to build, which holds git, the slim one to run. It holds only what the connector
+runs: its own files, the inside, the host's client, the shapes' check, the four standard packages it
+imports, built, and the production dependencies. The build loads every file the connector imports,
+and the verifiers package and snarkjs, which load only when a proof is first checked, so one left
+out fails the build, not a call.
+
+It starts as root only to give `DATA_DIR`, and what it holds, to the node user, then runs as node
+with no capability left (`start.sh`). So a volume a platform mounts as root, as Railway does, works as
+Docker's own does, with nothing to set. Started as another user, it runs as that user, and
+`DATA_DIR` must be that user's already.
 
 ```
 docker build -f connector/Dockerfile -t forest-connector .
 docker run -p 8080:8080 -v forest-connector:/data -e PUBLIC_URL=https://mcp.example -e APP_URL=https://app.example/test/connect forest-connector
 ```
 
+On Railway: one service from this repo, its Dockerfile path `connector/Dockerfile`, one replica, a
+volume mounted at `/data`, and `PUBLIC_URL` and `APP_URL` set; the others as they are.
+
 It speaks plain HTTP: whatever serves `PUBLIC_URL` ends TLS in front of it. On SIGINT or SIGTERM
 it stops taking requests, finishes those it has, then closes the table. Its tests are the repo's:
 `test/connector.test.ts` and `test/guard.test.ts` (the sign-in by hand and by the MCP SDK's own
-client, with a stand-in AI app against the host on loopback; the table's file; the sweep; every
-expiry; the guard), `test/messages.test.ts` (the message tools against the host and the verifier on
-loopback: a list that keeps news until it is read, reading 50 at a time and further back, a read
-that failed, at most 20 opened a call, sending, paying, a write or a buy whose answer was lost, two
-collectors of one buy, two calls at once, short names, the row's room, and that no answer holds a
-folder id, a host or a key), and the browser test's connect, end to end, with
-its preflights.
+client, with a stand-in AI app against the host on loopback; the table's file; the sweep; the caps;
+every expiry; the guard), `test/messages.test.ts` (the message tools against the host and the
+verifier on loopback: a list that keeps news until it is read, reading 50 at a time and further
+back, a read that failed, at most 20 opened a call, sending, paying, a write or a buy whose answer
+was lost, two collectors of one buy, two calls at once, short names, the row's room, and that no
+answer holds a folder id, a host or a key), and the browser test's connect, end to end, with its
+preflights.

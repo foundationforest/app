@@ -12,7 +12,7 @@ import { guarded } from './guard.ts'
 import { RowKept } from './kept.ts'
 import { connectorKey } from './key.ts'
 import { type Ctx, authorize, challenge, connect, denied, end, opened, request, resourceMetadata, serverMetadata, token } from './signin.ts'
-import { Table } from './table.ts'
+import { MAX_ROWS, MAX_WAITING, Table } from './table.ts'
 import { keysOf } from './tokens.ts'
 import { type Call, TOOL_CALL_MS, forCall, mcpHandler } from './tools.ts'
 import { inTurnOf } from './turns.ts'
@@ -35,6 +35,10 @@ export type Settings = {
   appUrl?: string
   /** The verifier whose checks count: an origin, its keys read as the app reads them. VERIFIER_URL unless given. */
   verifierUrl?: string
+  /** Rows waiting for their token at most: MAX_WAITING unless given. */
+  maxWaiting?: number
+  /** Rows in all at most: MAX_ROWS unless given. */
+  maxRows?: number
   /** For tests alone, never from the environment: the name the verifier answers with, where it is not its address's host. */
   verifierName?: string
   /** The clock, Date.now unless given. */
@@ -46,6 +50,12 @@ export type Settings = {
 export type Connector = { origin: string; handle(req: Request): Promise<Response>; close(): Promise<void> }
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]']
+
+/** A cap: a whole number, 1 or more. Throws, naming `what`, where it is not one. */
+function capOf(what: string, value: number): number {
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error(`${what} is a whole number, 1 or more.`)
+  return value
+}
 
 /** An address as an https URL, or, with `loopback`, http on loopback; no user in it and no fragment. Throws, naming `what`, where it is not one. */
 function addressOf(what: string, address: string, loopback: boolean): URL {
@@ -67,9 +77,10 @@ export async function createConnector(settings: Settings): Promise<Connector> {
   const origin = publicUrl.origin
   const appOrigin = settings.appUrl === undefined ? undefined : addressOf('APP_URL', settings.appUrl, loopback).origin
   const verifier = { address: addressOf('VERIFIER_URL', settings.verifierUrl ?? VERIFIER_URL, loopback).origin, ...(settings.verifierName !== undefined && { name: settings.verifierName }) }
+  const caps = { waiting: capOf('MAX_WAITING', settings.maxWaiting ?? MAX_WAITING), rows: capOf('MAX_ROWS', settings.maxRows ?? MAX_ROWS) }
   mkdirSync(settings.dataDir, { recursive: true, mode: 0o700 })
   chmodSync(settings.dataDir, 0o700)
-  const table = new Table(join(settings.dataDir, TABLE_FILE))
+  const table = new Table(join(settings.dataDir, TABLE_FILE), caps)
   const ctx: Ctx = {
     origin,
     ...(settings.appUrl !== undefined && { appUrl: settings.appUrl }),
