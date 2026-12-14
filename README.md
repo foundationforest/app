@@ -17,9 +17,10 @@ makes and times every proof on the device, at `/test/proofs` (The proofs page). 
 So far it builds getting in, the hold, the keys of a profile, the folders, the list of started
 folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
 by the shapes format and handshakes in them, proofs made for one reader in a message and checked by
-that reader, credits, a market profile's listings, reviews and reports, and connecting an AI app
-through the connector, which lists the profiles shared with it and reads and answers their messages.
-Later parts add the other proofs, the connector's other tools and the screens.
+that reader, credits, a market profile's listings, connecting two people in People, reviews and
+reports, and connecting an AI app through the connector, which lists the profiles shared with it and
+reads and answers their messages. Later parts add the other proofs, the connector's other tools and
+the screens.
 
 ## Getting in
 
@@ -422,9 +423,10 @@ The verification proof). Until the app makes them, no profile is verified to any
   `proof/verification/` is checked by the standard's `checkVerificationProof` for that folder, on one
   thread. A proof made for another folder checks for none.
 - **A reader's trust is explicit.** The caller hands in the verifier keys it trusts, each with the
-  name it knows its verifier by (`Trusted`), and each proof says whether its key is one of them. A
-  verifier's name is shown only from that list, never from the proof: any key can sign under any
-  name.
+  name it knows its verifier by and, a setting beside it, which of its facts are a person's name
+  (`Trusted`; People), and each proof says whether its key is one of them. A verifier's name is
+  shown only from that list, never from the proof: any key can sign under any name. Ours are the
+  default (`trustedOf`).
 - **Threads:** up to four, never more than the device's cores (`provingThreads`); one where the
   browser says the device has less than 4 GB of memory (`navigator.deviceMemory`); and one from then
   on where the mark is found set. The mark is one bit: set while a run on several threads is under
@@ -457,7 +459,7 @@ The verification proof). Until the app makes them, no profile is verified to any
 
 A profile's folder shows that it is verified (Proofs). Some things are shown to one person only: a
 name, to connect, or a check the folder does not show. Those travel in a message's body as the
-shapes format names them, `verificationProof` or `factsProof` ([Messages](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#messages)),
+shapes format names them, `verificationProof` or `factsProof` ([Messages](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#messages)),
 each made on the device for the reader's folder id at one time by the standard's
 `verificationProofFor` and `factsProof` ([verifiers](https://github.com/foundationforest/standards/blob/6a22728c757dc810cefe43172b5fdf5bae832d3d/verifiers/README.md),
 The verification proof and The facts proof). What a call makes is a message's body as it is:
@@ -486,7 +488,7 @@ Bodies).
   folder id, on one thread, in its turn with every other run and check. A field that is not a proof
   object does not hold.
 - **Held to the host's time,** by the app's own rule, following the format page's
-  [Advice](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#advice): a proof's time is its maker's word, so a reader takes one no older than the
+  [Advice](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#advice): a proof's time is its maker's word, so a reader takes one no older than the
   host's time of its message less ten minutes, the standard's `oldest`, and no later than ten minutes
   after it, which the standard's check passes (`LEEWAY`, 600,000 ms).
 - **What a check gives,** for each proof in the message, the verification proof first: that it
@@ -714,8 +716,10 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   up, and started again with the same start. At our host that is 2 pieces, 0.1 credits, for a first
   profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
   is given back as it is; one not yet started starts from what the first try funded. A closed folder
-  is `AlreadyStarted`: it is started again, not started. A listing's write is funded by the same
-  code (`fundRefused`, `inside/funding.ts`; Listings).
+  is `AlreadyStarted`: it is started again, not started. A listing's write and a connection's are
+  funded by the same code (`writePaid`, `fundRefused`, `inside/funding.ts`; Listings, People). A
+  delete goes through it only where some host holds an entry at its path: removing what is not there
+  sends nothing and pays nothing.
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
@@ -766,7 +770,8 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
   and kept before the first try, so a write tried again after its answer was lost is the same
   listing; on one host it pays once, its photos offered again at no charge (Limits).
 - **Changing** a listing writes its id again; **removing** one writes a delete at its path
-  (`removeListing`), free over a live entry at our host. Removing it again sends nothing.
+  (`removeListing`), free over a live entry at our host. Removing it again, or one never posted,
+  sends nothing.
 - **Reading** (`readListings`): a profile's own listings from its folder, the newest first, each
   checked with `checkEntry` again. One that does not fit is given with why, never left out; a locked
   one does not fit, since a listing is public. A removed one is not given. A photo is read by its
@@ -776,6 +781,67 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
 
 Not built yet: the real form and its wording, search and other people's listings. The connector
 has no tool that posts one.
+
+## People
+
+People is each person's one profile in no market, label `people`
+([People and connections](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#people-and-connections)). Two people who know
+each other connect there: each asks the other in a message, then each app writes its own connection,
+a public entry in its People folder that names the other. A connection counts when both hold one.
+The code is `inside/people.ts`; `inside/connections.ts` is the AI apps'.
+
+- **Starting** (`startPeople`): the People folder, started as a market profile is, funded from the
+  stock where its host asks (Credits). `peopleFolder` gives its folder id, which the other person
+  types to ask.
+- **Asking** (`askToConnect`): a message with `connect: true`, from the person's People profile to
+  the other's, in a conversation of the two, the one the caller holds or a new one, paid from the
+  stock ([Messages](https://github.com/foundationforest/shapes/blob/735236731215f592da7f5c11d17054856bffdd5b/format/README.md#messages)). It may carry `text`, and the person's name as a
+  facts proof made on the device for the other's folder id (Proofs for one reader), where a signature
+  kept in the Profiles folder holds name facts. With a face check alone it asks with no proof.
+  Answering an ask is asking back.
+- **Which facts are a name** is a setting beside each trusted verifier key (`Trusted`, `nameFacts`).
+  The default, `trustedOf`, trusts our verifier's keys as its `GET /` reads them, each with those of
+  our verifier's name facts it signs (`NAME_FACTS`: `full_name`, `first_name` and `last_name`; the
+  face key signs none). The name sent is the first trusted key's, in the caller's order, that has a
+  kept signature holding any of them: those it holds, in the setting's order.
+- **Only between two People profiles,** never with oneself. Refused (`ConnectRefused`) before
+  anything is read: one's own People folder, and what is no folder id. Then the other's profile
+  entry is read at the hosts given, and must state the label `people`, before any proof is made. A
+  write is refused too where the other's folder shows my own People profile id, by a verification
+  proof that checks: an index refuses a connection whose subject is its writer.
+- **Where two stand** (`connectionWith`): from the conversations of the People profile, as
+  `readConversations` gives them, and from both People folders, read at the hosts given; it writes
+  nothing. In a word, nobody asked, I asked, they asked, both asked, connected (mine written), or
+  removed (by me, with no ask of mine since); with the asks that count, my connection as written,
+  when I removed it, and whether the other's folder holds one about me: an entry under
+  `connection/`, not deleted, that the format's `checkEntry` takes, naming my folder or my People
+  profile id. Asks count only in conversations of exactly the two, both People profiles, every such
+  conversation together, as both may start one at once: the other's newest, whenever it came; mine,
+  only one newer than my last removal of this connection, by the host's time of the ask and the
+  removal's own time (Removing).
+- **Their name** (`theirName`) is checked when a screen asks for it, never on a read: the facts
+  proof in their ask that holds, made for me under a trusted key, gives the facts that key's setting
+  calls a name, with the verifier behind it. Without one, their words stand with no mark; a proof
+  made for someone else holds for no one but them.
+- **Writing** (`writeConnection`), in a call the screen makes with the seed in hand, and only once
+  both have asked: an entry at `connection/<id>`, `<id>` the other's folder id in hex, so there is
+  one for each other folder, writing again replaces it, and removing deletes the same path. Its body
+  is the subject alone: the profile id the other's folder shows by a verification proof that checks
+  under a trusted key, or else their folder; so once they show a profile id, the next write names
+  them by it. Checked with the format's `checkEntry` before it is sent, then paid as a listing is
+  (`writePaid`): tried first, funded only where a host refuses it for lack of credits. Where the two
+  stand is read again in the write's own turn, then the write is decided and sent there, so a removal
+  made while the subject was looked up stands. A connection every host holds already, as it is, is
+  not sent again, so a write tried again after a lost answer pays once, while its subject stays the
+  same (Limits).
+- **Removing** (`removeConnection`): a delete at its path, paid the same way, and sent only where a
+  connection is there: removing it again, or one never written, sends nothing and pays nothing. It
+  is dated by the later of the device's clock and the newest ask between the two in the
+  conversations given, and one, so no ask the device had read counts again after it, however slow
+  its clock. The other is told nothing.
+
+Not built yet: private names for contacts, trust numbers, a link or QR code to share a
+People profile, the connector's tools for it, and connecting from a market conversation.
 
 ## Reviews and reports
 
@@ -883,10 +949,10 @@ none (`connector/README.md`, Its tools).
 ## What a device keeps
 
 The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
-The checks. Connections are kept in the Profiles folder, not on a device; what the connector keeps
-for one, the conversations with news its AI app has not read, where it has read up to, and each
-profile's pieces, is in its row, locked
-(`connector/README.md`, What it has seen). The test page and the
+The checks. An AI app's connections are kept in the Profiles folder, and two people's in each one's
+People folder, not on a device; what the connector keeps for an AI app's, the conversations with
+news its AI app has not read, where it has read up to, and each profile's pieces, is in its row,
+locked (`connector/README.md`, What it has seen). The test page and the
 connect page keep each passkey used on them, its id and its kind, neither secret: asking names
 those, making excludes them, and a manager that gives no handle back still has a kind. A passkey
 made whose secret did not come back is kept with the kind it was made with; one that answers with
@@ -1050,10 +1116,10 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A signature fetched from what the verifier holds has no facts list:** it backs a verification
   proof, never a facts proof. The list comes only with the answer that signed it, within its hour.
 - **No verifier says which of its facts is a name:** its `GET /` names each key's facts, not which
-  is a person's name, so a check gives every fact as it is, and a screen that shows a name has to
-  know the verifier's names for its facts (the Forest verifier's ID and strong keys list
-  `full_name`, `first_name` and `last_name`; its face key, none). They are to be a setting beside
-  each trusted verifier key, with the connect flow.
+  is a person's name, so the app keeps them as a setting beside each trusted verifier key (People),
+  ours by default: the Forest verifier's ID and strong keys list `full_name`, `first_name` and
+  `last_name`; its face key, none. A verifier that renames them shows no name until the setting
+  follows.
 - **A device clock more than ten minutes off makes proofs every reader refuses.**
 - **The time rule rests on the host's word for when a message came,** so a host that lies about it
   can make an old proof read as fresh. Our host is the only one today.
@@ -1061,7 +1127,25 @@ for up to a year, as long as it chooses to (The proofs page).
   included, so it still reads as shown after the writer deleted their folder: it says what was
   shown then.
 - **No browser test makes or checks a proof for one reader:** they run in the worker a profile's
-  proofs run in, which the test page drives, but no page calls them yet.
+  proofs run in, and the test page's People section calls them, but its browser test asks with a
+  face check alone, which holds no name, so nothing is made or checked there.
+- **A removed connection still names the other.** Its delete stays current at `connection/<id>`,
+  and the id is the other's folder id, so anyone who reads a People folder sees that it once held a
+  connection with that folder: this app sends a delete only over one it finds there. A delete proves
+  no more: never that the other held one too, and another app may write one over nothing. A hash of
+  the id would hide nothing: anyone can hash a folder id they know.
+- **A device clock ahead makes a new ask wait after a removal:** the removal is dated by that clock
+  where it is later than the asks read, and an ask counts only once the host's time of it passes
+  the removal's, so one sent sooner brings nothing back until a later one. A host holds back entries
+  dated more than ten minutes ahead, so the wait is ten minutes at most. An ask of mine this device
+  had not read, sent from another device less than its clock is behind before the removal, still
+  counts after it.
+- **A connection written again after a lost answer pays twice when its subject changed between the
+  tries:** where the other's folder shows a profile id by then that it did not before, the second
+  try names them by it, which no host holds yet.
+- **The other's People folder is read only at the hosts the caller gives,** our one host today: a
+  folder held elsewhere reads as holding no connection, and a write with it is refused as no People
+  profile.
 - **For a gift's hour, whoever runs both the verifier and the host can tie the Profiles folder to a
   check** (the verifier's Limits).
 - **The host's client is written against services' own pin of the standards** and runs here on
@@ -1092,8 +1176,8 @@ for up to a year, as long as it chooses to (The proofs page).
   peaked at 389 MB proving on one thread and 758 MB on four (The proofs page).
 - **Connecting has limits of its own,** among them that whoever runs the connector sees each row's
   secret as it is handed over, that a token has no end until the person ends the connection or 90
-  days pass with no call, and that a stranger can still grow the connector's table
-  (`connector/README.md`, Its limits).
+  days pass with no call, and that a stranger can fill the connector's table to its caps and keep
+  every sign-in out (`connector/README.md`, Its limits).
 
 ## The test page
 
@@ -1104,7 +1188,8 @@ https://forest.foundation, and runs no script.
 The test page, `test/index.html`, at `/test`, is one bare page for a phone, and asks not to be
 indexed. Its first line says that Forest is being rebuilt and that this is a test page. It reads
 top to bottom in the order to do things: the passkey, then the first run, then the ID check, then
-credits, then a verified profile, then listings, then reviews and reports, then other checks.
+credits, then a verified profile, then listings, then People, then reviews and reports, then other
+checks.
 
 **The passkey** (`test-page/getting-in.ts`) has two buttons, in the words the real Start will use.
 "I already use Forest" asks for the passkeys this device used. Knowing none, or when those did not
@@ -1241,6 +1326,18 @@ Post writes the listing under the id in its box, a new one when the box is empty
 changes it; List reads the profile's listings, each with whether it fits and why not, and each
 photo read back by its hash; Remove writes a delete at the id. Posting and removing write to the
 host, funded from the stock where the host asks. Nothing of it is kept on the device.
+
+**People** (`test-page/people.ts`), bare: Start People starts the person's People profile, funded
+from the stock where the host asks, and says its folder id, which the other person types. Ask sends
+a connect to the People folder id typed, in the conversation of the two where one is read, with the
+words typed and the person's name where a signature kept in the Profiles folder holds one; answering
+is asking back. See asks reads, for each conversation of two, where the two stand, their words and
+their name checked then, and whether they hold a connection about the person; it writes nothing.
+Write writes the person's connection with the folder typed once both have asked, and Remove deletes
+it, each funded from the stock where the host asks. The keys it trusts, and the name facts beside
+them, are the inside's default, the verifier's in `test-page/hosts.ts` (`trustedOf`). It keeps
+nothing of its own: it spends from the credits part's text, and sets the mark while a name proof is
+made (`test-page/mark.ts`).
 
 **Reviews and reports** (`test-page/feedback.ts`), bare: a profile picked from the labels the
 shapes name, People too. Read lists its conversations, each with its other member, the handshakes
@@ -1379,9 +1476,10 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # verification proofs made, kept and checked there, proofs for one
                                # reader made, sent in a message and checked by that reader, a
                                # market profile's listings posted, funded, read and removed
-                               # there, reviews and reports written, refused, read and removed
-                               # there, and the connector with a stand-in AI app, its message
-                               # tools, and its guard
+                               # there, two people asking to connect, their connections written
+                               # and removed there, reviews and reports written, refused, read and
+                               # removed there, and the connector with a stand-in AI app, its
+                               # message tools, and its guard
 npm run build                  # the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
@@ -1390,8 +1488,9 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # the verifier's stand-in for Stripe, and its credits, a pack
                                # paid on Stripe's page answered here, a listing posted with a
                                # photo, changed and removed, a review and a report carrying a
-                               # handshake a buyer in Node gave, read and removed, a profile's
-                               # proofs made
+                               # handshake a buyer in Node gave, read and removed, two people on
+                               # two devices asking, answering, connecting and one removing, a
+                               # profile's proofs made
                                # in the inside's worker and read back, each proof made and
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to

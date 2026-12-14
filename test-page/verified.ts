@@ -10,15 +10,12 @@
 // the host refuses, and Make when the folder is not started. Start is the browser test's way in:
 // there the host is a stand-in, given credits first.
 //
-// The page keeps one thing for this section: the inside's mark, one bit, set while a run on several
-// threads is under way (inside/threads.ts), in localStorage, so a run the browser ended proves on one
-// thread from then on.
+// The page keeps one thing for this section: the inside's mark (mark.ts).
 
 import { folderIdOf } from '@foundationforest/hosts'
 import { mainKey } from '@foundationforest/keys'
 
 import {
-  type Mark,
   NotStarted,
   NotTaken,
   type Shown,
@@ -30,19 +27,12 @@ import {
   readVerifier,
   startFolder,
   thisDevice,
+  trustedOf,
 } from '../inside/index.ts'
 import { HOSTS, VERIFIER } from './hosts.ts'
+import { mark } from './mark.ts'
 import { SETUPS } from './setups.ts'
 import { $, type Steps, button } from './steps.ts'
-
-/** Where the mark is kept: there or not. */
-const MARK_AT = 'forest-test/proving'
-
-/** The inside's mark, in this browser's local storage. */
-const mark: Mark = {
-  isSet: () => localStorage.getItem(MARK_AT) !== null,
-  set: (on) => (on ? localStorage.setItem(MARK_AT, 'set') : localStorage.removeItem(MARK_AT)),
-}
 
 const NO_CREDITS = "starting a market profile's folder needs credits at its host: fund and start it under Credits, above, with this label"
 const short = (text: string) => `${text.slice(0, 8)}…`
@@ -75,10 +65,9 @@ function threadsLine(): string {
   return `cores: ${device.cores}, memory: ${device.memory === undefined ? 'not told' : `${device.memory} GB`}, mark: ${mark.isSet() ? 'set' : 'not set'}\nproves on ${threads} thread${threads === 1 ? '' : 's'}: ${WHY[why]}`
 }
 
-/** The keys this page trusts: the verifier's in hosts.ts, as it offers them, each named by this page. */
+/** The keys this page trusts: the verifier's in hosts.ts, as it offers them, the inside's default (trustedOf). */
 export async function trustedKeys(): Promise<Trusted[]> {
-  const offer = await readVerifier(VERIFIER)
-  return (['face', 'id', 'strong'] as const).map((kind) => ({ key: offer[kind].key, name: `${offer.name}'s ${kind} key` }))
+  return trustedOf(await readVerifier(VERIFIER))
 }
 
 /** A proof as the reader's check says it: by whom first, a key this page does not trust before anything else. */

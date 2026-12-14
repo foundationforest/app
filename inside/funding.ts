@@ -165,10 +165,21 @@ const FUNDED_TRIES = 2
  * what it refused (fundRefused: its entry alone, or a file and those after it), then sent again, at
  * most FUNDED_TRIES times; the millionths funded at each host are summed. A change every host holds
  * already, as it is, is not sent again, so a write tried again after its answer was lost pays once.
+ * A delete is sent only where some host read holds an entry at its path that is no delete: removing
+ * what is not there sends nothing and pays nothing, so no public delete names a path never written.
  */
 export function writePaid(seed: Uint8Array, keeper: Keeper, label: string, change: Change, names: readonly FileName[], hosts: readonly string[], reach: Reach = {}): Promise<PaidWrite> {
   return oneAtATime(reach, async (reach) => {
     const main = await mainKey(seed, label)
+    if (change.body === null) {
+      const read = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [change.path])
+      if (!read.profile && read.failed.length) throw new NotAnswered(read.failed)
+      const there = [...read.copies.values()].some((view) => {
+        const held = view.current.get(change.path)
+        return held !== undefined && !isDelete(held)
+      })
+      if (read.profile && !isDelete(read.profile) && !there) return { entries: [], sent: { took: [...read.hosts], refused: [], outcomes: [] }, unread: read.failed, funded: {} }
+    }
     const funded: { [host: string]: number } = {}
     for (let tries = 0; ; tries++) {
       const priced = pricing(reach, names)
