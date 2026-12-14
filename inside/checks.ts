@@ -17,26 +17,28 @@ import { mainKey, verifierNumber } from '@foundationforest/keys'
 import type { VerifierSignature } from '@foundationforest/verifiers'
 
 import * as credits from '../host/client.ts'
+import { BAD_ANSWER, isCheckCode } from './check-codes.ts'
 import { openLocked, writeEntries } from './folders.ts'
 import { NotAnswered, readFolderAt } from './read.ts'
 import { type Reach, oneAtATime } from './send.ts'
 
-/** The inside's own code, beside the verifier's and the host's: an answer it cannot use. Neither service answers it. */
-export const BAD_ANSWER = 'bad_answer'
+export { BAD_ANSWER } from './check-codes.ts'
 
 /**
  * The verifier said no: its HTTP status and its code (the verifier's README, Its API), or no code
  * where the answer was not the verifier's. Or the inside refused what it answered: `bad_answer`,
- * with what was wrong.
+ * with what was wrong. `unknown` when the code is none the app knows (CHECK_CODES).
  */
 export class VerifierSaid extends Error {
   readonly status: number
   readonly code: string | undefined
+  readonly unknown: boolean
   constructor(status: number, code: string | undefined, what?: string) {
     super(`The verifier answered ${code ?? `status ${status}`}${what ? `: ${what}` : ''}.`)
     this.name = 'VerifierSaid'
     this.status = status
     this.code = code
+    this.unknown = code !== undefined && !isCheckCode(code)
   }
 }
 

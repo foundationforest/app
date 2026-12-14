@@ -5,6 +5,7 @@
 export * from './backup.ts'
 export * from './balance.ts'
 export { BodyRefused, type BodyShown, type BodyUnchecked, type MessageBody, type Proof } from './bodies.ts'
+export * from './check-codes.ts'
 export * from './checks.ts'
 export * from './connections.ts'
 export * from './conversations.ts'
