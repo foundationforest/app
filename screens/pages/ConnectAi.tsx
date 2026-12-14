@@ -43,9 +43,27 @@ export function AddSteps() {
   const { copied, copy } = useCopy(CONNECTOR)
   const [app, setApp] = useState<'claude' | 'chatgpt' | 'other'>('claude')
   const steps: Record<typeof app, string[]> = {
-    claude: ['In Claude, open Settings, then Connectors.', 'Tap Add custom connector.', 'Name it Forest and paste the address above.', 'Tap Connect. Forest opens here: pick your profiles.'],
-    chatgpt: ['In ChatGPT, open Settings, then Apps and connectors.', 'Add a new connector. You may need to turn on developer mode under Advanced first.', 'Name it Forest and paste the address above.', 'Sign in when it asks. Forest opens here: pick your profiles.'],
-    other: ["In your AI app's settings, find Connectors, Plugins or MCP servers.", 'Add a custom one, named Forest, with the address above.', 'If it asks how to sign in, choose to sign in.', 'Forest opens here: pick your profiles.'],
+    claude: [
+      'In Claude, open Customize, then Connectors.',
+      'Tap Add custom connector.',
+      'Name it Forest, paste the address above as its URL, and tap Add.',
+      'Tap Connect. Forest opens here: pick your profiles and tap Connect.',
+    ],
+    chatgpt: [
+      "In ChatGPT's settings, find Apps and Connectors.",
+      'Add a custom connector named Forest, with the address above. Your plan or workspace may need to allow custom connectors first.',
+      'Sign in when it asks. Forest opens here: pick your profiles and tap Connect.',
+    ],
+    other: [
+      "In your AI app's settings, find Connectors, Plugins or MCP servers.",
+      'Add a custom one named Forest, with the address above.',
+      'If it asks how to sign in, choose to sign in. Forest opens here: pick your profiles and tap Connect.',
+    ],
+  }
+  const note: Record<typeof app, string> = {
+    claude: 'On a Team or Enterprise plan, an owner adds Forest under Organization settings, then Connectors. You then tap Connect under Customize, then Connectors.',
+    chatgpt: '',
+    other: '',
   }
   return (
     <section className="panel add">
@@ -78,6 +96,7 @@ export function AddSteps() {
           </li>
         ))}
       </ol>
+      {note[app] && <p className="soft small">{note[app]}</p>}
     </section>
   )
 }

@@ -9,7 +9,8 @@
   --mint: #8fd9af;
   --on-mint: #123b2b;
   --soft: #a0ac9d;
-  --line: rgb(247 243 232 / 14%);
+  --line: rgb(143 217 175 / 16%);
+  --line-strong: rgb(143 217 175 / 28%);
   --danger: #f2a38f;
   --radius: 16px;
   color-scheme: dark;
@@ -638,7 +639,7 @@ textarea {
   font: inherit;
   color: var(--ink);
   background: var(--ground);
-  border: 1.5px solid var(--line);
+  border: 1.5px solid var(--line-strong);
   border-radius: 12px;
   padding: 12px 14px;
   min-height: 48px;

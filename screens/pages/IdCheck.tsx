@@ -101,9 +101,10 @@ export function IdCheck() {
               <p>{offer.consent}</p>
               <label className="tick">
                 <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-                <span>{offer.agree}</span>
+                <span>
+                  {offer.agree}. {offer.id.cancelRight}
+                </span>
               </label>
-              <p className="soft small">{offer.id.cancelRight}</p>
             </section>
             <div className="fill" />
             <div className="foot">

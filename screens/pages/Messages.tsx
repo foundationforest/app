@@ -10,6 +10,7 @@ import { mainKey } from '@foundationforest/keys'
 
 import { type Opened, type Speaker, giveHandshake, readConversations, withStock, writeMessage, writerAt } from '../../inside/index.ts'
 import { HOST, HOSTS } from '../config.ts'
+import { nameIn } from '../flows/names.ts'
 import { keeper, named } from '../flows/profiles.ts'
 import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
@@ -20,10 +21,17 @@ import { Act, Note, Tabs, TellForest, Top, useAction } from '../ui.tsx'
 const speaker = async (seed: Uint8Array, label: string): Promise<Speaker> => ({ ...(await writerAt(await mainKey(seed, label), HOST)), hosts: HOSTS })
 
 /** The conversations read last, by profile, for this page's life: opening a thread reads none again. */
-const read = new Map<string, { me: Speaker; conversations: Opened[] }>()
+type Read = { me: Speaker; conversations: Opened[]; names: Map<string, string> }
+const read = new Map<string, Read>()
+
+/** A profile's conversations read, with the name to show for each other member. */
+async function readAll(me: Speaker): Promise<Read> {
+  const { conversations } = await readConversations(me)
+  const names = new Map(await Promise.all(conversations.map(async (c) => [c.knock, await nameIn(c, me.folder)] as const)))
+  return { me, conversations, names }
+}
 
 const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-const short = (folder: string) => `${folder.slice(0, 6)}…`
 
 export function Messages() {
   const { profiles } = useSession()
@@ -31,10 +39,9 @@ export function Messages() {
   const [label, setLabel] = useState<string | null>(list[0] ?? null)
   const [shown, setShown] = useState(label ? read.get(label) : undefined)
   const load = async (seed: Uint8Array, l: string) => {
-    const me = await speaker(seed, l)
-    const { conversations } = await readConversations(me)
-    read.set(l, { me, conversations })
-    if (l === label) setShown({ me, conversations })
+    const r = await readAll(await speaker(seed, l))
+    read.set(l, r)
+    if (l === label) setShown(r)
   }
   useEffect(() => {
     setShown(label ? read.get(label) : undefined)
@@ -68,7 +75,6 @@ export function Messages() {
           ) : (
             <ul className="rows">
               {shown.conversations.map((c) => {
-                const other = c.members.find((m) => m !== shown.me.folder) ?? c.members[0]!
                 const last = c.messages.at(-1)
                 return (
                   <li key={c.knock}>
@@ -77,7 +83,7 @@ export function Messages() {
                         <Icon name="chat" />
                       </span>
                       <span className="two">
-                        <strong>{short(other)}</strong>
+                        <strong>{shown.names.get(c.knock) ?? 'Someone'}</strong>
                         <span className="soft small clip1">{last?.shown.text ?? 'No message yet'}</span>
                       </span>
                       {last && <span className="soft small">{new Date(last.time).toLocaleDateString()}</span>}
@@ -104,8 +110,7 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
       if (!kept || !c || !text.trim()) return
       await withStock(seed, await keeper(seed), (pieces, reach) => writeMessage(kept.me, c, { text: text.trim() }, pieces, reach))
       setText('')
-      const { conversations } = await readConversations(kept.me)
-      read.set(label, { me: kept.me, conversations })
+      read.set(label, await readAll(kept.me))
       redraw((n) => n + 1)
     }),
   )
@@ -113,8 +118,7 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
     withSeed(async (seed) => {
       if (!kept || !c) return
       await withStock(seed, await keeper(seed), (pieces, reach) => giveHandshake(kept.me, c, {}, pieces, reach))
-      const { conversations } = await readConversations(kept.me)
-      read.set(label, { me: kept.me, conversations })
+      read.set(label, await readAll(kept.me))
       redraw((n) => n + 1)
     }),
   )
@@ -126,10 +130,10 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
       </main>
     )
   }
-  const other = c.members.find((m) => m !== kept.me.folder) ?? c.members[0]!
+  const other = kept.names.get(c.knock) ?? 'Someone'
   return (
     <main className="page thread">
-      <Top title={short(other)} back="/messages" />
+      <Top title={other} back="/messages" />
       <ol className="bubbles">
         {c.messages.map((m) => {
           const mine = m.folder === kept.me.folder
@@ -138,7 +142,7 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
               {m.shown.text && <p>{m.shown.text}</p>}
               {m.handshake?.holds && (
                 <p className="fact">
-                  <Icon name="seal-check" fill size={16} /> They shook hands with you on {when(m.handshake.time)}.
+                  <Icon name="seal-check" fill size={16} /> {other} shook hands with you on {when(m.handshake.time)}.
                 </p>
               )}
               <span className="soft small">{when(m.time)}</span>
@@ -163,7 +167,7 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
         <Act kind="quiet" busy={shake.busy} onClick={() => shake.run()}>
           Shake hands
         </Act>
-        <TellForest about={`a conversation with ${short(other)} in ${named(label).market}`} />
+        <TellForest about={`a conversation with ${other} in ${named(label).market}`} />
       </div>
     </main>
   )
