@@ -1,7 +1,8 @@
 // Get verified: its title, "So people know you're real.", and two cards, Face and Face + ID, each
 // with what it gives and its button (the old app's Checks.tsx, its words kept). Face opens a sheet
 // with the verifier's own texts for a face check and the one line to tick, then the check's page.
-// Back from it, a card at the top finishes the check: a tap, since the passkey may be asked. Face +
+// Back from it, a card at the top finishes the check: a tap, since the passkey may be asked; so does
+// starting again. Face +
 // ID goes to the ID check's own screen. A check done shows Verified. In setup, Continue shows once a
 // check is done, and there is no going back, since being verified can't be undone.
 
@@ -28,6 +29,10 @@ export function Verify() {
     await withSeed(finishFace)
     setWaits(false)
   })
+  const restart = useAction(async () => {
+    await withSeed(forgetFace)
+    setWaits(false)
+  })
   const inSetup = setup === 'verify'
   const done = (c: Check) => checks.includes(c)
   const idUnderWay = idStands() !== 'none'
@@ -42,18 +47,11 @@ export function Verify() {
           <p>
             <strong>Your face check is back.</strong> Finish it to keep it.
           </p>
-          <Note text={finish.note} />
-          <Act busy={finish.busy} onClick={() => finish.run()}>
+          <Note text={finish.note ?? restart.note} />
+          <Act busy={finish.busy} disabled={restart.busy} onClick={() => finish.run()}>
             Finish my check
           </Act>
-          <Act
-            kind="quiet"
-            disabled={finish.busy}
-            onClick={() => {
-              forgetFace()
-              setWaits(false)
-            }}
-          >
+          <Act kind="quiet" busy={restart.busy} disabled={finish.busy} onClick={() => restart.run()}>
             Start again
           </Act>
         </section>

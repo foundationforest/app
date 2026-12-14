@@ -68,13 +68,15 @@ type Kind = 'face' | 'id' | 'strong'
  * What a verifier offers, as its `GET /` says it, and the address it was read from: its name, which
  * the person's number at it is made from; for each key, face, ID and strong, the key and the names
  * of its facts; the texts an app shows (each consent screen, what deleting a face means, the line
- * the person ticks, the right to cancel); whether the ID check is for sale, at what price and for
- * how many tries; the strong way's countries; and, with gifts, the host and each check's credits.
+ * the person ticks, the right to cancel); whether free face checks are open; whether the ID check
+ * is for sale, at what price and for how many tries; the strong way's countries; and, with gifts,
+ * the host and each check's credits.
  */
 export type Offer = {
   address: string
   name: string
-  face: { key: string; facts: string[]; consent: string; deletion: string }
+  /** `open`: whether free face checks are open, `face.open` in `GET /`, true where the verifier says nothing. */
+  face: { key: string; facts: string[]; consent: string; deletion: string; open: boolean }
   id: { key: string; facts: string[]; forSale: boolean; testPayments: boolean; price: { amount: number; currency: string } | null; tries: number; cancelRight: string }
   strong: { key: string; facts: string[]; ways: Way[] }
   recipe: string
@@ -183,7 +185,12 @@ export async function readVerifier(address: string, expect: { name?: string } = 
       if (!isObject(key) || !isText(key.key)) throw new Wrong(`no ${kind} key`)
       if (!Array.isArray(key.facts) || !key.facts.every(isText)) throw new Wrong(`${kind} facts that are no list of texts`)
     }
+    const face = said.face as Said
     const id = said.id as Said
+    for (const [where, field] of TEXTS.map((key) => key.split('.') as [string, string?])) {
+      if (!isText(field ? (said[where] as Said)[field] : said[where])) throw new Wrong(`no text at ${field ? `${where}.${field}` : where}`)
+    }
+    if (face.open !== undefined && typeof face.open !== 'boolean') throw new Wrong('free face checks neither open nor not')
     if (typeof id.forSale !== 'boolean' || typeof id.testPayments !== 'boolean') throw new Wrong('an ID check neither for sale nor not')
     if (!isCount(id.tries) || id.tries < 1) throw new Wrong('ID tries that are no whole number from one up')
     if (id.price !== null && !isPrice(id.price)) throw new Wrong('a price that is neither null nor an amount and a currency')
@@ -203,8 +210,20 @@ export async function readVerifier(address: string, expect: { name?: string } = 
       }
       if (!isText(gift.sponsor)) throw new Wrong('a gift with no sponsor')
     }
-    return { ...(said as Omit<Offer, 'address'>), address }
+    const offer = said as Omit<Offer, 'address'>
+    return { ...offer, face: { ...offer.face, open: face.open !== false }, address }
   })
+}
+
+/** The texts a verifier serves for an app to show before each step, by their keys in `GET /`. */
+export const TEXTS = ['face.consent', 'face.deletion', 'consent', 'agree', 'id.cancelRight'] as const
+
+/** The key of one of a verifier's texts. */
+export type TextKey = (typeof TEXTS)[number]
+
+/** A verifier's texts by their keys, word for word as it serves them: each consent screen, what deleting a face means, the line the person ticks, the right to cancel. */
+export function checkTexts(offer: Offer): Record<TextKey, string> {
+  return { 'face.consent': offer.face.consent, 'face.deletion': offer.face.deletion, consent: offer.consent, agree: offer.agree, 'id.cancelRight': offer.id.cancelRight }
 }
 
 /** The person's number at the verifier, from the seed and the verifier's name (the standard's verifierNumber), as the decimal text the verifier takes. Not exported: only the checks send it. */

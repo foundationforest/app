@@ -29,6 +29,15 @@ export class Said extends Error {}
 
 export const SOMETHING = 'Something went wrong. Try again.'
 
+/** A check's refusal, by the verifier's code, in words. */
+export function refusalWords(code: string | undefined): string {
+  if (code === 'bad_return_url') return 'Checks open only on app.forest.foundation. Open Forest there to get verified.'
+  if (code === 'not_approved') return 'Your check is not finished yet. Finish it on its page, then come back.'
+  if (code === 'expired') return 'That check ran out of time. Start a new one.'
+  if (code === 'known_face' || code === 'known_person') return 'You are verified already with another passkey. Use that one.'
+  return 'The check did not pass. Try again.'
+}
+
 export function sentence(err: unknown): string {
   if (err instanceof Said) return err.message
   if (err instanceof NoAnswer) return 'Nothing was picked. Try again.'
@@ -42,13 +51,7 @@ export function sentence(err: unknown): string {
   if (err instanceof BackupRemoved) return 'This backup was removed. Pick your main passkey or another backup.'
   if (err instanceof BackupNotFound) return 'No host holds this backup. Pick your main passkey.'
   if (err instanceof CannotReach || err instanceof NotAnswered || err instanceof NotTaken) return 'Forest could not be reached. Check your connection and try again.'
-  if (err instanceof VerifierSaid) {
-    if (err.code === 'bad_return_url') return 'Checks open only on app.forest.foundation. Open Forest there to get verified.'
-    if (err.code === 'not_approved') return 'Your check is not finished yet. Finish it on its page, then come back.'
-    if (err.code === 'expired') return 'That check ran out of time. Start a new one.'
-    if (err.code === 'known_face' || err.code === 'known_person') return 'You are verified already with another passkey. Use that one.'
-    return 'The check did not pass. Try again.'
-  }
+  if (err instanceof VerifierSaid) return refusalWords(err.code)
   if (err instanceof NotAsked || err instanceof EmailsOn || err instanceof UnknownEmails) return err.message
   if (err instanceof NotifySaid) return err.status >= 500 ? 'Forest could not be reached. Try again.' : 'Forest could not do that. Try again later.'
   if (err instanceof HostSaid) return err.status >= 500 ? 'Forest could not be reached. Try again.' : 'Forest could not do that. Try again later.'

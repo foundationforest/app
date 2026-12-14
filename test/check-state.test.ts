@@ -1,0 +1,300 @@
+// The checks as the screens run them (inside/check-steps.ts, check-state.ts, check-kept.ts): one
+// state and one continue, against the verifier on loopback with its own stand-ins for Didit and
+// Stripe (test/verifier.ts), beside the host (test/host.ts). What the device keeps is a keeper held
+// in memory; a reload is a new keeper holding the same text, and a new device an empty one. Every
+// check and payment is sent back to the site's root, which the verifier takes. A face check left
+// half way and finished by continue after a reload; an ID check paid and left, found as paid with
+// its tries and cancelled; continue twice redeeming one gift; each refusal the stand-in gives
+// arriving as its code, with an ID refusal's tries, and a code the app does not know marked so; and
+// the state on a device that keeps nothing, from the Profiles folder and the verifier.
+
+import assert from 'node:assert/strict'
+import { after, afterEach, before, test } from 'node:test'
+import { newSeed } from '@foundationforest/keys'
+
+import {
+  type CheckKeeper,
+  type ChecksAt,
+  type ChecksState,
+  type Offer,
+  type Reach,
+  VerifierSaid,
+  balanceOf,
+  beginFaceCheck,
+  beginIdCheck,
+  checksState,
+  continueChecks,
+  dropFaceCheck,
+  dropIdCheck,
+  finishFaceCheck,
+  openFaceCheck,
+  payForIdCheck,
+  readVerifier,
+  redeemGift,
+  startFolder,
+  takingTurns,
+} from '../inside/index.ts'
+import { type Hosts, startHosts } from './host.ts'
+import { APP_ORIGIN, ID_CHECK_FOR_MS, VERIFIER_NAME, type Verifier, doc, startVerifier, verifierSecret } from './verifier.ts'
+import { checkEverySent, entriesSent, newMain, reachOf } from './world.ts'
+
+let hosts: Hosts
+let verifier: Verifier
+let host: string
+let offer: Offer
+before(async () => {
+  const secret = await verifierSecret()
+  hosts = await startHosts(1, [secret.sponsor])
+  host = hosts.origins[0]!
+  verifier = await startVerifier(secret, host)
+  offer = await readVerifier(verifier.address, { name: VERIFIER_NAME })
+})
+after(async () => {
+  await verifier.stop()
+  await hosts.stop()
+})
+afterEach(checkEverySent)
+
+/** A credit, in the millionths a balance counts. */
+const CREDIT = 1_000_000
+/** The one page every check and payment sends the person back to: the site's root. */
+const ROOT = `${APP_ORIGIN}/`
+
+/** A keeper in memory, holding `text`: a device's storage, its turns in this process. */
+function keeperOf(text: string | null = null): CheckKeeper {
+  const turn = takingTurns()
+  return { get: () => text, set: (t) => void (text = t), turn }
+}
+
+/** What the checks need, on a device whose keeper holds `text`: a reload is the same text in a new keeper. */
+const atOf = (text: string | null = null, reach?: Reach): ChecksAt => ({ offer, hosts: [host], keeper: keeperOf(text), returnUrl: ROOT, ...(reach && { reach }) })
+
+/** A new person, their Profiles folder's main key known to the test's checks of what was sent. */
+async function person() {
+  const seed = newSeed()
+  return { seed, main: await newMain('', seed) }
+}
+
+/** The session or payment a page is for: its address's last part. */
+const lastOf = (page: string) => page.split('/').at(-1)!
+
+/** The page a step sends the person to. */
+const pageOf = (step: { page: string } | { state: ChecksState }) => {
+  assert.ok('page' in step, `a page, not ${JSON.stringify(step)}`)
+  return step.page
+}
+
+/** A verifier that answers `path` with the error `code`, at `status`, instead of its own answer. */
+const answering = (path: string, status: number, code: string): Reach => ({
+  fetch: async (input, init) => {
+    if (new URL(String(input)).pathname !== path) return fetch(input, init)
+    return new Response(JSON.stringify({ error: code }), { status, headers: { 'content-type': 'application/json' } })
+  },
+})
+
+test('a face check left half way is finished by continue after a reload: kept, its gift redeemed into the Profiles folder it started, and nothing left on the device', async () => {
+  const { seed, main } = await person()
+  const at = atOf()
+  assert.deepEqual(await checksState(seed, at), { face: { at: 'none', triesLeft: 1 }, id: { at: 'none' } })
+
+  const page = pageOf(await beginFaceCheck(seed, at))
+  const sessionId = lastOf(page)
+  assert.deepEqual((await checksState(seed, at)).face, { at: 'under_way', triesLeft: 1, page })
+  assert.equal(pageOf(await beginFaceCheck(seed, at)), page, 'its page again, no second check opened')
+
+  verifier.face(sessionId, 'ada', 'In Progress')
+  assert.deepEqual((await continueChecks(seed, at)).face, { at: 'under_way', triesLeft: 1, page }, 'not done on its page: still under way')
+
+  // A reload: a fresh page, the same text kept on the device.
+  const reloaded = atOf(at.keeper.get())
+  verifier.face(sessionId, 'ada')
+  assert.deepEqual(await continueChecks(seed, reloaded), { face: { at: 'kept', triesLeft: 0 }, id: { at: 'none' } })
+  const balance = await balanceOf(main, host)
+  assert.ok(balance > 9.9 * CREDIT && balance < 10 * CREDIT, `the gift, less the folder's first profile entry: ${balance}`)
+  assert.equal(reloaded.keeper.get(), null, 'nothing left kept on the device')
+  assert.deepEqual(await continueChecks(seed, reloaded), { face: { at: 'kept', triesLeft: 0 }, id: { at: 'none' } })
+})
+
+test('every page sends the person back to the site’s root, which the verifier takes; a page on another origin it refuses, and nothing is kept', async () => {
+  const { seed } = await person()
+  const bodies: Record<string, unknown>[] = []
+  const reach: Reach = {
+    fetch: (input, init) => {
+      if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body) as Record<string, unknown>)
+      return fetch(input, init)
+    },
+  }
+  const at = atOf(null, reach)
+  pageOf(await beginFaceCheck(seed, at))
+  verifier.pay(lastOf((await payForIdCheck(seed, at, { way: 'photo', country: 'GBR' })).page))
+  pageOf(await beginIdCheck(seed, at))
+  assert.deepEqual(bodies.map((b) => b.returnUrl), [ROOT, ROOT, ROOT], 'the face check, the payment and the ID check')
+
+  const away = { ...atOf(), returnUrl: 'https://elsewhere.example/' }
+  await assert.rejects(beginFaceCheck(seed, away), (err) => err instanceof VerifierSaid && err.code === 'bad_return_url' && !err.unknown)
+  await assert.rejects(payForIdCheck(seed, away, { way: 'photo', country: 'GBR' }), (err) => err instanceof VerifierSaid && err.code === 'bad_return_url')
+  assert.equal(away.keeper.get(), null)
+})
+
+test('an ID check paid and left is found as paid with its tries after a reload, and cancelled with nothing charged; one refused with tries left is too', async () => {
+  const { seed } = await person()
+  const at = atOf()
+  const payment = lastOf((await payForIdCheck(seed, at, { way: 'photo', country: 'GBR' })).page)
+  await assert.rejects(payForIdCheck(seed, at, { way: 'photo', country: 'GBR' }), /paid for on this device already/)
+  verifier.pay(payment)
+
+  const reloaded = atOf(at.keeper.get())
+  assert.deepEqual((await continueChecks(seed, reloaded)).id, { at: 'paid', triesLeft: offer.id.tries, cancellable: true }, 'continue opens nothing')
+  assert.deepEqual(await dropIdCheck(seed, reloaded), { face: { at: 'none', triesLeft: 1 }, id: { at: 'none' } })
+  assert.equal(verifier.hold(payment), 'cancelled')
+  assert.equal(reloaded.keeper.get(), null)
+
+  const second = lastOf((await payForIdCheck(seed, reloaded, { way: 'photo', country: 'GBR' })).page)
+  verifier.pay(second)
+  const page = pageOf(await beginIdCheck(seed, reloaded))
+  assert.deepEqual((await checksState(seed, reloaded)).id, { at: 'under_way', page, triesLeft: offer.id.tries - 1, cancellable: true })
+  verifier.id(lastOf(page), 'ivy', { risks: ['IMAGE_TOO_BLURRY'] })
+  const refused = await continueChecks(seed, atOf(reloaded.keeper.get()))
+  assert.deepEqual(refused.id, { at: 'refused', refusal: { code: 'id_unclear' }, triesLeft: offer.id.tries - 1, cancellable: true })
+  await dropIdCheck(seed, reloaded)
+  assert.equal(verifier.hold(second), 'cancelled')
+})
+
+test('continue called twice, at once and again after, redeems one gift and writes the signature once', async () => {
+  const { seed, main } = await person()
+  const { reach, sent } = reachOf()
+  const at = atOf(null, reach)
+  verifier.face(lastOf(pageOf(await beginFaceCheck(seed, at))), 'cy')
+  const [first, second] = await Promise.all([continueChecks(seed, at), continueChecks(seed, at)])
+  assert.deepEqual(first, second)
+  assert.deepEqual(await continueChecks(seed, at), first)
+  assert.equal(first.face.at, 'kept')
+  const balance = await balanceOf(main, host)
+  assert.ok(balance > 9.9 * CREDIT && balance < 10 * CREDIT, `one gift, less the folder's first profile entry: ${balance}`)
+  assert.equal(entriesSent(sent).filter((e) => e.fields.path.startsWith('signature/')).length, 1, 'one signature written')
+})
+
+/** A face check opened through the door for a new person, and Didit's decision on it. */
+async function faceCame(status: string, risks?: string[]) {
+  const { seed } = await person()
+  const at = atOf()
+  verifier.face(lastOf(pageOf(await beginFaceCheck(seed, at))), `face-${status}-${risks?.join('') ?? ''}`, status, risks)
+  return { seed, at, state: await continueChecks(seed, at) }
+}
+
+/** An ID check paid and opened through the door for a new person, on `choice`. */
+async function idOpened(choice = { way: 'photo' as const, country: 'GBR' }, who = newSeed()) {
+  await newMain('', who)
+  const at = atOf()
+  verifier.pay(lastOf((await payForIdCheck(who, at, choice)).page))
+  const page = pageOf(await beginIdCheck(who, at))
+  return { seed: who, at, sessionId: lastOf(page) }
+}
+
+test('each refusal the verifier’s stand-in gives reaches the state as its code: the face check’s with the free tries left, the ID check’s with its payment’s', async () => {
+  for (const [risks, code] of [
+    [[], 'other'],
+    [['DUPLICATED_FACE'], 'known_face'],
+    [['LOW_LIVENESS_SCORE'], 'face_unclear'],
+  ] as const) {
+    const { state } = await faceCame('Declined', [...risks])
+    assert.deepEqual(state.face, { at: 'refused', triesLeft: 0, refusal: { code } }, code)
+  }
+  const expired = await faceCame('Expired')
+  assert.deepEqual(expired.state.face, { at: 'refused', triesLeft: 1, refusal: { code: 'expired' } }, 'expired: no try used, a new check may open')
+  pageOf(await beginFaceCheck(expired.seed, expired.at))
+  assert.equal((await checksState(expired.seed, expired.at)).face.at, 'under_way')
+  await dropFaceCheck(expired.seed, expired.at)
+  assert.deepEqual((await checksState(expired.seed, expired.at)).face, { at: 'none', triesLeft: 1 }, 'dropped: no try used')
+
+  // The free try used: a second check is refused, face_tries_used, and the reason kept stays.
+  const used = await faceCame('Declined', [])
+  assert.deepEqual(await beginFaceCheck(used.seed, used.at), { state: { face: { at: 'refused', triesLeft: 0, refusal: { code: 'other' } }, id: { at: 'none' } } })
+
+  const tries = offer.id.tries - 1
+  for (const [risks, code] of [
+    [['DUPLICATED_FACE'], 'known_face'],
+    [['COUNTRY_MISMATCH_WITH_PROVIDED'], 'wrong_country'],
+    [['LOW_FACE_MATCH_SIMILARITY'], 'face_mismatch'],
+    [['IMAGE_TOO_BLURRY'], 'id_unclear'],
+    [['NO_FACE_DETECTED'], 'face_unclear'],
+    [[], 'other'],
+  ] as const) {
+    const { seed, at, sessionId } = await idOpened()
+    verifier.id(sessionId, `id-${code}`, { risks: [...risks] })
+    const left = code === 'known_face' ? 0 : tries
+    assert.deepEqual((await continueChecks(seed, at)).id, { at: 'refused', refusal: { code }, triesLeft: left, cancellable: left > 0 }, code)
+  }
+
+  // known_document: a document another number holds. The second person shows the first's.
+  const first = await idOpened()
+  verifier.id(first.sessionId, 'jo', { document: doc('jones') })
+  assert.equal((await continueChecks(first.seed, first.at)).id.at, 'kept')
+  const second = await idOpened()
+  verifier.id(second.sessionId, 'kit', { document: doc('jones') })
+  assert.deepEqual((await continueChecks(second.seed, second.at)).id, { at: 'refused', refusal: { code: 'known_document' }, triesLeft: 0, cancellable: false })
+
+  // The check's time over: check_ended, the payment opens no other.
+  const late = await idOpened()
+  verifier.id(late.sessionId, 'mo')
+  verifier.later(ID_CHECK_FOR_MS + 60_000)
+  assert.deepEqual((await continueChecks(late.seed, late.at)).id, { at: 'refused', refusal: { code: 'check_ended' }, triesLeft: 0, cancellable: false })
+
+  // Opening: a payment never paid, and a strong way the verifier has not for the country.
+  const unpaid = await person()
+  const notPaid = atOf()
+  await payForIdCheck(unpaid.seed, notPaid, { way: 'photo', country: 'GBR' })
+  assert.deepEqual(await beginIdCheck(unpaid.seed, notPaid), { state: { face: { at: 'none', triesLeft: 1 }, id: { at: 'refused', refusal: { code: 'not_paid' }, triesLeft: 0, cancellable: false } } })
+  const nowhere = await person()
+  const strong = atOf()
+  verifier.pay(lastOf((await payForIdCheck(nowhere.seed, strong, { way: 'strong', country: 'GBR' })).page))
+  const noWay = await beginIdCheck(nowhere.seed, strong)
+  assert.ok('state' in noWay)
+  assert.deepEqual(noWay.state.id, { at: 'refused', refusal: { code: 'no_strong_way' }, triesLeft: offer.id.tries, cancellable: true })
+  const page = pageOf(await beginIdCheck(nowhere.seed, strong, { way: 'photo', country: 'GBR' }))
+  assert.deepEqual((await checksState(nowhere.seed, strong)).id, { at: 'under_way', page, triesLeft: offer.id.tries - 1, cancellable: true }, 'another choice opens, the refusal gone')
+})
+
+test('a code the app knows arrives as itself, under_18 among them; one it does not know arrives as itself, marked unknown', async () => {
+  for (const [code, refusal] of [
+    ['under_18', { code: 'under_18' }],
+    ['face_young', { code: 'face_young' }],
+    ['too_soon_to_say', { code: 'too_soon_to_say', unknown: true }],
+  ] as const) {
+    const { seed, at, sessionId } = await idOpened()
+    verifier.id(sessionId, `age-${code}`)
+    const answered = { ...at, reach: answering('/id/signature', 403, code) }
+    assert.deepEqual((await continueChecks(seed, answered)).id, { at: 'refused', refusal, triesLeft: offer.id.tries - 1, cancellable: true }, code)
+  }
+  const { seed } = await person()
+  await assert.rejects(beginFaceCheck(seed, { ...atOf(), reach: answering('/face/session', 400, 'bad_thing') }), (err) => err instanceof VerifierSaid && err.code === 'bad_thing' && err.unknown)
+})
+
+test('the state with nothing kept on the device is right from the Profiles folder and the verifier', async () => {
+  // Kept: a face and an ID check done on one device, read on another.
+  const { seed } = await person()
+  const done = await idOpened(undefined, seed)
+  verifier.id(done.sessionId, 'nia')
+  const both = { face: { at: 'kept', triesLeft: 1 }, id: { at: 'kept' } }
+  assert.deepEqual(await continueChecks(seed, done.at), both, 'the ID check gave a face signature too, and used no free face try')
+  assert.deepEqual(await checksState(seed, atOf()), both)
+
+  // Refused: the free try used, no face signature.
+  const refused = await faceCame('Declined', [])
+  assert.deepEqual(await checksState(refused.seed, atOf()), { face: { at: 'refused', triesLeft: 0, refusal: { code: 'face_tries_used' } }, id: { at: 'none' } })
+
+  // Signed, kept nowhere: under way, and continue keeps what the verifier holds.
+  const lost = await person()
+  const { check } = await openFaceCheck(lost.seed, offer)
+  verifier.face(check.sessionId, 'oz')
+  const finished = await finishFaceCheck(lost.seed, offer, check)
+  assert.ok(finished.gift && 'ticket' in finished.gift)
+  await redeemGift(lost.seed, finished.gift, [host])
+  await startFolder(lost.main, '', { hosts: [host] })
+  const fresh = atOf()
+  assert.deepEqual(await checksState(lost.seed, fresh), { face: { at: 'under_way', triesLeft: 0 }, id: { at: 'none' } })
+  assert.deepEqual(await continueChecks(lost.seed, fresh), { face: { at: 'kept', triesLeft: 0 }, id: { at: 'none' } })
+
+  // Nothing: a new person.
+  assert.deepEqual(await checksState(newSeed(), atOf()), { face: { at: 'none', triesLeft: 1 }, id: { at: 'none' } })
+})

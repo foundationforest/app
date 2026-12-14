@@ -304,10 +304,14 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   means); whether the ID check is for sale, at what price and for how many tries; the strong way's
   countries, each with its government step; and, with gifts, their host and each check's credits.
   The photo way takes a document of any country the verifier's provider reads, so it lists none.
-  Taken only in its form: each key's facts a list of texts; the ID check for sale and in test mode
-  yes or no, its tries a whole number from one, its price none or an amount and a currency; each
-  strong way a country with one government step, and any tries of its own a whole number from one;
-  and a gift's host an origin, its three amounts numbers from zero up and its sponsor text.
+  Taken only in its form: each key's facts a list of texts; its five texts, texts; free face checks
+  open yes or no where it says (`face.open`), and open where it says nothing; the ID check for sale
+  and in test mode yes or no, its tries a whole number from one, its price none or an amount and a
+  currency; each strong way a country with one government step, and any tries of its own a whole
+  number from one; and a gift's host an origin, its three amounts numbers from zero up and its
+  sponsor text. `checkTexts` gives the five texts by their keys in `GET /`, word for word:
+  `face.consent`, `face.deletion`, `consent`, `agree` and `id.cancelRight`. The price is as the
+  verifier serves it, in Stripe's smallest unit, or none till Stripe says it.
 - **A verifier is taken only under its own name:** the host of its address
   (`verifier.forest.foundation` at https://verifier.forest.foundation), or the name the caller says
   it expects. A verifier answering another's name would learn the person's number there, and
@@ -346,9 +350,15 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   face signature is fetched this way, not by a new check.
 - **Deleting a face** is asked (`deleteFace`) and undone (`undoDeleteFace`) while it waits its 28
   days.
-- **Every refusal keeps its code,** so a screen can say what happened. The verifier's is
-  `VerifierSaid`, with its status and its code (the verifier's Its API): `not_approved` means ask
-  again once the person is done, `expired` means open a new check. An answer the inside cannot use,
+- **Every refusal keeps its code,** so a screen can say what happened, never showing the code. Every
+  code the app knows is in one list, `CHECK_CODES` (`inside/check-codes.ts`): the verifier's own,
+  from its list (`verifier/src/codes.ts` in services, which `./standard.sh` copies to
+  `verifier/codes.ts`, not committed), `under_18` and `face_young`, which the verifier adds for a
+  person's age and the one at `SERVICES` does not answer yet, and the inside's `bad_answer`. A code
+  not in the list still comes through, as itself, marked unknown. The verifier's refusal is
+  `VerifierSaid`, with its status and its code (the verifier's Its API), and `unknown` for a code
+  not in the list: `not_approved` means ask again once the person is done, `expired` means open a
+  new check. An answer the inside cannot use,
   one lacking what the step needs (a session, a payment, a signature, a new signature's facts list),
   a page that is not https, a signature that is not this person's, or an offer not in its form, is
   `VerifierSaid` with the inside's own code, `bad_answer`, which neither service answers. The host's
@@ -388,6 +398,45 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
 - **The standard's verifiers package is loaded when a signature is first checked,** not with the
   page: it brings snarkjs, about half a megabyte, and compiles WebAssembly as it loads (snarkjs's
   blake2b, for its proofs), so a page that checks nothing loads none of it.
+
+**One state and one continue, for the screens** (`inside/check-steps.ts`, `check-state.ts`,
+`check-kept.ts`). The steps above run in the order above behind a few calls, so a screen never needs
+to know which step was open. Each takes what the checks need (`ChecksAt`): the offer, the person's
+hosts, a keeper and the one page every check and payment sends the person back to. The screens give
+the site's root; the verifier takes a page on any origin it lists for apps (its `APP_ORIGINS`).
+
+- **The keeper** holds the checks' one locked text between steps (What a device keeps) and gives
+  turns: each call below runs alone in its turn, across a device's tabs where it can, so two calls
+  never finish one check twice.
+- **The state** (`checksState`): where the person stands with each check, from the device's text, the
+  signatures kept in the Profiles folder and what the verifier holds, read together. So a device
+  that keeps nothing still gets it right: what is kept comes from the folder, and what the verifier
+  signed that no folder keeps is under way.
+
+  | Check | States |
+  |---|---|
+  | Face | `none`; `under_way`, a check open (with its page) or signed and not yet kept; `kept`; `refused`, with its code (with nothing on the device, the free try used and no face signature is `face_tries_used`). Each with the free tries the verifier has left |
+  | ID | `none`; `paid`, a payment kept and no check opened on it; `under_way`, a check open (with its page) or signed and not yet kept; `kept`; `refused`, with its code. The three with a payment say the tries it has left and whether cancelling still releases its hold |
+
+  A payment on the device shows before a signature kept, so it can still be cancelled. `paid` means
+  kept from before Stripe's page: whether Stripe holds its money shows when a check opens, as
+  `not_paid`.
+- **Continue** (`continueChecks`), called once the passkey answers on any return or reload: a check
+  open is finished and its answer kept at once, each gift redeemed, the Profiles folder started and
+  the signatures kept, those the verifier holds and no folder keeps among them; then the state. A
+  check the person is not done with stays under way. Called again, it finds nothing left. A gift
+  whose host refuses it is dropped and the signatures kept still; one the host did not answer stays
+  for next time.
+- **The steps that send the person away** answer the page to go to: `beginFaceCheck` (where the
+  verifier holds a face signature already, it is kept, and the state answers instead),
+  `payForIdCheck`, kept before Stripe's page opens, and `beginIdCheck`, on the choice the payment was
+  made on or a new one. A check already open answers its own page, opening none. `dropIdCheck`
+  cancels the payment and forgets it; `dropFaceCheck` forgets a face check under way or its refusal.
+- **A refusal is the state:** one at a finish, or at opening an ID check, is kept as that check's
+  refusal, its code passed through, with the tries the payment has left: none after one that ends it
+  (`known_person`, `known_document`, `known_face`, `payment_used`, `not_paid`, `check_ended`), else
+  as the verifier last said. A server failing, an answer that is not the verifier's, and a face
+  check that would not open are thrown.
 
 **How the app gets the host's client.** The gift's side at the host, and paying in conversations, is
 the host's own client, `host/client/client.ts` in services, unchanged, at the commit in `SERVICES`:
@@ -1084,8 +1133,9 @@ read every request). Whoever runs both can still join them (Limits).
 
 ## What a device keeps
 
-The inside keeps nothing: what a caller of the checks keeps between steps, and after a finish, is in
-The checks. An AI app's connections are kept in the Profiles folder, morning emails too, and two
+The inside keeps nothing of its own: what a caller of the checks' single steps keeps between them,
+and after a finish, is in The checks, and the checks' state and continue keep one locked text
+through the caller's keeper (below). An AI app's connections are kept in the Profiles folder, morning emails too, and two
 people's in each one's People folder, not on a device; the screens hold what they read of morning
 emails in memory, for the page's life; what the connector keeps for an AI app's, the conversations with
 news its AI app has not read, where it has read up to, and each profile's pieces, is in its row,
@@ -1103,6 +1153,25 @@ device holding the seed opens it (`openFinished`); another seed, or a changed te
 `NotOpened`. The face check and the ID check use the same two. A check under way is locked the
 same way under a text of its own, `forest-app/check-under-way` (`lockUnderWay`, `openUnderWay`),
 so neither opens as the other.
+
+What the checks keep for the screens is one locked text (`inside/check-kept.ts`), with the same
+lock under the app's text `forest-app/checks`, and nothing else; once nothing is left, no text:
+
+| Kept | From | Removed |
+|---|---|---|
+| A face check under way, `{ sessionId, salt }`, and its page | Before its page is given | When its answer is kept, or it is refused, or dropped |
+| The last face check's refusal, its code | The refusal | When another face check opens, or it is dropped |
+| An ID check's payment, `{ payment, salt }`, the way and country it opens on, the tries it has left, and its last refusal | Before Stripe's page is given | When a check on it gives its signatures, or it is dropped |
+| The ID check open on it, its `sessionId`, and its page | When it opens | When it gives its signatures, or is refused |
+| What a finish gave back: the signatures with their facts lists, and the gift's ticket | The finish, the moment it arrives; or the face signature the verifier holds, with no list | Each signature once kept in the Profiles folder; the ticket once redeemed, or refused by its host |
+
+The screens keep it in local storage under a name made from the seed with the app's text
+`forest-app/checks-name`, so a main passkey and its backup share it, each call in its turn under
+`navigator.locks`, or in the page's own queue where there are none. Beside it the screens remember,
+in the clear, where each check stood when last read (Remembered, `screens/session.ts`): whether a
+face check is under way, and the ID check's step, so a screen draws before the passkey is asked
+again. Nothing in the browser's storage holds the session, the payment or a signature in the clear
+(the browser test reads it).
 
 What the credits part keeps is one locked text too (`inside/credits.ts`), with the same lock
 (`inside/device.ts`) under the app's text `forest-app/credits`: at each host, the stock's pieces,
@@ -1246,6 +1315,10 @@ for up to a year, as long as it chooses to (The proofs page).
   someone who read the seed before: it stops later reads only.
 - **A check's gift pays at one host,** the verifier's: a Profiles folder at other hosts too cannot
   start on it alone, since they take no start without credits.
+- **The checks' state says no time an ID check ends:** the verifier serves none, in `GET /` or
+  when a check opens.
+- **The screens and the test page keep their checks apart:** a check begun on one is not finished
+  on the other.
 - **A finished check lives on the device alone until it is kept:** a page closed the moment its
   answer arrives, and not opened again within the hour, loses the facts list and the gift.
 - **A finished check is locked to the seed, not to the page** (What a device keeps):
@@ -1624,10 +1697,12 @@ runs with no worker. The pages themselves register none.
 `screens/` is the app a person uses, in React, drawn at the site's root: getting in with a passkey,
 Get verified with its face and ID checks, the first profiles, Connect your AI, Home, a profile with
 its listings and posting, Messages, You (the checks, the passkeys with their backups and the 24
-words, and morning emails), and the screen an AI app's sign-in lands on. It calls the inside through `inside/index.ts`, and keeps what a check needs between its
-pages where the test page keeps it (`test-page/kept.ts`, `id-kept.ts`), so either can finish a
-check the other began. What the device remembers between visits, none of it secret, is the passkey
-in use, the checks done and the profiles' labels (`screens/session.ts`). The look is dark green and
+words, and morning emails), and the screen an AI app's sign-in lands on. It calls the inside through
+`inside/index.ts`. The checks are the inside's state and continue (The checks); every check and
+payment sends the person back to the root, where a check under way takes them to its own screen,
+once a page load, and the passkey that answers there carries it on. What the device remembers
+between visits, none of it secret, is the passkey in use, the checks done and where each stands,
+and the profiles' labels (`screens/session.ts`). The look is dark green and
 cream, Figtree, with the name Forest drawn from Fraunces (`screens/wordmark.tsx`) and the mark from
 the old app (`screens/mark.tsx`). Morning emails use our notify service unless `VITE_NOTIFY_URL`
 names another at build time, whose origin must then join vercel.json's connect-src; set empty,
@@ -1640,9 +1715,9 @@ Node 24.
 
 ```
 ./standard.sh                  # the standards' keys, hosts, verifiers and conversations at
-                               # STANDARD, into standard/, built; the host's client from services
-                               # at SERVICES, into host/; the shapes' code and files at
-                               # SHAPES, into format/
+                               # STANDARD, into standard/, built; the host's client and the
+                               # verifier's codes from services at SERVICES, into host/ and
+                               # verifier/; the shapes' code and files at SHAPES, into format/
 ./services.sh                  # the host, the verifier, the index and notify from services
                                # at SERVICES, into services/, for the tests
 npm ci
@@ -1652,7 +1727,8 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # the folders, the list, the backup and conversations, with their
                                # handshakes, against the host on loopback, with its pieces, credits
                                # there, its packs paid at its Stripe stand-in, the checks against
-                               # the verifier, with its own stand-ins, beside it, a profile's
+                               # the verifier, with its own stand-ins, beside it, their state and
+                               # continue across a reload and each refusal's code, a profile's
                                # verification proofs made, kept and checked there, proofs for one
                                # reader made, sent in a message and checked by that reader, a
                                # market profile's listings posted, funded, read and removed
@@ -1679,8 +1755,10 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
-                               # (needs openssl), and morning emails turned on and off in the
-                               # app's screens, against notify and the host there
+                               # (needs openssl), morning emails turned on and off in the
+                               # app's screens, against notify and the host there, and a face
+                               # check and an ID check through the app's screens, each back at
+                               # the root
 npm run connector              # the connector, with DATA_DIR and PUBLIC_URL, and VERIFIER_URL
                                # and INDEX_URL where not ours (connector/README.md)
 ```

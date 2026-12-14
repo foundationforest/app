@@ -29,8 +29,10 @@ import {
   type Reach,
   VerifierSaid,
   type VerifierSignature,
+  TEXTS,
   balanceOf,
   cancelIdCheck,
+  checkTexts,
   deleteFace,
   finishFaceCheck,
   finishIdCheck,
@@ -182,12 +184,31 @@ test('a verifier is taken only when its offer has the right form: each key’s f
     ['a strong way with both government steps', (s) => ({ ...s, strong: { ...part(s, 'strong'), ways: [{ country: 'ARG', register: 'arg_renaper', wallets: ['x'] }] } })],
     ['a strong way with none', (s) => ({ ...s, strong: { ...part(s, 'strong'), ways: [{ country: 'ARG' }] } })],
     ['a strong way of no tries', (s) => ({ ...s, strong: { ...part(s, 'strong'), ways: [{ country: 'ZAF', register: 'z', tries: 0 }] } })],
+    ['no face consent', (s) => ({ ...s, face: { ...part(s, 'face'), consent: undefined } })],
+    ['a deletion text that is no text', (s) => ({ ...s, face: { ...part(s, 'face'), deletion: 3 } })],
+    ['no ID consent', (s) => ({ ...s, consent: '' })],
+    ['no line to tick', (s) => ({ ...s, agree: undefined })],
+    ['no right to cancel', (s) => ({ ...s, id: { ...part(s, 'id'), cancelRight: null } })],
+    ['free face checks open as text', (s) => ({ ...s, face: { ...part(s, 'face'), open: 'yes' } })],
   ]
   for (const [how, change] of wrong) await assert.rejects(readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', change)), said(BAD_ANSWER), how)
   const none = await readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', (s) => ({ ...s, gift: { ...part(s, 'gift'), face: 0 } })))
   assert.equal(none.gift?.face, 0, 'no credits for a face check is a number from zero up')
   const unpriced = await readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', (s) => ({ ...s, id: { ...part(s, 'id'), forSale: false, price: null } })))
   assert.deepEqual([unpriced.id.forSale, unpriced.id.price], [false, null], 'not for sale, and no price till Stripe says it')
+})
+
+test('the verifier’s texts by their keys, word for word; free face checks open unless face.open says not; the ID check’s price as served', async () => {
+  const served = (await (await fetch(`${verifier.address}/`)).json()) as { face: { consent: string; deletion: string; open?: unknown }; consent: string; agree: string; id: { cancelRight: string; price: unknown } }
+  assert.deepEqual(checkTexts(offer), { 'face.consent': served.face.consent, 'face.deletion': served.face.deletion, consent: served.consent, agree: served.agree, 'id.cancelRight': served.id.cancelRight })
+  assert.deepEqual(Object.keys(checkTexts(offer)), [...TEXTS])
+  assert.equal(served.face.open, undefined, 'the verifier at SERVICES says nothing of it yet')
+  assert.equal(offer.face.open, true, 'open where the verifier says nothing')
+  for (const open of [true, false]) {
+    const read = await readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', (s) => ({ ...s, face: { ...part(s, 'face'), open } })))
+    assert.equal(read.face.open, open)
+  }
+  assert.deepEqual(offer.id.price, served.id.price, 'the price as served, null till Stripe says it')
 })
 
 test('the face path: a gift redeemed before the Profiles folder exists starts it, and the signature kept there is read back by a second device', async () => {
