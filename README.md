@@ -969,7 +969,7 @@ A record is padded to a multiple of 4,096 bytes, as the list of started folders 
 does not say how many profiles it shares; the row the connector keeps is padded the same way. The
 id in its path is random and not the row's, but a host still sees when a record is written, and
 what is read and written beside it (`connector/README.md`, What a host can see). The bare connect
-page is in The test page; the real screen comes with the screens.
+page is in The test page; the app's own Connect screen is in The screens.
 
 With the key it was handed, the AI app finds what the person looks for, posts what they offer, and
 writes first to the profile behind a listing; then it reads and answers the messages. Twelve tools,
