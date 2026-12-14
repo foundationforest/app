@@ -5,7 +5,7 @@
 // workers, and blob: workers, which snarkjs starts to prove on more than one thread. No other site's
 // window keeps a handle on them. The build they name is the one npm run build makes; /test serves
 // the test page, /test/connect the connect page, /test/proofs the proofs page, and every other path
-// without a dot the root's one line; the proofs' setup files are kept a year, and sw.js is never
+// without a dot the app; the proofs' setup files are kept a year, and sw.js is never
 // kept stale. The browser test serves the pages with these same settings and checks the CSP refused
 // nothing.
 
@@ -72,7 +72,7 @@ test('the deploy builds what npm run build builds, where it builds it', () => {
 /** The page a path serves: the first rewrite whose source it matches, as Vercel takes them. */
 const served = (path: string) => vercel.rewrites.find((r) => new RegExp(`^${r.source}$`).test(path))?.destination
 
-test('/test serves the test page, /test/connect the connect page, /test/proofs the proofs page, and every other path without a dot the root, so old links land on its one line; sw.js is checked at every load', () => {
+test('/test serves the test page, /test/connect the connect page, /test/proofs the proofs page, and every other path without a dot the root, so old links land in the app; sw.js is checked at every load', () => {
   for (const path of ['/test', '/test/']) assert.equal(served(path), '/test/index.html', path)
   for (const path of ['/test/proofs', '/test/proofs/']) assert.equal(served(path), '/test/proofs/index.html', path)
   for (const path of ['/test/connect', '/test/connect/']) assert.equal(served(path), '/test/connect/index.html', path)
@@ -91,10 +91,11 @@ test('the setup files are kept a year, safe since each is named by its contents 
   assert.match(page, new RegExp(`downloads about ${Math.round(bytes / 1e6)} MB of setup files`))
 })
 
-test('the root is one line and a link to forest.foundation; the test page links the proofs page, and the three test pages ask not to be indexed', () => {
+test('the root is the app: one root to draw in, its one script, and no inline style; the test page links the proofs page, and the three test pages ask not to be indexed', () => {
   const root = readFileSync(new URL('../test-page/index.html', import.meta.url), 'utf8')
-  assert.match(root, /<p>Forest is being rebuilt for launch\. <a href="https:\/\/forest\.foundation">forest\.foundation<\/a><\/p>/)
-  assert.doesNotMatch(root, /<script|<link|style=/)
+  assert.match(root, /<div id="root"><\/div>/)
+  assert.match(root, /<script type="module" src="\/root\.ts"><\/script>/)
+  assert.doesNotMatch(root, /style=|<style/)
   const page = readFileSync(new URL('../test-page/test/index.html', import.meta.url), 'utf8')
   assert.match(page, /<meta name="robots" content="noindex" \/>/)
   assert.match(page, /<a href="\/test\/proofs">/)

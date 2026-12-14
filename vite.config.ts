@@ -1,5 +1,5 @@
 // The site's build: test-page/ to test-page/dist/, plain files any static host serves. Four pages:
-// the root, one line and a link, which every path without a dot serves (vercel.json), however deep;
+// the root, the app's screens (screens/, React), which every path without a dot serves (vercel.json), however deep;
 // the test page at /test; the connect page at /test/connect; and the proofs page at /test/proofs.
 // Every worker, the proofs page's and the inside's (inside/prover-worker.ts), is built as a module,
 // the kind a page starts, under assets/: one policy serves every path (vercel.json), and it lets each
@@ -11,9 +11,11 @@
 // polyfill: the pages need none, and it would only add a fetch.
 import { fileURLToPath } from 'node:url'
 
+import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  plugins: [react()],
   root: fileURLToPath(new URL('./test-page', import.meta.url)),
   base: '/',
   build: {

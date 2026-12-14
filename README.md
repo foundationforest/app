@@ -9,7 +9,7 @@ it. The inside is a TypeScript library that runs in a browser and in Node, on th
 and [conversations](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/conversations/README.md)
 packages, unchanged, at the commit in `STANDARD`, and on the shapes format's own code,
 `format/shapes.ts`, with the shapes' files, at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md)).
-For now app.forest.foundation shows one line, "Forest is being rebuilt for launch.", a test page at
+app.forest.foundation shows the app's screens (`screens/`, The screens), a test page at
 `/test` (The test page), a bare page that connects an AI app, at `/test/connect`, and a page that
 makes and times every proof on the device, at `/test/proofs` (The proofs page). The connector is in
 `connector/`, with its own README.
@@ -969,7 +969,7 @@ A record is padded to a multiple of 4,096 bytes, as the list of started folders 
 does not say how many profiles it shares; the row the connector keeps is padded the same way. The
 id in its path is random and not the row's, but a host still sees when a record is written, and
 what is read and written beside it (`connector/README.md`, What a host can see). The bare connect
-page is in The test page; the real screen comes with the screens.
+page is in The test page; the app's own Connect screen is in The screens.
 
 With the key it was handed, the AI app finds what the person looks for, posts what they offer, and
 writes first to the profile behind a listing; then it reads and answers the messages. Twelve tools,
@@ -1225,9 +1225,8 @@ for up to a year, as long as it chooses to (The proofs page).
 
 ## The test page
 
-`test-page/` holds four pages, no design. The root, `index.html`, served at app.forest.foundation and
-at every old path, shows one plain line, "Forest is being rebuilt for launch.", with a link to
-https://forest.foundation, and runs no script.
+`test-page/` holds four pages. The root, `index.html`, served at app.forest.foundation and at every
+path without a dot, draws the app's screens (The screens); the other three are bare, with no design.
 
 The test page, `test/index.html`, at `/test`, is one bare page for a phone, and asks not to be
 indexed. Its first line says that Forest is being rebuilt and that this is a test page. It reads
@@ -1500,6 +1499,20 @@ device that opened it. `test-page/public/sw.js` takes its place: when such a dev
 here, it takes over at once, deletes every cache, unregisters itself and reloads the page, which then
 runs with no worker. The pages themselves register none.
 
+## The screens
+
+`screens/` is the app a person uses, in React, drawn at the site's root: getting in with a passkey,
+Get verified with its face and ID checks, the first profiles, Connect your AI, Home, a profile with
+its listings and posting, Messages, You (the checks, the passkeys with their backups and the 24
+words, and morning emails where the notify service is set), and the screen an AI app's sign-in
+lands on. It calls the inside through `inside/index.ts`, and keeps what a check needs between its
+pages where the test page keeps it (`test-page/kept.ts`, `id-kept.ts`), so either can finish a
+check the other began. What the device remembers between visits, none of it secret, is the passkey
+in use, the checks done and the profiles' labels (`screens/session.ts`). The look is dark green and
+cream, Figtree, with the name Forest drawn from Fraunces (`screens/wordmark.tsx`) and the mark from
+the old app (`screens/mark.tsx`). Morning emails turn on only where `VITE_NOTIFY_URL` is set at
+build time, and its origin is in vercel.json's connect-src.
+
 ## Run it
 
 Node 24.
@@ -1527,7 +1540,7 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # removed there, and the connector with a stand-in AI app, its
                                # message tools, its listing tools against the index on loopback,
                                # and its guard
-npm run build                  # the root and the test pages, into test-page/dist/
+npm run build                  # the app at the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
                                # host's client against the host on loopback, the first run
