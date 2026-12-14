@@ -454,10 +454,11 @@ The verification proof). Until the app makes them, no profile is verified to any
   starts to answer, with no limit of its own: a thread that never starts holds the run forever, and
   nothing in the page says so. #90 saw that in Playwright's WebKit and gave every WebKit browser one
   thread. The cause was the browser test's own routes: WebKit hands them the `blob:` URLs snarkjs
-  starts its threads from, which Chromium never does, and they aborted them. Let through, the same
-  WebKit 26.6 made a verification proof on two threads in 1.1 s, and a real iPhone 17, also WebKit,
-  made every proof on four on Dec 12: a reports proof of 24 labels in 11.4 s, a trust proof in 0.6 s,
-  a verification proof in about 1 s. No reason is left to keep WebKit on one thread.
+  starts its threads from, which Chromium never does, and they aborted them. Let through, as the
+  test now does, the same WebKit 26.6 made a verification proof on two threads in about 1.1 s, and a
+  real iPhone 17, also WebKit, made every proof on four on Dec 12: a reports proof of 24 labels in
+  11.4 s, a trust proof in 0.6 s, a verification proof in about 1 s. No reason is left to keep WebKit
+  on one thread.
 - **Why 60 s.** In headless Chromium on a 4-core machine, about as fast as that iPhone at the
   verification proof, the first proof from the worker's start took 1.0 to 1.3 s on four threads and
   1.4 to 1.6 s on two for a verification proof, and 3.1 to 3.7 s on four and 5.2 to 5.4 s on two for
@@ -1606,5 +1607,10 @@ Two more, by hand, not in CI:
                                # (test/story/). ./story.sh pins runs it on the pins instead
 FOREST_SCREEN=phone npm run test:browser   # every context on a phone's screen
 FOREST_BROWSER=webkit npm run test:browser # in WebKit, which has no virtual passkey: each step
-                                           # that needs one fails, saying so
+                                           # that needs one fails, saying so. The fallback's
+                                           # test passes there, cut and in time, and the
+                                           # proofs page makes every run, on one thread, two
+                                           # and four, though its table says "not told" for
+                                           # each fetch, where the test asks Chromium's word
+                                           # (5 of 31 passed in Playwright's WebKit 26.6)
 ```

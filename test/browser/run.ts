@@ -144,8 +144,9 @@
 //
 // Two settings, for a run by hand, not in CI: FOREST_SCREEN=phone gives every context a phone's
 // screen (390 by 844, touch, mobile), and FOREST_BROWSER=webkit runs the same tests in WebKit,
-// where the page's own names are answered from loopback by the routes, as Chromium's flags do here.
-// WebKit has no virtual passkey authenticator, so each step that needs a passkey fails, saying so.
+// where the page's own names are answered from loopback by the routes, as Chromium's flags do here,
+// and the blob: URLs snarkjs starts its threads from, which only WebKit routes, go on. WebKit has
+// no virtual passkey authenticator, so each step that needs a passkey fails, saying so.
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
