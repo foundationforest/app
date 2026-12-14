@@ -6,11 +6,13 @@
 // refused in the format's words, a report from there written; a review about a role the shapes do not
 // hold refused, a report about it written. Refused with nothing read: a score or words that cannot
 // fit. Refused with nothing written: a listing in a third folder, the person's own profile, by folder
-// and by profile id, one conversation's key with another's members, and a read of the other member's
-// proofs that failed. What the caller gave is copied before anything is read. A write tried again
-// after a lost answer pays once. A handshake whose giver then deleted the folder still holds, and
-// nothing is written all the same, as whether a proof names them cannot be read now; nor where the
-// conversation's host does not answer. Removing what is not there
+// and by profile id, one conversation's key with another's members. Where the other member's proofs
+// cannot be read at any host asked, written about their folder; at one host of two, the proofs read
+// there used. What the caller gave is copied
+// before anything is read. A write tried again after a lost answer pays once. A giver who started the
+// conversation, gave a handshake, then deleted the folder: a report about them written about the
+// folder, carrying it, passing the format's check; a review too, its market from the profile entry the
+// device kept, and refused where it kept none. Nothing written where the conversation's host does not answer. Removing what is not there
 // sends nothing, and the Profiles folder holds none. Proofs are made with the verifiers package's own
 // steps, under a key the test trusts. After each test, every profile entry the inside sent goes
 // through the standard's own checks.
@@ -253,21 +255,44 @@ test('a write tried again after its answer was lost pays once', async () => {
   assert.equal((await readFeedback(student.seed, STUDENT, [h1], reach)).reviews.length, 1)
 })
 
-test('a handshake whose giver then deleted the folder still holds; nothing is written about them all the same, as whether a proof names them cannot be read now', async () => {
-  const { reach, sent } = reachOf()
+test('a giver who started the conversation, gave a handshake, then deleted the folder: a report about them is written about the folder, carrying it, and passes the format’s check; a review too, its market from the entry the device kept, and refused with none kept', async () => {
+  const { reach } = reachOf()
   const student = await profile(STUDENT)
   const tutor = await profile(TUTOR)
-  const conversation = await deal(student, tutor, reach)
-  const given = await lastHandshake(student, conversation, reach)
+  // The tutor starts the conversation and gives the handshake in it: the conversation as the student holds it.
+  await deal(tutor, student, reach, false)
+  const [atTutor] = (await readConversations(tutor.w.me, {}, reach)).conversations
+  await giveHandshake(tutor.w.me, tutor.main, atTutor!, { text: 'Deal.' }, { [h1]: await hosts.pieces(h1, 3) }, reach)
+  const [conversation] = (await readConversations(student.w.me, {}, reach)).conversations
+  const given = await lastHandshake(student, conversation!, reach)
   assert.ok(given?.holds)
 
-  // The tutor's folder leaves h1, its only host: a delete at profile, which h1 keeps.
+  // The tutor's folder leaves h1, its only host: a delete at profile, which h1 keeps. Its start no longer counts.
   const [left] = await write([h1], [profileEntry(tutor.main, null, Date.now())])
   assert.ok(left!.results[0]?.ok)
-  assert.deepEqual(await lastHandshake(student, conversation, reach), given, 'nothing its giver does later undoes it')
-  const before = writes(sent).length
-  await assert.rejects(writeReport(student.w, conversation, { text: 'Took the money and left.' }, reach), refused('their folder could not be read now, so whether a proof names them is not known'))
-  assert.equal(writes(sent).length, before, 'nothing written')
+  assert.deepEqual((await readConversations(student.w.me, {}, reach)).conversations, [], 'nothing of it shown')
+
+  // A device that kept nothing: the report, as nothing in it needs their folder.
+  const keptNothing = { ...conversation!, profiles: new Map() }
+  const written = await writeReport(student.w, keptNothing, { text: 'Took the money and left.' }, reach)
+  assert.deepEqual([written.subject, written.handshake], [{ folder: folderOf(tutor) }, given])
+  await assert.rejects(writeReview(student.w, keptNothing, { score: '2' }, reach), refused('their profile states no label, so its market is not known'))
+  // An entry kept under their folder that is not their folder's, the student's own, in the same market: no label from it.
+  const mine = conversation!.profiles.get(folderOf(student))
+  assert.ok(mine)
+  await assert.rejects(writeReview(student.w, { ...conversation!, profiles: new Map([[folderOf(tutor), mine]]) }, { score: '2' }, reach), refused('their profile states no label, so its market is not known'))
+  // A device that kept their entry, which states the label their main key was made from: the review too.
+  assert.deepEqual((await writeReview(student.w, conversation!, { score: '2' }, reach)).subject, { folder: folderOf(tutor) })
+  const { reviews, reports } = await readFeedback(student.seed, STUDENT, [h1], reach)
+  const subject = { folder: folderOf(tutor) }
+  assert.deepEqual(
+    [...reports, ...reviews].map((r) => [r.folder, r.why, r.body]),
+    [
+      [folderOf(tutor), null, { subject, text: 'Took the money and left.', handshake: given!.handshake }],
+      [folderOf(tutor), null, { subject, score: '2', handshake: given!.handshake }],
+    ],
+    'read back, each passes the format’s check',
+  )
 })
 
 test('where the conversation’s host does not answer, no handshake is read now, and nothing is written', async () => {
@@ -300,11 +325,12 @@ test('the subject is the other member of the conversation read now: one conversa
   assert.equal(writes(sent).length, before)
 })
 
-test('a read of their proofs that failed is not "no proof": where one host of two, or both, do not answer for them, nothing is written, and the refusal says so', async () => {
-  const { reach, sent } = reachOf()
+test('where their proofs cannot be read at any host asked, the subject is their folder; where one host of two answers, the profile id a proof there names', async () => {
+  const { reach } = reachOf()
   const student = await profile(STUDENT, newSeed(), [h1, h2])
   const tutor = await profile(TUTOR, newSeed(), [h1, h2])
   const conversation = await deal(student, tutor, reach)
+  const id = await showProof(tutor.seed, TUTOR, tutor.main)
   // The conversation and the tutor's entry read; the tutor's proofs, asked for by path, not at the hosts in `down`.
   const proofsDown = (down: readonly string[]): Reach => ({
     fetch: (input, init) => {
@@ -314,12 +340,9 @@ test('a read of their proofs that failed is not "no proof": where one host of tw
       return proofs && down.some((h) => url.startsWith(`${h}/`)) ? Promise.reject(new TypeError('the proofs do not answer')) : reach.fetch!(input, init)
     },
   })
-  const before = writes(sent).length
-  const why = 'their folder could not be read now, so whether a proof names them is not known'
-  await assert.rejects(writeReview(student.w, conversation, { score: '9' }, proofsDown([h2])), refused(why))
-  await assert.rejects(writeReport(student.w, conversation, {}, proofsDown([h1, h2])), refused(why))
-  assert.equal(writes(sent).length, before)
-  assert.ok(sent.some((r) => r.path === '/v1/folder'), 'the conversation was read: only the proofs failed')
+  assert.deepEqual((await writeReview(student.w, conversation, { score: '9' }, proofsDown([h1, h2]))).subject, { folder: folderOf(tutor) })
+  assert.deepEqual((await writeReport(student.w, conversation, {}, proofsDown([h1, h2]))).subject, { folder: folderOf(tutor) })
+  assert.deepEqual((await writeReview(student.w, conversation, { score: '9' }, proofsDown([h2]))).subject, { profileId: id }, 'the proofs read at h1')
 })
 
 test('a review needs both labels to be roles the shapes hold in that market: a role the shapes do not hold is refused, and a report about it written', async () => {

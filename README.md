@@ -691,9 +691,10 @@ a line of text.
 - **Reading checks each one by itself,** as an index will
   ([What each index checks](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#what-each-index-checks)):
   it fits the format, so one signed by an access key, as before, does not hold; the folder in its
-  text is the other member of this conversation of two; it is for this profile's folder; and its
-  signature checks with keys' `checkMain` under that folder id. Nothing else: not whose message
-  carries it, not where it sits in the conversation, and nothing its giver did since. The main key
+  text, its giver, is not this profile; where the conversation's start opens and names two members,
+  its giver is the other one; it is for this profile's folder; and its signature checks with keys'
+  `checkMain` under that folder id. Nothing else: not whose message carries it, not where it sits in
+  the conversation, not whether its start counts, and nothing its giver did since. The main key
   never ends, so no access key ended, no new start and no folder deleted undoes it. Its date is the
   giver's word, and nothing checks it, as an index does not. A message gives it as `handshake`:
   `{ holds: true, handshake, time }`, its bytes as sent, or `{ holds: false, why }`. One this profile
@@ -705,6 +706,15 @@ a line of text.
   reason, stays out of the conversation's messages, and its handshake is still checked by itself.
   The conversation gives every handshake that holds, shown or not, by the number of its item, in
   the host's order (`handshakes`).
+- **Where the start no longer counts** (`readHandshakes`): a conversation the caller holds, by its
+  host and key, read whole at its host with no member's profile entry read, gives its members, as
+  the first item that opens as a start names them, and every handshake that holds in any item that
+  opens with its key. So a giver who started the conversation and then deleted the folder, or ended
+  every key as of before the start, still gave it, read by a device that kept nothing: the case the
+  main key was chosen for, someone who deals badly and then deletes the folder still reportable.
+  Nothing of such a conversation is shown: `readConversation` refuses it as counting for nothing,
+  and `readConversations` gives it as not opened. Reviews and reports read this way (Reviews and
+  reports).
 - **Not checked here:** whether the two profiles are in one market, which a review needs and a
   report does not (Reviews and reports).
 - **The one to use** (`newestHandshake`): the last that holds in the conversation's order, in a
@@ -768,10 +778,11 @@ Its limits:
 - **A handshake for a profile id does not hold here:** the format takes one for a profile id the
   reader's folder shows by a verification proof, and the app reads only one for the folder, which is
   all `giveHandshake` gives; one for a profile id reads as not holding, saying why.
-- **A conversation whose start does not count is not read, a handshake in it neither:** where the
-  giver started it and then deleted the folder, or ended every key as of before the start, nothing
-  in it counts for a reader with no entry kept, as `readConversations` reads, and a review or a
-  report. Read with the entries kept (`readConversation`), a deleted folder's start counts.
+- **A conversation whose start does not count is not shown:** where the giver started it and then
+  deleted the folder, or ended every key as of before the start, nothing in it is shown to a reader
+  with no entry kept, as `readConversations` reads; its handshakes are still read
+  (`readHandshakes`), and a review or a report takes them. Read with the entries kept
+  (`readConversation`), a deleted folder's start counts.
 - **A start, a write and a knock again send to every host the other member's entry names,** and a
   followed host is read: none is checked to lead to a public address, as the standard asks of a
   server, so the connector's reads all go through its guard (`connector/guard.ts`).
@@ -985,15 +996,22 @@ neither without one: decided, not built yet, so none is written without one (`in
   members the caller passes: a conversation whose key reads one with other members than the ones
   given is refused. They are named by the profile id their folder shows through a verification
   proof under a verifier key the person trusts (Proofs), the first such key in the person's list
-  whose proof checks; or else by their folder. Their folder is read now at this profile's hosts and
-  the conversation's. A read that failed is not "no proof": where a host asked does not answer, or
-  none holds their folder, nothing is written, and the refusal says so.
+  whose proof checks; or else by their folder, also where no proof can be read there: no host asked
+  holds the folder started, as it is deleted, or none answers, or some do not and none that answers
+  shows a proof. The index carries a folder to its profile id by its own link, which it keeps after
+  the folder is deleted, so one about the folder still reaches them; the app never reads a profile
+  id from the index. Their folder is read now at this profile's hosts and the conversation's.
 - **The handshake it carries:** the last one, in the conversation's order, that holds from the other
-  member, in the conversation read now (Conversations, Handshakes), in a message shown or not. With
-  none, nothing is written, and `FeedbackRefused` says it would not count; where the conversation
-  cannot be read now, the read's own error says why, and nothing is sent. A handshake whose giver
-  has since deleted the folder still holds, but nothing is written about them: their folder cannot
-  be read, so whether a proof names them is not known (About whom).
+  member, in the conversation read now as `readHandshakes` reads it (Handshakes), in a message shown
+  or not, whether the start still counts or not. With none, nothing is written, and
+  `FeedbackRefused` says it would not count; where the conversation cannot be read now, the read's
+  own error says why, and nothing is sent. A giver who has since deleted the folder still gave it,
+  and a report about them is written about the folder (About whom).
+- **A review's market:** a review needs both profiles in one market, so it needs their label: as
+  their folder states it now, or else as the profile entry the device kept for them states it, where
+  that entry is their folder's, signed by its main key. A folder's label is the one its main key was
+  made from, so one stated before is the folder's still. Where neither states one, a deleted folder
+  read by a device that kept nothing, the review is refused, and a report is still written.
 - **What it holds** (`writeReview`, `writeReport`): a review a score, "1" to "10" with at most one
   decimal, as the format writes it, words if any, and the deal's listing if any, in the writer's
   folder or the subject's; a report words if any. Words are at most 500 characters, counted as the
@@ -1005,9 +1023,9 @@ neither without one: decided, not built yet, so none is written without one (`in
   shapes do not hold, a score or a listing that does not fit; and words too long. Then, from the
   conversation read now: one that is not of two this profile is in, or not between the members
   given; a listing in a third folder; the person's own profile as the subject, by folder (theirs for
-  any label the shapes name) or by profile id (theirs for that label); no handshake that holds; their
-  proofs not read; and, for a review, a subject whose market differs, or whose label is not a role
-  the shapes hold in it. Last, the whole body is checked with `checkEntry`, which checks the
+  any label the shapes name) or by profile id (theirs for that label); no handshake that holds; and,
+  for a review, a subject whose label is not known (A review's market), whose market differs, or
+  whose label is not a role the shapes hold in it. Last, the whole body is checked with `checkEntry`, which checks the
   handshake as far as needs no key, and, where the subject is a folder, that its giver is that
   folder.
 - **Paid as a listing is** (Listings, `writePaid`): from the folder's balance, funded from the stock

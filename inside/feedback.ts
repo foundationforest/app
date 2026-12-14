@@ -3,18 +3,18 @@
 // cannot erase it: a review at review/<id> in a market profile, a report at report/<id> in any. <id> is
 // made from that member's folder id, so there is one of each for each other folder: writing again
 // replaces it, and removing deletes the same path. Each carries the last handshake that holds from
-// that member, in the conversation read now: our index will count neither without one, so none is
-// written without one. Checked with the format's own checkEntry before anything is sent, and paid as
+// that member, in the conversation read now, whether its start still counts or not: our index will
+// count neither without one, so none is written without one. Checked with the format's own checkEntry before anything is sent, and paid as
 // a listing is (funding.ts). Read back from the folder, each checked again. Reviews and reports about
 // this profile are in other people's folders: they come with the index. See README.md, Reviews and
 // reports.
 
-import { folderIdOf, isDelete } from '@foundationforest/hosts'
+import { type Entry, checkProfileSignature, folderIdOf, isDelete } from '@foundationforest/hosts'
 import { mainKey } from '@foundationforest/keys'
 import { base58, hex } from '@scure/base'
 
 import type { ListingAt, Subject } from '../format/shapes.ts'
-import { type Conversation, type Speaker, readConversation } from './conversations.ts'
+import { type Conversation, type Speaker, readHandshakes } from './conversations.ts'
 import type { Keeper } from './credits.ts'
 import { NotStarted } from './folders.ts'
 import { type PaidWrite, writePaid } from './funding.ts'
@@ -83,6 +83,17 @@ const bodyOf = (subject: Subject, given: Given, handshake?: string) => ({
   ...(handshake !== undefined && { handshake }),
 })
 
+/**
+ * The label a member's profile entry the device kept states, where the entry is that folder's, signed
+ * by its main key: the label the main key was made from (hosts/README.md), so one stated before is the
+ * folder's still, after it is deleted too.
+ */
+function keptLabel(folder: string, e: Entry | null): string | undefined {
+  if (!e || isDelete(e) || e.fields.folder !== folder || !checkProfileSignature(e)) return undefined
+  const label = (e.fields.body as { label?: unknown }).label
+  return typeof label === 'string' ? label : undefined
+}
+
 /** Whether two lists of members name the same folders. */
 const sameMembers = (a: readonly string[], b: readonly string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join()
 
@@ -91,11 +102,13 @@ const sameMembers = (a: readonly string[], b: readonly string[]) => a.length ===
  * FeedbackRefused, with nothing written, where it may not be. What the caller gave is copied before
  * anything is awaited, so what is checked is what is written. Then, before anything is read, what the
  * format can check without the subject; then the conversation read now, which alone says who the
- * other member is, and their handshake; then their folder's proofs, read now.
+ * other member is, and their handshake, found as readHandshakes finds it; then their folder's proofs,
+ * read now, the subject their folder where none can be read.
  */
 async function write(kind: FeedbackKind, w: Writing, conversation: Conversation, fields: Review | Report, reach: Reach): Promise<FeedbackWritten> {
   const given: Given = structuredClone(kind === 'review' ? { score: (fields as Review).score, text: fields.text, listing: (fields as Review).listing } : { text: fields.text })
   const at = { host: conversation.host, key: Uint8Array.from(conversation.key), members: [...conversation.members] }
+  const kept = new Map([...conversation.profiles].map(([folder, e]) => [folder, keptLabel(folder, e)]))
   const { seed, label, credits } = w
   const me = { ...w.me, hosts: [...w.me.hosts] }
   const trusted = [...w.trusted]
@@ -109,28 +122,26 @@ async function write(kind: FeedbackKind, w: Writing, conversation: Conversation,
   if (given.text !== undefined && [...given.text].length > MAX_TEXT) throw new FeedbackRefused(`text is at most ${MAX_TEXT} characters`)
 
   // Who the other member is comes from the conversation read now, never from what the caller holds.
-  const read = await readConversation(me, at, {}, reach)
-  const other = read.members.length === 2 && read.members.includes(me.folder) ? read.members.find((m) => m !== me.folder) : undefined
+  // Its start is read and not checked: a giver who deleted the folder since still gave the handshake.
+  const read = await readHandshakes(me, at, reach)
+  const members = read.members ?? []
+  const other = members.length === 2 && members.includes(me.folder) ? members.find((m) => m !== me.folder) : undefined
   if (!other) throw new FeedbackRefused(`a ${kind} is written from a conversation of two this profile is in`)
-  if (!sameMembers(read.members, at.members)) throw new FeedbackRefused('its key reads a conversation with other members than the ones given')
+  if (!sameMembers(members, at.members)) throw new FeedbackRefused('its key reads a conversation with other members than the ones given')
   if (given.listing && given.listing.folder !== me.folder && given.listing.folder !== other) throw new FeedbackRefused("its listing is in neither this profile's folder nor the subject's")
   if (await isMyFolder(seed, other)) throw new FeedbackRefused(`a ${kind} is never about your own profile`)
   const handshake = newestHandshake(read)
   if (!handshake) throw new FeedbackRefused(`no handshake from them holds, and a ${kind} without one would not count`)
 
-  let about: Awaited<ReturnType<typeof subjectOf>>
-  try {
-    about = await subjectOf(other, [...me.hosts, at.host], trusted, reach)
-  } catch (err) {
-    if (err instanceof NotAnswered || err instanceof NotStarted) throw new FeedbackRefused('their folder could not be read now, so whether a proof names them is not known')
-    throw err
-  }
+  const about = await subjectOf(other, [...me.hosts, at.host], trusted, reach)
   if ('profileId' in about.subject && (await isMyProfileId(seed, about.subject.profileId, about.label!))) throw new FeedbackRefused(`a ${kind} is never about your own profile`)
   if (kind === 'review') {
-    if (about.label === undefined) throw new FeedbackRefused('their profile states no label, so its market is not known')
-    if (marketOf(about.label) !== marketOf(label)) throw new FeedbackRefused('a review needs both profiles in one market')
+    // Their label as their folder states it now, or else as the entry the device kept states it.
+    const their = about.label ?? kept.get(other)
+    if (their === undefined) throw new FeedbackRefused('their profile states no label, so its market is not known')
+    if (marketOf(their) !== marketOf(label)) throw new FeedbackRefused('a review needs both profiles in one market')
     // A role the shapes hold in that market, as this profile's is: the format's words otherwise.
-    const theirs = shapes.checkEntry(about.label, 'review', { subject: { folder: me.folder } }, [])
+    const theirs = shapes.checkEntry(their, 'review', { subject: { folder: me.folder } }, [])
     if (theirs) throw new FeedbackRefused(`the other profile's label does not fit (${theirs})`)
   }
 
@@ -144,12 +155,14 @@ async function write(kind: FeedbackKind, w: Writing, conversation: Conversation,
 /**
  * A review of the other member of `conversation`, written in this market profile's folder at
  * review/<id>, the one for that folder, replacing any before: about them by their profile id where a
- * verification proof under a trusted key backs it, or else by their folder; carrying the last
- * handshake that holds from them in the conversation read now. Refused, FeedbackRefused, with nothing
+ * verification proof under a trusted key backs it, or else by their folder, also where none can be
+ * read; carrying the last handshake that holds from them in the conversation read now, its start
+ * counting or not. Refused, FeedbackRefused, with nothing
  * written, where it would not count or may not be: the format refuses its score, words or listing,
  * before anything is read; the conversation read now is not of two, or not between the members
  * given; its listing is in neither folder; it is about the person's own profile; no handshake holds;
- * their proofs could not be read now; the two profiles are not roles of one market. Where the
+ * neither their folder now nor the profile entry the device kept for them states a label, so its
+ * market is not known; the two profiles are not roles of one market. Where the
  * conversation cannot be read now, the read's own error, nothing written.
  */
 export function writeReview(w: Writing, conversation: Conversation, review: Review, reach: Reach = {}): Promise<FeedbackWritten> {
