@@ -53,6 +53,7 @@ import { type Shelf, buyPieces } from '../inside/stock.ts'
 import { aiApp, mcpClient, signIn, startConnector, stopAll } from './connecting.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from './verifier.ts'
+import { type Proxy, startProxy } from './proxy.ts'
 import { checkEverySent, newMain, reachOf } from './world.ts'
 
 const SETUP = new URL('../standard/verifiers/proof/verification/setup/', import.meta.url)
@@ -70,9 +71,9 @@ let host: string
 let verifier: Verifier
 let offer: Offer
 let files: Server
-let proxy: Server
-/** What the proxy does to the requests `match` picks: `lose` sends one on to the host and never brings its answer back; `fail` answers 500 and sends nothing on. `once`, only the next. `hits` counts them. */
-const tamper: { now: { match: (method: string, url: string, body: string) => boolean; how: 'lose' | 'fail'; once?: true } | null; hits: number } = { now: null, hits: 0 }
+/** In front of the host: what it does to the requests a test picks (proxy.ts). */
+let proxy: Proxy
+let tamper: Proxy['tamper']
 /** The next buy is sent on to the host, and its answer never comes back. */
 const loseNextBuy = () => void (tamper.now = { match: (method, url) => method === 'POST' && url === '/credits/buy', how: 'lose', once: true })
 let bea: Speaker
@@ -95,28 +96,12 @@ async function someone(label: string, credits = 10): Promise<{ seed: Uint8Array;
 
 before(async () => {
   // The proxy first: the host is named by its origin.
-  let upstream = ''
-  proxy = createServer(async (req, res) => {
-    const chunks: Buffer[] = []
-    for await (const chunk of req) chunks.push(chunk as Buffer)
-    const t = tamper.now?.match(req.method!, req.url!, Buffer.concat(chunks).toString('latin1')) ? tamper.now : null
-    if (t) {
-      tamper.hits++
-      if (t.once) tamper.now = null
-      if (t.how === 'fail') return void res.writeHead(500, { 'content-type': 'text/plain' }).end('failed here')
-    }
-    const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding'].includes(k))) as Record<string, string>
-    const answer = await fetch(`${upstream}${req.url}`, { method: req.method!, headers, ...(chunks.length && { body: Buffer.concat(chunks) }) })
-    const body = Buffer.from(await answer.arrayBuffer())
-    if (t) return void req.socket.destroy()
-    const back = Object.fromEntries([...answer.headers].filter(([k]) => !['content-length', 'transfer-encoding', 'content-encoding', 'connection'].includes(k)))
-    res.writeHead(answer.status, { ...back, 'content-length': String(body.length) }).end(body)
-  })
-  await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done))
-  const origin = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`
+  proxy = await startProxy()
+  tamper = proxy.tamper
+  const origin = proxy.origin
   const secret = await verifierSecret()
   hosts = await startHosts(1, [secret.sponsor], [origin])
-  upstream = hosts.urls[0]!
+  proxy.to(hosts.urls[0]!)
   host = origin
   verifier = await startVerifier(secret, host)
   offer = await readVerifier(verifier.address, { name: VERIFIER_NAME })
@@ -146,10 +131,9 @@ after(async () => {
   await (globalThis as { curve_bn128?: { terminate(): Promise<void> } | null }).curve_bn128?.terminate()
   await verifier.stop()
   await hosts.stop()
-  for (const server of [files, proxy]) {
-    server.closeAllConnections()
-    await new Promise((done) => server.close(done))
-  }
+  files.closeAllConnections()
+  await new Promise((done) => files.close(done))
+  await proxy.stop()
 })
 afterEach(checkEverySent)
 afterEach(stopAll)

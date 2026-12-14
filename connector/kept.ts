@@ -1,7 +1,7 @@
 // What a connection keeps in its row beside the profiles it shares, as its tools change it: for each
 // profile, where check_messages last listed its knocks at each host, the conversations with news not
-// yet read, and its pieces and buys under way at each host; and the marks, where this connection has
-// read up to in each conversation. It is locked in the row with the row's own key, as the app locked
+// yet read, its pieces and buys under way at each host, and the conversations start_conversation began
+// and has not finished; and the marks, where this connection has read up to in each conversation. It is locked in the row with the row's own key, as the app locked
 // the profiles, so the table alone still opens nothing, and only a call carrying the token changes it.
 //
 // Calls of one connection take turns, whole (turns.ts), so no other call writes the row while one
@@ -10,7 +10,7 @@
 // A row has room for MOST bytes. Where what it keeps outgrows them, the oldest marks go, and those
 // conversations read as new once more; then the oldest conversations with news, from the profile with
 // the most, and each comes back onto the list with its next message. So news never stops a call for
-// lack of room. Pieces, buys and cursors never go: a change that would not fit without marks and news
+// lack of room. Pieces, buys, starts and cursors never go: a change that would not fit without marks and news
 // is refused, TooLarge, before what it was for is sent.
 
 import { normalizeOrigin } from '@foundationforest/hosts'
@@ -35,6 +35,12 @@ export type Opened = { with: Other; new: boolean; unread: number }
 /** A conversation with news not yet read: the profile's knock id for it, and its host and key, so a later call opens it with no listing; and what it held when last opened, where it was. */
 export type Waiting = { knock: string; host: string; key: string; seen?: Opened }
 
+/**
+ * A conversation start_conversation began and has not finished, kept before anything was sent: its
+ * key, in base64url, its host, and the listing it names, by its folder, the other member's, and its id.
+ */
+export type Start = { key: string; host: string; folder: string; listing: string }
+
 /** What a connection keeps beside the profiles it shares. */
 export type Kept = {
   /** By folder id: each host's place in the profile's knocks, where check_messages last listed them. */
@@ -45,6 +51,8 @@ export type Kept = {
   news: { [folder: string]: Waiting[] }
   /** Where this connection has read up to in each conversation, by the profile's knock id for it: the last message number given, the oldest first. */
   marks: Array<[string, number]>
+  /** By folder id: the conversations it began to start and has not finished, oldest first. */
+  starts: { [folder: string]: Start[] }
 }
 
 /** The row is gone, or no longer holds its token: the person ended the connection while a call ran. */
@@ -71,11 +79,17 @@ function isWaiting(v: unknown): boolean {
   return (other.label === null || typeof other.label === 'string') && Array.isArray(other.checks) && other.checks.every((c) => KINDS.includes(c))
 }
 
-/** What a row keeps, read and checked: nothing kept yet where it holds none. Throws where it is not what the connector keeps. */
+/** Whether `v` is what a Start holds. */
+const isStart = (v: unknown): boolean =>
+  isObject(v) && Object.keys(v).length === 4 && typeof v.key === 'string' && typeof v.host === 'string' && isHost(v.host) && typeof v.folder === 'string' && typeof v.listing === 'string'
+
+/** What a row keeps, read and checked: nothing kept yet where it holds none, and no starts in a row kept before there were any. Throws where it is not what the connector keeps. */
 function keptOf(value: unknown): Kept {
-  if (value === undefined) return { cursors: {}, credits: {}, news: {}, marks: [] }
+  if (value === undefined) return { cursors: {}, credits: {}, news: {}, marks: [], starts: {} }
   const wrong = () => new Error('What this row keeps is not what the connector keeps.')
   if (!isObject(value) || !isObject(value.cursors) || !isObject(value.credits) || !isObject(value.news) || !Array.isArray(value.marks)) throw wrong()
+  value.starts ??= {}
+  if (!isObject(value.starts) || !Object.values(value.starts).every((list) => Array.isArray(list) && list.every(isStart))) throw wrong()
   if (!Object.values(value.news).every((list) => Array.isArray(list) && list.every(isWaiting))) throw wrong()
   for (const cursor of Object.values(value.cursors)) {
     if (!isObject(cursor) || !Object.entries(cursor).every(([h, at]) => isHost(h) && isPlace(at))) throw wrong()
@@ -105,6 +119,7 @@ function tidy(kept: Kept): void {
     if (!Object.keys(byHost).length) delete kept.credits[folder]
   }
   for (const [folder, list] of Object.entries(kept.news)) if (!list.length) delete kept.news[folder]
+  for (const [folder, list] of Object.entries(kept.starts)) if (!list.length) delete kept.starts[folder]
 }
 
 /** Bytes of `v` as JSON. */

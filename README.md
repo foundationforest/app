@@ -519,6 +519,14 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   start and the first message are made first and go in one request, then each member is knocked
   with one knock, left at every host its folder names, its own included, so every one of its
   devices finds it at any of them.
+- **Start from a kept key** (`startHostFor`, then `finishStart`), for a caller that keeps a start
+  before sending anything, as the connector does: the host chosen as Start chooses it, with nothing
+  sent; then, on the kept key, what the host holds is read first, the start and the first message
+  added where it holds neither, and both members knocked. It runs again on the same key as often as
+  it takes, the start and the first message added once. Its pieces at the host are what those items
+  cost by the host's rates, so a long first message is paid for in the same start; a piece goes in
+  only when the host refuses an item for lack of credits. A knock its pieces could not pay for comes
+  as `NeedsPieces`, so the caller adds pieces and runs it again.
 - **Write** (`writeMessage`), into a conversation the profile is in. Then every member's flag rises
   at every host its profile entry named at the last read, the writer's own too, so the person's
   other devices hear of it. Each item a key signs gets a later time than its last in this process:

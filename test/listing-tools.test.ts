@@ -6,6 +6,9 @@
 // it finds Bea's listings, posts and keeps Ana's own, and writes first to Bea, paid from Ana's
 // profile's own credits.
 //
+// The host and the index are each named by a proxy in front of it (proxy.ts), so a test can lose an
+// answer, fail a request, or change what comes back.
+//
 // Every answer a tool gives is kept, and the last test checks that none holds a key, or a folder id
 // or a host of Ana's own. What the index publishes, Bea's and Cal's folder ids among it, is the
 // index's to show.
@@ -16,7 +19,7 @@ import { readFileSync } from 'node:fs'
 import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, afterEach, before, test } from 'node:test'
-import { fileOf, folderIdOf } from '@foundationforest/hosts'
+import { fetchFile, fileOf, folderIdOf } from '@foundationforest/hosts'
 import { mainKey, newSeed, verifierNumber } from '@foundationforest/keys'
 import { signPerson } from '@foundationforest/verifiers'
 
@@ -25,6 +28,7 @@ import { type Offer, type Speaker, balanceOf, keepSignatures, listingFields, lis
 import { aiApp, mcpClient, signIn, startConnector, stopAll } from './connecting.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { type TestIndex, startIndex } from './index.ts'
+import { type Proxy, startProxy } from './proxy.ts'
 import { VERIFIER_NAME, startVerifier, type Verifier, verifierSecret } from './verifier.ts'
 import { checkEverySent, newMain, reachOf } from './world.ts'
 
@@ -44,6 +48,9 @@ let verifier: Verifier
 let offer: Offer
 let files: Server
 let index: TestIndex
+/** In front of the host, and of the index as the connector asks it. */
+let hostProxy: Proxy
+let indexProxy: Proxy
 /** Makes a person's face signature and their market profile's proof from it. */
 let verified: (seed: Uint8Array, label: string) => Promise<void>
 
@@ -85,11 +92,15 @@ let cals: string[]
 
 before(async () => {
   const secret = await verifierSecret()
-  hosts = await startHosts(1, [secret.sponsor])
-  host = hosts.origins[0]!
+  hostProxy = await startProxy()
+  hosts = await startHosts(1, [secret.sponsor], [hostProxy.origin])
+  hostProxy.to(hosts.urls[0]!)
+  host = hostProxy.origin
   verifier = await startVerifier(secret, host)
   offer = await readVerifier(verifier.address, { name: VERIFIER_NAME })
   index = await startIndex([host], [{ key: secret.faceKey.key, name: VERIFIER_NAME }])
+  indexProxy = await startProxy()
+  indexProxy.to(index.url)
   files = createServer((req, res) => {
     const body = FILES[req.url ?? '']
     if (body) res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(body)
@@ -123,9 +134,12 @@ after(async () => {
   await hosts.stop()
   files.closeAllConnections()
   await new Promise((done) => files.close(done))
+  await hostProxy.stop()
+  await indexProxy.stop()
 })
 afterEach(checkEverySent)
 afterEach(stopAll)
+afterEach(() => void (hostProxy.tamper.now = indexProxy.tamper.now = null))
 
 /** What the index answers at `path`, as anyone reads it. */
 async function atIndex(path: string): Promise<{ status: number; body: any }> {
@@ -139,7 +153,7 @@ async function connected() {
   const p = await someone([BUYER, SELLER], true)
   const folders = p.folders.map((f) => ({ label: f.label, hosts: [host] }))
   await writeStarted(p.seed, folders, [host], reachOf().reach)
-  const c = await startConnector(undefined, { verifierUrl: verifier.address, verifierName: VERIFIER_NAME, indexUrl: index.url })
+  const c = await startConnector(undefined, { verifierUrl: verifier.address, verifierName: VERIFIER_NAME, indexUrl: indexProxy.origin })
   const { token, connection } = await signIn(c, await aiApp('Stand-in'), p.seed, folders, [host])
   secrets.push(p.profiles, ...p.folders.flatMap((f) => [f.folder, f.me.id]), ...connection.profiles.map((s) => s.key))
 
@@ -206,6 +220,10 @@ test('a search passes its filters through untouched and gives the index’s page
   )
   assert.equal(page.cursor, null)
 
+  const beasOwn = await ana.ok('search_listings', { folder: bea.folders[0]!.folder, order: 'newest' })
+  assert.deepEqual(beasOwn, (await atIndex(`/v1/listings?folder=${bea.folders[0]!.folder}&order=newest`)).body, 'folder and order passed through too')
+  assert.equal(beasOwn.listings.length, 3)
+
   // A profile id shows once a page: Bea's newest listing of the two coats.
   const coats = await ana.ok('search_listings', { q: 'coat' })
   assert.deepEqual(coats, (await atIndex('/v1/listings?q=coat')).body)
@@ -235,6 +253,14 @@ test('read_listing gives one listing whole, listed or not, with why not; one the
   assert.equal(bicycle.listed, false)
   assert.equal(typeof bicycle.why, 'string', 'why it is not listed, in the index’s words')
   assert.equal(await ana.refused('read_listing', { folder: bea.folders[0]!.folder, id: newListingId() }), 'The index holds no listing with this folder and id.')
+
+  // Ids not in their form never reach the index: `..` for both would ask for its front page.
+  const hits = indexProxy.tamper.hits
+  indexProxy.tamper.now = { match: () => true, how: 'fail' }
+  assert.equal(await ana.refused('read_listing', { folder: '..', id: '..' }), 'This is not a folder id: give the folder as search_listings or read_listing gave it.')
+  assert.equal(await ana.refused('read_listing', { folder: bea.folders[0]!.folder, id: '..' }), 'This is not a listing id: give the id as search_listings or read_listing gave it.')
+  assert.equal(await ana.refused('start_conversation', { profile: BUYER, folder: '..', id: '..', text: 'Hello' }), 'This is not a folder id: give the folder as search_listings or read_listing gave it.')
+  assert.equal(indexProxy.tamper.hits, hits, 'nothing asked of the index')
 })
 
 test('a listing posted by the AI is read back from the folder and found by the index; changed, the rest stays; removed, it goes', async () => {
@@ -247,6 +273,7 @@ test('a listing posted by the AI is read back from the folder and found by the i
 
   const mine = await ana.ok('my_listings', { profile: BUYER })
   assert.deepEqual(mine.listings, [{ id, time: mine.listings[0].time, answers: answersGiven, photos: 0, fits: true }])
+  assert.equal(mine.more, 0)
   const { listings } = await readListings(ana.seed, BUYER, [host], reachOf().reach)
   assert.deepEqual(listings.map((l) => [l.id, l.body, l.why]), [[id, answersGiven, null]], 'the app reads it from the folder as it reads its own')
 
@@ -276,6 +303,8 @@ test('a change keeps the photos the app added: named again, and the listing stil
   await ana.ok('change_listing', { profile: SELLER, id, answers: { title: 'Brown leather boots' } })
   const [read] = (await readListings(ana.seed, SELLER, [host], reachOf().reach)).listings
   assert.deepEqual([read!.id, read!.body, read!.files, read!.why], [id, { ...body, title: 'Brown leather boots' }, [name], null])
+  const fetched = await fetchFile([host], name.sha256)
+  assert.deepEqual([fetched?.bytes, fetched?.type], [picture.bytes, picture.type], 'the photo itself, fetched from the host, not only named')
   assert.deepEqual((await ana.ok('my_listings', { profile: SELLER })).listings.map((l: { photos: number; fits: boolean }) => [l.photos, l.fits]), [[1, true]])
   await ana.ok('remove_listing', { profile: SELLER, id })
 })
@@ -347,6 +376,91 @@ test('start_conversation refuses a listing the index does not list, one it does 
     'This listing is in a profile the person shared with this connection: a conversation is with someone else. Nothing was sent.',
   )
   assert.equal(await ana.balance(), before, 'nothing bought')
+})
+
+test('a listing write the host may have stored is never said not posted: after an empty 200 or a 502, my_listings shows whether', async () => {
+  await connect()
+  const ids: string[] = []
+  for (const [answer, title] of [
+    [{ status: 200, body: '' }, 'Snow boots wanted'],
+    [{ status: 502, body: 'bad gateway' }, 'Rain boots wanted'],
+  ] as const) {
+    hostProxy.tamper.now = { match: (method, url) => method === 'POST' && url === '/v1/entries', how: () => answer, once: true }
+    const said = await ana.refused('post_listing', { profile: BUYER, answers: { title, category: 'clothing', kind: 'shoes' } })
+    assert.match(said, /^The listing may have been posted: a host did not answer as it should\. my_listings shows whether listing [0-9a-f]{32} was, before trying again\.$/)
+    ids.push(said.match(/listing ([0-9a-f]{32})/)![1]!)
+  }
+  const mine = await ana.ok('my_listings', { profile: BUYER })
+  assert.deepEqual(mine.listings.map((l: { id: string }) => l.id).sort(), [...ids].sort(), 'the host took both: the answers were what went wrong')
+  for (const id of ids) await ana.ok('remove_listing', { profile: BUYER, id })
+})
+
+test('change_listing refuses a listing it cannot read: a locked one stays as it was', async () => {
+  await connect()
+  const id = newListingId()
+  const body = { title: 'Boots, kept private', category: 'clothing', kind: 'shoes' }
+  await writeEntries(await mainKey(ana.seed, SELLER), [{ path: `listing/${id}`, body, locked: true }], [host], reachOf().reach)
+  assert.deepEqual((await ana.ok('my_listings', { profile: SELLER })).listings.map((l: { id: string; answers: unknown; fits: boolean }) => [l.id, l.answers, l.fits]), [[id, null, false]])
+  assert.equal(await ana.refused('change_listing', { profile: SELLER, id, answers: { title: 'Boots' } }), `Listing ${id} cannot be read here, so it is changed only in the Forest app. Nothing was changed.`)
+  const [read] = (await readListings(ana.seed, SELLER, [host], reachOf().reach)).listings
+  assert.deepEqual([read!.id, read!.why], [id, 'it is locked, and a listing is public'], 'still the locked entry')
+})
+
+test('an index answer that names another listing, or another folder, is refused, and nothing is spent', async () => {
+  await connect()
+  const before = await ana.balance()
+  const folder = bea.folders[0]!.folder
+  const wrong = 'The index did not answer as it should: try again later.'
+  indexProxy.tamper.now = { match: (method, url) => method === 'GET' && url === `/v1/listings/${folder}/${beas[0]}`, how: ({ status, body }) => ({ status, body: body.replaceAll(beas[0]!, beas[1]!) }) }
+  assert.equal(await ana.refused('read_listing', { folder, id: beas[0] }), wrong)
+  assert.equal(await ana.refused('start_conversation', { profile: BUYER, folder, id: beas[0], text: 'Hello' }), wrong)
+  indexProxy.tamper.now = { match: (method, url) => method === 'GET' && url === `/v1/folders/${folder}`, how: ({ status, body }) => ({ status, body: body.replaceAll(folder, cal.folders[0]!.folder) }) }
+  assert.equal(await ana.refused('start_conversation', { profile: BUYER, folder, id: beas[0], text: 'Hello' }), wrong)
+  assert.equal(await ana.balance(), before, 'nothing bought')
+})
+
+/** The conversations Bea's app finds with Ana's buyer's profile: each with its messages' texts. */
+async function withAna(): Promise<string[][]> {
+  const { conversations } = await readConversations(bea.folders[0]!.me, {}, reachOf().reach)
+  return conversations.filter((c) => c.members.includes(ana.buyer.folder)).map((c) => c.messages.map((m) => m.shown.text ?? ''))
+}
+
+test('a knock that fails once the conversation is there is not answered as started; the next call finishes the same conversation', async () => {
+  await connect()
+  const lamp = { folder: bea.folders[0]!.folder, id: beas[1]! }
+  const hits = hostProxy.tamper.hits
+  hostProxy.tamper.now = { match: (method, url) => method === 'POST' && url === '/v1/knocks', how: 'fail', once: true }
+  const first = await ana.refused('start_conversation', { profile: BUYER, ...lamp, text: 'Is the lamp still here?' })
+  assert.equal(hostProxy.tamper.hits, hits + 1, 'one knock failed')
+  assert.match(first, /^The conversation and its first message are at its host, but not every knock was left: .+\. The conversation is not started yet, or only part way\. This start is kept/)
+  const { started, conversation } = await ana.ok('start_conversation', { profile: BUYER, ...lamp, text: 'Is the lamp still here? I wrote before.' })
+  assert.equal(started, true)
+  assert.deepEqual(await withAna(), [['Is the lamp still here?']], 'one conversation, its first message sent once')
+  assert.deepEqual((await ana.ok('read_conversation', { profile: BUYER, conversation })).messages.map((m: { text: string }) => m.text), ['Is the lamp still here?'])
+})
+
+test('a lost answer to the first piece: one conversation in the end, and that piece not spent again', async () => {
+  await connect()
+  const before = await ana.balance()
+  const coat = { folder: bea.folders[0]!.folder, id: beas[2]! }
+  const hits = hostProxy.tamper.hits
+  hostProxy.tamper.now = { match: (method, url) => method === 'POST' && url === '/credits/spend', how: 'lose', once: true }
+  const first = await ana.refused('start_conversation', { profile: BUYER, ...coat, text: 'Is the rain coat waterproof?' })
+  assert.equal(hostProxy.tamper.hits, hits + 1, 'the host took the piece; its answer never came')
+  assert.match(first, /This start is kept/)
+  assert.doesNotMatch(first, /nothing was lost|Nothing was sent/i)
+  assert.deepEqual((await ana.ok('start_conversation', { profile: BUYER, ...coat, text: 'Is the rain coat waterproof?' })).started, true)
+  assert.deepEqual(await withAna(), [['Is the rain coat waterproof?']])
+  assert.equal(await ana.balance(), before - 3 * PIECE, 'three pieces bought, once: the one whose answer was lost paid for the conversation, and no other went in')
+})
+
+test('a first message of 16,000 characters is paid for in the same start: one conversation', async () => {
+  await connect()
+  const long = `${'A long question about the coat. '.repeat(500)}`
+  assert.equal(long.length, 16_000)
+  const { started } = await ana.ok('start_conversation', { profile: BUYER, folder: bea.folders[0]!.folder, id: beas[0], text: long })
+  assert.equal(started, true)
+  assert.deepEqual(await withAna(), [[long]])
 })
 
 test('no tool answer holds a key, or a folder id or host of the person’s own', () => {

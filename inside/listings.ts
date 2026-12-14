@@ -57,9 +57,12 @@ function placeWrong(label: string): string | null {
   return shapes.checkEntry(label, 'listing', {}, [])
 }
 
+/** Whether `id` is a listing's id: one path segment, as hosts spells one. */
+export const isListingId = (id: unknown): id is string => typeof id === 'string' && ID.test(id)
+
 /** `id` checked as one path segment: a programmer's mistake otherwise. */
 function pathOf(id: string): string {
-  if (typeof id !== 'string' || !ID.test(id)) throw new Error('A listing’s id is one path segment: [a-z0-9][a-z0-9._-], at most 64 characters.')
+  if (!isListingId(id)) throw new Error('A listing’s id is one path segment: [a-z0-9][a-z0-9._-], at most 64 characters.')
   return `${LISTING}/${id}`
 }
 

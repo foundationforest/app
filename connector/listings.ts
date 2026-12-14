@@ -7,6 +7,10 @@
 // format's checkAnswer and the whole with its checkEntry before anything is sent, and the format's
 // words go back to the AI. A write is paid from that profile's own balance at its hosts; the
 // connector funds nothing. Photos are added in the Forest app.
+//
+// A write says nothing was done only where nothing was sent, or every host it went to answered and
+// said no. After any other failure once it was sent, a 502 or an empty answer among them, it says the
+// listing may be there, and that my_listings shows whether, before trying again.
 
 import type { Body } from '@foundationforest/hosts'
 
@@ -59,6 +63,9 @@ export async function readListing(a: Asks, folder: string, id: string): Promise<
   return got
 }
 
+/** The most listings my_listings gives a call: the newest. */
+export const MOST_LISTINGS = 100
+
 /** A listing of the profile's own, as the AI sees it. */
 export type Mine = { id: string; time: string; answers: unknown; photos: number; fits: boolean; why?: string }
 
@@ -73,11 +80,13 @@ async function ownListings(a: Asks, label: string): Promise<{ label: string; lis
   }
 }
 
-/** my_listings: the shared market profile's own listings, read from its folder, newest first, each with whether it fits its market, and why where it does not. */
-export async function myListings(a: Asks, label: string): Promise<{ profile: string; listings: Mine[] }> {
+/** my_listings: the shared market profile's own listings, read from its folder, the newest MOST_LISTINGS, each with whether it fits its market, and why where it does not; and how many older ones are not given. */
+export async function myListings(a: Asks, label: string): Promise<{ profile: string; listings: Mine[]; more: number }> {
   const own = await ownListings(a, label)
-  const listings = own.listings.map((l): Mine => ({ id: l.id, time: new Date(l.time).toISOString(), answers: l.body, photos: l.files.length, fits: l.why === null, ...(l.why !== null && { why: l.why }) }))
-  return { profile: own.label, listings }
+  const listings = own.listings
+    .slice(0, MOST_LISTINGS)
+    .map((l): Mine => ({ id: l.id, time: new Date(l.time).toISOString(), answers: l.body, photos: l.files.length, fits: l.why === null, ...(l.why !== null && { why: l.why }) }))
+  return { profile: own.label, listings, more: own.listings.length - listings.length }
 }
 
 /** Refused where `answers` holds an answer to a photo field of the profile's market: photos are added in the Forest app. */
@@ -86,15 +95,18 @@ function noPhotos(label: string, answers: { [name: string]: unknown }): void {
   if (photos.length) throw new Plain(`A listing’s photos are added and removed in the Forest app: leave out ${photos.join(' and ')}. Nothing was sent.`)
 }
 
+/** Whether every host the write went to answered as a host answers, and said no to it: then nothing is stored anywhere. A 502, or an answer with no result, says nothing of what the host did. */
+const saidNo = (err: unknown): boolean =>
+  err instanceof NotTaken && err.sent.outcomes.length > 0 && err.sent.outcomes.every((o) => o.status === 200 && o.results.length > 0 && o.results.every((r) => !r.ok))
+
 /** `work`, a listing written, its errors said plainly: what does not fit, in the format's words; out of credits; and, where it may have been stored, that my_listings shows whether. */
 async function writing(done: 'posted' | 'changed' | 'removed', id: string, work: () => Promise<unknown>): Promise<void> {
   try {
     await work()
   } catch (err) {
     if (err instanceof ListingRefused) throw new Plain(`This listing does not fit: ${err.why}. Nothing was ${done}.`)
-    if (refusedForCredits(err)) throw new Plain(`This profile is out of credits: the person adds some in the Forest app, then try again. Nothing was ${done}.`)
-    // Every host answered, and none took it: nothing is stored anywhere.
-    if (err instanceof NotTaken && err.sent.outcomes.every((o) => o.status !== 0)) throw new Plain(`The host refused this, and nothing was ${done}: try again later.`)
+    if (saidNo(err) && refusedForCredits(err)) throw new Plain(`This profile is out of credits: the person adds some in the Forest app, then try again. Nothing was ${done}.`)
+    if (saidNo(err)) throw new Plain(`The host refused this, and nothing was ${done}: try again later.`)
     if (err instanceof NotAnswered) throw new Plain(`This profile’s hosts did not answer, and nothing was ${done}: try again later.`)
     if (err instanceof NoRight || err instanceof NotStarted || err instanceof Closed || err instanceof Plain || err instanceof RowGone) throw err
     throw new Plain(`The listing may have been ${done}: a host did not answer as it should. my_listings shows whether listing ${id} was, before trying again.`)
@@ -124,7 +136,9 @@ export async function changeListing(a: Asks, label: string, id: string, answers:
   noPhotos(s.label, answers)
   const me = await speakerOf(s)
   const old = await ownListing(a, s.label, id)
-  const body: { [name: string]: unknown } = typeof old.body === 'object' && old.body !== null && !Array.isArray(old.body) ? { ...(old.body as object) } : {}
+  // A locked one, or one whose body is no object, cannot be read here: writing over it would lose it.
+  if (typeof old.body !== 'object' || old.body === null || Array.isArray(old.body)) throw new Plain(`Listing ${id} cannot be read here, so it is changed only in the Forest app. Nothing was changed.`)
+  const body: { [name: string]: unknown } = { ...(old.body as object) }
   for (const [name, answer] of Object.entries(answers)) {
     if (answer === null) delete body[name]
     else body[name] = answer

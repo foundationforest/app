@@ -1,8 +1,12 @@
 // The index's API, as the connector asks it (services/index/README.md, Its API): one GET a request,
 // at the index INDEX_URL names, through the connector's guard with the call's signal, as a host is
 // read (tools.ts, forCall). What it answers is given back as it is: the connector adds no search
-// logic, so when the index changes, the connector does not.
+// logic, so when the index changes, the connector does not. A folder id and a listing id are checked
+// for their form before they go in a path, and an answer for one listing or folder must name it.
 
+import { idBytesOf } from '@foundationforest/hosts'
+
+import { isListingId } from '../inside/listings.ts'
 import { Plain } from './messages.ts'
 
 /** The index whose listings the AI finds, unless INDEX_URL says another: the Forest Foundation's. */
@@ -12,6 +16,15 @@ export const INDEX_URL = 'https://index.forest.foundation'
 export type Answer = { [key: string]: unknown }
 
 const DOWN = 'The index did not answer as it should: try again later.'
+
+/** The most hosts taken from the index's answer for one folder: each is then read, through the guard. */
+export const MOST_HOSTS = 8
+
+/** `folder` and `id` checked for their form before either goes in a path: a folder id is 32 bytes in base58, a listing id one path segment. */
+export function checkIds(folder: string, id?: string): void {
+  if (idBytesOf(folder) === null) throw new Plain('This is not a folder id: give the folder as search_listings or read_listing gave it.')
+  if (id !== undefined && !isListingId(id)) throw new Plain('This is not a listing id: give the id as search_listings or read_listing gave it.')
+}
 
 /**
  * `path`, with `query`, asked of the index at `index`: its answer. A 400 comes back as Plain in the
@@ -47,12 +60,12 @@ export async function marketsAt(get: typeof fetch, index: string): Promise<Answe
 }
 
 /** The filters a search takes, each as the index takes it, passed as they are. */
-export type Filters = { market?: string; side?: string; q?: string; where?: string; when?: string; fields?: { [name: string]: string }; after?: string }
+export type Filters = { market?: string; side?: string; q?: string; where?: string; when?: string; folder?: string; order?: string; fields?: { [name: string]: string }; after?: string }
 
 /** One page of a search, `GET /v1/listings`: the filters given, each `fields` one as `f.<name>`, and the index's page as it answers it, its cursor with it. */
 export async function searchAt(get: typeof fetch, index: string, filters: Filters): Promise<Answer> {
   const query = new URLSearchParams()
-  for (const name of ['market', 'side', 'q', 'where', 'when'] as const) if (filters[name] !== undefined) query.set(name, filters[name])
+  for (const name of ['market', 'side', 'q', 'where', 'when', 'folder', 'order'] as const) if (filters[name] !== undefined) query.set(name, filters[name])
   for (const [name, answer] of Object.entries(filters.fields ?? {})) query.set(`f.${name}`, answer)
   if (filters.after !== undefined) query.set('after', filters.after)
   const got = await ask(get, index, '/v1/listings', query, 'search')
@@ -62,14 +75,19 @@ export async function searchAt(get: typeof fetch, index: string, filters: Filter
 
 /** One listing whole, listed or not, with why not: `GET /v1/listings/<folder>/<id>`; null where the index holds none. */
 export async function listingAt(get: typeof fetch, index: string, folder: string, id: string): Promise<Answer | null> {
-  const got = await ask(get, index, `/v1/listings/${encodeURIComponent(folder)}/${encodeURIComponent(id)}`)
-  return got === 'unknown' ? null : got
+  checkIds(folder, id)
+  const got = await ask(get, index, `/v1/listings/${folder}/${id}`)
+  if (got === 'unknown') return null
+  if (got.folder !== folder || got.id !== id) throw new Plain(DOWN)
+  return got
 }
 
-/** Where a folder is, as the index read its profile entry last: its hosts, or null where it holds none. `GET /v1/folders/<folder>`. */
+/** Where a folder is, as the index read its profile entry last: its first MOST_HOSTS hosts, or null where it holds none. `GET /v1/folders/<folder>`. */
 export async function hostsAt(get: typeof fetch, index: string, folder: string): Promise<string[] | null> {
-  const got = await ask(get, index, `/v1/folders/${encodeURIComponent(folder)}`)
+  checkIds(folder)
+  const got = await ask(get, index, `/v1/folders/${folder}`)
   if (got === 'unknown') return null
+  if (got.folder !== folder) throw new Plain(DOWN)
   const hosts = (got.profile as { hosts?: unknown } | null | undefined)?.hosts
-  return Array.isArray(hosts) && hosts.length && hosts.every((h) => typeof h === 'string') ? (hosts as string[]) : null
+  return Array.isArray(hosts) && hosts.length && hosts.every((h) => typeof h === 'string') ? (hosts as string[]).slice(0, MOST_HOSTS) : null
 }
