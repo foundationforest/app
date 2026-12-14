@@ -8,8 +8,9 @@
 // fit. Refused with nothing written: a listing in a third folder, the person's own profile, by folder
 // and by profile id, one conversation's key with another's members, and a read of the other member's
 // proofs that failed. What the caller gave is copied before anything is read. A write tried again
-// after a lost answer pays once. A handshake whose giver then deleted the folder no longer holds, so
-// nothing is written; nor where the conversation's host does not answer. Removing what is not there
+// after a lost answer pays once. A handshake whose giver then deleted the folder still holds, and
+// nothing is written all the same, as whether a proof names them cannot be read now; nor where the
+// conversation's host does not answer. Removing what is not there
 // sends nothing, and the Profiles folder holds none. Proofs are made with the verifiers package's own
 // steps, under a key the test trusts. After each test, every profile entry the inside sent goes
 // through the standard's own checks.
@@ -252,19 +253,20 @@ test('a write tried again after its answer was lost pays once', async () => {
   assert.equal((await readFeedback(student.seed, STUDENT, [h1], reach)).reviews.length, 1)
 })
 
-test('a handshake whose giver then deleted the folder no longer holds, so nothing is written about them', async () => {
+test('a handshake whose giver then deleted the folder still holds; nothing is written about them all the same, as whether a proof names them cannot be read now', async () => {
   const { reach, sent } = reachOf()
   const student = await profile(STUDENT)
   const tutor = await profile(TUTOR)
   const conversation = await deal(student, tutor, reach)
-  assert.ok((await lastHandshake(student, conversation, reach))?.holds)
+  const given = await lastHandshake(student, conversation, reach)
+  assert.ok(given?.holds)
 
   // The tutor's folder leaves h1, its only host: a delete at profile, which h1 keeps.
   const [left] = await write([h1], [profileEntry(tutor.main, null, Date.now())])
   assert.ok(left!.results[0]?.ok)
-  assert.deepEqual(await lastHandshake(student, conversation, reach), { holds: false, why: "the giver's folder is deleted" })
+  assert.deepEqual(await lastHandshake(student, conversation, reach), given, 'nothing its giver does later undoes it')
   const before = writes(sent).length
-  await assert.rejects(writeReport(student.w, conversation, { text: 'Took the money and left.' }, reach), refused('no handshake from them holds, and a report without one would not count'))
+  await assert.rejects(writeReport(student.w, conversation, { text: 'Took the money and left.' }, reach), refused('their folder could not be read now, so whether a proof names them is not known'))
   assert.equal(writes(sent).length, before, 'nothing written')
 })
 

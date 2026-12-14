@@ -514,9 +514,10 @@ async function unshownHandshake(row: ItemRow, key: Uint8Array, members: readonly
  * The conversation at `host` under `key`, read whole, with only the items that count. Its start must
  * name two members, this profile one of them, before any member's profile entry is read. A member
  * whose entry is not found, or is a delete, is checked against the one in `kept`; one older than the
- * one kept is too. Throws CountsForNothing, with why, where it counts for nothing, NotMember where
- * this profile is not in it, and NotAnswered where its start does not count and a member's entry
- * could not be read now: not known to count for nothing.
+ * one kept is too. Every handshake that holds is read, from a message shown or not: one in an item
+ * that does not count is checked by itself. Throws CountsForNothing, with why, where it counts for
+ * nothing, NotMember where this profile is not in it, and NotAnswered where its start does not count
+ * and a member's entry could not be read now: not known to count for nothing.
  */
 async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folder: string) => Promise<MemberRead>, kept: Map<string, Entry>, reach: Reach): Promise<Opened> {
   const address = await addressOf(key)
@@ -548,10 +549,13 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
     const checked = handshake === undefined ? {} : { handshake: readHandshake(handshake, { members }, me) }
     return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, shown, unchecked, ...checked, skipped, profile: view.profiles.get(f.folder)! }]
   })
-  const shown = new Map(messages.map((m) => [m.number, m]))
-  const handshakes = (await Promise.all(rows.map(async (row) => ({ number: row.number, handshake: shown.has(row.number) ? shown.get(row.number)!.handshake : await unshownHandshake(row, key, members, me) }))))
-    .filter((h): h is { number: number; handshake: Holding } => h.handshake?.holds === true)
-    .sort((a, b) => a.number - b.number)
+  // A handshake checks with nothing but itself, so one in a message not shown is read too.
+  const shown = new Map(messages.map((m) => [m.number, m.handshake]))
+  const handshakes: Opened['handshakes'] = []
+  for (const row of [...rows].sort((a, b) => a.number - b.number)) {
+    const handshake = shown.has(row.number) ? shown.get(row.number) : await unshownHandshake(row, key, members, me)
+    if (handshake?.holds) handshakes.push({ number: row.number, handshake })
+  }
   const profiles = new Map(await Promise.all(members.map(async (m): Promise<[string, Entry | null]> => [m, view.profiles.get(m) ?? (await profileOf(m)) ?? null])))
   return {
     host,
