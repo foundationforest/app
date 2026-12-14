@@ -720,10 +720,11 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   up, and started again with the same start. At our host that is 2 pieces, 0.1 credits, for a first
   profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
   is given back as it is; one not yet started starts from what the first try funded. A closed folder
-  is `AlreadyStarted`: it is started again, not started. A listing's write, a connection's and a
-  profile's verification proofs are funded by the same code (`writePaid`, `fundRefused`,
-  `inside/funding.ts`; Listings, People, Proofs). A delete goes through it only where some host
-  holds an entry at its path: removing what is not there sends nothing and pays nothing.
+  is `AlreadyStarted`: it is started again, not started. A listing's write, a connection's, a
+  review's or a report's, and a profile's verification proofs are funded by the same code
+  (`writePaid`, `fundRefused`, `inside/funding.ts`; Listings, People, Reviews and reports, Proofs). A
+  delete goes through it only where some host holds an entry at its path: removing what is not there
+  sends nothing and pays nothing.
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
