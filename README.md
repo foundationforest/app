@@ -295,7 +295,7 @@ the verifier signs for their number at it: a verifier's signature, which the app
 person's Profiles folder. A new signature also brings a gift of credits at a host, which is how a
 new person pays for their first folder, so this runs before the person has any folder. A verifier is
 any that answers the Forest Foundation's verifier's API
-([services](https://github.com/foundationforest/services/blob/a89f7b9a2efde7401b19f927c30422f08ccf3d7b/verifier/README.md#its-api),
+([services](https://github.com/foundationforest/services/blob/30ca079f6f4e32276c8485e04d709b21573da6d1/verifier/README.md#its-api),
 at the commit in `SERVICES`); its address is passed in, and the inside names none.
 
 - **What a verifier offers** is read from `GET /` at its address (`readVerifier`): its name; its
