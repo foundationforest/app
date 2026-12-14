@@ -1,4 +1,4 @@
-// A profile: its market and role at the top, then its listings, read from its folder with the seed,
+// A profile: its market and role at the top, its credits and Add (ProfileCredits.tsx), then its listings, read from its folder with the seed,
 // each its title and its first lines, then Post, which opens the posting form. Tell Forest at the
 // foot of the profile and of each listing. Its messages are on Messages.
 
@@ -11,6 +11,7 @@ import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
 import { ifHeld, withSeed } from '../session.ts'
 import { Act, Note, TellForest, Top, priceWords, useAction, useTwoTap } from '../ui.tsx'
+import { ProfileCredits } from './ProfileCredits.tsx'
 
 /** A listing's body as a screen reads it: its title, its words, its price. */
 export function shown(body: unknown): { title: string; text: string; price: string } {
@@ -47,6 +48,8 @@ export function Profile({ label }: { label: string }) {
           <span className="soft">{n.role}</span>
         </span>
       </header>
+
+      <ProfileCredits label={label} market={n.market} />
 
       <div className="section-head">
         <h2>{n.offers ? 'Offers' : 'Requests'}</h2>
