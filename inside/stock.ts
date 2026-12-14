@@ -1,8 +1,11 @@
-// The stock of pieces at each host, bought with the Profiles folder's credits and its own key: a batch
-// of BATCH once it is down to STOCK.low, or as many as the balance pays for when that is fewer, at a
-// random time in the next hour after the spend that ran it low (the host's client's refillDelay), so
-// the host never sees the buy beside that spend. A step takes pieces from it (withStock) and never
-// buys; a refill (refillStock) never spends. See README.md, Credits.
+// The stock of pieces at each host, bought with the Profiles folder's credits and its own key. Its size
+// is half of what the Profiles folder's balance and the stock hold together, from MIN_SIZE to
+// MAX_SIZE pieces (sizeFor): the other half stays in the Profiles folder, which pays its own writes.
+// Once it is down to half its size, a refill buys it back up to its size, or as many as the balance
+// pays for when that is fewer, at a random time in the next hour after the spend that ran it low (the
+// host's client's refillDelay), so the host never sees the buy beside that spend; and what a waiting
+// write needs on top (waiting.ts). A step takes pieces from it (withStock) and never buys; a refill
+// (refillStock) never spends. See README.md, Credits.
 //
 // Buying itself is one core, `buyPieces`, on a shelf: where one buyer's pieces and buys under way are
 // kept at one host. The stock is the device's shelf; the connector keeps one for each shared profile
@@ -15,13 +18,28 @@ import { base64urlnopad } from '@scure/base'
 import { HostSaid, type Pending, STOCK, buy, collect, referenceOf, refillDelay } from '../host/client.ts'
 import { asAnswer, noting } from './answers.ts'
 import { balanceWith, writerAt } from './balance.ts'
-import { type AtHost, type Keeper, atHost, changeKept, hostOf, readKept, refillAt, withAdded, withoutThem } from './credits.ts'
+import { type AtHost, type Keeper, atHost, changeKept, hostOf, owedOf, readKept, refillAt, withAdded, withoutThem } from './credits.ts'
 import { directoryAt } from './packs.ts'
 import { type Pieces, spending } from './pieces.ts'
 import { type Reach, nowOf, oneAtATime } from './send.ts'
 
-/** The pieces a refill buys: from STOCK.low back up to STOCK.full, or fewer when the balance pays for fewer. */
-const BATCH = STOCK.full - STOCK.low
+/** The smallest stock: the host's client's STOCK.full, 20 pieces, a credit at ours. */
+export const MIN_SIZE: number = STOCK.full
+
+/**
+ * The largest stock: 100 pieces, 5 credits at ours, so a lost device loses little. It is also the
+ * most our host sells in one buy (its `maxBuy`), which its directory does not say: BUY_MAX.
+ */
+export const MAX_SIZE = 100
+
+/** The most pieces one buy asks for: our host's `maxBuy`. A refill that needs more buys again. */
+const BUY_MAX = 100
+
+/** The stock's size for a Profiles folder whose balance pays for `balance` pieces, with `stock` pieces in the stock: half of the two together, from MIN_SIZE to MAX_SIZE. */
+export const sizeFor = (balance: number, stock: number): number => Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.floor((balance + stock) / 2)))
+
+/** How long the app's own spends wait after a buy (a waiting write, a top-up): a random time in the next half hour, so neither sits beside it. */
+export const quietDelay = (): number => Math.floor(refillDelay() / 2)
 
 /**
  * Where one buyer's pieces and buys under way are kept at one host: `read` gives what is kept there
@@ -99,28 +117,62 @@ const stockShelf = (seed: Uint8Array, keeper: Keeper, host: string): Shelf => ({
 
 /**
  * The stock at `host` refilled, when it is due (credits.ts, refillAt) or a buy is under way: the
- * pieces bought, by `buyPieces`, with the Profiles folder's key, a batch of BATCH at most. None when
- * it is not due, or the balance pays for none: then it stays due, to try again. Needs the Profiles
- * folder started at `host` (writerAt's errors).
+ * buys under way sent first, then, while it is still due, its size set again from the Profiles
+ * folder's balance, read just before (sizeFor), and pieces bought, by `buyPieces`, with the Profiles
+ * folder's key, up to that size and what the waiting writes need on top, in buys of BUY_MAX at most,
+ * as many as the balance pays for. None when it is not due, or the balance pays for none: then it
+ * stays due, to try again. A refill that bought marks when, and the time the app's own spends wait
+ * for after it (quietDelay). Needs the Profiles folder started at `host` (writerAt's errors).
  */
 export function refillStock(seed: Uint8Array, keeper: Keeper, host: string, reach: Reach = {}): Promise<{ bought: number }> {
   const at = hostOf(host)
   return oneAtATime(reach, async (reach) => {
     const here = (await readKept(seed, keeper))[at]
-    if (!here?.buying?.length) {
-      const due = refillAt(here)
-      if (due === null || due > nowOf(reach)) return { bought: 0 }
+    const due = () => {
+      const when = refillAt(here)
+      return when !== null && when <= nowOf(reach)
     }
+    if (!here?.buying?.length && !due()) return { bought: 0 }
     const writer = await writerAt(await mainKey(seed, ''), at, reach)
-    return buyPieces(stockShelf(seed, keeper, at), writer, at, BATCH, reach)
+    const shelf = stockShelf(seed, keeper, at)
+    let bought = 0
+    try {
+      // The buys under way, sent again: want is 0, so a new buy is never made here.
+      if (here?.buying?.length) bought += (await buyPieces(shelf, writer, at, 0, reach)).bought
+      const now = (await readKept(seed, keeper))[at]
+      const when = refillAt(now)
+      if (when === null || when > nowOf(reach)) return { bought }
+      const service = await directoryAt(at, reach)
+      if (!service) throw new Error(`${at} sells no pieces.`)
+      const pieces = now?.pieces.length ?? 0
+      const size = sizeFor(Math.floor((await balanceWith(writer, at, reach)) / service.piece), pieces)
+      await shelf.change((h) => {
+        h.size = size
+      })
+      for (let want = size + owedOf(now) - pieces; want > 0; ) {
+        const got = (await buyPieces(shelf, writer, at, Math.min(want, BUY_MAX), reach)).bought
+        if (got < 1) break
+        bought += got
+        want -= got
+      }
+      return { bought }
+    } finally {
+      if (bought > 0) {
+        const time = nowOf(reach)
+        await shelf.change((h) => {
+          h.bought = time
+          h.after = time + quietDelay()
+        })
+      }
+    }
   })
 }
 
 /**
  * `step` given the stock's pieces, by host, as the functions that take pieces take them
  * (pieces.ts), and the reach to pass them: within it, they run as part of this step. When it ends,
- * however it ends, each piece that left its list leaves the stock, and a stock it ran down to
- * STOCK.low is due a refill at a random time in the next hour. Only what the step took comes out of
+ * however it ends, each piece that left its list leaves the stock, and a stock it ran down to half
+ * its size is due a refill at a random time in the next hour. Only what the step took comes out of
  * what is kept by then, so what another page kept meanwhile stays. It never buys: a refill is a step
  * of its own, never called within this one.
  */
@@ -136,7 +188,7 @@ export function withStock<T>(seed: Uint8Array, keeper: Keeper, step: (pieces: Pi
             const h = k[host]
             if (!h) continue
             h.pieces = withoutThem(h.pieces, out)
-            if (h.pieces.length <= STOCK.low && h.due === undefined) h.due = nowOf(reach) + refillDelay()
+            if (refillAt(h) !== null && h.due === undefined) h.due = nowOf(reach) + refillDelay()
           }
         }),
     )
