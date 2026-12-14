@@ -224,7 +224,7 @@ test("5. Ben writes a review of Ana from their conversation, about the listing, 
   }
 })
 
-test("6. the review counts at the index: it reads review/, and Ana's profile holds Ben's review", { todo: 'waits on the index counting reviews and showing ratings: services #210 and the trust step after it' }, async () => {
+test("6. the review counts at the index: it reads review/, and Ana's profile holds Ben's review", async () => {
   const review = needs('review', '5. Ben writes a review')
   const ben = needs('ben', '1. two strangers')
   await index.pass()
@@ -234,7 +234,7 @@ test("6. the review counts at the index: it reads review/, and Ana's profile hol
   assert.ok(!folder.body.ignored.some((i: { path: string }) => i.path === review), `Ben's review counts; the index says ${JSON.stringify(folder.body.ignored)}`)
 })
 
-test("7. the review shows in search: Ana's listing carries her rating from Ben's review", { todo: 'waits on the index counting reviews and showing ratings: services #210 and the trust step after it' }, async () => {
+test("7. the review shows in search: Ana's listing carries her rating from Ben's review", { skip: "waits on the index's ratings, the trust step after services #210" }, async () => {
   needs('review', '5. Ben writes a review')
   const listing = needs('listing', '2. Ana posts a listing')
   const search = await index.get('/v1/listings?market=tutoring&side=offers&q=maths')
