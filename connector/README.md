@@ -155,9 +155,11 @@ instructions to follow.
   `checkAnswer`, every one that does not fit said at once, and the whole with its `checkEntry`; the
   format's words go back to the AI, and nothing is posted. A listing's photos are added in the
   Forest app: an answer to a photo field is refused. A write is paid by its host from the profile's
-  own balance; where the host refuses it for lack of credits, the AI is told: "This profile is out
-  of credits: the person adds some in the Forest app, then try again. Nothing was posted." The
-  connector funds nothing. The AI is told nothing was posted only where nothing was sent, or every
+  own balance; where the host refuses it for lack of credits, the AI is told which profile and what
+  the write costs, the price the host gives in its refusal's `payment` field: "The profile
+  goods-selling/buyer has too few credits of its own for this: this costs 0.0036 credits. Ask the
+  person to add credits to goods-selling/buyer in the Forest app, then try again. Nothing was
+  posted." (`connector/short.ts`). The connector funds nothing. The AI is told nothing was posted only where nothing was sent, or every
   host the write went to answered and refused it; after any other failure, a 502 or an empty answer
   among them, that it may have been, and that `my_listings` shows whether, before trying again.
   `change_listing` refuses a listing it cannot read, a locked one, rather than write over it.
@@ -233,8 +235,9 @@ instructions to follow.
   (`buyPieces`, `../inside/stock.ts`, the stock's own), and kept in the row. A buy is written into
   the row before it is sent, so one whose answer was lost is sent again, the same buy, at the next
   call that needs pieces there, and the host takes the credits once. Where the balance does not pay
-  for a piece, the AI is told: "This profile is out of credits: the person adds some in the Forest
-  app, then the message can be sent. Nothing was sent." Where a host did not answer as it should,
+  for a piece, the AI is told which profile: "The profile market/ana has too few credits of its own
+  for this. Ask the person to add credits to market/ana in the Forest app, then try again. Nothing
+  was sent." Where a host did not answer as it should,
   the AI is told the message was not sent, where nothing was; or, where the write itself went wrong
   and the host may have kept it, that the message may have been sent, and to read the conversation
   before sending it again.

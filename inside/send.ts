@@ -47,14 +47,18 @@ export function withFetch(reach: Reach, through: typeof fetch): Reach {
   return changed
 }
 
-/** What hosts made of one request: the hosts that took every entry in it, and the others, each with the first reason. */
-export type Sent = { took: string[]; refused: Array<{ host: string; error: string; message?: string }>; outcomes: WriteOutcome[] }
+/**
+ * What hosts made of one request: the hosts that took every entry in it, and the others, each with the
+ * first reason, and, where the host gives one as text, its `payment` field: our host gives there the
+ * price of a write it refused for lack of credits, in credits as decimal text.
+ */
+export type Sent = { took: string[]; refused: Array<{ host: string; error: string; message?: string; payment?: string }>; outcomes: WriteOutcome[] }
 
 /** Why a host did not take every entry, or null when it took them all, `already here` counting as taken. */
-function refusalOf(outcome: WriteOutcome, count: number): { error: string; message?: string } | null {
+function refusalOf(outcome: WriteOutcome, count: number): { error: string; message?: string; payment?: string } | null {
   if (outcome.status !== 200) return { error: outcome.error ?? `status ${outcome.status}`, ...(outcome.message !== undefined && { message: outcome.message }) }
   const failed = outcome.results.find((r) => !r.ok)
-  if (failed) return { error: failed.error ?? 'refused', ...(failed.message !== undefined && { message: failed.message }) }
+  if (failed) return { error: failed.error ?? 'refused', ...(failed.message !== undefined && { message: failed.message }), ...(typeof failed.payment === 'string' && { payment: failed.payment }) }
   return outcome.results.length === count ? null : { error: 'missing', message: `answered ${outcome.results.length} of ${count}` }
 }
 

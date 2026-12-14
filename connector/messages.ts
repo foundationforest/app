@@ -34,6 +34,7 @@ import { NeedsPieces } from '../inside/pieces.ts'
 import type { Reach } from '../inside/send.ts'
 import { type Opened, type Other, RowGone, type RowKept, type Waiting, addNews, dropNews, mark, markOf } from './kept.ts'
 import { MaybeSent, NotSent, OutOfCredits, writePaying } from './paying.ts'
+import { shortOfCredits } from './short.ts'
 
 export type { Other }
 
@@ -316,7 +317,11 @@ export async function sendMessage(a: Asks, label: string, name: string, text: st
     // Nothing is sent before the conversation is read: what went wrong is said, or that nothing was sent.
     throw err instanceof Plain || err instanceof NoRight || err instanceof NotMember || err instanceof CountsForNothing || err instanceof NotStarted || err instanceof Closed ? err : new NotSent()
   }
-  await writePaying(a.row, me, conversation, text, a.reach)
+  try {
+    await writePaying(a.row, me, conversation, text, a.reach)
+  } catch (err) {
+    throw err instanceof OutOfCredits ? new Plain(shortOfCredits(s.label, null, 'Nothing was sent.')) : err
+  }
   return { sent: true, profile: s.label, conversation: name }
 }
 
