@@ -75,7 +75,14 @@ export function ProfileCredits({ label, market }: { label: string; market: strin
         <Sheet label={`Add credits to ${market}`} onClose={close}>
           <h2>Add credits to {market}</h2>
           <p className="soft">
-            It has {creditWords(credits.balance)}. {ready > 0 ? `You can add up to ${amountWords(ready)} now.` : credits.spare > 0 ? 'Your credits are being made ready on this device. Try again in a little while.' : 'You have no credits to add.'}
+            It has {creditWords(credits.balance)}.{' '}
+            {ready > 0
+              ? `${amountWords(ready)} of yours ${ready === 1 ? 'is' : 'are'} ready to add now${credits.spare > 0 ? `, and your other ${creditWords(credits.spare)} get ready a little at a time` : ''}.`
+              : credits.spare > 0
+                ? `Your ${creditWords(credits.spare)} are being made ready on this device. Try again in a little while.`
+                : packs.length
+                  ? 'You have no credits to add yet. You can buy some below.'
+                  : 'You have no credits to add yet.'}
           </p>
           {choices.length > 0 && (
             <>
