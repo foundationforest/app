@@ -271,9 +271,11 @@ export type FileGiven = { bytes: Uint8Array; type: string }
 
 /**
  * One change to a folder's entries: a body at `path`, locked when asked, or null to delete it. A plain
- * entry may name files beside its body, in order, each by the standard's `fileOf`.
+ * entry may name files beside its body, in order, each by the standard's `fileOf`. `after`, where
+ * given, is a time it is dated later than, as it is dated later than what it replaces: a removal
+ * dated after the asks it answers (people.ts).
  */
-export type Change = { path: string; body: Body | null; locked?: boolean; files?: readonly FileGiven[] }
+export type Change = { path: string; body: Body | null; locked?: boolean; files?: readonly FileGiven[]; after?: number }
 
 /** Whether `view` holds `c` at its path as it is: the same plain body and files, or a delete. A locked change is never held, since its bytes are new each time. */
 function holds(view: View | undefined, c: Change, files: readonly FileName[]): boolean {
@@ -295,7 +297,8 @@ export async function appWriter(main: MainKey, view: View): Promise<Writer> {
 /**
  * Entries written, replaced or deleted with the app's own key, in one request, to every host the
  * folder names: plain, or locked with the present folder key. Each is dated later than what it
- * replaces, so a slow clock never makes it lose, and no earlier than the folder's start, so it counts.
+ * replaces, and than its `after`, so a slow clock never makes it lose, and no earlier than the
+ * folder's start, so it counts.
  * A plain change every host the folder names holds already, as it is, is not sent again, so a step
  * tried again after its answer was lost pays once. Then each file the changes name goes to the hosts
  * that hold their entries, one upload each, a file a host holds already counting as taken. Gives back
@@ -314,7 +317,7 @@ export function writeEntries(main: MainKey, changes: readonly Change[], hosts: r
     const writer = await appWriter(main, read)
     const body = read.profile.fields.body
     const todo = changes.filter((c) => !read.hosts.every((host) => holds(read.copies.get(host), c, named.get(c)!)))
-    const time = Math.max(nowOf(reach), startOf(body), ...todo.map((c) => (read.current.get(c.path)?.fields.time ?? -1) + 1))
+    const time = Math.max(nowOf(reach), startOf(body), ...todo.map((c) => Math.max(read.current.get(c.path)?.fields.time ?? -1, c.after ?? -1) + 1))
     const count = folderKeyOf(body)
     const entries: Entry[] = []
     for (const c of todo) {

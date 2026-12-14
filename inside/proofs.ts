@@ -20,7 +20,7 @@ import { type Body, folderIdOf, isDelete } from '@foundationforest/hosts'
 import { mainKey, profileId } from '@foundationforest/keys'
 import type { VerifierSignature } from '@foundationforest/verifiers'
 
-import { keptSignatures } from './checks.ts'
+import { type Offer, keptSignatures } from './checks.ts'
 import { NotStarted, appWriter, writeEntries } from './folders.ts'
 import { inTurn, withProver } from './proving.ts'
 import { type Failed, NotAnswered, type Read, readFolderAt } from './read.ts'
@@ -49,8 +49,28 @@ export type Proving = {
 /** What a call made: the verifier keys whose proofs it made and kept, those whose proofs it left, the threads it proved on (0 where it made none), what the hosts made of the write, and the hosts it could not read before. */
 export type Made = { made: string[]; left: string[]; threads: number; sent: Sent | null; unread: Failed[] }
 
-/** A verifier key a reader trusts, and the name the reader knows its verifier by. */
-export type Trusted = { key: string; name: string }
+/**
+ * A verifier key a reader trusts, the name the reader knows its verifier by, and, a setting beside
+ * the key, which facts signed under it are a person's name, by the verifier's own names for them:
+ * none where left out. No verifier says which of its facts is a name (README.md, Limits).
+ */
+export type Trusted = { key: string; name: string; nameFacts?: readonly string[] }
+
+/** Our verifier's facts that are a person's name: its ID and strong keys sign them, its face key none. */
+export const NAME_FACTS: readonly string[] = ['full_name', 'first_name', 'last_name']
+
+/**
+ * The keys trusted by default, ours: each key our verifier offers, as readVerifier reads its `GET /`,
+ * known by the verifier's name and the key's kind, with our verifier's name facts beside it, those
+ * the key signs.
+ */
+export function trustedOf(offer: Offer): Trusted[] {
+  return (['face', 'id', 'strong'] as const).map((kind) => ({
+    key: offer[kind].key,
+    name: `${offer.name}'s ${kind} key`,
+    nameFacts: NAME_FACTS.filter((fact) => offer[kind].facts.includes(fact)),
+  }))
+}
 
 /**
  * A proof a folder shows, as a reader checked it: its path and key; whether it checks for this

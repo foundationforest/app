@@ -312,6 +312,9 @@ test('a change writes the same id again and replaces it; a delete removes it, fr
   const { reach, sent } = reachOf()
   const again = await removeListing(p.seed, p.keeper, p.label, id, [host], reach)
   assert.deepEqual(again.entries, [])
+  // One never posted is not there either: no delete names it.
+  const never = await removeListing(p.seed, p.keeper, p.label, newListingId(), [host], reach)
+  assert.deepEqual([never.entries, never.funded], [[], {}])
   assert.ok(!sent.some((r) => r.path === '/v1/entries'), 'nothing sent')
 })
 

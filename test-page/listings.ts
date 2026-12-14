@@ -172,7 +172,7 @@ export function listingsPart({ current, withSeed }: Seeds): void {
       const label = labels.value
       const id = idInput().value
       const removed = await steps.time(`remove listing/${id} from ${label}`, () => removeListing(seed, keeper, label, id, HOSTS))
-      steps.say(`removed: listing/${id}${removed.entries.length ? '' : ', which was removed already'}`)
+      steps.say(`removed: listing/${id}${removed.entries.length ? '' : ', which was not there: nothing sent'}`)
       const funded = removed.funded[HOST]
       steps.say(`funded with: ${funded === undefined ? 'nothing' : credits(funded)}`)
     }),

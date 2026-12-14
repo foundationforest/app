@@ -1,20 +1,20 @@
 // A market profile's listings: each an entry at listing/<id> in the profile's own folder, holding what
 // its market's shape asks (format/README.md, What entries hold), with any photo a file beside its body.
 // Checked with the format's own checkEntry before anything is sent, files included; written with the
-// app's key (writeEntries), paid from the folder's balance, and funded from the stock only where its
-// host refuses the write for lack of credits (funding.ts); removed by a delete at its path; and read
+// app's key, paid from the folder's balance, and funded from the stock only where its host refuses
+// the write for lack of credits (writePaid, funding.ts); removed by a delete at its path; and read
 // back from the folder, each checked again. See README.md, Listings.
 
-import { type Body, type Entry, type FileName, fetchFile, fileOf, folderIdOf, isDelete } from '@foundationforest/hosts'
+import { type Body, type FileName, fetchFile, fileOf, folderIdOf, isDelete } from '@foundationforest/hosts'
 import { mainKey } from '@foundationforest/keys'
 import { hex } from '@scure/base'
 
 import type { Keeper } from './credits.ts'
-import { type FileGiven, NotStarted, writeEntries } from './folders.ts'
-import { fundRefused, pricing } from './funding.ts'
+import { type FileGiven, NotStarted } from './folders.ts'
+import { type PaidWrite, writePaid } from './funding.ts'
 import { listingFields, shapes } from './markets.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
-import { type Reach, type Sent, oneAtATime } from './send.ts'
+import type { Reach } from './send.ts'
 
 /** The first segment of a listing's path: `listing/<id>`. */
 export const LISTING = 'listing'
@@ -41,7 +41,7 @@ export class ListingRefused extends Error {
 }
 
 /** A listing written or removed: the entries sent (none when every host held it already), what the hosts made of them, the hosts not read, and the millionths funded at each host. */
-export type ListingWritten = { entries: Entry[]; sent: Sent; unread: Failed[]; funded: { [host: string]: number } }
+export type ListingWritten = PaidWrite
 
 /** Why `label` is no place for a listing, or null: never the Profiles folder, and only a market profile the shapes name. */
 function placeWrong(label: string): string | null {
@@ -61,7 +61,7 @@ function pathOf(id: string): string {
  * writes the same id again. A copy of its body and files is taken first, and that copy is checked and
  * written, whatever the caller changes after. The format's checkEntry checks it, with the files its
  * photos name, and every file given must be named by a photo (ListingRefused, with nothing sent). Then
- * the write is tried, and funded only where a host refuses it for lack of credits (paid). A listing the
+ * the write is tried, and funded only where a host refuses it for lack of credits (writePaid). A listing the
  * host holds already, as it is, is not written again, and its files are offered again, which a host
  * that has them takes at no charge: on one host, a write tried again after its answer was lost pays
  * once. A file no host took once the entry is written is FileNotTaken: the listing is written, that
@@ -82,7 +82,7 @@ export async function writeListing(seed: Uint8Array, keeper: Keeper, label: stri
   if (why) throw new ListingRefused(why)
   const unnamed = unnamedFile(label, body, names)
   if (unnamed) throw new ListingRefused(`no photo names the file ${unnamed}`)
-  return paid(seed, keeper, label, { path, body, ...(files.length && { files }) }, names, hosts, reach)
+  return writePaid(seed, keeper, label, { path, body, ...(files.length && { files }) }, names, hosts, reach)
 }
 
 /** The first file given that no photo field of `body` names, by its SHA-256, or undefined. */
@@ -100,32 +100,7 @@ export async function removeListing(seed: Uint8Array, keeper: Keeper, label: str
   const path = pathOf(id)
   const wrong = placeWrong(label)
   if (wrong) throw new ListingRefused(wrong)
-  return paid(seed, keeper, label, { path, body: null }, [], hosts, reach)
-}
-
-/** Funded tries in one write, at most: one for its entry, one for its files. */
-const FUNDED_TRIES = 2
-
-/**
- * One change written with the app's key, tried first. Where a host refuses it for lack of credits,
- * the folder is funded there with what it refused (fundRefused: its entry alone, or a file and those
- * after it), then sent again, at most FUNDED_TRIES times. The millionths funded at each host are summed.
- */
-function paid(seed: Uint8Array, keeper: Keeper, label: string, change: Parameters<typeof writeEntries>[1][number], names: FileName[], hosts: readonly string[], reach: Reach): Promise<ListingWritten> {
-  return oneAtATime(reach, async (reach) => {
-    const main = await mainKey(seed, label)
-    const funded: { [host: string]: number } = {}
-    for (let tries = 0; ; tries++) {
-      const priced = pricing(reach, names)
-      try {
-        return { ...(await writeEntries(main, [change], hosts, priced.reach)), funded }
-      } catch (err) {
-        const more = tries < FUNDED_TRIES ? await fundRefused(seed, keeper, label, err, priced, reach) : null
-        if (!more) throw err
-        for (const [host, millionths] of Object.entries(more)) funded[host] = (funded[host] ?? 0) + millionths
-      }
-    }
-  })
+  return writePaid(seed, keeper, label, { path, body: null }, [], hosts, reach)
 }
 
 /** A listing read from its folder: its id, its body, the files it names, its time, and why it does not fit its market, or null when it does. */
