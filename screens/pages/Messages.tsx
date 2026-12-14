@@ -72,7 +72,7 @@ export function Messages() {
                 const last = c.messages.at(-1)
                 return (
                   <li key={c.knock}>
-                    <button type="button" className="row link" onClick={() => go(`/messages/${encodeURIComponent(label!)}/${c.knock}`)}>
+                    <button type="button" className="row link" onClick={() => go(`/messages/${encodeURIComponent(label!)}/${encodeURIComponent(c.knock)}`)}>
                       <span className="check-icon">
                         <Icon name="chat" />
                       </span>

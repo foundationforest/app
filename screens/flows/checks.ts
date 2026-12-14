@@ -9,6 +9,7 @@ import { mainKey } from '@foundationforest/keys'
 
 import {
   AlreadyStarted,
+  NotStarted,
   type Finished,
   type Offer,
   VerifierSaid,
@@ -66,8 +67,9 @@ export async function readChecks(seed: Uint8Array): Promise<Check[]> {
       o,
       (await keptSignatures(seed, HOSTS)).map((k) => k.signature),
     )
-  } catch {
-    kept = []
+  } catch (err) {
+    // No Profiles folder yet: nothing kept. Anything else is said, never taken for no checks.
+    if (!(err instanceof NotStarted)) throw err
   }
   change({ checks: kept })
   return kept
