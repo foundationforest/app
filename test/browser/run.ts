@@ -868,7 +868,7 @@ test('the old app leaves: a root its worker holds is reloaded with no worker, no
     const reloaded = page.waitForEvent('load')
     await page.evaluate(() => void navigator.serviceWorker.getRegistration().then((r) => r?.update()))
     await reloaded
-    await page.waitForFunction(() => document.querySelector('p') !== null)
+    await page.waitForFunction(() => document.querySelector('main.start') !== null)
     assert.equal(await page.evaluate(() => (globalThis as { before?: true }).before), undefined, 'the page was loaded again')
     assert.deepEqual(await state(), gone)
   } finally {
