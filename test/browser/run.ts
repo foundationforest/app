@@ -1067,7 +1067,7 @@ async function buyerDeal(hosts: Awaited<ReturnType<typeof services>>['hosts'], f
     const me = { ...(await startFolder(main, BUYER, { hosts: [HOST] })).app, hosts: [HOST] }
     await startConversation(me, { folder, hosts: [HOST] }, { text: 'Is the coat still for sale?' }, { [HOST]: await hosts.pieces(HOST, 3) })
     const [conversation] = (await readConversations(me)).conversations
-    await giveHandshake(me, conversation!, { text: 'Deal.' })
+    await giveHandshake(me, main, conversation!, { text: 'Deal.' }, { [HOST]: await hosts.pieces(HOST, 3) })
     return me.folder
   } finally {
     globalThis.fetch = realFetch

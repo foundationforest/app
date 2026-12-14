@@ -39,8 +39,8 @@ import {
   unlockKnock,
   viewConversation,
 } from '@foundationforest/conversations'
-import { type Entry, type ListedKey, type Right, type WriteOutcome, type Writer, hostsOf, isDelete, isNewer, keysOf, knockOf, openNote } from '@foundationforest/hosts'
-import { newKey } from '@foundationforest/keys'
+import { type Entry, type ListedKey, type Right, type WriteOutcome, type Writer, folderIdOf, hostsOf, isDelete, isNewer, keysOf, knockOf, openNote } from '@foundationforest/hosts'
+import { type MainKey, newKey } from '@foundationforest/keys'
 
 import * as credits from '../host/client.ts'
 import { type BodyShown, type BodyUnchecked, type MessageBody, bodyToSend, readBody } from './bodies.ts'
@@ -419,15 +419,16 @@ export async function writeMessage(me: Speaker, conversation: Conversation, body
 
 /**
  * A handshake given to the other member of a conversation, sent as a message's handshake, with
- * `text` if given: signed by this access key, which this profile's entry, as last read, lists with
- * `write`, and for the other member's folder. Nothing is written to any folder: the conversation
- * holds it. Paid and flagged as writeMessage writes.
+ * `text` if given: signed by `main`, this profile's main key, behind the person's unlock, for the
+ * other member's folder. The main key signs it, so no access key's rights stand behind it; the
+ * message itself is written as writeMessage writes, by this access key. Nothing is written to any
+ * folder: the conversation holds it. Paid and flagged as writeMessage writes.
  */
-export async function giveHandshake(me: Speaker, conversation: Conversation, body: { text?: string } = {}, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
+export async function giveHandshake(me: Speaker, main: Pick<MainKey, 'publicKey' | 'secretKey'>, conversation: Conversation, body: { text?: string } = {}, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
+  if (folderIdOf(main.publicKey) !== me.folder) throw new Error("The main key is not this profile's.")
   const other = conversation.members.find((m) => m !== me.folder)
   if (!other || !conversation.members.includes(me.folder)) throw new NotMember()
-  if (!listedWith(conversation.profiles.get(me.folder), me.id, 'write')) throw new NoRight('write')
-  return writeMessage(me, conversation, { ...body, handshake: handshakeFrom(me, other, nowOf(reach)) }, pieces, reach)
+  return writeMessage(me, conversation, { ...body, handshake: handshakeFrom(main, other, nowOf(reach)) }, pieces, reach)
 }
 
 /**
@@ -524,7 +525,7 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
     if (row.opened.kind !== 'message') return []
     const f = row.opened.fields as MessageFields
     const { shown, unchecked: { handshake, ...unchecked }, skipped } = readBody(f.body)
-    const checked = handshake === undefined ? {} : { handshake: readHandshake(handshake, f, me, readNow.get(f.folder) ?? null, now) }
+    const checked = handshake === undefined ? {} : { handshake: readHandshake(handshake, f, me, readNow.get(f.folder) ?? null) }
     return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, shown, unchecked, ...checked, skipped, profile: view.profiles.get(f.folder)! }]
   })
   const profiles = new Map(await Promise.all(members.map(async (m): Promise<[string, Entry | null]> => [m, view.profiles.get(m) ?? (await profileOf(m)) ?? null])))

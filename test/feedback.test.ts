@@ -92,7 +92,7 @@ async function deal(a: Profile, b: Profile, reach: Reach, handshake = true): Pro
   const { conversation } = await startConversation(a.w.me, { folder: folderOf(b), hosts: b.w.me.hosts }, { text: 'Thursday at 5?' }, pieces, reach)
   if (handshake) {
     const atB = (await readConversations(b.w.me, {}, reach)).conversations.find((c) => c.address === conversation.address)!
-    await giveHandshake(b.w.me, atB, { text: 'Deal.' }, {}, reach)
+    await giveHandshake(b.w.me, b.main, atB, { text: 'Deal.' }, Object.fromEntries(await Promise.all(at.map(async (h) => [h, await hosts.pieces(h, 3)] as const))), reach)
   }
   return conversation
 }
@@ -165,7 +165,7 @@ test('with no handshake from the other member that holds, nothing is written: it
   const tutor = await profile(TUTOR)
   const conversation = await deal(student, tutor, reach, false)
   // The student's own handshake, given to the tutor, is never one the student carries.
-  await giveHandshake(student.w.me, conversation, {}, {}, reach)
+  await giveHandshake(student.w.me, student.main, conversation, {}, Object.fromEntries(await Promise.all(student.w.me.hosts.map(async (h) => [h, await hosts.pieces(h, 3)] as const))), reach)
   const before = writes(sent).length
   await assert.rejects(writeReview(student.w, conversation, { score: '3' }, reach), refused('no handshake from them holds, and a review without one would not count'))
   await assert.rejects(writeReport(student.w, conversation, { text: 'Never came.' }, reach), refused('no handshake from them holds, and a report without one would not count'))

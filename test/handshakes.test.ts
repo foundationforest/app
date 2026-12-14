@@ -1,22 +1,24 @@
 // Handshakes in conversations (inside/handshakes.ts, giveHandshake and reading in
-// inside/conversations.ts), against the host on loopback (test/host.ts): one given, with text and
-// without, and read as holding, nothing written to any folder; a key without write refused before
-// anything is sent; handshakes at each edge, read as holding at it and not just past it: an ended
-// key's end, the giver's folder's start, ten minutes ahead of the reader's clock; ones that do not
-// hold, each saying why, in messages that still read: by a key without write, for another folder,
-// one copied from a third person, one whose signature is another key's; the one to use, the last
-// that holds in the conversation's order whatever the dates say; and one whose giver's folder is
-// deleted since, read with the entry kept: the text reads, the handshake does not hold. What a
-// giver's other app would do is done with the standard's own functions.
+// inside/conversations.ts), against the host on loopback (test/host.ts): one given, signed by the
+// giver's main key, with text and without, and read as holding, nothing written to any folder; a main
+// key that is not the profile's refused before anything is sent, and one from a profile whose access
+// keys hold no write still given, since the main key signs it; ones that do not hold, each saying why,
+// in messages that still read: for another folder, one copied from a third person, one whose signature
+// is another main key's; one dated anywhere holds, as an index reads no date; one signed by an access
+// key, as before, refused when sent and skipped when read; the one to use, the last that holds in the
+// conversation's order whatever the dates say; and one whose giver's folder is deleted since, read with
+// the entry kept: the text reads, the handshake does not hold. What a giver's other app would do is
+// done with the standard's own functions.
 
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
 import { readSigned, signText } from '@foundationforest/conversations'
-import { MAX_FUTURE_MS, type Right, folderIdOf, keysOf, profileEntry, startOf, write } from '@foundationforest/hosts'
-import { type MainKey, sign } from '@foundationforest/keys'
+import { type Right, folderIdOf, profileEntry, startOf, write } from '@foundationforest/hosts'
+import { type MainKey, sign, signMain } from '@foundationforest/keys'
 import { base64urlnopad as b64u } from '@scure/base'
 
-import { type Holding, NoRight, type Pieces, type Speaker, endHandedKey, giveHandshake, keyOf, newestHandshake, readConversation, readConversations, startConversation, startFolder, writeMessage } from '../inside/index.ts'
+import { BodyRefused, type Holding, type Pieces, type Speaker, giveHandshake, newestHandshake, readConversation, readConversations, startConversation, startFolder, writeMessage } from '../inside/index.ts'
+import { readBody } from '../inside/bodies.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { checkEverySent, newMain, reachOf } from './world.ts'
 
@@ -40,9 +42,9 @@ async function profile(label: string, rights?: Right[]): Promise<{ main: MainKey
 /** Pieces of h1, `count` of them. */
 const piecesOf = async (count: number): Promise<Pieces> => ({ [h1]: await hosts.pieces(h1, count) })
 
-/** A handshake made by hand, as another app could: signed by `by`, which may be any key of any folder, saying it is from `from`, for `to`, dated `time`. */
-const handshake = (by: { key: Speaker['key'] }, from: { folder: string; id: string }, to: string, time: number) =>
-  b64u.encode(signText({ v: 1, folder: from.folder, key: from.id, time, handshake: { folder: to } }, (bytes) => sign(by.key, bytes)).bytes)
+/** A handshake made by hand, as another app could: signed by the main key `by`, which may be any folder's, saying it is from the folder `from`, for `to`, dated `time`. */
+const handshake = (by: MainKey, from: string, to: string, time: number) =>
+  b64u.encode(signText({ v: 1, folder: from, time, handshake: { folder: to } }, (bytes) => signMain(by, bytes)).bytes)
 
 test('a handshake given and read as holding, with text and without; the newest that holds is the one to use; nothing is written to any folder', async () => {
   const { reach, sent } = reachOf()
@@ -52,7 +54,7 @@ test('a handshake given and read as holding, with text and without; the newest t
   const [atTutor] = (await readConversations(tutor.me, {}, reach)).conversations
 
   const before = sent.length
-  await giveHandshake(tutor.me, atTutor!, { text: 'Deal.' }, {}, reach)
+  await giveHandshake(tutor.me, tutor.main, atTutor!, { text: 'Deal.' }, await piecesOf(3), reach)
   assert.ok(sent.slice(before).every((r) => r.path !== '/v1/entries'), 'nothing written to a folder: the conversation holds it')
 
   const [first] = (await readConversations(student.me, {}, reach)).conversations
@@ -60,13 +62,13 @@ test('a handshake given and read as holding, with text and without; the newest t
   assert.deepEqual([given.folder, given.shown, given.unchecked, given.skipped], [tutor.me.folder, { text: 'Deal.' }, {}, []])
   assert.ok(given.handshake?.holds, JSON.stringify(given.handshake))
   const { value } = readSigned(b64u.decode(given.handshake.handshake))
-  assert.deepEqual(value, { v: 1, folder: tutor.me.folder, key: tutor.me.id, time: given.handshake.time, handshake: { folder: student.me.folder } })
+  assert.deepEqual(value, { v: 1, folder: tutor.me.folder, time: given.handshake.time, handshake: { folder: student.me.folder } }, 'four fields, and no key: the main key signs it')
   assert.deepEqual(newestHandshake(first!), given.handshake)
 
   assert.deepEqual((await readConversation(tutor.me, conversation, {}, reach)).messages.at(-1)!.handshake, { holds: false, why: 'this profile gave it' }, "the giver's own app reads it as given, not received")
   assert.equal(newestHandshake(await readConversation(tutor.me, conversation, {}, reach)), null, 'the student gave none')
 
-  await giveHandshake(tutor.me, atTutor!, {}, {}, reach)
+  await giveHandshake(tutor.me, tutor.main, atTutor!, {}, await piecesOf(3), reach)
   const again = await readConversation(student.me, conversation, {}, reach)
   const last = again.messages.at(-1)!
   assert.deepEqual([last.shown, last.handshake?.holds], [{}, true], 'a handshake alone, with no text')
@@ -80,8 +82,8 @@ test("the one to use is the last that holds in the conversation's order, not the
   const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf(3), reach)
   const [atTutor] = (await readConversations(tutor.me, {}, reach)).conversations
   // The tutor's other device, its clock behind: its handshake comes later, dated earlier.
-  await giveHandshake(tutor.me, atTutor!, { text: 'Deal.' }, {}, reach)
-  await writeMessage(tutor.me, atTutor!, { text: 'Deal, from my phone.', handshake: handshake(tutor.me, tutor.me, student.me.folder, tutor.start) }, {}, reach)
+  await giveHandshake(tutor.me, tutor.main, atTutor!, { text: 'Deal.' }, await piecesOf(3), reach)
+  await writeMessage(tutor.me, atTutor!, { text: 'Deal, from my phone.', handshake: handshake(tutor.main, tutor.me.folder, student.me.folder, tutor.start) }, await piecesOf(3), reach)
 
   const read = await readConversation(student.me, conversation, {}, reach)
   const [given, later] = read.messages.slice(-2).map((m) => m.handshake as Holding)
@@ -89,77 +91,64 @@ test("the one to use is the last that holds in the conversation's order, not the
   assert.deepEqual(newestHandshake(read), later)
 })
 
-test('a key the profile entry lists without write gives no handshake: refused before anything is sent', async () => {
+test("a main key that is not the profile's gives no handshake, refused before anything is sent; access keys without write still give one, since the main key signs it", async () => {
   const { reach, sent } = reachOf()
   const student = await profile('tutoring/student', ['read-conversations', 'write-conversations'])
   const tutor = await profile('tutoring/tutor')
   const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf(3), reach)
   const before = sent.length
-  await assert.rejects(giveHandshake(student.me, conversation, { text: 'Deal.' }, {}, reach), (err) => err instanceof NoRight && err.right === 'write')
+  await assert.rejects(giveHandshake(student.me, tutor.main, conversation, { text: 'Deal.' }, {}, reach), /The main key is not this profile's/)
   assert.equal(sent.length, before, 'nothing sent')
+
+  await giveHandshake(student.me, student.main, conversation, { text: 'Deal.' }, await piecesOf(3), reach)
+  const read = await readConversation(tutor.me, conversation, {}, reach)
+  assert.ok(read.messages.at(-1)!.handshake?.holds, JSON.stringify(read.messages.at(-1)!.handshake))
 })
 
-test('handshakes at each edge hold at it and not past it; ones that do not hold say why, in messages that still read', async () => {
+test('ones that do not hold say why, in messages that still read; one dated anywhere holds, as an index reads no date', async () => {
   const { reach } = reachOf()
   const student = await profile('tutoring/student')
   const tutor = await profile('tutoring/tutor')
   const third = await profile('tutoring/student')
   const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf(3), reach)
-  await giveHandshake(student.me, conversation, { text: 'Deal.' }, {}, reach)
+  await giveHandshake(student.me, student.main, conversation, { text: 'Deal.' }, await piecesOf(3), reach)
 
-  // The student's spare, handed out and ended since: what it dates after its end does not count.
-  const spare = await keyOf(student.main.secret, 'handed', student.start, 1)
-  await endHandedKey(student.main, spare.id, [h1], reach)
-  const [ended] = (await readConversations(student.me, {}, reach)).conversations
-  const end = keysOf(ended!.profiles.get(student.me.folder)!.fields.body).find((k) => k.id === spare.id)!.end!
-  // The tutor reads with its clock held at `now`.
   const now = Date.now()
   const rows: Array<[string, string]> = [
-    ["At my old key's end.", handshake(spare, { folder: student.me.folder, id: spare.id }, tutor.me.folder, end)],
-    ['Just past its end.', handshake(spare, { folder: student.me.folder, id: spare.id }, tutor.me.folder, end + 1)],
-    ['For someone else.', handshake(student.me, student.me, third.me.folder, now)],
-    ["Here is the third's.", handshake(third.me, third.me, tutor.me.folder, now)],
-    ['Signed by another.', handshake(third.me, student.me, tutor.me.folder, now)],
-    ['At my start.', handshake(student.me, student.me, tutor.me.folder, student.start)],
-    ['Just before it.', handshake(student.me, student.me, tutor.me.folder, student.start - 1)],
-    ['Ten minutes on.', handshake(student.me, student.me, tutor.me.folder, now + MAX_FUTURE_MS)],
-    ['Just past ten minutes on.', handshake(student.me, student.me, tutor.me.folder, now + MAX_FUTURE_MS + 1)],
+    ['For someone else.', handshake(student.main, student.me.folder, third.me.folder, now)],
+    ["Here is the third's.", handshake(third.main, third.me.folder, tutor.me.folder, now)],
+    ['Signed by another.', handshake(third.main, student.me.folder, tutor.me.folder, now)],
+    ['Before my start.', handshake(student.main, student.me.folder, tutor.me.folder, student.start - 1)],
+    ['A year on.', handshake(student.main, student.me.folder, tutor.me.folder, now + 365 * 24 * 3600_000)],
   ]
-  for (const [text, h] of rows) await writeMessage(student.me, ended!, { text, handshake: h }, {}, reach)
+  for (const [text, h] of rows) await writeMessage(student.me, conversation, { text, handshake: h }, await piecesOf(3), reach)
 
-  // A student whose keys hold no write: its app writes in conversations, and signs a handshake no index counts.
-  const limited = await profile('tutoring/student', ['read-conversations', 'write-conversations'])
-  const other = await startConversation(limited.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Friday?' }, await piecesOf(3), reach)
-  await writeMessage(limited.me, other.conversation, { text: 'Deal.', handshake: handshake(limited.me, limited.me, tutor.me.folder, now) }, {}, reach)
-
-  const read = await readConversation(tutor.me, conversation, {}, reachOf(() => now).reach)
+  const read = await readConversation(tutor.me, conversation, {}, reach)
   assert.deepEqual(
     read.messages.map((m) => [m.shown.text, m.handshake?.holds ? 'holds' : (m.handshake?.why ?? null)]),
     [
       ['Thursday at 5?', null],
       ['Deal.', 'holds'],
-      ["At my old key's end.", 'holds'],
-      ['Just past its end.', 'it is dated after its key ended'],
       ['For someone else.', 'it is not for this profile'],
       ["Here is the third's.", 'its giver did not write the message'],
-      ['Signed by another.', 'its signature does not check'],
-      ['At my start.', 'holds'],
-      ['Just before it.', "it is dated before the giver's folder started"],
-      ['Ten minutes on.', 'holds'],
-      ['Just past ten minutes on.', 'it is dated ahead of this clock'],
+      ['Signed by another.', "its signature does not check under its giver's main key"],
+      ['Before my start.', 'holds'],
+      ['A year on.', 'holds'],
     ],
   )
-  assert.deepEqual(newestHandshake(read), read.messages[9]!.handshake, 'the last that holds, though one came after it')
+  assert.deepEqual(newestHandshake(read), read.messages[6]!.handshake, 'the last that holds')
+})
 
-  const fromLimited = await readConversation(tutor.me, other.conversation, {}, reach)
-  assert.deepEqual(
-    fromLimited.messages.map((m) => [m.shown.text, m.handshake ?? null]),
-    [
-      ['Friday?', null],
-      ['Deal.', { holds: false, why: "its key is not one the giver's profile entry lists with write" }],
-    ],
-  )
-  assert.equal(newestHandshake(fromLimited), null)
+test('a handshake signed by an access key, as before, is refused when sent, in the format\'s words, and skipped when read: nothing else of the message is lost', async () => {
+  const { reach, sent } = reachOf()
+  const student = await profile('tutoring/student')
+  const tutor = await profile('tutoring/tutor')
+  const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf(3), reach)
+  const old = b64u.encode(signText({ v: 1, folder: student.me.folder, key: student.me.id, time: Date.now(), handshake: { folder: tutor.me.folder } }, (bytes) => sign(student.me.key, bytes)).bytes)
+  const before = sent.length
+  await assert.rejects(writeMessage(student.me, conversation, { text: 'Deal.', handshake: old }, {}, reach), (err) => err instanceof BodyRefused && /main key/.test(err.why))
+  assert.equal(sent.length, before, 'nothing sent')
+  assert.deepEqual(readBody({ text: 'Deal.', handshake: old }), { shown: { text: 'Deal.' }, unchecked: {}, skipped: ['handshake'] })
 })
 
 test("a handshake whose giver's folder is deleted since does not hold, read with the entry kept: the text still reads", async () => {
@@ -168,7 +157,7 @@ test("a handshake whose giver's folder is deleted since does not hold, read with
   const tutor = await profile('tutoring/tutor')
   const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf(3), reach)
   const [atTutor] = (await readConversations(tutor.me, {}, reach)).conversations
-  await giveHandshake(tutor.me, atTutor!, { text: 'Deal.' }, {}, reach)
+  await giveHandshake(tutor.me, tutor.main, atTutor!, { text: 'Deal.' }, await piecesOf(3), reach)
   const read = await readConversation(student.me, conversation, {}, reach)
   assert.ok(read.messages.at(-1)!.handshake?.holds)
   const kept = read.messages.map((m) => m.profile)

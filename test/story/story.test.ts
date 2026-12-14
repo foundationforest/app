@@ -186,7 +186,7 @@ test('4. Ben writes to Ana about the listing, and Ana gives a handshake that hol
   assert.equal(atAna.messages[0]!.shown.text, 'Can we start Thursday at 5?')
 
   try {
-    await withStock(ana.seed, ana.keeper, (pieces, reach) => giveHandshake(ana.me, atAna, { text: 'Deal.' }, pieces, reach))
+    await withStock(ana.seed, ana.keeper, (pieces, reach) => giveHandshake(ana.me, ana.main, atAna, { text: 'Deal.' }, pieces, reach))
   } catch (err) {
     // The review steps still run with a handshake as the shapes on main define it, signed by Ana's
     // main key by hand, so a break here does not hide one at the index.
@@ -224,7 +224,7 @@ test("5. Ben writes a review of Ana from their conversation, about the listing, 
   }
 })
 
-test("6. the review counts at the index: it reads review/, and Ana's profile holds Ben's review", async () => {
+test("6. the review counts at the index: it reads review/, and Ana's profile holds Ben's review", { todo: 'waits on the index counting reviews and showing ratings: services #210 and the trust step after it' }, async () => {
   const review = needs('review', '5. Ben writes a review')
   const ben = needs('ben', '1. two strangers')
   await index.pass()
@@ -234,7 +234,7 @@ test("6. the review counts at the index: it reads review/, and Ana's profile hol
   assert.ok(!folder.body.ignored.some((i: { path: string }) => i.path === review), `Ben's review counts; the index says ${JSON.stringify(folder.body.ignored)}`)
 })
 
-test("7. the review shows in search: Ana's listing carries her rating from Ben's review", async () => {
+test("7. the review shows in search: Ana's listing carries her rating from Ben's review", { todo: 'waits on the index counting reviews and showing ratings: services #210 and the trust step after it' }, async () => {
   needs('review', '5. Ben writes a review')
   const listing = needs('listing', '2. Ana posts a listing')
   const search = await index.get('/v1/listings?market=tutoring&side=offers&q=maths')

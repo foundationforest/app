@@ -104,7 +104,8 @@ export function feedbackPart({ current, withSeed }: Seeds): void {
     withSeed(current(), async (seed) => {
       const w = await writing(seed)
       const c = picked()
-      const given = await steps.time('give the other member a handshake, paid from the stock where the conversation asks', () => withStock(seed, w.credits, (pieces, reach) => giveHandshake(w.me, c, {}, pieces, reach)))
+      const main = await mainKey(seed, w.label)
+      const given = await steps.time('give the other member a handshake, paid from the stock where the conversation asks', () => withStock(seed, w.credits, (pieces, reach) => giveHandshake(w.me, main, c, {}, pieces, reach)))
       steps.say(`given as message: ${given.number}`)
     }),
   )
