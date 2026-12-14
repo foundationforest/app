@@ -159,6 +159,56 @@ test('a write gives back the hosts it could not read; one no host took throws No
   await assert.rejects(writeEntries(main, [{ path: 'notes/one', body: { text: 'nowhere' } }], [h1], cut), (err) => err instanceof NotTaken && err.sent.took.length === 0)
 })
 
+test('no host took it, two ways: every host said no, known, so nothing changed, with why; or one that was sent it did not answer, not known, and may hold it. Tried again, the write looks, and sends nothing the host holds, a locked entry opened to see', async () => {
+  const { reach, sent } = reachOf()
+  const main = await withCredits(LABEL)
+  const folder = folderIdOf(main.publicKey)
+  await startFolder(main, LABEL, { hosts: [h1] }, reach)
+  const posts = () => sent.filter((r) => r.path === '/v1/entries' && r.method === 'POST').length
+  const failed = (step: Promise<unknown>) => step.then(() => null, (err: unknown) => err)
+
+  // Every host said no: the folder's balance pays for nothing.
+  hosts.empty(folder)
+  const refused = await failed(writeEntries(main, [{ path: 'notes/one', body: { text: 'refused' } }], [h1], reach))
+  assert.ok(refused instanceof NotTaken && refused.known, String(refused))
+  assert.match(refused.message, /^No host took it, and nothing changed: \S+ refused \(costs /)
+  assert.equal((await at(h1, folder)).get('notes/one'), undefined, 'nothing changed')
+
+  // The host took it, and its answer was lost on the way.
+  await hosts.gift(folder)
+  const through = reach.fetch!
+  const lossy: Reach = {
+    fetch: async (input, init) => {
+      const res = await through(input, init)
+      if (urlOf(input).pathname === '/v1/entries' && init?.method === 'POST') throw new TypeError('the answer was lost on the way')
+      return res
+    },
+  }
+  const changes = [
+    { path: 'notes/one', body: { text: 'plain' } },
+    { path: 'notes/two', body: { text: 'locked' }, locked: true },
+  ]
+  const lost = await failed(writeEntries(main, changes, [h1], lossy))
+  assert.ok(lost instanceof NotTaken && !lost.known, String(lost))
+  assert.match(lost.message, /^It may have been taken: \S+ did not answer\. Look before trying again\.$/)
+  const held = await at(h1, folder)
+  assert.deepEqual(held.get('notes/one')!.fields.body, { text: 'plain' }, 'the host holds what it was sent')
+  assert.deepEqual(await openLocked(main, held.get('notes/two')!), { text: 'locked' })
+
+  // Tried again: it reads, finds both as they are, and sends nothing, so nothing is paid again.
+  const before = posts()
+  const again = await writeEntries(main, changes, [h1], reach)
+  assert.deepEqual(again.entries, [])
+  assert.equal(posts(), before, 'no second request')
+  const now = await at(h1, folder)
+  assert.deepEqual([now.get('notes/one')!.id, now.get('notes/two')!.id], [held.get('notes/one')!.id, held.get('notes/two')!.id], 'the same entries')
+
+  // A locked change with another body is another entry, and is sent.
+  const other = await writeEntries(main, [{ path: 'notes/two', body: { text: 'other' }, locked: true }], [h1], reach)
+  assert.equal(other.entries.length, 1)
+  assert.deepEqual(await openLocked(main, (await at(h1, folder)).get('notes/two')!), { text: 'other' })
+})
+
 test('a folder is read from every host it names: an entry one host missed is still read', async () => {
   const { reach } = reachOf()
   const main = await withCredits(LABEL)

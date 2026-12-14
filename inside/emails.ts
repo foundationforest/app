@@ -22,9 +22,9 @@ import { base64urlnopad as b64u } from '@scure/base'
 
 import { registerPush } from '../host/client.ts'
 import { writerAt } from './balance.ts'
-import { Closed, NotStarted, openLocked, writeEntries } from './folders.ts'
+import { Closed, NotStarted, NotTaken, openLocked, writeEntries } from './folders.ts'
 import { type EmailView, SECRET_BYTES, askEmail, deletePushAddress, isPushAddress, newPushAddress, readEmail, removeEmail, seenAt } from './notify.ts'
-import { type Failed, NotAnswered, type Read, readFolderAt } from './read.ts'
+import { type Failed, NotAnswered, type Read, readFolderAt, whyNot } from './read.ts'
 import { type Reach, oneAtATime } from './send.ts'
 import type { Listed } from './started.ts'
 import { NoHosts } from './unlock.ts'
@@ -197,7 +197,9 @@ async function pushFolder(seed: Uint8Array, emails: Emails, folder: Listed, reac
  * morning emails are kept: each made, registered at its folder's hosts (pushFolder), then all written
  * into the Profiles folder in one change. A closed folder, or one no host holds, gets none. Nothing is
  * done where no emails are kept. What a folder's address could not be made or registered for is given
- * back, not thrown, so one host does not stop the others.
+ * back, not thrown, so one host does not stop the others. Where that change is not taken, the new
+ * addresses are deleted at the service again, unless a host that was sent it did not answer
+ * (NotTaken, not `known`): it may hold them, so they stay, and reading the emails again says.
  */
 export function givePushAddresses(seed: Uint8Array, folders: readonly Listed[], hosts: readonly string[], reach: Reach = {}): Promise<Given> {
   return oneAtATime(reach, async (reach) => {
@@ -213,15 +215,18 @@ export function givePushAddresses(seed: Uint8Array, folders: readonly Listed[], 
         const pushed = await pushFolder(seed, emails, folder, reach)
         if (pushed) added.push(pushed)
       } catch (err) {
-        done.failed.push({ label: folder.label, error: (err as Error).message })
+        done.failed.push({ label: folder.label, error: whyNot(err) })
       }
     }
     if (!added.length) return done
     try {
       await keep(main, { ...emails, addresses: [...emails.addresses, ...added] }, hosts, reach)
     } catch (err) {
-      // Not kept, so never cleared: delete them at the service, and the next step makes them again.
-      for (const a of added) await deletePushAddress(emails.service, emails.secret, a.address, reach).catch(() => false)
+      // Where no host holds the entry that lists them, they are not kept, so never cleared: deleted
+      // at the service, and the next step makes them again. Where a host that was sent it did not
+      // answer, it may hold it, and deleting them would leave the profile an address that reaches no
+      // email: they stay. One the entry does not list after all is spare there, and harms nothing.
+      if (!(err instanceof NotTaken) || err.known) for (const a of added) await deletePushAddress(emails.service, emails.secret, a.address, reach).catch(() => false)
       throw err
     }
     done.given = added.map((a) => a.label)
@@ -237,7 +242,10 @@ export type TurnOn = { service: string; email: string; zone: string; lang: strin
  * for at the service with the secret's hash, then a push address given to each folder started
  * (givePushAddresses). Nothing goes to the email but one message with a link until its button is
  * pressed. EmailsOn where emails are on or waiting for the link already; NotAsked, with the emails
- * kept, where the service holds no secret for the ask: no link went now.
+ * kept, where the service holds no secret for the ask: no link went now. Once the emails are kept and
+ * the service says it waits for the link, nothing is thrown: where giving the push addresses fails as
+ * a whole, each folder is given back in `given.failed` with why, and gets its address when
+ * givePushAddresses runs next.
  */
 export function turnOnEmails(seed: Uint8Array, how: TurnOn, hosts: readonly string[], reach: Reach = {}): Promise<{ state: EmailsState; given: Given }> {
   if (!isOrigin(how.service)) return Promise.reject(new Error('A notify service is an origin: https, with no path.'))
@@ -255,7 +263,11 @@ export function turnOnEmails(seed: Uint8Array, how: TurnOn, hosts: readonly stri
     await askEmail(how.service, { email, zone: how.zone, lang: how.lang, secret }, reach)
     const state = await stateOf(emails, reach)
     if (state.state === 'off') throw new NotAsked()
-    const given = await givePushAddresses(seed, how.folders, hosts, reach)
+    // From here the emails are kept and the service waits for the link: a failure is given back,
+    // never thrown as if nothing had been written.
+    const given = await givePushAddresses(seed, how.folders, hosts, reach).catch(
+      (err: unknown): Given => ({ given: [], failed: how.folders.filter((f) => f.label).map((f) => ({ label: f.label, error: whyNot(err) })) }),
+    )
     return { state, given }
   })
 }

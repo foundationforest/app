@@ -53,10 +53,12 @@ export type Shelf = { read(): Promise<AtHost | undefined>; change(apply: (at: At
  * pieces at `host`, signed by `writer` and paid from its folder's balance there, as many as the
  * balance, read just before, pays for: the pieces that arrived. None when the balance pays for none.
  * A buy is kept on the shelf before it is sent, so one whose answer never came is sent again, the
- * same buy, and the host takes the credits once: a request that failed, or a host that failed (5xx),
- * leaves it kept, and is given as it is. A host that refuses it (4xx, `not_paid` among them) took
- * nothing; one that answered 200 with pieces that do not check, none among them, gives the same
- * answer to the same buy: either buy is dropped, and HostSaid given, `bad_answer` for the second.
+ * same buy, and the host takes the credits once: a request that failed, a host that failed (5xx), or
+ * an answer with no code of the host's, such as a gateway's 429 or 404 page, leaves it kept, and is
+ * given as it is, since the host may hold the credits it took for it. A host that refuses it with its
+ * own code (4xx, `not_paid` among them) took nothing for this send; one that answered 200 with pieces
+ * that do not check, none among them, gives the same answer to the same buy: either buy is dropped,
+ * and HostSaid given, `bad_answer` for the second.
  */
 export async function buyPieces(shelf: Shelf, writer: Writer, host: string, want: number, reach: Reach = {}): Promise<{ bought: number }> {
   let buying = (await shelf.read())?.buying ?? []
@@ -85,7 +87,9 @@ async function collected(shelf: Shelf, host: string, writer: Writer, pending: Pe
     pieces = (await collect(host, writer, { request, reference: await referenceOf(request), pending }, n.fetch)).map((p) => p.piece)
   } catch (err) {
     const said = asAnswer(err, n.status(), host, 'answered a buy with pieces that do not check')
-    if (said instanceof HostSaid && (said.status === 200 || (said.status >= 400 && said.status < 500))) await ended(shelf, pending, [])
+    // Dropped only on the host's own word, its code: any other 4xx says nothing of what the host did
+    // with a buy sent before, and the same buy sent again gets its pieces where the host was paid.
+    if (said instanceof HostSaid && (said.status === 200 || (said.status >= 400 && said.status < 500 && said.code !== undefined))) await ended(shelf, pending, [])
     throw said
   }
   return ended(shelf, pending, pieces)

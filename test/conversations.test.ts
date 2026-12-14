@@ -23,16 +23,20 @@ import { checkMessage } from '../format/shapes.ts'
 import {
   BodyRefused,
   type Handshake,
+  MAX_UNSETTLED,
   type MessageBody,
   NeedsPieces,
   NoRight,
+  NotTaken,
   type Opened,
   type Pieces,
   type Reach,
   type Speaker,
   type Started,
   Unfinished,
+  conversationBalance,
   endHandedKey,
+  giveHandshake,
   keyOf,
   knockMember,
   news,
@@ -570,4 +574,104 @@ test('a replayed message counts for nothing: the reader sees it once', async () 
     ],
     'the replay, number 4, is no message',
   )
+})
+
+test('what is remembered of lost answers is bounded: past MAX_UNSETTLED the oldest is forgotten, and its words written again are a new message', async () => {
+  const { reach } = reachOf()
+  const student = await profile('tutoring/student', [h1])
+  const tutor = await profile('tutoring/tutor', [h1])
+  const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf({ [h1]: 3 }), reach)
+  const isItem = (input: Parameters<typeof fetch>[0], init?: RequestInit) => new URL(input instanceof Request ? input.url : String(input)).pathname === '/v1/items' && init?.method === 'POST'
+  /** The host takes each item, and its answer is lost. */
+  const answerLost: Reach = {
+    fetch: async (input, init) => {
+      const res = await reach.fetch!(input, init)
+      if (isItem(input, init)) throw new TypeError('the answer was lost on the way')
+      return res
+    },
+  }
+  /** No item reaches the host. */
+  const neverSent: Reach = { fetch: async (input, init) => (isItem(input, init) ? Promise.reject(new TypeError('lost on the way')) : reach.fetch!(input, init)) }
+  const mine = async () => (await readConversation(student.me, conversation, {}, reach)).messages.filter((m) => m.folder === student.me.folder).map((m) => m.shown.text).slice(1)
+
+  await assert.rejects(writeMessage(student.me, conversation, { text: 'ok' }, {}, answerLost), NotTaken)
+  // As many more, each in a conversation of its own, as it takes to push the first out.
+  for (let i = 0; i < MAX_UNSETTLED; i++) await assert.rejects(writeMessage(student.me, { ...conversation, address: `${conversation.address}-${i}` }, { text: 'ok' }, {}, neverSent), NotTaken)
+  await writeMessage(student.me, conversation, { text: 'ok' }, {}, reach)
+  assert.deepEqual(await mine(), ['ok', 'ok'], 'forgotten, so a new message beside the first')
+})
+
+test('a message sent again after its answer was lost is in the conversation once and paid once: the same item, sent as it was signed. One the host never got is written by the retry; once the conversation went on, the same words are a new message; a handshake given again is the same one', async () => {
+  const { reach, sent } = reachOf()
+  const student = await profile('tutoring/student', [h1])
+  const tutor = await profile('tutoring/tutor', [h1])
+  const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf({ [h1]: 3 }), reach)
+  /** The next item sent fails on the way: before the host gets it, or once the host answered. */
+  const losing = (when: 'before' | 'after'): Reach => {
+    let lost = false
+    return {
+      fetch: async (input, init) => {
+        const cut = !lost && new URL(input instanceof Request ? input.url : String(input)).pathname === '/v1/items' && init?.method === 'POST'
+        if (cut) lost = true
+        if (cut && when === 'before') throw new TypeError('lost on the way')
+        const res = await reach.fetch!(input, init)
+        if (cut) throw new TypeError('the answer was lost on the way')
+        return res
+      },
+    }
+  }
+  const notKnown = (err: unknown) => err instanceof NotTaken && !err.known && /^It may have been taken: /.test(err.message)
+  /** The student's messages after the first, read as the student reads the conversation. */
+  const mine = async () => (await readConversation(student.me, conversation, {}, reach)).messages.filter((m) => m.folder === student.me.folder).map((m) => m.shown.text).slice(1)
+  const items = () => sent.filter((r) => r.path === '/v1/items' && r.method === 'POST').map((r) => Buffer.from(r.body!).toString('base64'))
+
+  // The host took it, and its answer was lost: sent again, the host holds it already, and takes nothing more.
+  const start = await conversationBalance(conversation)
+  await assert.rejects(writeMessage(student.me, conversation, { text: 'ok' }, {}, losing('after')), notKnown)
+  const paid = start - (await conversationBalance(conversation))
+  assert.ok(paid > 0, 'the host took it, and its price')
+  const again = await writeMessage(student.me, conversation, { text: 'ok' }, {}, reach)
+  assert.equal(again.number, 3, 'the number the host gave it the first time')
+  assert.equal(items().at(-1), items().at(-2), 'the same item, as it was signed')
+  assert.deepEqual(await mine(), ['ok'], 'in the conversation once')
+  assert.equal(start - (await conversationBalance(conversation)), paid, 'paid once')
+
+  // Settled: the same words written now are a new message.
+  await writeMessage(student.me, conversation, { text: 'ok' }, {}, reach)
+  assert.deepEqual(await mine(), ['ok', 'ok'])
+
+  // The host never got it: the retry writes it, once.
+  await assert.rejects(writeMessage(student.me, conversation, { text: 'see you' }, {}, losing('before')), notKnown)
+  assert.deepEqual(await mine(), ['ok', 'ok'], 'not there')
+  await writeMessage(student.me, conversation, { text: 'see you' }, {}, reach)
+  assert.deepEqual(await mine(), ['ok', 'ok', 'see you'])
+
+  // Lost, then read, as a caller that reads before it sends does: it is the last thing there, so the same words are still the retry.
+  await assert.rejects(writeMessage(student.me, conversation, { text: 'yes' }, {}, losing('after')), notKnown)
+  assert.deepEqual(await mine(), ['ok', 'ok', 'see you', 'yes'])
+  await writeMessage(student.me, conversation, { text: 'yes' }, {}, reach)
+  assert.deepEqual(await mine(), ['ok', 'ok', 'see you', 'yes'], 'once')
+
+  // Lost, then the other member answers, and it is read: the conversation went on, so the same words are a new message.
+  await assert.rejects(writeMessage(student.me, conversation, { text: 'fine' }, {}, losing('after')), notKnown)
+  await writeMessage(tutor.me, await readConversation(tutor.me, conversation, {}, reach), { text: 'Bring the book.' }, {}, reach)
+  assert.deepEqual(await mine(), ['ok', 'ok', 'see you', 'yes', 'fine'])
+  await writeMessage(student.me, conversation, { text: 'fine' }, {}, reach)
+  assert.deepEqual(await mine(), ['ok', 'ok', 'see you', 'yes', 'fine', 'fine'])
+
+  // Lost, then another message: the first is no longer sent again by the same words.
+  await assert.rejects(writeMessage(student.me, conversation, { text: 'one' }, {}, losing('before')), notKnown)
+  await writeMessage(student.me, conversation, { text: 'two' }, {}, reach)
+  await writeMessage(student.me, conversation, { text: 'one' }, {}, reach)
+  assert.deepEqual((await mine()).slice(6), ['two', 'one'])
+
+  // A handshake given again after a lost answer is the same handshake, there once.
+  await hosts.spend(h1, conversation.address, await hosts.pieces(h1, 1))
+  const before = (await readConversation(tutor.me, conversation, {}, reach)).handshakes.length
+  await assert.rejects(giveHandshake(student.me, student.main, conversation, { text: 'Deal.' }, {}, losing('after')), notKnown)
+  await giveHandshake(student.me, student.main, conversation, { text: 'Deal.' }, {}, reach)
+  assert.equal(items().at(-1), items().at(-2), 'the same item')
+  const read = await readConversation(tutor.me, conversation, {}, reach)
+  assert.equal(read.handshakes.length, before + 1, 'one handshake')
+  assert.deepEqual(texts(read)!.slice(-2), ['one', 'Deal.'])
 })

@@ -246,6 +246,24 @@ test('a buy whose answer was lost is sent again, the same buy: the pieces arrive
   assert.equal(await balanceOf(p.main, host), start - size * piece, 'paid once')
 })
 
+test('a buy the host was paid for stays kept through a 4xx that is not the host’s word, a gateway’s 429, 404 or 403 page, even one in JSON; sent again, its pieces arrive, paid once', async () => {
+  const p = await person()
+  const start = await balanceOf(p.main, host)
+  const size = await nextBuy(p)
+  await assert.rejects(refillStock(p.seed, p.keeper, host, losing('/credits/buy', 1, 'after')), TypeError)
+  assert.equal(await balanceOf(p.main, host), start - size * piece, 'the host was paid, and its answer lost')
+
+  const pages = [new Response('Too many requests', { status: 429 }), new Response('<h1>Not found</h1>', { status: 404, headers: { 'content-type': 'text/html' } }), Response.json({ message: 'Forbidden' }, { status: 403 })]
+  for (const page of pages) {
+    await assert.rejects(refillStock(p.seed, p.keeper, host, instead('/credits/buy', () => page)), (err) => err instanceof HostSaid && err.status === page.status && err.code === undefined)
+    assert.deepEqual(await stockAt(p.seed, p.keeper, host), { pieces: 0, size, refill: 0, buying: 1, payments: 0 }, `${page.status} with no code of the host's: the buy stays kept`)
+  }
+
+  assert.deepEqual(await refillStock(p.seed, p.keeper, host), { bought: size }, 'the same buy, sent again: the host gives its pieces')
+  assert.deepEqual(await stockAt(p.seed, p.keeper, host), { pieces: size, size, refill: null, buying: 0, payments: 0 })
+  assert.equal(await balanceOf(p.main, host), start - size * piece, 'paid once')
+})
+
 test('a low balance buys fewer pieces, then none while it pays for none, and buying goes on once credits come in; a buy the host refuses took nothing and is dropped', async () => {
   const seed = newSeed()
   const main = await newMain('', seed)

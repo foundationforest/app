@@ -39,6 +39,9 @@ export const dayOf = (ms: number): number => Math.floor(ms / DAY_MS)
 /** A row as the table holds it: until when it waits for its token (null once given), and the day a call last used it (null until then). */
 export type Row = { id: string; until: number | null; day: number | null; proof: Uint8Array; locked: Uint8Array }
 
+/** Whether no call used `row` for IDLE_DAYS, at `now`: what the sweep deletes, and what no call opens before it does. */
+export const isIdle = (row: Row, now: number): boolean => row.day !== null && row.day <= dayOf(now) - IDLE_DAYS
+
 /** What putting a row came to: put, or refused because its request made a row already, its id is taken, or the table is at a cap. */
 export type Put = 'put' | 'used' | 'taken' | 'full'
 

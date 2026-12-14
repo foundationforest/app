@@ -21,7 +21,6 @@ import { shortOfCredits } from './short.ts'
 import { type ListingRead, ListingRefused, newListingId, readListingsAt, removeListingAs, writeListingAs } from '../inside/listings.ts'
 import { listingFields } from '../inside/markets.ts'
 import { NotAnswered } from '../inside/read.ts'
-import { saidNo } from '../inside/send.ts'
 import { type Answer, type Filters, listingAt, marketsAt, searchAt } from './index-api.ts'
 import { RowGone } from './kept.ts'
 import { type Asks, Plain, sharedOf, speakerOf } from './messages.ts'
@@ -97,8 +96,8 @@ function noPhotos(label: string, answers: { [name: string]: unknown }): void {
   if (photos.length) throw new Plain(`A listing’s photos are added and removed in the Forest app: leave out ${photos.join(' and ')}. Nothing was sent.`)
 }
 
-/** Whether every host the write went to answered as a host answers, and said no to it (saidNo): then nothing is stored anywhere. A 502, or an answer with no result, says nothing of what the host did. */
-const allSaidNo = (err: unknown): boolean => err instanceof NotTaken && err.sent.outcomes.length > 0 && err.sent.outcomes.every(saidNo)
+/** Whether every host the write went to answered as a host answers, and said no to it (NotTaken's `known`): then nothing is stored anywhere. A 502, or an answer with no result, says nothing of what the host did. */
+const allSaidNo = (err: unknown): boolean => err instanceof NotTaken && err.known
 
 /** `work`, a listing written, its errors said plainly: what does not fit, in the format's words; out of credits; and, where it may have been stored, that my_listings shows whether. */
 async function writing(label: string, done: 'posted' | 'changed' | 'removed', id: string, work: () => Promise<unknown>): Promise<void> {

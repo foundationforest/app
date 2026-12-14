@@ -35,7 +35,7 @@ import { EMAILS_PATH, type Emails, emailsIn, pushedFor } from './emails.ts'
 import { Closed, NotHanded, NotStarted, endHandedKey, isClosed, listSpare, openLocked, writeEntries } from './folders.ts'
 import { MAX_SHARED, ROW_ID_BYTES, SECRET_BYTES, type Shared, bytesOf, cleanName, connectorOf, isAddress, isRowId, lockRow, rowText } from './handoff.ts'
 import { keyOf, whose } from './keys.ts'
-import { type Failed, NotAnswered, readFolderAt } from './read.ts'
+import { type Failed, NotAnswered, readFolderAt, whyNot } from './read.ts'
 import { type Reach, nowOf, oneAtATime } from './send.ts'
 import type { Listed } from './started.ts'
 import { NoHosts } from './unlock.ts'
@@ -312,6 +312,8 @@ export type Ended = {
   profiles: Array<{ label: string; key: 'ended' | 'was ended' } | { label: string; key: 'not ended'; error: string }>
   /** Whether the record was removed: only once the row is gone and every key is ended. Until then it stays, marked as ended. */
   removed: boolean
+  /** Why the record was not removed, where the row is gone and every key ended: ending again removes it. Where a host did not answer, it may be removed there already. */
+  notRemoved?: string
   unread: Failed[]
 }
 
@@ -335,9 +337,10 @@ async function deleteRow(c: Connection, reach: Reach): Promise<Ended['connector'
  * A connection ended, or its ending finished: its record marked as ended, the connector told to
  * delete its row, then each key it handed ended, one profile at a time, with endHandedKey, at the
  * hosts the record holds, then its record removed, once the connector said the row is gone and
- * every key is ended. What did not happen keeps the record, marked, to try again. NoSuchConnection
+ * every key is ended. What did not happen keeps the record, marked, to try again: once the record is
+ * marked, nothing is thrown, and each step that failed is given back with why. NoSuchConnection
  * where no record has this id and every host the folder names answered; NotAnswered where one did
- * not, and could hold it.
+ * not, and could hold it: both before anything is written.
  */
 export function endConnection(seed: Uint8Array, id: string, hosts: readonly string[], reach: Reach = {}): Promise<Ended> {
   return oneAtATime(reach, async (reach) => {
@@ -359,11 +362,13 @@ export function endConnection(seed: Uint8Array, id: string, hosts: readonly stri
       } catch (err) {
         // NotHanded: ended already, or of an earlier life of a folder closed since, which ended it.
         if (err instanceof NotHanded) ended.push({ label: p.label, key: 'was ended' })
-        else ended.push({ label: p.label, key: 'not ended', error: (err as Error).message })
+        else ended.push({ label: p.label, key: 'not ended', error: whyNot(err) })
       }
     }
-    const removed = connector !== 'unanswered' && ended.every((p) => p.key !== 'not ended')
-    if (removed) await writeEntries(profiles, [{ path, body: null }], hosts, reach)
-    return { connector, profiles: ended, removed, unread: read.failed }
+    if (connector === 'unanswered' || ended.some((p) => p.key === 'not ended')) return { connector, profiles: ended, removed: false, unread: read.failed }
+    // By now the record is marked, the row gone and every key ended: a removal that fails is given
+    // back, never thrown as if nothing had been written.
+    const notRemoved = await writeEntries(profiles, [{ path, body: null }], hosts, reach).then(() => null, whyNot)
+    return { connector, profiles: ended, removed: notRemoved === null, ...(notRemoved !== null && { notRemoved }), unread: read.failed }
   })
 }
