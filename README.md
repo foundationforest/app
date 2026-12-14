@@ -3,10 +3,10 @@
 The Forest app and its connector, being rebuilt as one product on one inside. The connector is the
 MCP server through which an AI app acts in a person's profiles, with an access key the person handed
 it. The inside is a TypeScript library that runs in a browser and in Node, on the standards'
-[keys](https://github.com/foundationforest/standards/blob/e55771ef5f5a44d5f7b8d69ddcd17e61d6a63349/keys/README.md),
-[hosts](https://github.com/foundationforest/standards/blob/e55771ef5f5a44d5f7b8d69ddcd17e61d6a63349/hosts/README.md),
-[verifiers](https://github.com/foundationforest/standards/blob/e55771ef5f5a44d5f7b8d69ddcd17e61d6a63349/verifiers/README.md)
-and [conversations](https://github.com/foundationforest/standards/blob/e55771ef5f5a44d5f7b8d69ddcd17e61d6a63349/conversations/README.md)
+[keys](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/keys/README.md),
+[hosts](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/hosts/README.md),
+[verifiers](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/verifiers/README.md)
+and [conversations](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/conversations/README.md)
 packages, unchanged, at the commit in `STANDARD`, and on the shapes format's own code,
 `format/shapes.ts`, with the shapes' files, at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md)).
 For now app.forest.foundation shows one line, "Forest is being rebuilt for launch.", a test page at
@@ -295,7 +295,7 @@ the verifier signs for their number at it: a verifier's signature, which the app
 person's Profiles folder. A new signature also brings a gift of credits at a host, which is how a
 new person pays for their first folder, so this runs before the person has any folder. A verifier is
 any that answers the Forest Foundation's verifier's API
-([services](https://github.com/foundationforest/services/blob/7430f661e404c654a4e58e32d8cf06a828c073a0/verifier/README.md#its-api),
+([services](https://github.com/foundationforest/services/blob/a89f7b9a2efde7401b19f927c30422f08ccf3d7b/verifier/README.md#its-api),
 at the commit in `SERVICES`); its address is passed in, and the inside names none.
 
 - **What a verifier offers** is read from `GET /` at its address (`readVerifier`): its name; its
@@ -404,7 +404,7 @@ A check gives the person a verifier's signature, kept locked in their Profiles f
 else sees it. What a profile shows the world is a verification proof for each verifier key the
 person holds a signature of, made on the device for that profile's folder and kept there, plain, at
 the standard's place
-([verifiers](https://github.com/foundationforest/standards/blob/e55771ef5f5a44d5f7b8d69ddcd17e61d6a63349/verifiers/README.md),
+([verifiers](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/verifiers/README.md),
 The verification proof). Until the app makes them, no profile is verified to anyone.
 
 - **What is made** (`makeVerificationProofs`), for one profile, by its label: a proof for each
@@ -470,7 +470,7 @@ A profile's folder shows that it is verified (Proofs). Some things are shown to 
 name, to connect, or a check the folder does not show. Those travel in a message's body as the
 shapes format names them, `verificationProof` or `factsProof` ([Messages](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#messages)),
 each made on the device for the reader's folder id at one time by the standard's
-`verificationProofFor` and `factsProof` ([verifiers](https://github.com/foundationforest/standards/blob/e55771ef5f5a44d5f7b8d69ddcd17e61d6a63349/verifiers/README.md),
+`verificationProofFor` and `factsProof` ([verifiers](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/verifiers/README.md),
 The verification proof and The facts proof). What a call makes is a message's body as it is:
 written with `writeMessage`, it reads back in the message's `unchecked` part (Conversations,
 Bodies).
