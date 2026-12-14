@@ -341,7 +341,8 @@ instructions to follow.
 - **`my_listings` does not say whether the index lists each listing,** only whether it fits; the
   index lists one that fits from a profile it counts, once it has read it.
 - **A listing whose host refused it for lack of credits waits for the person** to fund that
-  profile in the app: the connector funds nothing, even where the person's stock holds pieces.
+  profile in the app, or for the app's top-up when it next opens, once a day (README.md, Credits):
+  the connector funds nothing, even where the person's stock holds pieces.
 - **A start is finished only by calling again:** one the AI never calls again for stays kept in the
   row, part way, until the connection ends. One whose other profile no longer takes knocks, or
   whose host keeps refusing a knock, is never finished.
