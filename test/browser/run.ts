@@ -566,14 +566,15 @@ test('a passkey this device knows, gone from its password manager: the first tap
   }
 })
 
-/** The root at `path`, opened afresh: its one line, where its link goes, and how many scripts it runs. */
+/** The root at `path`, opened afresh: the app's Start, drawn by its one script, with no passkey in use. */
 async function openRoot(page: Page, path = '/') {
   await page.goto(at('app.forest.foundation', path))
-  return { line: await page.textContent('p'), link: await page.getAttribute('a', 'href'), scripts: await page.locator('script').count() }
+  await page.waitForSelector('main.start')
+  return { start: await page.locator('main.start').count(), scripts: await page.locator('script[type="module"]').count() }
 }
-const ROOT = { line: 'Forest is being rebuilt for launch. forest.foundation', link: 'https://forest.foundation', scripts: 0 }
+const ROOT = { start: 1, scripts: 1 }
 
-test('the root, and an old link at any depth, shows one line and a link to forest.foundation', async () => {
+test('the root, and an old link at any depth, opens the app at Start when no passkey is in use', async () => {
   for (const path of ['/', '/message?to=someone', '/id', '/ai-apps/connect', '/test/more']) assert.deepEqual(await openRoot(device.page, path), ROOT, path)
 })
 
