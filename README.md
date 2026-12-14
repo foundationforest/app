@@ -619,8 +619,8 @@ a line of text.
   text is the other member of this conversation of two; it is for this profile's folder; and its
   signature checks with keys' `checkMain` under that folder id. Nothing else: not whose message
   carries it, not where it sits in the conversation, and nothing its giver did since. The main key
-  never ends, so no access key ended, no new start and no folder deleted undoes it. Its date is the giver's
-  word, and nothing checks it, as an index does not. A message gives it as `handshake`:
+  never ends, so no access key ended, no new start and no folder deleted undoes it. Its date is the
+  giver's word, and nothing checks it, as an index does not. A message gives it as `handshake`:
   `{ holds: true, handshake, time }`, its bytes as sent, or `{ holds: false, why }`. One this profile
   gave reads as `{ holds: false, why: "this profile gave it" }`. The format's Messages section asks
   an app to take one only in a message that counts, given by its writer; this app takes more, as an
