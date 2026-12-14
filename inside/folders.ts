@@ -42,7 +42,7 @@ import { type MainKey, folderKey } from '@foundationforest/keys'
 import { type Newest, mustHaveAnswered, newest } from './copies.ts'
 import { type Keyed, keyOf, lifeKeys, listedKeys, whose } from './keys.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
-import { type Reach, type Sent, nowOf, oneAtATime, send, sendFile } from './send.ts'
+import { type Reach, type Sent, nowOf, oneAtATime, saidNo, send, sendFile } from './send.ts'
 
 /** Some host already holds a profile entry for this folder, a delete among them: it is started, or closed and started again by `startAgain`. */
 export class AlreadyStarted extends Error {
@@ -86,16 +86,34 @@ export class NotTaken extends Error {
   }
 }
 
-/** The entry at `path` is written, and its file `sha256` is not: no host that took the entry took it. Tried again, the write offers it again. */
+/**
+ * The entry at `path` is written, and its file `sha256` is not taken by any host that took the entry.
+ * `known` where every such host said no; otherwise one did not answer, and may hold it. Tried again,
+ * the write offers it again. `cause`, where a step after it failed too: funding it, or the try again.
+ */
 export class FileNotTaken extends NotTaken {
   readonly path: string
   readonly sha256: string
-  constructor(path: string, sha256: string, sent: Sent) {
+  readonly known: boolean
+  constructor(path: string, sha256: string, sent: Sent, cause?: unknown) {
     super(sent)
-    this.message = `${path} is written; its file ${sha256} is not: ${sent.refused.map((r) => `${r.host} ${r.error}`).join(', ')}.`
-    this.name = 'FileNotTaken'
     this.path = path
     this.sha256 = sha256
+    this.known = sent.outcomes.every(saidNo)
+    const silent = sent.outcomes.filter((o) => !saidNo(o)).map((o) => o.host)
+    this.message = this.known
+      ? `${path} is written; its file ${sha256} is not: ${sent.refused.map((r) => `${r.host} ${r.error}`).join(', ')}.`
+      : `${path} is written; whether its file ${sha256} is too is not known: ${silent.join(', ')} did not answer. Try again: the write offers it again.`
+    if (cause !== undefined) {
+      this.cause = cause
+      this.message += ` Trying again failed: ${cause instanceof Error ? cause.message : String(cause)}`
+    }
+    this.name = 'FileNotTaken'
+  }
+
+  /** This, with `cause`: a step after it failed too, the entry still written and the file still not. */
+  after(cause: unknown): FileNotTaken {
+    return new FileNotTaken(this.path, this.sha256, this.sent, cause)
   }
 }
 

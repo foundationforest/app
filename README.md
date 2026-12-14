@@ -117,7 +117,9 @@ writes, closes and starts it again with the standards' own functions, unchanged:
   files, or a delete, is not sent again; its files are offered again, and a host that holds one
   answers so, at no charge. So on one host a write tried again after its answer was lost pays once
   (Limits). A write holds one change a path. No host taking the entries is an error, `NotTaken`; no
-  host taking a file once they are written, `FileNotTaken`: the entry is written, that file is not. A
+  host taking a file once they are written, `FileNotTaken`: the entry is written, and that file is
+  not where every host sent it said no (`known`); where one did not answer, or answered with no word of
+  its own, whether it holds the file is not known, and the error says to try again. A
   write goes on when a host the folder names does not answer, and gives back the hosts it could not
   read (Limits).
 - **End a handed key:** one profile entry that ends it and lists the next spare, so a spare is
@@ -754,8 +756,8 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
   photo's file are the whole listing's. `marketLabels` gives every `<market>/<role>` the directory
   names. The inside adds no words of its own.
 - **Writing** (`writeListing`): only in a started market profile. The listing's body and files are
-  copied as the write is asked, and the copy is what is checked and written: a change the caller
-  makes to them after is not. The body, and the files its photos name, are checked with the format's
+  copied as the write is asked, each file's bytes into a buffer of their own, and the copy is what
+  is checked and written: a change the caller makes to them after is not. The body, and the files its photos name, are checked with the format's
   `checkEntry` before anything is sent, and a file no photo names is refused; what is refused is
   `ListingRefused`, in the format's words. The Profiles folder, People and a label the directory does
   not name are refused the same way. Then the entry is written with the app's key, its photos as
@@ -764,8 +766,10 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
   the host's rates, rounded up, and sent again: the entry alone when the entry is refused, a photo and
   those after it when a photo is, at most two funded tries a write. So a change to a listing whose
   photos the host holds funds its entry alone. It is the code that funds a market profile's start
-  (Credits). A photo no host takes once the entry is written is `FileNotTaken`: the listing is
-  written, that photo is not. Its id is random (`newListingId`, 16 bytes as hex), made by the caller
+  (Credits). A photo no host takes once the entry is written is `FileNotTaken` (The folders, Write):
+  the listing is written, that photo is not, or not known to be. Whatever fails after that, funding
+  included, is that same error with what failed as its `cause`, so it never hides that the listing is
+  public. Its id is random (`newListingId`, 16 bytes as hex), made by the caller
   and kept before the first try, so a write tried again after its answer was lost is the same
   listing; on one host it pays once, its photos offered again at no charge (Limits).
 - **Changing** a listing writes its id again; **removing** one writes a delete at its path

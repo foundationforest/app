@@ -24,6 +24,7 @@ import {
   type Keeper,
   type Listing,
   ListingRefused,
+  NeedsPieces,
   NotStarted,
   NotTaken,
   type Reach,
@@ -146,6 +147,7 @@ test('a listing with a field its market does not ask is refused before anything 
   const named = fileOf(photo().bytes, 'image/jpeg').sha256
   await assert.rejects(writeListing(p.seed, p.keeper, p.label, newListingId(), { body: { title: 'A coat', photos: [named] } }, [host], reach), (err) => err instanceof ListingRefused && err.why === 'photos names a file the entry does not name')
   await assert.rejects(writeListing(p.seed, p.keeper, p.label, newListingId(), { body: { title: 'A coat' }, files: [{ bytes: new Uint8Array(3), type: 'JPEG' }] }, [host], reach), ListingRefused, 'a file whose type is no media type')
+  await assert.rejects(writeListing(p.seed, p.keeper, p.label, newListingId(), { body: { title: 'A coat' }, files: [{ bytes: [1, 2, 3] as unknown as Uint8Array, type: 'image/jpeg' }] }, [host], reach), (err) => err instanceof ListingRefused && /^expected Uint8Array/.test(err.why), 'a file that is no bytes, in the standard’s words')
   const loose = photo(100)
   const looseName = fileOf(loose.bytes, loose.type).sha256
   await assert.rejects(writeListing(p.seed, p.keeper, p.label, newListingId(), { body: { title: 'A coat' }, files: [loose] }, [host], reach), (err) => err instanceof ListingRefused && err.why === `no photo names the file ${looseName}`)
@@ -271,7 +273,7 @@ test('a change to a listing whose photo the host holds funds its entry alone, no
   assert.equal(await balanceOf(p.main, host), Math.ceil(entryPrice / piece) * piece - entryPrice, 'the photo not paid again')
 })
 
-test('a lost answer to a photo’s upload: the listing is written and the photo is not, says the error; tried again, the photo is paid once', async () => {
+test('a lost answer to a photo’s upload: the listing is written and whether the photo is too is not known, says the error; tried again, the photo is paid once', async () => {
   const p = await seller(SELLER, true)
   await hosts.gift(folderIdOf(p.main.publicKey), 1, [host])
   const picture = photo(100_000)
@@ -283,7 +285,10 @@ test('a lost answer to a photo’s upload: the listing is written and the photo 
   const lost = losing(`/v1/files/${name.sha256}`, 1, 'PUT')
   await assert.rejects(
     writeListing(p.seed, p.keeper, p.label, id, listing, [host], lost),
-    (err) => err instanceof FileNotTaken && err.message.startsWith(`listing/${id} is written; its file ${name.sha256} is not: `),
+    (err) =>
+      err instanceof FileNotTaken &&
+      !err.known &&
+      err.message === `listing/${id} is written; whether its file ${name.sha256} is too is not known: ${host} did not answer. Try again: the write offers it again.`,
   )
   assert.deepEqual((await readListings(p.seed, p.label, [host])).listings.map((l) => l.id), [id], 'the listing is written')
   const again = await writeListing(p.seed, p.keeper, p.label, id, listing, [host])
@@ -292,7 +297,26 @@ test('a lost answer to a photo’s upload: the listing is written and the photo 
   assert.deepEqual((await listingFile([host], name.sha256))?.bytes, picture.bytes)
 })
 
-test('a change writes the same id again and replaces it; a delete removes it, free over a live listing, and removing it again writes nothing', async () => {
+test('a photo the host refuses for lack of credits, the stock too short to fund it: the error says the listing is written and the photo is not, the stock’s shortfall its cause', async () => {
+  const p = await seller(SELLER, true)
+  // A photo one piece dearer than the whole stock, and the stock never buys within a write.
+  const picture = photo(Math.ceil((((await p.pieces()) + 1) * piece * 1000) / rates.file))
+  const name = fileOf(picture.bytes, picture.type)
+  const id = newListingId()
+  await assert.rejects(
+    writeListing(p.seed, p.keeper, p.label, id, { body: { title: 'A coat', photos: [name.sha256] }, files: [picture] }, [host]),
+    (err) =>
+      err instanceof FileNotTaken &&
+      err.known &&
+      err.cause instanceof NeedsPieces &&
+      err.message.startsWith(`listing/${id} is written; its file ${name.sha256} is not: ${host} refused.`) &&
+      err.message.endsWith(` Trying again failed: ${err.cause.message}`),
+  )
+  assert.deepEqual((await readListings(p.seed, p.label, [host])).listings.map((l) => l.id), [id], 'the listing is public')
+  assert.equal(await listingFile([host], name.sha256), null)
+})
+
+test('a change writes the same id again and replaces it, from the copy taken when it was asked, a photo’s bytes too; a delete removes it, free over a live listing, and removing it again writes nothing', async () => {
   const p = await seller(SELLER, true)
   const id = newListingId()
   await writeListing(p.seed, p.keeper, p.label, id, { body: { title: 'A coat', condition: 'good' } }, [host])
@@ -316,6 +340,16 @@ test('a change writes the same id again and replaces it; a delete removes it, fr
   const never = await removeListing(p.seed, p.keeper, p.label, newListingId(), [host], reach)
   assert.deepEqual([never.entries, never.funded], [[], {}])
   assert.ok(!sent.some((r) => r.path === '/v1/entries'), 'nothing sent')
+
+  // A photo's bytes, like the body, even in memory shared with something else: they are copied when the write is asked.
+  const shared = new Uint8Array(new SharedArrayBuffer(20_000))
+  shared.set(randomBytes(20_000))
+  const original = shared.slice()
+  const sha256 = fileOf(original, 'image/jpeg').sha256
+  const withPhoto = writeListing(p.seed, p.keeper, p.label, newListingId(), { body: { title: 'A coat', photos: [sha256] }, files: [{ bytes: shared, type: 'image/jpeg' }] }, [host])
+  shared[0] = shared[0]! ^ 1
+  await withPhoto
+  assert.deepEqual((await listingFile([host], sha256))?.bytes, original)
 })
 
 test('no listing in the Profiles folder, in People, under a label the shapes do not name, or in a folder not started', async () => {

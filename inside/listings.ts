@@ -64,11 +64,14 @@ function pathOf(id: string): string {
  * the write is tried, and funded only where a host refuses it for lack of credits (writePaid). A listing the
  * host holds already, as it is, is not written again, and its files are offered again, which a host
  * that has them takes at no charge: on one host, a write tried again after its answer was lost pays
- * once. A file no host took once the entry is written is FileNotTaken: the listing is written, that
- * file is not.
+ * once. A file no host took once the entry is written is FileNotTaken: the listing is written, and
+ * that file is not, or, where a host did not answer, not known to be. So is anything that fails after
+ * it, funding included, with what failed as its cause.
  */
 export async function writeListing(seed: Uint8Array, keeper: Keeper, label: string, id: string, listing: Listing, hosts: readonly string[], reach: Reach = {}): Promise<ListingWritten> {
-  const { body, files } = structuredClone({ body: listing.body, files: [...(listing.files ?? [])] })
+  const body = structuredClone(listing.body)
+  // Each file's bytes into a buffer of their own (structuredClone would keep a SharedArrayBuffer shared); what is no bytes stays, for fileOf to refuse.
+  const files = (listing.files ?? []).map((f) => ({ bytes: f.bytes instanceof Uint8Array ? new Uint8Array(f.bytes) : f.bytes, type: f.type }))
   const path = pathOf(id)
   const wrong = placeWrong(label)
   if (wrong) throw new ListingRefused(wrong)

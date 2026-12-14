@@ -6,9 +6,8 @@ folder with the inside (`../inside/`) and the access key the person handed it. S
 apps in, and has four tools: `list_my_profiles`, and three that read and answer the profiles'
 messages (Its tools). Others come later.
 
-Nothing runs it yet: deploying waits for Carlos. The connect page lists
-`https://mcp.forest.foundation`, the address the old connector had, as the one connector it hands
-keys to.
+It runs at `https://mcp.forest.foundation`, from main (How we run it). The connect page lists that
+address as the one connector it hands keys to.
 
 ## How it works
 
