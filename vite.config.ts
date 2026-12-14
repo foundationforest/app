@@ -15,7 +15,19 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    // THE WALK ONLY: the screens' inside swapped for stand-ins (screens/walk/inside.ts).
+    {
+      name: 'walk',
+      enforce: 'pre',
+      resolveId(source, importer) {
+        if (!importer || !source.endsWith('inside/index.ts') || importer.includes('/screens/walk/')) return null
+        if (!importer.includes('/screens/')) return null
+        return fileURLToPath(new URL('./screens/walk/inside.ts', import.meta.url))
+      },
+    },
+  ],
   root: fileURLToPath(new URL('./test-page', import.meta.url)),
   base: '/',
   build: {
