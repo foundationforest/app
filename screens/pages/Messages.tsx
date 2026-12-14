@@ -126,7 +126,8 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
   const shake = useAction(async () =>
     withSeed(async (seed) => {
       if (!kept || !c) return
-      await withStock(seed, await keeper(seed), (pieces, reach) => giveHandshake(kept.me, c, {}, pieces, reach))
+      const main = await mainKey(seed, label)
+      await withStock(seed, await keeper(seed), (pieces, reach) => giveHandshake(kept.me, main, c, {}, pieces, reach))
       read.set(label, await readAll(kept.me))
       redraw((n) => n + 1)
     }),
