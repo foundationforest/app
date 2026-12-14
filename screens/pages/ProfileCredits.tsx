@@ -77,7 +77,7 @@ export function ProfileCredits({ label, market }: { label: string; market: strin
           <p className="soft">
             It has {creditWords(credits.balance)}.{' '}
             {ready > 0
-              ? `${amountWords(ready)} of yours ${ready === 1 ? 'is' : 'are'} ready to add now${credits.spare > 0 ? `, and your other ${creditWords(credits.spare)} get ready a little at a time` : ''}.`
+              ? `${amountWords(ready)} of yours are ready to add now${credits.spare > 0 ? `, and your other ${creditWords(credits.spare)} get ready a little at a time` : ''}.`
               : credits.spare > 0
                 ? `Your ${creditWords(credits.spare)} are being made ready on this device. Try again in a little while.`
                 : packs.length
