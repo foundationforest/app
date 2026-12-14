@@ -124,11 +124,10 @@
 //    made again, nothing, with no worker started; read by its folder id in another browser, with no
 //    passkey, and checked by the verifier's face key, a key the page trusts. With the mark found set,
 //    another profile's proof made on one thread, and the mark stays.
-// 25b. The fallback, from the harness, with no passkey: a run on several threads whose first proof
-//    does not come in its time, in the inside's own worker, ended, and the proof made again on one
-//    thread in the same call, the mark set; it checks. In Chromium, where a run on several threads
-//    makes its proof, its time is 1 ms, so the cut is real; then, with the inside's own time, the
-//    run on several threads makes it there. In WebKit, the inside's own time from the start.
+// 25b. The fallback, from the harness, with no passkey, so WebKit runs it too: a run on several
+//    threads given 200 ms for its first proof, in the inside's own worker, is cut, ended, and the
+//    proof made again on one thread in the same call, the mark set; it checks. Then, with the
+//    inside's own time, the run on several threads makes its proof on them.
 // 26. People, two people each on a device of their own: each through the first run, the stock
 //    bought, People started from it; one asks the other by their People folder id, with words and no
 //    name, as a face signature holds none, no proof made, and a write then writes nothing; the other
@@ -289,6 +288,10 @@ async function newDevice(on: Browser = browser, routed = true, options: BrowserC
   if (routed) await context.route('**/*', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
+    // WebKit routes the blob: URLs snarkjs starts its threads from, which Chromium never does. They
+    // are the page's own bytes and never leave the device, so they go on: aborted, as #90's run was,
+    // no thread starts and no proof on several threads ever comes.
+    if (url.protocol === 'blob:') return route.continue()
     sent.push(`${request.method()} ${url.origin}${url.pathname}`)
     const standIn = standIns.get(url.origin)
     if (standIn) {
@@ -938,7 +941,8 @@ test('the proofs page makes each proof on one thread, two and up to four, in its
     await page.evaluate(shown)
     assert.ok(performance.now() - asked < 1000, `the page answered while a proof was made, ${button}`)
     await idle()
-    assert.equal(started, count === 1 ? 0 : count, `the threads snarkjs started, ${button}`)
+    // Playwright tells of the workers a worker starts in Chromium alone.
+    if (ENGINE === 'chromium') assert.equal(started, count === 1 ? 0 : count, `the threads snarkjs started, ${button}`)
     const setups = sent.slice(requested).filter((r) => new URL(r.slice(4)).pathname.startsWith('/setups/'))
     assert.equal(setups.length, 8, setups.join('\n'))
     assert.equal(new Set(setups).size, 8, `each file once, ${button}`)
@@ -950,7 +954,7 @@ test('the proofs page makes each proof on one thread, two and up to four, in its
   const text = (await page.textContent('#out'))!
   const lines = text.split('\n')
   assert.ok(!/…|ERROR|REFUSED|\bNOT?\b|memory/.test(text), text)
-  assert.match(lineOf(lines, 'browser: ')!, /HeadlessChrome/)
+  assert.match(lineOf(lines, 'browser: ')!, ENGINE === 'webkit' ? /Version\/[\d.]+ Safari\// : /HeadlessChrome/)
   assert.equal(lineOf(lines, 'cores: '), String(cores))
   // The tables: a row's name, then one cell a run, apart by three spaces or more.
   const [proofs, lists] = text.split('\n\n').slice(1).map((block) => block.split('\n').map((l) => l.split(/ {3,}/)))
@@ -1893,7 +1897,7 @@ function verificationSetup(): SetupUrls {
   return { wasm: named('.wasm'), zkey: named('.zkey') }
 }
 
-test('a run on several threads whose first proof does not come in its time is ended in the inside’s own worker, and its proof made again on one thread in the same call, the mark set; with no passkey, so WebKit shows it too', async () => {
+test('a run on several threads whose first proof does not come in its time is ended in the inside’s own worker, and its proof made again on one thread in the same call, the mark set; in time, it is made on them; with no passkey, so WebKit runs it too', async () => {
   const { page, context } = await newDevice()
   try {
     await page.goto(at('localhost', '/harness/harness.html'))
@@ -1908,24 +1912,22 @@ test('a run on several threads whose first proof does not come in its time is en
     const checks = async (made: Awaited<ReturnType<typeof prove>>) => assert.ok(await withProver(null, 1, (checker) => checker.check(made.entry, made.folder, made.label)), 'it checks')
     const proverWorkers = () => workers.filter((u) => /\/assets\/prover-worker-[\w-]+\.js$/.test(new URL(u).pathname)).length
 
-    // Cut: in Chromium no proof comes in 200 ms, time for the worker to start and no more; in WebKit,
-    // none comes on several threads in the inside's own time.
-    const cut = await prove(ENGINE === 'webkit' ? undefined : 200)
+    // Cut: no proof comes in 200 ms, time for the worker to start and no more, so the cut is real.
+    const cut = await prove(200)
     assert.equal(cut.threads, 1, 'made again on one thread')
     assert.deepEqual(cut.sets, [true, true], 'set while it ran, set again when cut, never cleared')
     assert.equal(proverWorkers(), 2, `a worker on ${threads} threads, ended, then one on one: ${workers.join('\n')}`)
-    if (ENGINE === 'webkit') assert.ok(cut.ms >= FIRST_PROOF, `the caller waited the inside's own time, ${Math.round(cut.ms)} ms`)
     await checks(cut)
 
-    // In time: where a run on several threads makes its proof, the inside's own time does not cut it.
-    if (ENGINE === 'chromium') {
-      workers.length = 0
-      const inTime = await prove()
-      assert.equal(inTime.threads, threads, `made on ${threads} threads, in ${Math.round(inTime.ms)} ms`)
-      assert.deepEqual(inTime.sets, [true, false])
-      assert.equal(workers.filter((u) => u.startsWith('blob:')).length, threads, 'snarkjs’s threads, started from the inside’s worker')
-      await checks(inTime)
-    }
+    // In time: with the inside's own time, the run on several threads makes its proof on them.
+    workers.length = 0
+    const inTime = await prove()
+    assert.equal(inTime.threads, threads, `made on ${threads} threads, in ${Math.round(inTime.ms)} ms`)
+    assert.ok(inTime.ms < FIRST_PROOF)
+    assert.deepEqual(inTime.sets, [true, false])
+    // Playwright tells of the workers a worker starts in Chromium alone.
+    if (ENGINE === 'chromium') assert.equal(workers.filter((u) => u.startsWith('blob:')).length, threads, 'snarkjs’s threads, started from the inside’s worker')
+    await checks(inTime)
   } finally {
     await context.close()
   }
