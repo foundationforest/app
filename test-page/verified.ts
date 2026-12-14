@@ -17,6 +17,7 @@ import { folderIdOf } from '@foundationforest/hosts'
 import { mainKey } from '@foundationforest/keys'
 
 import {
+  FIRST_PROOF,
   NeedsPieces,
   NotStarted,
   NotTaken,
@@ -56,17 +57,19 @@ async function folderOf(steps: Steps, seed: Uint8Array, label: string): Promise<
 }
 
 const WHY: Record<Threads['why'], string> = {
-  unfinished: 'a run on several threads did not finish on this device',
-  webkit: 'WebKit, Safari and every browser on an iPhone or iPad, proves on one',
+  unfinished: 'a run on several threads did not finish on this device, or made no proof in its time',
   memory: 'the browser says this device has less than 4 GB of memory',
   cores: 'up to four, never more than the cores',
 }
 
-/** Why a run takes the threads it does, as the inside's rule reads this device. */
-function threadsLine(): string {
+/** `count` threads, in words. */
+const threadsOf = (count: number) => `${count} thread${count === 1 ? '' : 's'}`
+
+/** Why a run takes the threads it does, as the inside's rule reads this device, and the count. */
+function threadsLine(): { line: string; threads: number } {
   const device = thisDevice()
   const { threads, why } = provingThreads(mark.isSet(), device)
-  return `cores: ${device.cores}, memory: ${device.memory === undefined ? 'not told' : `${device.memory} GB`}, mark: ${mark.isSet() ? 'set' : 'not set'}\nproves on ${threads} thread${threads === 1 ? '' : 's'}: ${WHY[why]}`
+  return { line: `cores: ${device.cores}, memory: ${device.memory === undefined ? 'not told' : `${device.memory} GB`}, mark: ${mark.isSet() ? 'set' : 'not set'}\nproves on ${threadsOf(threads)}: ${WHY[why]}`, threads }
 }
 
 /** The keys this page trusts: the verifier's in hosts.ts, as it offers them, the inside's default (trustedOf). */
@@ -106,12 +109,13 @@ export function verifiedProfile({ withSeed }: Seeds): void {
     withSeed(async (seed) => {
       const label = marketLabel()
       await folderOf(steps, seed, label)
-      steps.say(threadsLine())
+      const rule = threadsLine()
+      steps.say(rule.line)
       try {
         const keeper = await keeperOf(seed)
         const made = await steps.time('make and keep its verification proofs', () => makeVerificationProofs(seed, keeper, label, HOSTS, { setup: SETUPS.verification, mark, profiles: HOSTS }))
         steps.say(`made and kept: ${made.made.length ? made.made.map(short).join(', ') : 'none'}`)
-        if (made.made.length) steps.say(`on ${made.threads} thread${made.threads === 1 ? '' : 's'}`)
+        if (made.made.length) steps.say(`on ${threadsOf(made.threads)}${made.threads < rule.threads ? `: no proof came on ${rule.threads} in ${FIRST_PROOF / 1000} s, so made again on one, and the mark set` : ''}`)
         steps.say(`left: ${made.left.length ? made.left.map(short).join(', ') : 'none'}`)
         if (!made.made.length && !made.left.length) steps.say('the Profiles folder keeps no signature: take a check first (the first run)')
         if (made.sent) steps.say(`taken by: ${made.sent.took.join(', ')}`)

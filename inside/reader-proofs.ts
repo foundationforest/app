@@ -10,8 +10,9 @@
 // signature fetched from what the verifier holds has none. The reader and the time the caller gives
 // are checked first, then the signature is read; the setup is fetched, and the proof made, only
 // once it is found, so a refusal never touches the mark. It is made as a profile's proofs are, with
-// the same threads rule and mark (threads.ts), in the same turns, and in a browser in the inside's
-// worker (proving.ts).
+// the same threads rule and mark (threads.ts) and the same fallback to one thread (fallback.ts), in
+// the same turns, and in a browser in the inside's worker (proving.ts). Its time is taken once, before
+// the first run: one made again on one thread keeps it.
 //
 // Checking reads one message, as conversations.ts gives it, when a screen or a flow asks: never on
 // every read, as anyone could send proofs to burn the reader's device. Only in a conversation of
@@ -32,10 +33,11 @@ import type { Conversation, Message } from './conversations.ts'
 import { isFolderId } from './handoff.ts'
 import type { Proving, Trusted } from './proofs.ts'
 import type { Prover, ReaderField } from './prover.ts'
+import { proveOn } from './fallback.ts'
 import { inTurn, withProver } from './proving.ts'
 import { type Reach, nowOf } from './send.ts'
 import { fetchSetup } from './setups.ts'
-import { provingThreads, underWay } from './threads.ts'
+import { provingThreads } from './threads.ts'
 
 /** How far a proof's time may be from the host's time of the message that carries it, either way: ten minutes, the app's own rule, following the format page's Advice. */
 export const LEEWAY = 10 * 60 * 1000
@@ -134,14 +136,14 @@ function checkReader(reader: ForReader): void {
 /** Is this an object, as a proof is? */
 const isObject = (value: unknown): value is { [key: string]: unknown } => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** Make one proof for a reader, in its turn, on the threads the rule gives: the setup fetched once it must be made, the time taken when proving starts, and checked before the mark is touched. */
+/** Make one proof for a reader, in its turn, on the threads the rule gives, or one after (fallback.ts): the setup fetched once it must be made, the time taken when proving starts, and checked before the mark is touched. */
 function made<T>(reader: ForReader, proving: Proving, reach: Reach, prove: (prover: Prover, time: number) => Promise<T>): Promise<T> {
   return inTurn(async () => {
     const setup = await fetchSetup(proving.setup, reach)
     const { threads } = provingThreads(proving.mark.isSet())
     const time = reader.time ?? nowOf(reach)
     if (!isTime(time)) throw new Error(`The clock gave ${time}, which is no proof's time: whole milliseconds since 1970, from 0 up.`)
-    return withProver(setup, threads, (prover) => underWay(proving.mark, threads, () => prove(prover, time)))
+    return (await proveOn(setup, threads, proving.mark, (prover) => prove(prover, time))).value
   })
 }
 
