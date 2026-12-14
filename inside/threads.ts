@@ -3,8 +3,10 @@
 // (navigator.hardwareConcurrency, read when its curve is first built, ffjavascript's thread
 // manager), each a worker it starts from a blob: URL; the standards' prove() passes it no count.
 //
-// The rule: up to four, never more than the device's cores; one where the browser says the device
-// has less than 4 GB of memory; and one from then on where a run on several threads did not finish
+// The rule: up to four, never more than the device's cores; one in WebKit, Safari and every browser
+// on an iPhone or iPad, where a run on two threads was seen never to finish its first proof while one
+// thread made all five in 35 s; one where the browser says the device has less than 4 GB of memory;
+// and one from then on where a run on several threads did not finish
 // on this device. The caller keeps the mark, one bit, where it outlives the page (README.md, Proofs):
 // set while a run on several threads is under way, cleared when it ends or the page is hidden. Found
 // set at the next start, it means the browser ended a run and the page with it, and it stays set, as
@@ -17,26 +19,37 @@
 /** Where the caller keeps the mark: set or not. */
 export type Mark = { isSet(): boolean; set(on: boolean): void }
 
-/** What the rule reads of a device: its cores, and its memory in GB where the browser says it. */
-export type Device = { cores: number; memory?: number }
+/** What the rule reads of a device: its cores, its memory in GB where the browser says it, and whether the browser is WebKit. */
+export type Device = { cores: number; memory?: number; webkit?: boolean }
 
-/** The threads a run takes, and why: a run that did not finish, little memory, or the cores. */
-export type Threads = { threads: number; why: 'unfinished' | 'memory' | 'cores' }
+/** The threads a run takes, and why: a run that did not finish, WebKit, little memory, or the cores. */
+export type Threads = { threads: number; why: 'unfinished' | 'webkit' | 'memory' | 'cores' }
 
 /**
- * This device, as the browser tells it: its cores (navigator.hardwareConcurrency), and its memory
- * where the browser says it (navigator.deviceMemory, Chromium's browsers alone, rounded to a power of
- * two and 8 at most).
+ * Whether a user agent is WebKit's: Safari, and every browser on an iPhone or iPad, which Apple has
+ * run on WebKit (Chrome there says CriOS, Firefox FxiOS, Edge EdgiOS). Chromium's browsers say
+ * AppleWebKit too, for old sites, but also Chrome/ or Chromium/, which WebKit's never do.
+ */
+export function isWebKit(userAgent: string): boolean {
+  return /AppleWebKit\//.test(userAgent) && !/\b(Chrome|Chromium|HeadlessChrome)\//.test(userAgent)
+}
+
+/**
+ * This device, as the browser tells it: its cores (navigator.hardwareConcurrency), its memory where
+ * the browser says it (navigator.deviceMemory, Chromium's browsers alone, rounded to a power of two
+ * and 8 at most), and whether it is WebKit, by its user agent.
  */
 export function thisDevice(): Device {
   const nav = globalThis.navigator as (Navigator & { deviceMemory?: unknown }) | undefined
   const memory = nav?.deviceMemory
-  return { cores: nav?.hardwareConcurrency || 1, ...(typeof memory === 'number' && { memory }) }
+  const webkit = typeof nav?.userAgent === 'string' && isWebKit(nav.userAgent)
+  return { cores: nav?.hardwareConcurrency || 1, ...(typeof memory === 'number' && { memory }), ...(webkit && { webkit }) }
 }
 
 /** The threads a run takes on `device`, the mark set or not. */
 export function provingThreads(marked: boolean, device: Device = thisDevice()): Threads {
   if (marked) return { threads: 1, why: 'unfinished' }
+  if (device.webkit) return { threads: 1, why: 'webkit' }
   if (device.memory !== undefined && device.memory < 4) return { threads: 1, why: 'memory' }
   return { threads: Math.max(1, Math.min(4, device.cores)), why: 'cores' }
 }
