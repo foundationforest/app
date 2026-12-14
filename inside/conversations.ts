@@ -2,8 +2,8 @@
 // conversation is items at one host, locked with a key its two members share; a knock at every host
 // each member's folder names tells it the conversation is there; a flag on those knocks after each
 // message tells it there is news. A message's body is the shapes format's (bodies.ts): checked before
-// anything is sent or paid, and read field by field, a handshake in it checked as an index will
-// (handshakes.ts).
+// anything is sent or paid, and read field by field, a handshake in it checked by itself, as an index
+// will (handshakes.ts), even in a message that does not count.
 //
 // Every function works with one access key of the profile and what its note opens, never with the
 // seed or the main key: the app passes its own key, an AI app's connector the key it was handed, the
@@ -45,7 +45,7 @@ import { type MainKey, newKey } from '@foundationforest/keys'
 import * as credits from '../host/client.ts'
 import { type BodyShown, type BodyUnchecked, type MessageBody, bodyToSend, readBody } from './bodies.ts'
 import { NoRight, NotStarted, NotTaken } from './folders.ts'
-import { type Handshake, handshakeFrom, readHandshake } from './handshakes.ts'
+import { type Handshake, type Holding, handshakeFrom, readHandshake } from './handshakes.ts'
 import { directoryAt } from './packs.ts'
 import { NeedsPieces, type Pieces, enough, withPiece } from './pieces.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
@@ -91,10 +91,17 @@ export type Message = {
   profile: Entry
 }
 
-/** A conversation read: who started it, its messages that count, in its host's order, and what reading its members' profile entries came to. */
+/** A conversation read: who started it, its messages that count, in its host's order, the handshakes that hold in it, and what reading its members' profile entries came to. */
 export type Opened = Conversation & {
   starter: string
   messages: Message[]
+  /**
+   * Every handshake that holds, by the number of the item that carries it, in the host's order: from a
+   * message shown or not, since a handshake checks with nothing but itself (handshakes.ts). A message
+   * whose writer's signature cannot be checked now, its folder deleted or not read, is not shown, and
+   * its handshake is still here.
+   */
+  handshakes: Array<{ number: number; handshake: Holding }>
   /** Hosts a member's profile entry names that were not asked, as they are not this profile's, the conversation's, or followed: following one reads there too. */
   held: string[]
   /** Hosts that did not answer for a member's profile entry, or answered with a copy that cannot be used. */
@@ -488,6 +495,22 @@ async function membersOf(rows: ItemRow[], key: Uint8Array): Promise<string[] | n
 }
 
 /**
+ * The handshake in an item that does not count, checked by itself, where it opens as a message: its
+ * writer's signature aside, as nothing its giver did since undoes a handshake. The message is not
+ * shown; anything in it that does not open, or does not fit, is none.
+ */
+async function unshownHandshake(row: ItemRow, key: Uint8Array, members: readonly string[], me: { folder: string }): Promise<Handshake | undefined> {
+  try {
+    const opened = await openItem(row.item, key)
+    if (opened.kind !== 'message') return undefined
+    const { handshake } = readBody((opened.fields as MessageFields).body).unchecked
+    return handshake === undefined ? undefined : readHandshake(handshake, { members }, me)
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * The conversation at `host` under `key`, read whole, with only the items that count. Its start must
  * name two members, this profile one of them, before any member's profile entry is read. A member
  * whose entry is not found, or is a delete, is checked against the one in `kept`; one older than the
@@ -504,13 +527,10 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
   if (!members.includes(me.folder)) throw new NotMember()
 
   const reads: MemberRead[] = []
-  // Each member's profile entry as read now, before any kept copy stands in: what a handshake is checked against.
-  const readNow = new Map<string, Entry | null>()
   const profileOf: ProfileOf = async (folder) => {
     const read = await member(folder)
     reads.push(read)
     const found = read.profile
-    readNow.set(folder, found)
     const keptOne = kept.get(folder)
     if (!keptOne) return found
     return !found || isDelete(found) || isNewer(keptOne, found) ? keptOne : found
@@ -525,9 +545,13 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
     if (row.opened.kind !== 'message') return []
     const f = row.opened.fields as MessageFields
     const { shown, unchecked: { handshake, ...unchecked }, skipped } = readBody(f.body)
-    const checked = handshake === undefined ? {} : { handshake: readHandshake(handshake, f, me, readNow.get(f.folder) ?? null) }
+    const checked = handshake === undefined ? {} : { handshake: readHandshake(handshake, { members }, me) }
     return [{ number: row.number, time: row.time, folder: f.folder, key: f.key, shown, unchecked, ...checked, skipped, profile: view.profiles.get(f.folder)! }]
   })
+  const shown = new Map(messages.map((m) => [m.number, m]))
+  const handshakes = (await Promise.all(rows.map(async (row) => ({ number: row.number, handshake: shown.has(row.number) ? shown.get(row.number)!.handshake : await unshownHandshake(row, key, members, me) }))))
+    .filter((h): h is { number: number; handshake: Holding } => h.handshake?.holds === true)
+    .sort((a, b) => a.number - b.number)
   const profiles = new Map(await Promise.all(members.map(async (m): Promise<[string, Entry | null]> => [m, view.profiles.get(m) ?? (await profileOf(m)) ?? null])))
   return {
     host,
@@ -538,6 +562,7 @@ async function openAt(me: Speaker, host: string, key: Uint8Array, member: (folde
     profiles,
     starter: view.start.opened.fields.folder,
     messages,
+    handshakes,
     held: [...new Set(reads.flatMap((r) => r.held))].sort(),
     failed: byHost(reads.flatMap((r) => r.failed)),
   }
