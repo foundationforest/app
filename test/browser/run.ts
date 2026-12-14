@@ -1067,7 +1067,7 @@ async function buyerDeal(hosts: Awaited<ReturnType<typeof services>>['hosts'], f
     const me = { ...(await startFolder(main, BUYER, { hosts: [HOST] })).app, hosts: [HOST] }
     await startConversation(me, { folder, hosts: [HOST] }, { text: 'Is the coat still for sale?' }, { [HOST]: await hosts.pieces(HOST, 3) })
     const [conversation] = (await readConversations(me)).conversations
-    await giveHandshake(me, conversation!, { text: 'Deal.' })
+    await giveHandshake(me, main, conversation!, { text: 'Deal.' }, { [HOST]: await hosts.pieces(HOST, 3) })
     return me.folder
   } finally {
     globalThis.fetch = realFetch
@@ -1290,6 +1290,15 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(await runStep(page, 'listing-list'), 'listings: '), '0')
     assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '8')
 
+    // A review, a report and a handshake each carry or are a handshake signed by a main key, some 23,000
+    // characters, and take several pieces between them, running the stock low: its refill, due at a random
+    // time in the next hour (refillDelay), is made due at once, so the seller's own start below is not left
+    // waiting. Math.random is put back after the seller's handshake.
+    await page.evaluate(() => {
+      const w = globalThis as unknown as { realRandom?: () => number }
+      w.realRandom = Math.random
+      Math.random = () => 0
+    })
     // Reviews and reports: a buyer, in Node, starts a conversation with the seller's folder and gives it a handshake.
     await page.selectOption('#feedback-label', SELLER)
     const seller = lineOf(await runStep(page, 'feedback-read'), "this profile's folder: ")!
@@ -1310,7 +1319,8 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(review, 'written at: '), reviewAt)
     assert.equal(lineOf(review, 'about: '), JSON.stringify({ folder: buyer }))
     assert.equal(lineOf(review, 'carrying the handshake dated: '), lineOf(conversations, '  the last that holds from them: dated '))
-    assert.equal(lineOf(review, 'funded with: '), 'nothing', "the seller's balance at the host covers it")
+    // It carries the buyer's handshake, signed by a main key, some 23,000 characters: more than the seller's balance holds, so the stock funds the rest.
+    assert.equal(lineOf(review, 'funded with: '), '0.1 credits', 'the stock funds what the balance does not cover')
     await page.fill('#feedback-text', 'Asked to pay outside Forest.')
     const report = await runStep(page, 'feedback-report')
     assert.equal(lineOf(report, 'written at: '), `report/${feedbackId(buyer)}`)
@@ -1335,6 +1345,14 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
 
     // The seller gives a handshake back, and starts a conversation of its own with the buyer, from the stock: no handshake from the buyer there, so a review in it is refused, with nothing written.
     assert.match(lineOf(await runStep(page, 'feedback-give'), 'given as message: ')!, /^\d+$/)
+    await page.evaluate(() => {
+      const w = globalThis as unknown as { realRandom?: () => number }
+      Math.random = w.realRandom!
+    })
+    const afterGive = await runStep(page, 'credits-show')
+    const refill = await runStep(page, 'credits-stock')
+    const refilled = Number(lineOf(refill, `pieces at ${HOST}: `))
+    assert.ok(refilled >= 3, `enough pieces for a start: after the handshake\n${afterGive.join('\n')}\nthen the refill\n${refill.join('\n')}`)
     assert.equal(lineOf(await runStep(page, 'feedback-start'), 'started at: '), HOST)
     const both = await runStep(page, 'feedback-read')
     assert.equal(lineOf(both, 'conversations: '), '2')
@@ -1348,7 +1366,7 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(none.at(-1), 'ERROR FeedbackRefused: This is not written: no handshake from them holds, and a review without one would not count.')
     assert.equal(entryWrites(), writesBefore, 'nothing written')
 
-    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '5', 'three for the conversation the seller started, none for the rest')
+    assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), String(refilled - 3), 'three for the conversation the seller started, none for the rest')
     const creditsKept = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('forest-test/credits/')).map((k) => localStorage.getItem(k)!))
     assert.equal(creditsKept.length, 1, 'one text, for the seed in use')
     assert.match(creditsKept[0]!, /^[A-Za-z0-9_-]+$/, 'locked')

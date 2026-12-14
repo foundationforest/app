@@ -16,7 +16,7 @@ import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
 import { addItems, addressOf, knock, knockIdOf, leaveKnocks, messageItem, signText, startItem } from '@foundationforest/conversations'
 import { folderIdOf, keysOf, profileEntry, startOf, write } from '@foundationforest/hosts'
-import { type MainKey, newKey, sign } from '@foundationforest/keys'
+import { type MainKey, newKey, sign, signMain } from '@foundationforest/keys'
 import { base64urlnopad as b64u } from '@scure/base'
 
 import { checkMessage } from '../format/shapes.ts'
@@ -78,9 +78,9 @@ const PLACE = { lat: '25.6866', lon: '-100.3161', radiusKm: 5 }
 const FACTS = { version: 'stand-in', shown: { name: 'Ana' } }
 const VERIFICATION = { version: 'stand-in' }
 
-/** A handshake `giver` gives the profile at `to`, as the format writes one: its bytes as signed, in base64url. */
-const handshakeFrom = (giver: Speaker, to: string, time: number) =>
-  b64u.encode(signText({ v: 1, folder: giver.folder, key: giver.id, time, handshake: { folder: to } }, (bytes) => sign(giver.key, bytes)).bytes)
+/** A handshake the folder of the main key `giver` gives the profile at `to`, as the format writes one: its bytes as signed, in base64url. */
+const handshakeFrom = (giver: MainKey, to: string, time: number) =>
+  b64u.encode(signText({ v: 1, folder: folderIdOf(giver.publicKey), time, handshake: { folder: to } }, (bytes) => signMain(giver, bytes)).bytes)
 
 /** Pieces of each host, `count` of each. */
 async function piecesOf(counts: { [host: string]: number }): Promise<Pieces> {
@@ -395,13 +395,13 @@ test('a body of each field the format names, alone and all together, is read bac
     { text: 'Thursday at 5?' },
     { place: PLACE },
     { listing: { folder: tutor.me.folder, id: 'maths-1' } },
-    { handshake: handshakeFrom(student.me, tutor.me.folder, time) },
+    { handshake: handshakeFrom(student.main, tutor.me.folder, time) },
     { connect: true },
     { factsProof: FACTS },
     { verificationProof: VERIFICATION },
   ]
   const all: MessageBody = Object.assign({}, ...each)
-  const pieces = await piecesOf({ [h1]: 5 })
+  const pieces = await piecesOf({ [h1]: 9 })
   const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, each[0]!, pieces, reach)
   for (const body of [...each.slice(1), all]) await writeMessage(student.me, conversation, body, pieces, reach)
 
@@ -449,7 +449,7 @@ test('a body that does not fit the format, or holds nothing, is refused before a
     [{ place: { ...PLACE, lat: '91' } }, /^place takes /],
     [{ listing: { folder: 'nowhere', id: 'maths-1' } }, /^listing takes /],
     [{ handshake: 'not a handshake' }, /^handshake takes /],
-    [{ handshake: 'h'.repeat(4097) }, 'handshake is longer than 4096 characters'],
+    [{ handshake: 'h'.repeat(23_015) }, 'handshake is longer than a handshake can be: at most 17,260 bytes, 23,014 characters in base64url'],
     [{ factsProof: { factsProof: FACTS } }, /^factsProof takes a proof as verifiers writes one/],
     [{ text: 'Thursday?', colour: 'red' }, 'colour: not a field the format names for a message'],
     [{}, 'a message holds one field at least'],
@@ -494,12 +494,12 @@ test("another app's message with a field this app does not know and one that doe
 /**
  * A handshake in the format's own frame, its signed text an object nested `depth` deep, as no app of ours
  * writes one: the standard's signText refuses past 16, so the frame is made by hand, three blocks of
- * a four-byte length and the bytes: the text, an empty block, and a signature (any 64 bytes: no
- * check gets that far).
+ * a four-byte length and the bytes: the text, an empty block, and a signature (any 17,088 bytes, a
+ * main key's length: no check gets that far).
  */
 function nestedHandshake(depth: number): string {
   const text = new TextEncoder().encode(`{"deep":${'['.repeat(depth)}1${']'.repeat(depth)},"v":1}`)
-  const blocks = [text, new Uint8Array(0), new Uint8Array(64)]
+  const blocks = [text, new Uint8Array(0), new Uint8Array(17_088)]
   const framed = new Uint8Array(blocks.reduce((n, b) => n + 4 + b.length, 0))
   let at = 0
   for (const b of blocks) {
@@ -510,17 +510,17 @@ function nestedHandshake(depth: number): string {
   return b64u.encode(framed)
 }
 
-test('a handshake nested deep, past 4,096 characters, is skipped unread, and the conversation still reads: the rest of its message, and the next', async () => {
+test('a handshake nested deep, longer than a handshake can be, is skipped unread, and the conversation still reads: the rest of its message, and the next', async () => {
   const { reach } = reachOf()
   const student = await profile('tutoring/student', [h1])
   const tutor = await profile('tutoring/tutor', [h1])
   const { conversation } = await startConversation(student.me, { folder: tutor.me.folder, hosts: [h1] }, { text: 'Thursday at 5?' }, await piecesOf({ [h1]: 3 }), reach)
   const deep = nestedHandshake(5000)
-  assert.ok(deep.length > 4096)
-  // The shapes check is safe on any input: it refuses this one in words. The inside never gives it a handshake this long all the same (bodies.ts).
-  assert.equal(checkMessage({ handshake: deep }), "handshake takes its text an object in canonical JSON, as hosts writes an entry's")
-  // The student's other app writes it with the standard's own functions; one more piece pays for its size.
-  await hosts.spend(h1, conversation.address, await hosts.pieces(h1, 1))
+  assert.ok(deep.length > 23_014)
+  // The shapes check is safe on any input: it refuses this one by its length, before it decodes it.
+  assert.equal(checkMessage({ handshake: deep }), 'handshake is longer than a handshake can be: at most 17,260 bytes, 23,014 characters in base64url')
+  // The student's other app writes it with the standard's own functions; more pieces pay for its size.
+  await hosts.spend(h1, conversation.address, await hosts.pieces(h1, 3))
   const [added] = (await addItems(h1, [await messageItem(student.me, conversation.key, { text: 'My handshake.', handshake: deep }, Date.now() + 1)])).results
   assert.ok(added!.ok)
   await writeMessage(student.me, conversation, { text: 'Did it come?' }, {}, reach)

@@ -77,6 +77,8 @@ let tamper: Proxy['tamper']
 /** The next buy is sent on to the host, and its answer never comes back. */
 const loseNextBuy = () => void (tamper.now = { match: (method, url) => method === 'POST' && url === '/credits/buy', how: 'lose', once: true })
 let bea: Speaker
+/** Bea's seed: Bea's main key signs the handshake. */
+let beaSeed: Uint8Array
 let cal: Speaker
 /** Every answer a tool gave, as its text. */
 const answers: string[] = []
@@ -124,6 +126,7 @@ before(async () => {
   const made = await makeVerificationProofs(b.seed, memoryKeeper(), 'market/bea', [host], { setup: { wasm: `${setupAt}/verification.wasm`, zkey: `${setupAt}/verification.zkey` }, mark, profiles: [host] }, reachOf().reach)
   assert.deepEqual(made.made, [offer.face.key])
   bea = b.me
+  beaSeed = b.seed
   cal = (await someone('market/cal')).me
 })
 after(async () => {
@@ -280,7 +283,7 @@ test('a conversation with news stays listed until it is read; read_conversation 
   assert.equal(again.earlier, 1)
 
   // A handshake: only named, whether it holds or not.
-  await giveHandshake(bea, conversation, { text: 'Deal' }, {}, reachOf().reach)
+  await giveHandshake(bea, await mainKey(beaSeed, 'market/bea'), conversation, { text: 'Deal' }, { [host]: await hosts.pieces(host, 3) }, reachOf().reach)
   const deal = (await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })).messages.at(-1)!
   assert.deepEqual(deal, { number: deal.number, from: 'the other', time: deal.time, text: 'Deal', also: 'a handshake: open the Forest app to see it', new: true })
 

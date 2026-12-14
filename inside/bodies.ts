@@ -29,9 +29,6 @@ export type BodyUnchecked = Pick<MessageBody, 'connect' | 'handshake' | 'factsPr
 const SHOWN = ['text', 'place', 'listing']
 const UNCHECKED = ['connect', 'handshake', 'factsProof', 'verificationProof']
 
-/** A handshake is about 300 characters: one past this is not given to the check at all. */
-const HANDSHAKE_MOST = 4096
-
 /** The body does not fit the format, or holds a field it does not name, or nothing: nothing was read, sent or paid. */
 export class BodyRefused extends Error {
   /** Why, in the format's words where its check said it. */
@@ -43,10 +40,8 @@ export class BodyRefused extends Error {
   }
 }
 
-/** Why `body` does not fit, or null: the format's checkMessage, never run on a handshake past HANDSHAKE_MOST, and a throw from it a no. */
+/** Why `body` does not fit, or null: the format's checkMessage, which refuses a handshake longer than one can be before it decodes it, and a throw from it a no. */
 function wrongIn(body: { [name: string]: unknown }): string | null {
-  const { handshake } = body
-  if (typeof handshake === 'string' && handshake.length > HANDSHAKE_MOST) return `handshake is longer than ${HANDSHAKE_MOST} characters`
   try {
     return checkMessage(body)
   } catch {
