@@ -1,15 +1,17 @@
 // What the app does by itself once it is open and the seed is held (README.md, Credits): packs paid
 // for redeemed and the stock refilled when it is due (settle), listings waiting for the stock sent
-// once their time came, and one profile shared with an AI app topped up where it is low. Once a page
-// load, when the seed is first held; then the refill and the waiting listings again at the time they
-// next have work, while the page is open and the seed still held. None of it asks the passkey: a
-// seed dropped leaves it to the next opening. A host that fails leaves it all for next time.
+// once their time came, one profile shared with an AI app topped up where it is low, and then the
+// proofs on the index's lists that are due (trust.ts, README.md, Trust). Once a page load, when the
+// seed is first held; then the refill and the waiting listings again at the time they next have
+// work, and the proofs at theirs, while the page is open and the seed still held. None of it asks the
+// passkey: a seed dropped leaves it to the next opening. A host that fails leaves it all for next time.
 
 import { sendWaiting, topUpShared } from '../../inside/index.ts'
 import { HOSTS } from '../config.ts'
 import { ifHeld, onHeld } from '../session.ts'
 import { settle } from './credits.ts'
 import { keeper } from './profiles.ts'
+import { proveWhenDue } from './trust.ts'
 import { waitsKeeper } from './waits.ts'
 
 /** The least time between two runs of the waiting listings: a refill that keeps failing is not tried on and on. */
@@ -38,9 +40,10 @@ function later(at: number | null): void {
   timer = setTimeout(run, Math.max(MINUTE, at - Date.now()))
 }
 
-/** Everything the first time a page load holds the seed: what waits, then a top-up; after that, only a run of what waits that was missed. */
+/** Everything the first time a page load holds the seed: what waits, then a top-up, then the proofs; after that, only a run of either that was missed. */
 async function open(seed: Uint8Array): Promise<void> {
   if (opened) {
+    proveWhenDue(false)
     if (!missed) return
     missed = false
     return later(await waiting(seed))
@@ -48,6 +51,7 @@ async function open(seed: Uint8Array): Promise<void> {
   opened = true
   const next = await waiting(seed)
   await topUpShared(seed, await keeper(seed), HOSTS).catch(() => undefined)
+  proveWhenDue(true)
   later(next)
 }
 

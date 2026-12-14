@@ -2,7 +2,8 @@
 # (standard.sh) and the host, the verifier, the index and notify from services at SERVICES
 # (services.sh), then the type-check, the tests (node:test, the folders and the backup against the
 # host on loopback, the checks against the verifier beside it, morning emails against notify, the
-# connector with a stand-in AI app, its listing tools against the index), the test pages' build,
+# connector with a stand-in AI app, its listing tools against the index, the proofs on the index's
+# lists against it), the test pages' build,
 # and the browser test in Chromium (Playwright), the host's client among it. A test that does not
 # run fails its run.
 #

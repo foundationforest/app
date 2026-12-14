@@ -5,7 +5,11 @@
 // their stock and starts a market profile in tutoring, with its verification proof. Ana posts a
 // listing; Ben finds it at the index (test/story/index.ts) by searching; Ben writes to Ana about it
 // and Ana gives a handshake; Ben writes a review of Ana from the conversation, carrying that
-// handshake; the review counts at the index and shows in its search.
+// handshake; the review counts at the index. Ben's app makes Ben's proofs on the index's lists when
+// they are due, People's first, then the market profile's once the trust list holds Ben, an hour
+// apart, as the app spaces its own writes; the story moves the one clock of this process on for
+// those hours, never back. Then the review, weighed by Ben's voice, gives Ana a rating in the
+// index's search.
 //
 // Each step is its own test, in order, and says which step it needs: a step that breaks names the
 // seam, and the steps after it say they could not run; where a step can go on another way, as
@@ -28,6 +32,7 @@ import {
   type Conversation,
   type Keeper,
   type Offer,
+  PEOPLE,
   type Speaker,
   feedbackId,
   finishFaceCheck,
@@ -37,6 +42,7 @@ import {
   newListingId,
   newestHandshake,
   openFaceCheck,
+  proveDue,
   readConversations,
   readVerifier,
   redeemGift,
@@ -49,14 +55,30 @@ import {
   writeListing,
   writePaid,
   writeReview,
+  writeStarted,
 } from '../../inside/index.ts'
 import { shapes } from '../../inside/markets.ts'
 import { type Hosts, startHosts } from '../host.ts'
 import { VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from '../verifier.ts'
 import { type Index, startIndex } from './index.ts'
 
-const SETUP = new URL('../../standard/verifiers/proof/verification/setup/', import.meta.url)
-const FILES: Record<string, Uint8Array> = { '/verification.wasm': readFileSync(new URL('verification.wasm', SETUP)), '/verification.zkey': readFileSync(new URL('verification.zkey', SETUP)) }
+const STANDARD = new URL('../../standard/', import.meta.url)
+const FILES: Record<string, Uint8Array> = Object.fromEntries(
+  [
+    ['verification', 'verifiers/proof/verification/setup/verification'],
+    ['reports', 'indexes/proof/reports/setup/reports'],
+    ['trust', 'indexes/proof/trust/setup/trust'],
+  ].flatMap(([name, at]) => ['wasm', 'zkey'].map((ext) => [`/${name}.${ext}`, readFileSync(new URL(`${at}.${ext}`, STANDARD))])),
+)
+const HOUR = 3_600_000
+
+/**
+ * The clock this process reads, the host's, the index's and the apps' alike: real time, moved on by
+ * step 7 for the hours the app waits between its own writes, never back. Set before anything starts.
+ */
+const real = Date.now
+let ahead = 0
+Date.now = () => real() + ahead
 
 let hosts: Hosts
 let host: string
@@ -65,6 +87,7 @@ let offer: Offer
 let index: Index
 let setupServer: Server
 let setup: { wasm: string; zkey: string }
+let setups: { verification: { wasm: string; zkey: string }; reports: { wasm: string; zkey: string }; trust: { wasm: string; zkey: string } }
 
 before(async () => {
   const secret = await verifierSecret()
@@ -80,7 +103,9 @@ before(async () => {
   })
   await new Promise<void>((resolve) => setupServer.listen(0, '127.0.0.1', resolve))
   const origin = `http://127.0.0.1:${(setupServer.address() as AddressInfo).port}`
-  setup = { wasm: `${origin}/verification.wasm`, zkey: `${origin}/verification.zkey` }
+  const at = (name: string) => ({ wasm: `${origin}/${name}.wasm`, zkey: `${origin}/${name}.zkey` })
+  setup = at('verification')
+  setups = { verification: setup, reports: at('reports'), trust: at('trust') }
 })
 after(async () => {
   // snarkjs's curve keeps its threads: ended here, as the app's own proof tests end them.
@@ -89,6 +114,7 @@ after(async () => {
   await verifier?.stop()
   await hosts?.stop()
   await new Promise<void>((resolve) => setupServer.close(() => resolve()))
+  Date.now = real
 })
 
 /** A keeper in memory, as a page's storage is, each change in its turn. */
@@ -109,6 +135,7 @@ const story: {
   conversation?: Conversation
   handshake?: { bytes: string; by: 'the app' | 'hand' }
   review?: string
+  trusted?: true
 } = {}
 
 /** The step `name` ran: its result, or the steps after it say they could not run. */
@@ -121,8 +148,8 @@ function needs<K extends keyof typeof story>(key: K, step: string): NonNullable<
 /**
  * A stranger: a new seed; the face check at the verifier, as Didit's stand-in passes `face`; the
  * gift redeemed and the Profiles folder started with it, the signature kept there; the stock bought
- * from its balance; the market profile `label` started, funded from the stock; and its verification
- * proof made from the signature and kept in its folder.
+ * from its balance; the market profile `label` started, funded from the stock, and listed; and its
+ * verification proof made from the signature and kept in its folder.
  */
 async function stranger(name: string, label: string): Promise<Person> {
   const seed = newSeed()
@@ -138,6 +165,8 @@ async function stranger(name: string, label: string): Promise<Person> {
   const { bought } = await refillStock(seed, keeper, host)
   assert.ok(bought > 0, 'the stock is bought from the gift')
   const started = await startMarketProfile(seed, keeper, label, [host])
+  // Listed in the Profiles folder, as the screens list a profile they start (screens/flows/profiles.ts).
+  await writeStarted(seed, [{ label, hosts: [host] }], [host])
   const made = await makeVerificationProofs(seed, keeper, label, [host], { setup, mark: { isSet: () => false, set: () => undefined }, profiles: [host] })
   assert.deepEqual(made.made, [offer.face.key], 'its proof made from the face signature')
   const main = await keys.mainKey(seed, label)
@@ -234,14 +263,31 @@ test("6. the review counts at the index: it reads review/, and Ana's profile hol
   assert.ok(!folder.body.ignored.some((i: { path: string }) => i.path === review), `Ben's review counts; the index says ${JSON.stringify(folder.body.ignored)}`)
 })
 
-test("7. the review shows in search: Ana's listing carries her rating from Ben's review", { skip: "waits on the index's ratings, the trust step after services #210" }, async () => {
+test("7. Ben's app makes Ben's proofs on the index's lists when they are due: People with its reports proof, then, an hour later and once the trust list holds Ben, the market profile's trust proof; the index shows Ben's trust", async () => {
   needs('review', '5. Ben writes a review')
+  const ben = needs('ben', '1. two strangers')
+  const settings = { hosts: [host], index: index.url, setups, mark: { isSet: () => false, set: () => undefined } }
+  // An hour on: the quiet after Ben's stock was bought is over.
+  ahead += HOUR
+  const first = await proveDue(ben.seed, ben.keeper, settings)
+  assert.deepEqual(first.wrote, { label: PEOPLE, how: 'proved' }, `People started with its reports proof; the call gave ${JSON.stringify(first)}, the index says ${JSON.stringify((await index.get('/')).body.signings)}`)
+  await index.pass()
+  // An hour on again: the app's own writes at a host go an hour apart.
+  ahead += HOUR
+  const second = await proveDue(ben.seed, ben.keeper, settings)
+  assert.deepEqual(second.wrote, { label: ben.label, how: 'proved' }, `the market profile's trust proof; the call gave ${JSON.stringify(second)}, the index says ${JSON.stringify((await index.get('/')).body.signings)}`)
+  await index.pass()
+  const shown = await index.get(`/v1/profiles/${ben.profileId}`)
+  assert.equal(typeof shown.body.trust, 'number', `Ben's trust at the index; it says ${JSON.stringify(shown.body)}`)
+  story.trusted = true
+})
+
+test("8. the review shows in search: Ana's listing carries Ana's rating from Ben's review, weighed by Ben's voice", async () => {
+  needs('review', '5. Ben writes a review')
+  needs('trusted', "7. Ben's proofs on the index's lists")
   const listing = needs('listing', '2. Ana posts a listing')
   const search = await index.get('/v1/listings?market=tutoring&side=offers&q=maths')
   const hit = search.body.listings.find((l: { id: string }) => l.id === listing.id)
   assert.ok(hit, 'the search still finds the listing')
-  // The index names no field for a rating yet: any field the answer gains that holds the score counts.
-  const known = ['folder', 'id', 'entry', 'time', 'label', 'market', 'role', 'side', 'profileId', 'listed', 'why', 'says', 'body', 'files']
-  const added = Object.keys(hit).filter((k) => !known.includes(k))
-  assert.ok(added.length > 0, `a search answer holds no rating: its fields are ${JSON.stringify(Object.keys(hit))}`)
+  assert.deepEqual(hit.by?.rating, { value: 9, count: 1 }, `Ana's rating from Ben's 9; the listing's numbers are ${JSON.stringify(hit.by)}`)
 })

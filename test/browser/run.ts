@@ -142,7 +142,9 @@
 // 27. Morning emails, in the app's own screens, on a device through the first run, against the test
 //    host and notify (test/notify.ts) standing in for https://host.forest.foundation and
 //    https://notify.forest.foundation: You shows the row, ours being the service by default; the
-//    screen shows nothing till the seed is held, then off; Turn on, and it waits for the link;
+//    screen shows nothing till the seed is held, then off, and the app, holding it, asks the index
+//    (test/index.ts, standing in for https://index.forest.foundation, its lists not signed yet) what
+//    it signed, its proofs on them due; Turn on, and it waits for the link;
 //    the link's button pressed, and it is on; read again on a fresh page, still on; nothing in the
 //    browser's storage holds the email or its secret; Turn off, and the service holds that secret no
 //    more.
@@ -160,7 +162,8 @@
 // Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's,
 // the verified profile's, the listings', People's and the reviews and reports' to the verifier and
 // the host (and a listing's photo, put as a file), morning emails' to the host and the notify
-// service, and the screens' checks' to the verifier and the host, nothing leaves this machine, and the CSP refuses
+// service, and the screens' checks' to the verifier and the host, nothing leaves this machine (the
+// index the screens ask stands in on loopback too), and the CSP refuses
 // nothing but 29's frame it is meant to refuse, in the workers either; the client's own context, 12, posts to the test host on loopback
 // alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy the
 // environment may name.
@@ -215,9 +218,10 @@ import {
   writeStarted,
 } from '../../inside/index.ts'
 import { CONNECTORS } from '../../test-page/connectors.ts'
-import { HOSTS, NOTIFY, VERIFIER } from '../../test-page/hosts.ts'
+import { HOSTS, INDEX, NOTIFY, VERIFIER } from '../../test-page/hosts.ts'
 import { readEmail } from '../../inside/notify.ts'
 import { type Pushes, type Stripe, startHosts, startStripe } from '../host.ts'
+import { startIndex } from '../index.ts'
 import { startNotify } from '../notify.ts'
 import { ID_CHECK_FOR_MS, type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Person, Photos, Proving, Shared } from './harness.ts'
@@ -1091,8 +1095,11 @@ async function services(origins: readonly string[] = [at('app.forest.foundation'
   const stripe = await startStripe()
   const hosts = await startHosts(1, [secret.sponsor], [HOST], { stripe, app: at('app.forest.foundation', '') }, pushes)
   const verifier = await startVerifier(secret, HOST, { VERIFIER_NAME: new URL(VERIFIER).host, APP_ORIGINS: origins.join(',') })
+  // The index, which no pass here runs: it signs no list, so the screens ask it and make no proof.
+  const index = await startIndex(hosts.urls, [])
   standIns.set(HOST, hosts.urls[0]!)
   standIns.set(VERIFIER, verifier.address)
+  standIns.set(INDEX, index.url)
   stripePages = stripe
   const offer = (await (await fetch(`${verifier.address}/`)).json()) as { face: { key: string; consent: string; deletion: string }; agree: string; consent: string; id: { cancelRight: string } }
   return {
@@ -1104,6 +1111,7 @@ async function services(origins: readonly string[] = [at('app.forest.foundation'
       standIns.clear()
       stripePages = undefined
       await verifier.stop()
+      await index.stop()
       await hosts.stop()
       await stripe.close()
     },
@@ -2172,7 +2180,7 @@ test('People, two people each on a device of their own: each starts People; one 
   }
 })
 
-test('morning emails in the app’s screens: shown once the seed is held, turned on, waiting for the link, on once it is pressed and on a fresh page too; nothing of them in the browser’s storage; turned off, and the service holds the secret no more', async () => {
+test('morning emails in the app’s screens: shown once the seed is held, the index asked then, turned on, waiting for the link, on once it is pressed and on a fresh page too; nothing of them in the browser’s storage; turned off, and the service holds the secret no more', async () => {
   const notify = await startNotify()
   const s = await services(undefined, notify.pushes)
   standIns.set(NOTIFY, notify.url)
@@ -2194,8 +2202,11 @@ test('morning emails in the app’s screens: shown once the seed is held, turned
     await d.page.goto(at('app.forest.foundation', '/you'))
     await d.page.getByRole('button', { name: 'Morning emails' }).click()
     await d.page.waitForURL(at('app.forest.foundation', '/you/emails'))
+    // The seed held, the app asks the index what it signed, for this verified person's proofs on its lists.
+    const asked = d.page.waitForRequest(`${INDEX}/`)
     await d.page.getByRole('button', { name: 'Show morning emails' }).click()
     await d.page.getByRole('button', { name: 'Turn on' }).waitFor()
+    await asked
     await d.page.fill('#emails-email', email)
     await d.page.getByRole('button', { name: 'Turn on' }).click()
     await d.page.getByText('Check your email and confirm by the link we sent. Nothing is sent until you do.').waitFor()
@@ -2386,10 +2397,11 @@ test('nothing was written but by the first run, its credits, the ID check, the v
     // Turning morning emails off is a DELETE at the notify service.
     const off = method === 'DELETE' && url.origin === NOTIFY && url.pathname === '/v1/emails'
     if (method !== 'GET' && !file && !off) assert.ok(method === 'POST' && [VERIFIER, HOST, NOTIFY].includes(url.origin), request)
-    assert.ok(url.port === String(port) || [HOST, VERIFIER, NOTIFY, CHECK_PAGE, STRIPE_PAGE, ID_STRIPE_PAGE, DIDIT, STRIPE_JS].includes(url.origin), request)
+    assert.ok(url.port === String(port) || [HOST, VERIFIER, NOTIFY, INDEX, CHECK_PAGE, STRIPE_PAGE, ID_STRIPE_PAGE, DIDIT, STRIPE_JS].includes(url.origin), request)
   }
   assert.ok(sent.some((r) => r.startsWith(`POST ${VERIFIER}/`)) && sent.some((r) => r.startsWith(`POST ${HOST}/`)), 'the first run and the verified profile wrote')
   assert.ok(sent.some((r) => r === `POST ${VERIFIER}/id/payment`) && sent.some((r) => r.startsWith(`GET ${ID_STRIPE_PAGE}/`)), 'the ID check paid')
   assert.ok(sent.includes(`POST ${NOTIFY}/v1/emails`) && sent.includes(`DELETE ${NOTIFY}/v1/emails`), 'morning emails turned on and off')
+  assert.ok(sent.includes(`GET ${INDEX}/`), 'the index asked')
   assert.deepEqual(refused, [])
 })

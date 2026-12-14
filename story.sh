@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The story (test/story/story.test.ts): two strangers through getting in, the face check, a market
-# profile, a listing found at the index, a conversation with a handshake, and a review that counts
-# at the index and shows in its search. By default against every repo's main together, not the
-# pins, so a break where two repos meet shows before a pin moves:
+# profile, a listing found at the index, a conversation with a handshake, a review that counts at
+# the index, the reviewer's proofs on the index's lists, and the review's rating in its search. By
+# default against every repo's main together, not the pins, so a break where two repos meet shows
+# before a pin moves:
 #
 #   ./story.sh          # standards, shapes and services at their main, the app as it is here
 #   ./story.sh pins     # the same story at STANDARD, SERVICES and SHAPES, and services' own pins
