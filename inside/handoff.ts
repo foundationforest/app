@@ -8,7 +8,8 @@
 //
 // The row holds, for each profile the person shared, its label, its folder id, its hosts, and the
 // access key handed to the AI app with that key's id; where morning emails are on, also its push
-// address at the notify service, with that service, so the connector clears its news (emails.ts). The app locks it, before it leaves the device,
+// address at the notify service, with that service, so the connector clears its news (emails.ts).
+// The app locks it, before it leaves the device,
 // with a key made from the row's secret: 32 random bytes that only the AI app's token carries. So the
 // connector stores what it cannot open, and opens it only while it answers a request carrying that
 // token. The row's id is locked in with it, so a row moved under another id does not open. It is
