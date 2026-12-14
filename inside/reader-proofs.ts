@@ -30,10 +30,10 @@ import type { FactsProofBody, ShownFact, VerificationProofBody, VerifierSignatur
 
 import { type Kept, keptSignatures } from './checks.ts'
 import type { Conversation, Message } from './conversations.ts'
+import { proveOn } from './fallback.ts'
 import { isFolderId } from './handoff.ts'
 import type { Proving, Trusted } from './proofs.ts'
 import type { Prover, ReaderField } from './prover.ts'
-import { proveOn } from './fallback.ts'
 import { inTurn, withProver } from './proving.ts'
 import { type Reach, nowOf } from './send.ts'
 import { fetchSetup } from './setups.ts'

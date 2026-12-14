@@ -25,9 +25,9 @@ import type { VerifierSignature } from '@foundationforest/verifiers'
 
 import { type Offer, keptSignatures } from './checks.ts'
 import type { Keeper } from './credits.ts'
+import { proveOn } from './fallback.ts'
 import { NotStarted, appWriter } from './folders.ts'
 import { writePaid } from './funding.ts'
-import { proveOn } from './fallback.ts'
 import { inTurn, withProver } from './proving.ts'
 import { type Failed, NotAnswered, type Read, readFolderAt } from './read.ts'
 import type { Reach, Sent } from './send.ts'
@@ -52,7 +52,7 @@ export type Proving = {
   profiles: readonly string[]
 }
 
-/** What a call made: the verifier keys whose proofs it made and kept, those whose proofs it left, the threads it proved on (0 where it made none), what the hosts made of the write, the hosts it could not read before, and the millionths funded at each host for the write, none where it was not funded. */
+/** What a call made: the verifier keys whose proofs it made and kept, those whose proofs it left, the threads it proved on (0 where it made none, 1 where a run on several was cut for time), what the hosts made of the write, the hosts it could not read before, and the millionths funded at each host for the write, none where it was not funded. */
 export type Made = { made: string[]; left: string[]; threads: number; sent: Sent | null; unread: Failed[]; funded: { [host: string]: number } }
 
 /**

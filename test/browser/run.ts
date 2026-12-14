@@ -2006,7 +2006,7 @@ test('a verified profile: refused while its folder is not started, then its proo
     await page.evaluate(() => localStorage.setItem('forest-test/proving', 'set'))
     workers.length = 0
     const marked = await runStep(page, 'verified-make')
-    assert.equal(lineOf(marked, 'proves on '), '1 thread: a run on several threads did not finish on this device')
+    assert.equal(lineOf(marked, 'proves on '), '1 thread: a run on several threads did not finish on this device, or made no proof in its time')
     assert.equal(lineOf(marked, 'made and kept: '), `${s.offer.face.key.slice(0, 8)}…`)
     assert.equal(workers.filter((u) => u.startsWith('blob:')).length, 0, 'no thread of snarkjs’s')
     assert.equal(await markOn(page), 'set')
