@@ -1290,6 +1290,15 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(await runStep(page, 'listing-list'), 'listings: '), '0')
     assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '8')
 
+    // A review, a report and a handshake each carry or are a handshake signed by a main key, some 23,000
+    // characters, and take several pieces between them, running the stock low: its refill, due at a random
+    // time in the next hour (refillDelay), is made due at once, so the seller's own start below is not left
+    // waiting. Math.random is put back after the seller's handshake.
+    await page.evaluate(() => {
+      const w = globalThis as unknown as { realRandom?: () => number }
+      w.realRandom = Math.random
+      Math.random = () => 0
+    })
     // Reviews and reports: a buyer, in Node, starts a conversation with the seller's folder and gives it a handshake.
     await page.selectOption('#feedback-label', SELLER)
     const seller = lineOf(await runStep(page, 'feedback-read'), "this profile's folder: ")!
@@ -1335,22 +1344,11 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(afterRemoval, 'reports: '), '1')
 
     // The seller gives a handshake back, and starts a conversation of its own with the buyer, from the stock: no handshake from the buyer there, so a review in it is refused, with nothing written.
-    // A handshake, signed by a main key, is some 23,000 characters, and its message takes several pieces,
-    // running the stock low: its refill, due at a random time in the next hour (refillDelay), is made due
-    // now, so the next step is not left waiting. Math.random is put back right after.
+    assert.match(lineOf(await runStep(page, 'feedback-give'), 'given as message: ')!, /^\d+$/)
     await page.evaluate(() => {
       const w = globalThis as unknown as { realRandom?: () => number }
-      w.realRandom = Math.random
-      Math.random = () => 0
+      Math.random = w.realRandom!
     })
-    try {
-      assert.match(lineOf(await runStep(page, 'feedback-give'), 'given as message: ')!, /^\d+$/)
-    } finally {
-      await page.evaluate(() => {
-        const w = globalThis as unknown as { realRandom?: () => number }
-        Math.random = w.realRandom!
-      })
-    }
     const afterGive = await runStep(page, 'credits-show')
     const refill = await runStep(page, 'credits-stock')
     const refilled = Number(lineOf(refill, `pieces at ${HOST}: `))
