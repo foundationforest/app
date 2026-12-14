@@ -1511,3 +1511,17 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
 npm run connector              # the connector, with DATA_DIR and PUBLIC_URL, and VERIFIER_URL
                                # where not ours (connector/README.md)
 ```
+
+Two more, by hand, not in CI:
+
+```
+./story.sh                     # one story on every repo's main together, in .mains/: two
+                               # strangers each get in, take the face check, buy their stock and
+                               # start a market profile with its proof; one posts a listing, the
+                               # other finds it at the index by searching, they write and shake
+                               # hands, and a review counts at the index and shows in its search
+                               # (test/story/). ./story.sh pins runs it on the pins instead
+FOREST_SCREEN=phone npm run test:browser   # every context on a phone's screen
+FOREST_BROWSER=webkit npm run test:browser # in WebKit, which has no virtual passkey: each step
+                                           # that needs one fails, saying so
+```
