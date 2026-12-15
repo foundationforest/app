@@ -156,7 +156,8 @@
 // 28. The app's own screens through a face check and an ID check, at setup's first step: each page
 //    the check or Stripe opens is sent back to the root, which takes the person to the check's own
 //    screen, where it is finished; while under way the device keeps the check locked, and once kept,
-//    nothing of it; both show Verified.
+//    nothing of it but what its gift came to, locked, which opens with the seed to that alone; both
+//    show Verified.
 // 29. The test page in frames, as the screens can take a check and a payment without leaving the
 //    app's page: the face check in a frame, a stand-in for Didit's page at Didit's own origin saying
 //    it is ready and then that the person is through, which closes the frame; the ID check paid on
@@ -201,6 +202,7 @@ import { serve as serveConnector } from '../../connector/http.ts'
 import { type Connector, createConnector } from '../../connector/server.ts'
 import { keysOf, signRequest } from '../../connector/tokens.ts'
 import * as client from '../../host/client.ts'
+import { openOnDevice } from '../../inside/device.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
 import { withProver } from '../../inside/proving.ts'
 import {
@@ -2275,7 +2277,7 @@ test('morning emails in the app’s screens: shown once the seed is held, the in
   }
 })
 
-test('the app’s screens through a face check and an ID check, each page sending the person back to the root, which takes them to the check’s screen; what the checks keep locked on the device, and nothing of it once kept', async () => {
+test('the app’s screens through a face check and an ID check, each page sending the person back to the root, which takes them to the check’s screen; what the checks keep locked on the device, and once kept nothing of it but what its gift came to', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
@@ -2305,7 +2307,9 @@ test('the app’s screens through a face check and an ID check, each page sendin
     await page.getByRole('button', { name: 'Finish my check' }).click()
     await page.getByText('Verified', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Continue' }).waitFor()
-    assert.deepEqual((await stored()).filter((e) => e.name.startsWith('forest/checks/')), [], 'nothing of the check left on the device')
+    // Once kept, only what its gift came to stays, locked: opened below, with the seed.
+    const afterFace = (await stored()).filter((e) => e.name.startsWith('forest/checks/'))
+    assert.equal(afterFace.length, 1)
 
     // The ID check: paid on Stripe's page, back at the root, opened, back at the root again, finished.
     await page.getByRole('button', { name: 'Verify with your ID' }).click()
@@ -2326,6 +2330,19 @@ test('the app’s screens through a face check and an ID check, each page sendin
     const remembered = await page.evaluate(() => JSON.parse(localStorage.getItem('forest/app')!) as { checks: string[]; stands: unknown })
     assert.deepEqual([remembered.checks, remembered.stands], [['face', 'id'], { face: false, id: 'none' }])
     assert.ok(sent.filter((r) => r === `POST ${VERIFIER}/face/session` || r === `POST ${VERIFIER}/id/payment` || r === `POST ${VERIFIER}/id/session`).length >= 3)
+
+    // What stays after each check opens to what its gift came to, and nothing else: no session, payment or signature.
+    const afterId = (await stored()).filter((e) => e.name.startsWith('forest/checks/'))
+    await page.goto(at('app.forest.foundation', '/harness/harness.html'))
+    await page.waitForFunction(() => document.title === 'ready')
+    const seed = b64u.decode(await page.evaluate(() => (globalThis as unknown as { person: Person }).person.seed()))
+    for (const [left, check] of [[afterFace, 'face'], [afterId, 'id']] as const) {
+      assert.equal(left.length, 1)
+      const opened = (await openOnDevice(seed, 'forest-app/checks', left[0]!.value, 'the checks')) as { gift?: { check: string; came: string; millionths: number } }
+      assert.deepEqual(Object.keys(opened), ['gift'], `${check}: ${JSON.stringify(opened)}`)
+      assert.deepEqual([opened.gift!.check, opened.gift!.came], [check, 'added'])
+      assert.ok(opened.gift!.millionths > 0)
+    }
   } finally {
     await d.context.close()
     await s.stop()
