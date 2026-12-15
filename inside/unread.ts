@@ -43,9 +43,10 @@ async function hasher(seed: Uint8Array): Promise<(knock: string) => Promise<stri
 
 /**
  * How many conversations of each profile have news not opened here, after listing each profile's
- * knocks since this device last did. A profile listed here for the first time counts nothing: its
- * cursor is set, and only news after it counts. A host that does not list keeps its place, and is in
- * `failed`. A conversation this device starts knocks the profile's own folder too: mark it opened.
+ * knocks since this device last did, one profile after another. A profile listed here for the first
+ * time counts nothing: its cursor is set, and only news after it counts. A host that does not list
+ * keeps its place, and is in `failed`. A conversation this device starts knocks the profile's own
+ * folder too: mark it opened.
  */
 export async function unreadCounts(seed: Uint8Array, profiles: readonly Speaker[], keeper: Keeper, reach: Reach = {}): Promise<UnreadCounts> {
   const hash = await hasher(seed)
@@ -53,15 +54,14 @@ export async function unreadCounts(seed: Uint8Array, profiles: readonly Speaker[
   const failed: UnreadCounts['failed'] = []
   await keeper.update(async (text) => {
     const kept = await opened(seed, text)
-    await Promise.all(
-      profiles.map(async (me) => {
-        const place = kept[me.folder]
-        const listed = await news(me, place?.cursor ?? {}, reach)
-        failed.push(...listed.failed.map((f) => ({ ...f, folder: me.folder })))
-        const fresh = place ? await Promise.all(listed.knocks.map(hash)) : []
-        kept[me.folder] = { cursor: listed.cursor, news: [...new Set([...(place?.news ?? []), ...fresh])] }
-      }),
-    )
+    // One profile after another, never two side by side, as the total reads them (Writing rules).
+    for (const me of profiles) {
+      const place = kept[me.folder]
+      const listed = await news(me, place?.cursor ?? {}, reach)
+      failed.push(...listed.failed.map((f) => ({ ...f, folder: me.folder })))
+      const fresh = place ? await Promise.all(listed.knocks.map(hash)) : []
+      kept[me.folder] = { cursor: listed.cursor, news: [...new Set([...(place?.news ?? []), ...fresh])] }
+    }
     for (const me of profiles) counts[me.folder] = kept[me.folder]!.news.length
     return lockOnDevice(seed, TEXT, kept)
   })

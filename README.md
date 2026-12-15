@@ -771,7 +771,8 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   (Write), so they are not news: another device of theirs finds them when it reads.
 - **Unread here** (`unreadCounts`, `openedHere`, `inside/unread.ts`): the counts by profile of the
   conversations with news not yet opened on this device. One call lists each profile's news from
-  the cursor this device kept, adds what is new, and gives the counts; opening a conversation here
+  the cursor this device kept, one profile after another, never two side by side, adds what is
+  new, and gives the counts; opening a conversation here
   takes it off. A profile's first listing on a device counts nothing and only sets its cursor: news
   before it is not unread there. Starting a conversation knocks the starter's own folder too, so
   the caller takes it off once it is open. What it keeps is in What a device keeps.
