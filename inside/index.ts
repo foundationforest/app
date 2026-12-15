@@ -9,7 +9,7 @@ export { BodyRefused, type BodyShown, type BodyUnchecked, type MessageBody, type
 export * from './check-codes.ts'
 export * from './check-frames.ts'
 export { type CheckKeeper, type IdChoice } from './check-kept.ts'
-export { type ChecksAt, type ChecksState, type FaceState, type IdRunState, type IdState } from './check-state.ts'
+export { type ChecksAt, type ChecksState, type FaceState, type GiftState, type IdRunState, type IdState } from './check-state.ts'
 export * from './check-steps.ts'
 export * from './checks.ts'
 export * from './connections.ts'

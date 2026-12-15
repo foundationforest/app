@@ -5,7 +5,7 @@
 // try used with no face signature is refused. See README.md, The checks.
 
 import { type Refusal, refusalOf } from './check-codes.ts'
-import type { CheckKeeper, CheckKept } from './check-kept.ts'
+import type { CheckKeeper, CheckKept, GiftCame } from './check-kept.ts'
 import { type Offer, type VerifierHolds, type VerifierSignature, keptSignatures, verifierHolds } from './checks.ts'
 import type { Reach } from './send.ts'
 
@@ -39,8 +39,14 @@ export type IdState =
   | { at: 'kept' }
   | ({ at: 'refused'; refusal: Refusal } & IdRunState)
 
-/** Where the person stands with each check. */
-export type ChecksState = { face: FaceState; id: IdState }
+/** What the last check's gift came to, as check-kept.ts's GiftCame says, its ticket left out: the credits added come from this, never from the offer. */
+export type GiftState = { check: 'face' | 'id'; came: 'added'; millionths: number | null } | { check: 'face' | 'id'; came: 'waiting' } | { check: 'face' | 'id'; came: 'none'; why: string }
+
+/** Where the person stands with each check, and, after one, what its gift came to. */
+export type ChecksState = { face: FaceState; id: IdState; gift?: GiftState }
+
+/** The gift as a screen reads it: a ticket stays on the device. */
+const giftShown = (g: GiftCame): GiftState => (g.came === 'waiting' ? { check: g.check, came: 'waiting' } : g)
 
 /** What the checks need: the verifier's offer, the person's hosts, where the device keeps their steps, the one page every check and payment sends the person back to, and how to reach them. */
 export type ChecksAt = { offer: Offer; hosts: readonly string[]; keeper: CheckKeeper; returnUrl: string; reach?: Reach }
@@ -81,5 +87,5 @@ export function stateOf(offer: Offer, kept: CheckKept, folder: readonly Verifier
   else if (folder.some(isId)) id = { at: 'kept' }
   else id = { at: 'none' }
 
-  return { face, id }
+  return { face, id, ...(kept.gift && { gift: giftShown(kept.gift) }) }
 }
