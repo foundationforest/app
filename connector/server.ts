@@ -11,7 +11,7 @@ import { CLIENT_DOCUMENT } from './clients.ts'
 import { guarded } from './guard.ts'
 import { RowKept } from './kept.ts'
 import { connectorKey } from './key.ts'
-import { type Ctx, authorize, challenge, connect, denied, end, opened, request, resourceMetadata, serverMetadata, token } from './signin.ts'
+import { type Ctx, authorize, challenge, connect, denied, end, opened, request, resourceMetadata, serverMetadata, token, tokenOf } from './signin.ts'
 import { MAX_ROWS, MAX_WAITING, Table } from './table.ts'
 import { keysOf } from './tokens.ts'
 import { INDEX_URL } from './index-api.ts'
@@ -128,10 +128,12 @@ export async function createConnector(settings: Settings): Promise<Connector> {
     if (path === '/') {
       if (from !== null && from !== origin && from !== appOrigin) return refused(403, 'origin', 'This origin is not one the connector knows.')
       if (req.method !== 'POST') return refused(405, 'method', 'The MCP address takes POST only.', { allow: 'POST' })
-      const got = await opened(ctx, req)
-      if (got instanceof Response) return got
-      // One request of a connection at a time, whole (turns.ts); its time limit starts with its turn.
-      return inTurnOf(got.row, async () => {
+      const t = await tokenOf(ctx, req)
+      if (t instanceof Response) return t
+      // One request of a connection at a time, whole (turns.ts), its row opened in its turn; its time limit starts with its turn.
+      return inTurnOf(t.row, async () => {
+        const got = await opened(ctx, t)
+        if (got instanceof Response) return got
         const call: Call = { shared: got.shared, row: new RowKept(table, got.row, got.secret, got.shared), get: forCall(ctx.get.hosts, req.signal), verifier, index, found: { noKeyCounts: false } }
         const answer = await mcp.fetch(req, { authInfo: { token: '', clientId: '', scopes: [], extra: { call } } })
         // No key it shares counts any more, every host having answered: the row goes, and the AI app is asked to connect again.

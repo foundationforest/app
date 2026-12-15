@@ -214,26 +214,32 @@ export function challenge(ctx: Ctx, error?: 'invalid_token'): Response {
   return json(401, { error: error ?? 'unauthorized', message: 'Connect Forest again.' }, { 'www-authenticate': `Bearer ${said.join(', ')}` })
 }
 
-/**
- * The row a request's token opens, its secret, and the profiles it shares, read for this request alone, the row
- * marked as used today; or the 401 with the challenge: no token, one this connector did not lock,
- * or one whose row is gone, was never given a token, or does not open with its secret.
- */
-export async function opened(ctx: Ctx, req: Request): Promise<{ row: string; secret: Uint8Array; shared: Shared[] } | Response> {
+/** The row's id and secret a request's token carries; or the 401 with the challenge: no token, or one this connector did not lock. Nothing is read from the table yet. */
+export async function tokenOf(ctx: Ctx, req: Request): Promise<{ row: string; secret: Uint8Array } | Response> {
   const header = req.headers.get('authorization')
   if (header === null) return challenge(ctx)
   const t = await openToken(ctx.keys, /^Bearer ([A-Za-z0-9_-]+)$/i.exec(header)?.[1])
-  if (!t || !isRowId(t.row)) return challenge(ctx, 'invalid_token')
-  const secret = bytesOf(t.secret, SECRET_BYTES)
+  const secret = bytesOf(t?.secret, SECRET_BYTES)
+  if (!t || !isRowId(t.row) || !secret) return challenge(ctx, 'invalid_token')
+  return { row: t.row, secret }
+}
+
+/**
+ * The row a token names, opened with its secret, and the profiles it shares, read for this request
+ * alone, the row marked as used today; or the 401 with the challenge: a row that is gone, was never
+ * given a token, or does not open with its secret. Read in the request's turn (turns.ts), so a change
+ * to the profiles it shares (/share) is never written back over by a call that read them before it.
+ */
+export async function opened(ctx: Ctx, t: { row: string; secret: Uint8Array }): Promise<{ row: string; secret: Uint8Array; shared: Shared[] } | Response> {
   const row = ctx.table.get(t.row)
   // The sweep deletes a row no call used for 90 days, on a timer: one it has not reached yet, as just after a start, opens for no call either.
-  if (!row || row.until !== null || !secret || isIdle(row, ctx.now())) return challenge(ctx, 'invalid_token')
+  if (!row || row.until !== null || isIdle(row, ctx.now())) return challenge(ctx, 'invalid_token')
   let shared: Shared[]
   try {
-    ;({ shared } = await openRow(row.id, secret, row.locked))
+    ;({ shared } = await openRow(row.id, t.secret, row.locked))
   } catch {
     return challenge(ctx, 'invalid_token')
   }
   ctx.table.used(row.id, ctx.now())
-  return { row: row.id, secret, shared }
+  return { row: row.id, secret: t.secret, shared }
 }
