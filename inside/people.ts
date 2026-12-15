@@ -21,13 +21,14 @@ import { keptSignatures } from './checks.ts'
 import { type Conversation, type Message, type Opened, type Speaker, startConversation, writeMessage } from './conversations.ts'
 import type { Keeper } from './credits.ts'
 import { NotStarted, appWriter } from './folders.ts'
-import { type MarketStarted, type PaidWrite, startMarketProfile, writePaid } from './funding.ts'
+import { type PaidWrite, writePaid } from './funding.ts'
 import { isFolderId } from './handoff.ts'
 import { shapes } from './markets.ts'
 import { type Proving, type Trusted, readVerificationProofs } from './proofs.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
 import { checkMessageProofs, makeFactsProofFor } from './reader-proofs.ts'
 import { type Reach, oneAtATime } from './send.ts'
+import { type ProfileStarted, startMarketProfile } from './start.ts'
 import { withStock } from './stock.ts'
 
 export { PEOPLE }
@@ -71,9 +72,9 @@ async function someoneElse(seed: Uint8Array, other: string): Promise<{ me: strin
   return { me, path }
 }
 
-/** The person's People folder started at `hosts`, paid as a market profile's start is: tried first, funded from the stock only where a host asks (startMarketProfile). */
-export function startPeople(seed: Uint8Array, keeper: Keeper, hosts: readonly string[], reach: Reach = {}): Promise<MarketStarted> {
-  return startMarketProfile(seed, keeper, PEOPLE, hosts, reach)
+/** The person's People folder started at `hosts` as a market profile is, its verification proofs in its start, paid from the stock only where a host asks (startMarketProfile). */
+export function startPeople(seed: Uint8Array, keeper: Keeper, hosts: readonly string[], proving: Proving, reach: Reach = {}): Promise<ProfileStarted> {
+  return startMarketProfile(seed, keeper, PEOPLE, hosts, proving, reach)
 }
 
 /** The People profile as the app's own key acts in it, for its conversations: NotStarted before its folder is started, Closed once it is closed. */

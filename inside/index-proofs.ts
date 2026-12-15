@@ -4,7 +4,8 @@
 // Each is kept plain in its folder, at `proof/reports/<index key>` or `proof/trust/<index key>`, and
 // counts for the days its list's signing names, from that signing's time, not from when it was made.
 // The index counts a folder's proofs only beside a verification proof under a key it lists, so the
-// write that keeps an index proof keeps the folder's missing verification proofs too (proofs.ts).
+// write that keeps an index proof keeps the folder's missing verification proofs too (proofs.ts):
+// those a start could not make are owed until then (start.ts).
 //
 // Due, checked at each opening while the person holds a verifier's signature:
 // - People, when not started, or with no reports proof under the index key, or with under half its
@@ -29,10 +30,9 @@ import { keptSignatures } from './checks.ts'
 import { type CreditsKept, type Keeper, atHost, changeKept, hostOf, readKept } from './credits.ts'
 import { proveOn } from './fallback.ts'
 import { Closed, NotStarted } from './folders.ts'
-import { writePaid } from './funding.ts'
+import { startPaid, writePaid } from './funding.ts'
 import { type IndexAt, REPORTS, type SigningRead, TRUST, carried, indexAt, listAt, signingOf } from './index-lists.ts'
 import { shapes } from './markets.ts'
-import { startPeople } from './people.ts'
 import { VERIFICATION, lackedProofs, ownFolder } from './proofs.ts'
 import type { IndexProof } from './prover.ts'
 import { inTurn } from './proving.ts'
@@ -194,7 +194,9 @@ async function write(seed: Uint8Array, keeper: Keeper, settings: DueSettings, in
       return null
     }
     if (!found.read) {
-      await startPeople(seed, keeper, found.hosts, reach)
+      // Started bare: this call holds the proofs' turn, which a start with its proofs takes (start.ts),
+      // and its own write below keeps the verification proofs with this one.
+      await startPaid(seed, keeper, PEOPLE, found.hosts, [], reach)
       Object.assign(found, await look(seed, found.label, found.hosts, found.listed, index, reach))
     }
     const proving = { setup: settings.setups.verification, mark: settings.mark, profiles: settings.hosts }
