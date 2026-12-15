@@ -1,0 +1,199 @@
+/* Connect your AI, its steps for each AI app, and the profiles an AI app is given: as the boards
+   ConnectAI, ConnectSteps and ConnectPick draw them. */
+
+.connect-ai {
+  gap: 0;
+  padding-bottom: max(22px, env(safe-area-inset-bottom));
+}
+.skip-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 44px;
+}
+.skip-row .text-link {
+  margin-right: -8px;
+}
+
+/* "Ask your AI to", and the line that rolls under it. */
+.asks {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  min-height: 200px;
+  text-align: center;
+}
+.asks > span {
+  font-size: 20px;
+  color: var(--mute);
+}
+.asks > strong {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--good);
+  animation: rise 0.45s ease-out;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.connect-ai .actions {
+  display: grid;
+  gap: 12px;
+}
+.two-up {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.two-up .btn {
+  padding: 0 10px;
+}
+.connect-ai .small-print {
+  font-size: 13.5px;
+}
+
+/* The connector's address, with a round button that copies it. */
+.address {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 8px 0 20px;
+  border-radius: 999px;
+  border: var(--field-border);
+  background: var(--field-bg);
+}
+.address strong {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.address .round {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+}
+.address .round::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+}
+
+/* Three numbered steps in a card. */
+.steps {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 18px 16px;
+  list-style: none;
+  border-radius: var(--radius-card);
+  border: var(--card-border);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+}
+.steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+.steps li > span:first-child {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font-size: 14px;
+  font-weight: 700;
+}
+.steps li > span:last-child {
+  padding-top: 2px;
+}
+
+/* The profiles an AI app may use, ticked in a card; the AI apps connected, the same way. */
+.open-pick {
+  gap: 16px;
+  padding-top: max(26px, env(safe-area-inset-top));
+}
+.pick-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  border: var(--card-border);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+}
+.pick-list li + li {
+  border-top: 1px solid var(--line);
+}
+.pick-list label,
+.pick-list li:not(:has(label)) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.pick-list label {
+  cursor: pointer;
+}
+.pick-list .role-tile {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+}
+.pick-list .named strong {
+  font-size: 16px;
+}
+input.pick {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  border-radius: 9px;
+  border: 2px solid var(--mute);
+  background: none;
+  cursor: pointer;
+}
+input.pick:checked {
+  border-color: var(--fg);
+  background: var(--fg);
+}
+input.pick:checked::after {
+  content: '';
+  width: 5px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid var(--bg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.connected {
+  display: grid;
+  gap: 12px;
+  margin-top: 28px;
+}

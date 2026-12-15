@@ -2,18 +2,19 @@
 // screen of the bare /test/connect. The request is asked of its connector, only one Forest lists
 // (CONNECTORS), and the person sees only its answer: the AI app's name. They get in with their
 // passkey if they are not in yet, tick the profiles it may use, and Connect hands it a key of each
-// and goes back to the AI app; No goes back through the connector, which tells the AI app no.
+// and goes back to the AI app, which ends setup if it was still open; Not now goes back through the
+// connector, which tells the AI app no.
 
 import { useEffect, useState } from 'react'
 
 import { type Asked, type Listed, NotConnected, RequestExpired, RequestRefused, askConnector, ask, cleanName, connect, readStarted } from '../../inside/index.ts'
 import { known } from '../../test-page/known.ts'
+import { paintOf } from '../colours.ts'
 import { CONNECTORS, HOSTS } from '../config.ts'
 import { named } from '../flows/profiles.ts'
 import { Icon } from '../icons.tsx'
-import { Mark } from '../mark.tsx'
 import { Said } from '../said.ts'
-import { enterWith, useSession, withSeed } from '../session.ts'
+import { change, enterWith, remembered, useSession, withSeed } from '../session.ts'
 import { Act, Note, Waiting, useAction } from '../ui.tsx'
 
 export function Connect({ request }: { request: string }) {
@@ -37,8 +38,7 @@ export function Connect({ request }: { request: string }) {
 
   const read = async (seed: Uint8Array) => {
     const { folders } = await readStarted(seed, HOSTS)
-    const mine = folders.filter((f) => f.label !== '')
-    setStarted(mine)
+    setStarted(folders.filter((f) => f.label !== ''))
     setPicked(new Set())
   }
   const unlock = useAction(async () => {
@@ -50,6 +50,7 @@ export function Connect({ request }: { request: string }) {
     if (!folders.length) throw new Said('Pick at least one profile.')
     try {
       const { redirect } = await withSeed((seed) => connect(seed, { request, trusted: CONNECTORS, folders, hosts: HOSTS }))
+      if (remembered().setup === 'ai') change({ setup: 'done' })
       location.assign(redirect)
     } catch (err) {
       if (err instanceof NotConnected) throw new Said('That did not finish. End this AI app on Your AI, then connect it again.')
@@ -58,82 +59,93 @@ export function Connect({ request }: { request: string }) {
   })
   const no = () => asked && location.assign(`${asked.connector}/denied?request=${encodeURIComponent(request)}`)
   const name = asked ? (cleanName(asked.name) ?? 'An AI app') : ''
+  const toggle = (label: string) => {
+    const next = new Set(picked)
+    if (next.has(label)) next.delete(label)
+    else next.add(label)
+    setPicked(next)
+  }
 
-  return (
-    <main className="page connect">
-      <div className="brandbar center">
-        <Mark size={40} />
-      </div>
-      {wrong ? (
-        <p className="lead center">{wrong}</p>
-      ) : !asked ? (
+  if (wrong) {
+    return (
+      <main className="screen open-pick">
+        <p className="sub">{wrong}</p>
+      </main>
+    )
+  }
+  if (!asked) {
+    return (
+      <main className="screen open-pick">
         <Waiting />
+      </main>
+    )
+  }
+  return (
+    <PickProfiles
+      name={name}
+      started={started}
+      picked={picked}
+      onToggle={toggle}
+      unlock={{ busy: unlock.busy, note: unlock.note, run: () => unlock.run(), words: passkey ? 'Show my profiles' : 'I already use Forest' }}
+      connect={{ busy: go.busy, note: go.note, run: () => go.run() }}
+      onNo={no}
+    />
+  )
+}
+
+type Press = { busy: boolean; note: string | null; run: () => void }
+
+/** Connect {name}: the profiles it may use, each ticked or not; Connect; Not now. Before they are read, the button that asks the passkey. */
+export function PickProfiles({ name, started, picked, onToggle, unlock, connect, onNo }: { name: string; started: Listed[] | null; picked: Set<string>; onToggle: (label: string) => void; unlock: Press & { words: string }; connect: Press; onNo: () => void }) {
+  return (
+    <main className="screen open-pick">
+      <div className="heading">
+        <h1>Connect {name}</h1>
+        <span className="sub">Pick the profiles it can use.</span>
+      </div>
+      {started === null ? null : started.length === 0 ? (
+        <p className="sub">You have no profiles yet. Start one in Forest first, then connect again.</p>
       ) : (
-        <>
-          <h1 className="center">Connect {name}</h1>
-          <p className="lead center">{name} asks to act in the profiles you pick. It gets a key to each, and nothing else. You can end it any time on Your AI.</p>
-          {started === null ? (
-            <>
-              <div className="fill" />
-              <div className="foot">
-                <Note text={unlock.note} />
-                <Act busy={unlock.busy} onClick={() => unlock.run()}>
-                  {passkey ? 'Show my profiles' : 'I already use Forest'}
-                </Act>
-                <Act kind="quiet" onClick={no}>
-                  No
-                </Act>
-              </div>
-            </>
-          ) : (
-            <>
-              {started.length === 0 ? (
-                <p className="soft center">You have no profiles yet. Start one in Forest first, then connect again.</p>
-              ) : (
-                <ul className="rows card">
-                  {started.map((f) => {
-                    const n = named(f.label)
-                    const on = picked.has(f.label)
-                    return (
-                      <li key={f.label}>
-                        <label className="row tick">
-                          <input
-                            type="checkbox"
-                            checked={on}
-                            onChange={() => {
-                              const next = new Set(picked)
-                              if (on) next.delete(f.label)
-                              else next.add(f.label)
-                              setPicked(next)
-                            }}
-                          />
-                          <span className="check-icon">
-                            <Icon name={n.icon} />
-                          </span>
-                          <span className="two">
-                            <strong>{n.market}</strong>
-                            <span className="soft small">{n.role}</span>
-                          </span>
-                        </label>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-              <div className="fill" />
-              <div className="foot">
-                <Note text={go.note} />
-                <Act busy={go.busy} disabled={picked.size === 0} onClick={() => go.run()}>
-                  Connect
-                </Act>
-                <Act kind="quiet" onClick={no}>
-                  No
-                </Act>
-              </div>
-            </>
-          )}
-        </>
+        <ul className="pick-list">
+          {started.map((f) => {
+            const n = named(f.label)
+            return (
+              <li key={f.label}>
+                <label>
+                  <span className={`role-tile ${paintOf(f.label)}`}>
+                    <Icon name={n.icon} size={23} weight="fill" />
+                  </span>
+                  <span className="named">
+                    <strong>{n.market}</strong>
+                    <span>{n.role.toLowerCase()}</span>
+                  </span>
+                  <input type="checkbox" className="pick" checked={picked.has(f.label)} onChange={() => onToggle(f.label)} />
+                </label>
+              </li>
+            )
+          })}
+        </ul>
       )}
+      <div className="foot">
+        {started === null ? (
+          <>
+            <Note text={unlock.note} />
+            <Act busy={unlock.busy} onClick={unlock.run}>
+              {unlock.words}
+            </Act>
+          </>
+        ) : (
+          <>
+            <Note text={connect.note} />
+            <Act busy={connect.busy} disabled={picked.size === 0} onClick={connect.run}>
+              Connect
+            </Act>
+          </>
+        )}
+        <Act kind="quiet" onClick={onNo}>
+          Not now
+        </Act>
+      </div>
     </main>
   )
 }

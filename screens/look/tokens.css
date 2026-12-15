@@ -1,0 +1,128 @@
+/* The two modes, from the design system's tokens (Forest's screens pack, tokens.css), and the
+   market colours. Night is cream on green, Paper is green on cream; every screen uses these
+   variables only, so no screen names a mode. With no choice made (the app offers none yet), the
+   device decides. Three deep market colours are a shade darker than the tokens' (coral bc4c2a,
+   lime 95660f, teal 167c7a), the least that puts cream text on them at 4.5:1. Where the boards
+   draw a size other than the tokens' (a title's line, a sheet's corners), the boards' is used. */
+
+:root,
+[data-mode='night'] {
+  --bg: #123b2b;
+  --fg: #f7f3e8;
+  --mute: rgba(247, 243, 232, 0.64);
+  --line: rgba(247, 243, 232, 0.14);
+  --card-bg: rgba(247, 243, 232, 0.05);
+  --card-border: 1px solid rgba(247, 243, 232, 0.18);
+  --card-shadow: none;
+  --sheet-bg: #17432f;
+  --sheet-shadow: 0 -1px 0 rgba(247, 243, 232, 0.2);
+  --field-bg: rgba(247, 243, 232, 0.06);
+  --field-border: 1.5px solid rgba(247, 243, 232, 0.3);
+  --tile-bg: #f7f3e8;
+  --tile-fg: #123b2b;
+  --btn-bg: #f7f3e8;
+  --btn-fg: #123b2b;
+  --ghost-border: 1.5px solid rgba(247, 243, 232, 0.5);
+  --on: rgba(247, 243, 232, 0.13);
+  --bar-bg: transparent;
+  --danger: #ef9a82;
+  --good: #8fd9af;
+  --good-bg: rgba(143, 217, 175, 0.16);
+  --scrim: rgba(4, 16, 11, 0.68);
+  --brand-bg: #f7f3e8;
+  --brand-fg: #123b2b;
+  color-scheme: dark;
+}
+
+[data-mode='paper'] {
+  --bg: #f7f3e8;
+  --fg: #123b2b;
+  --mute: #4c6659;
+  --line: rgba(18, 59, 43, 0.12);
+  --card-bg: #fffdf8;
+  --card-border: none;
+  --card-shadow: 0 1px 0 rgba(18, 59, 43, 0.06), 0 14px 30px -22px rgba(18, 59, 43, 0.35);
+  --sheet-bg: #fffdf8;
+  --sheet-shadow: none;
+  --field-bg: #fffdf8;
+  --field-border: 1.5px solid rgba(18, 59, 43, 0.26);
+  --tile-bg: #123b2b;
+  --tile-fg: #f7f3e8;
+  --btn-bg: #123b2b;
+  --btn-fg: #f7f3e8;
+  --ghost-border: 1.5px solid rgba(18, 59, 43, 0.4);
+  --on: rgba(18, 59, 43, 0.1);
+  --bar-bg: #fffdf8;
+  --danger: #b8432a;
+  --good: #1e6b48;
+  --good-bg: rgba(30, 107, 72, 0.12);
+  --scrim: rgba(18, 59, 43, 0.42);
+  --brand-bg: #123b2b;
+  --brand-fg: #f7f3e8;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-mode]) {
+    --bg: #f7f3e8;
+    --fg: #123b2b;
+    --mute: #4c6659;
+    --line: rgba(18, 59, 43, 0.12);
+    --card-bg: #fffdf8;
+    --card-border: none;
+    --card-shadow: 0 1px 0 rgba(18, 59, 43, 0.06), 0 14px 30px -22px rgba(18, 59, 43, 0.35);
+    --sheet-bg: #fffdf8;
+    --sheet-shadow: none;
+    --field-bg: #fffdf8;
+    --field-border: 1.5px solid rgba(18, 59, 43, 0.26);
+    --tile-bg: #123b2b;
+    --tile-fg: #f7f3e8;
+    --btn-bg: #123b2b;
+    --btn-fg: #f7f3e8;
+    --ghost-border: 1.5px solid rgba(18, 59, 43, 0.4);
+    --on: rgba(18, 59, 43, 0.1);
+    --bar-bg: #fffdf8;
+    --danger: #b8432a;
+    --good: #1e6b48;
+    --good-bg: rgba(30, 107, 72, 0.12);
+    --scrim: rgba(18, 59, 43, 0.42);
+    --brand-bg: #123b2b;
+    --brand-fg: #f7f3e8;
+    color-scheme: light;
+  }
+}
+
+:root {
+  /* Markets. Deep: a profile that offers, cream text on it. Light: a profile that looks, green text on it. */
+  --lavender: #6d54c8;
+  --lavender-light: #cdbde9;
+  --coral: #bc4c2a;
+  --coral-light: #f0a48e;
+  --lime: #95660f;
+  --lime-light: #d3e49a;
+  --sky: #2c6cbd;
+  --sky-light: #aacaf0;
+  --pink: #c33c69;
+  --pink-light: #f4b6c8;
+  --orchid: #a5459a;
+  --orchid-light: #dc9dcd;
+  --teal: #167c7a;
+  --teal-light: #9fd5d1;
+  --gold: #e4c47e;
+  --on-deep: #f7f3e8;
+  --on-light: #123b2b;
+
+  --font: 'Figtree Variable', 'Figtree', system-ui, sans-serif;
+  --text: 16px;
+  --text-small: 14px;
+  --text-note: 13.5px;
+  --h1: 700 28px/1.1 var(--font);
+  --h2: 700 21px/1.25 var(--font);
+  --pill: 52px;
+  --small-pill: 38px;
+  --radius-card: 22px;
+  --radius-tile: 15px;
+  --radius-field: 16px;
+  --radius-sheet: 26px 26px 0 0;
+  --pad: 20px;
+}

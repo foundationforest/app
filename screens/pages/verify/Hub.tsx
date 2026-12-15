@@ -1,0 +1,213 @@
+// Get verified: its title, "So people know you're real.", and two cards, Face and Face + ID, each
+// as its check stands: offered, with its price, what it gives and its button; not finished yet, with
+// Continue your check (and, for a payment that can still be released, Cancel, you won't be charged);
+// refused, with a quiet line, and for an ID check whose payment has tries left, Continue your check
+// still; or Verified, with the credits it added. In setup there is no going
+// back, and once a check is kept, Add a backup passkey and Continue show under the cards.
+
+import type { ReactNode } from 'react'
+
+import type { ChecksState, Offer } from '../../../inside/index.ts'
+import { priceText } from '../../flows/checks.ts'
+import { Icon } from '../../icons.tsx'
+import { Act, Back, Note, Warn } from '../../ui.tsx'
+import { quietOf } from './Refusals.tsx'
+
+export type HubActs = {
+  takeSelfie: () => void
+  verifyId: () => void
+  goOn: (which: 'face' | 'id') => void
+  cancelPaid: () => void
+  tryId: () => void
+  addBackup: () => void
+  onContinue: () => void
+}
+
+/** ID refusals no other try or payment changes. */
+const ENDED = ['under_18', 'known_document', 'known_person', 'known_face', 'known_name']
+
+type Props = { offer: Offer; state: ChecksState; inSetup: boolean; acts: HubActs; busy: string | null; note: string | null; backupAdded: boolean }
+
+function Gives({ items }: { items: string[] }) {
+  return items.length ? (
+    <ul className="gives">
+      {items.map((g) => (
+        <li key={g}>
+          <Icon name="check" bold size={16} /> {g}
+        </li>
+      ))}
+    </ul>
+  ) : null
+}
+
+function Verified() {
+  return (
+    <span className="good">
+      <Icon name="check" bold size={14} /> Verified
+    </span>
+  )
+}
+
+function Quiet({ text }: { text: string }) {
+  return (
+    <span className="quiet-line">
+      <Warn size="small" />
+      {text}
+    </span>
+  )
+}
+
+function Head({ icon, name, sub, end }: { icon: 'face' | 'id'; name: string; sub: ReactNode; end?: ReactNode }) {
+  return (
+    <div className="card-head">
+      <span className="tile">{icon === 'face' ? <Icon name="scan-smiley" size={26} fill /> : <Icon name="identification-card" size={26} fill />}</span>
+      <span className="named">
+        <strong>{name}</strong>
+        <span>{sub}</span>
+      </span>
+      {end}
+    </div>
+  )
+}
+
+export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Props) {
+  const gift = offer.gift
+  const face = state.face
+  const id = state.id
+  const faceQuiet = quietOf(state, 'face')
+  const idQuiet = quietOf(state, 'id')
+  const price = offer.id.price ? priceText(offer.id.price) : null
+  const kept = face.at === 'kept' || id.at === 'kept'
+  // An ID refusal after which no check of this person's can pass; and one whose payment has tries left.
+  const idEnded = id.at === 'refused' && ENDED.includes(id.refusal.code)
+  const idTries = id.at === 'refused' && !idEnded && id.triesLeft > 0
+
+  const faceCard = (() => {
+    if (face.at === 'kept') return <Head icon="face" name="Face" sub={gift?.face ? `${gift.face} credits added` : 'Your face is checked'} end={<Verified />} />
+    if (face.at === 'under_way')
+      return (
+        <>
+          <Head icon="face" name="Face" sub="Not finished yet" />
+          <Act busy={busy === 'face'} onClick={() => acts.goOn('face')}>
+            Continue your check
+          </Act>
+        </>
+      )
+    if (face.at === 'refused') {
+      const again = face.triesLeft > 0 && face.refusal.code !== 'face_young' && face.refusal.code !== 'known_face'
+      return (
+        <>
+          <Head icon="face" name="Face" sub={<Quiet text={faceQuiet!} />} />
+          {again && offer.face.open && (
+            <Act busy={busy === 'face'} onClick={acts.takeSelfie}>
+              Take a selfie
+            </Act>
+          )}
+        </>
+      )
+    }
+    return (
+      <>
+        <Head icon="face" name="Face" sub="Quick start" end={<span className="price"><strong>Free</strong></span>} />
+        {offer.face.open ? (
+          <>
+            <Gives items={gift?.face ? [`${gift.face} credits`] : []} />
+            <Act onClick={acts.takeSelfie}>Take a selfie</Act>
+          </>
+        ) : (
+          <p className="card-line">We can't afford free checks right now.</p>
+        )}
+      </>
+    )
+  })()
+
+  const idCard = (() => {
+    if (id.at === 'kept') return <Head icon="id" name="Face + ID" sub={gift?.id ? `${gift.id} credits added` : 'Your ID is checked'} end={<Verified />} />
+    if (id.at === 'paid' || id.at === 'under_way')
+      return (
+        <>
+          <Head icon="id" name="Face + ID" sub="Not finished yet" />
+          <Act busy={busy === 'id'} disabled={busy === 'cancel'} onClick={() => acts.goOn('id')}>
+            Continue your check
+          </Act>
+          {id.cancellable && (
+            <Act kind="quiet" busy={busy === 'cancel'} disabled={busy === 'id'} onClick={acts.cancelPaid}>
+              Cancel, you won't be charged
+            </Act>
+          )}
+        </>
+      )
+    if (id.at === 'refused')
+      return (
+        <>
+          <Head icon="id" name="Face + ID" sub={<Quiet text={idQuiet!} />} />
+          {idTries ? (
+            <>
+              <Act busy={busy === 'id'} disabled={busy === 'cancel'} onClick={acts.tryId}>
+                Continue your check
+              </Act>
+              {id.cancellable && (
+                <Act kind="quiet" busy={busy === 'cancel'} disabled={busy === 'id'} onClick={acts.cancelPaid}>
+                  Cancel, you won't be charged
+                </Act>
+              )}
+            </>
+          ) : (
+            !idEnded && <Act onClick={acts.verifyId}>Verify with your ID</Act>
+          )}
+        </>
+      )
+    return (
+      <>
+        <Head
+          icon="id"
+          name="Face + ID"
+          sub="Have an official ID in hand"
+          end={
+            price && (
+              <span className="price">
+                <strong>{price}</strong>
+                <span>one time</span>
+              </span>
+            )
+          }
+        />
+        <Gives items={[...(gift?.id ? [`${gift.id} credits`] : []), 'Higher trust', 'Supports Forest']} />
+        <Act onClick={acts.verifyId}>Verify with your ID</Act>
+      </>
+    )
+  })()
+
+  return (
+    <main className="screen">
+      {inSetup ? <span className="back-space" /> : <Back to="/you" />}
+      <div className="heading">
+        <h1>Get verified</h1>
+        <span className="sub">So people know you're real.</span>
+      </div>
+      <section className={face.at === 'refused' ? 'card used' : 'card'} aria-label="Face">
+        {faceCard}
+      </section>
+      {(offer.id.forSale || id.at !== 'none') && (
+        <section className={id.at === 'refused' && !idTries ? 'card used' : 'card'} aria-label="Face + ID">
+          {idCard}
+        </section>
+      )}
+      <Note text={note} />
+      {inSetup && kept && (
+        <div className="foot">
+          {backupAdded ? (
+            <span className="text-link plain" role="status">
+              <Icon name="check" bold size={16} /> Backup passkey added
+            </span>
+          ) : (
+            <button type="button" className="text-link plain" disabled={busy === 'backup'} onClick={acts.addBackup}>
+              <Icon name="key" size={18} /> Add a backup passkey <Icon name="caret-right" size={13} />
+            </button>
+          )}
+          <Act onClick={acts.onContinue}>Continue</Act>
+        </div>
+      )}
+    </main>
+  )
+}

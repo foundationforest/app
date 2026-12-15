@@ -1,91 +1,68 @@
-// Home: the mark and Forest at the top, then the one thing Forest is used through, your AI, as a
-// card that opens Connect your AI; then Profiles, with the checks the person holds beside it and New
-// at the right, and each profile as a row: its market's icon, the market in bold and the role under
-// it. Nothing on Home asks the passkey: the device remembers which profiles are the person's, and
-// reads them again quietly while the seed is held.
+// Home: the mark, then Profiles with New, and each profile as a row in its market's colour, its icon,
+// the market in bold and the role under it. On a laptop the rail has the mark, and the profiles stand
+// in two columns. Nothing on Home asks the passkey: the device remembers which profiles are the
+// person's, and reads them again quietly while the seed is held. No ratings here, on purpose: asking
+// an index about several of the person's profiles at once would tell it they are one person's.
 
 import { useEffect } from 'react'
 
+import { paintOf } from '../colours.ts'
 import { named, readProfiles } from '../flows/profiles.ts'
 import { Icon } from '../icons.tsx'
 import { Mark } from '../mark.tsx'
-import { go } from '../router.ts'
 import { ifHeld, useSession, withSeed } from '../session.ts'
-import { Act, Note, Tabs, useAction } from '../ui.tsx'
-import { Wordmark } from '../wordmark.tsx'
+import { Act, Link, Note, useAction } from '../ui.tsx'
 
 export function Home() {
-  const { profiles, checks } = useSession()
+  const { profiles } = useSession()
   useEffect(() => void ifHeld(readProfiles).catch(() => undefined), [])
   const load = useAction(async () => void (await withSeed(readProfiles)))
 
   return (
-    <main className="page with-tabs">
-      <header className="brandbar">
-        <Mark size={28} />
-        <Wordmark />
-      </header>
-
-      <button type="button" className="card ai-card" onClick={() => go('/ai')}>
-        <span className="check-icon">
-          <Icon name="sparkle" fill />
-        </span>
-        <span className="two">
-          <strong>Use Forest through your AI</strong>
-          <span className="soft">Connect Claude, ChatGPT or any AI app.</span>
-        </span>
-      </button>
-
-      <div className="section-head">
-        <h2>Profiles</h2>
-        <span className="badges">
-          {checks.includes('face') && <Icon name="scan-smiley" fill size={18} label="Verified with Face" />}
-          {checks.includes('id') && <Icon name="identification-card" fill size={18} label="Verified with Face and ID" />}
-          {checks.length === 0 && (
-            <button type="button" className="pill" onClick={() => go('/verify')}>
-              Get verified
-            </button>
-          )}
-        </span>
-        <button type="button" className="pill new" onClick={() => go('/new')}>
-          <Icon name="plus" bold size={16} /> New
-        </button>
+    <main className="screen home">
+      <div className="home-top">
+        <Mark size={30} />
+      </div>
+      <div className="row-head">
+        <h1>Profiles</h1>
+        <Link className="new-pill" to="/new">
+          <Icon name="plus" size={15} bold />
+          <span>
+            New<span className="lap-only"> profile</span>
+          </span>
+        </Link>
       </div>
 
       {profiles === null ? (
-        <section className="panel">
-          <p className="soft">Unlock to see your profiles.</p>
+        <>
+          <p className="sub">Your profiles show here once Forest opens.</p>
           <Note text={load.note} />
           <Act kind="outline" busy={load.busy} onClick={() => load.run()}>
             Show my profiles
           </Act>
-        </section>
+        </>
       ) : profiles.length === 0 ? (
-        <section className="panel">
-          <p className="soft">No profiles yet. Start one for each thing you offer or look for.</p>
-          <Act onClick={() => go('/new')}>Start a profile</Act>
-        </section>
+        <p className="sub">No profiles yet.</p>
       ) : (
-        <ul className="rows card">
+        <ul className="profiles">
           {profiles.map((label) => {
             const n = named(label)
             return (
               <li key={label}>
-                <button type="button" className="row link" onClick={() => go(`/p/${encodeURIComponent(label)}`)}>
-                  <span className="check-icon">
-                    <Icon name={n.icon} />
+                <Link className={`profile-row ${paintOf(label)}`} to={`/p/${encodeURIComponent(label)}`}>
+                  <span className="icon">
+                    <Icon name={n.icon} size={26} weight="fill" />
                   </span>
-                  <span className="two">
+                  <span className="named">
                     <strong>{n.market}</strong>
-                    <span className="soft small">{n.role}</span>
+                    <span>{n.role.toLowerCase()}</span>
                   </span>
-                </button>
+                </Link>
               </li>
             )
           })}
         </ul>
       )}
-      <Tabs />
     </main>
   )
 }

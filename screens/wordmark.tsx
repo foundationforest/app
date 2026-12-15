@@ -16,7 +16,7 @@ const LETTERS = [
   'M4309 -746 4270 -755Q4245 -764 4238 -780Q4231 -796 4231 -817Q4231 -844 4250 -861Q4268 -878 4297 -878H4339Q4355 -878 4367 -888Q4380 -899 4398 -930L4451 -1039Q4471 -1069 4493 -1085Q4515 -1100 4539 -1100Q4564 -1100 4580 -1084Q4595 -1068 4595 -1034V-284Q4595 -226 4618 -196Q4641 -167 4685 -167Q4713 -167 4732 -177Q4751 -188 4764 -202Q4778 -217 4790 -228Q4802 -238 4814 -238Q4828 -238 4835 -227Q4843 -215 4843 -188Q4843 -136 4810 -88Q4778 -40 4721 -10Q4665 20 4593 20Q4473 20 4410 -44Q4346 -108 4346 -243V-676Q4346 -706 4340 -721Q4334 -737 4309 -746ZM4496 -745V-878H4785Q4815 -878 4831 -865Q4847 -852 4847 -828Q4847 -792 4817 -769Q4788 -745 4721 -745Z',
 ]
 
-/** The name, sized by its CSS (theme.css, `.wordmark`): its box is the letters' own, from their tops to the bottom of their curves. */
+/** The name, sized by its CSS (look/pieces.css): its box is the letters' own, from their tops to the bottom of their curves. */
 export function Wordmark() {
   return (
     <svg className="wordmark" viewBox="58 -1437 4789 1461" fill="currentColor" role="img" aria-label="Forest">

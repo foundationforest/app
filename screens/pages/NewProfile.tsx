@@ -1,38 +1,52 @@
-// Your first profiles, in setup, or New profile, from Home: every market as a tile, its icon and
-// its name, two to a row on a phone. A tap opens its roles in a sheet, where a role's row starts that
-// profile and the sheet stays. A profile already started shows Started. In setup, Continue at the
-// foot, always, since profiles are optional: on to Connect your AI.
+// Your first profiles, in setup, or New profile, from Home: every market as a tile in its colour,
+// two to a row on a phone. In setup a market where a profile is started is ringed, with a tick in its
+// corner; the others show a plus. A tile opens its roles in a sheet, where Start starts that profile
+// and the sheet stays. In setup, Continue at the foot, always, since profiles are optional: on to
+// Connect your AI. "Your AI can use it" is not here: no call adds a profile to an AI app already
+// connected.
 
 import { useState } from 'react'
 
+import { colourOf, paintOf } from '../colours.ts'
 import { type Market, markets, startProfile } from '../flows/profiles.ts'
 import { proveSoon } from '../flows/trust.ts'
 import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
 import { change, useSession, withSeed } from '../session.ts'
-import { Act, Note, Sheet, Top, useAction } from '../ui.tsx'
+import { Act, Back, Note, Sheet, useAction } from '../ui.tsx'
 
 export function NewProfile({ setup }: { setup: boolean }) {
   const { profiles } = useSession()
   const [open, setOpen] = useState<Market | null>(null)
   const mine = new Set(profiles ?? [])
   return (
-    <main className="page">
-      <Top title={setup ? 'Your first profiles' : 'New profile'} back={setup ? undefined : '/'} />
-      <p className="lead">A profile for each thing you offer or look for. Your AI uses them for you.</p>
-      <div className="tiles">
+    <main className={setup ? 'screen first-profiles' : 'screen'}>
+      {setup ? (
+        <h1>Your first profiles</h1>
+      ) : (
+        <div className="title-row">
+          <Back to="/" />
+          <h1>New profile</h1>
+        </div>
+      )}
+      <div className={setup ? 'markets' : 'markets plain'}>
         {markets.map((m) => {
-          const has = m.roles.some((r) => mine.has(r.label))
+          const has = setup && m.roles.some((r) => mine.has(r.label))
           return (
-            <button key={m.name} type="button" className={has ? 'tile has' : 'tile'} onClick={() => setOpen(m)}>
-              <Icon name={m.icon} size={28} />
-              <span>{m.words}</span>
-              {has && <Icon name="check" bold size={16} label="You have a profile here" />}
+            <button key={m.name} type="button" className={`market deep ${colourOf(m.name)}${has ? ' has' : ''}`} onClick={() => setOpen(m)}>
+              <span>
+                <Icon name={m.icon} size={28} weight="fill" />
+                {setup && (
+                  <span className="corner">
+                    <Icon name={has ? 'check' : 'plus'} size={has ? 15 : 18} bold label={has ? 'Started' : undefined} />
+                  </span>
+                )}
+              </span>
+              <strong>{m.words}</strong>
             </button>
           )
         })}
       </div>
-      <div className="fill" />
       {setup && (
         <div className="foot">
           <Act
@@ -45,12 +59,13 @@ export function NewProfile({ setup }: { setup: boolean }) {
           </Act>
         </div>
       )}
-      {open && <MarketSheet market={open} mine={mine} setup={setup} onClose={() => setOpen(null)} />}
+      {open && <RoleSheet market={open} mine={mine} onClose={() => setOpen(null)} />}
     </main>
   )
 }
 
-function MarketSheet({ market, mine, setup, onClose }: { market: Market; mine: Set<string>; setup: boolean; onClose: () => void }) {
+/** A market's roles, each started with Start, or ticked once it is. */
+function RoleSheet({ market, mine, onClose }: { market: Market; mine: Set<string>; onClose: () => void }) {
   const [starting, setStarting] = useState<string | null>(null)
   const start = useAction(async (label: string) => {
     setStarting(label)
@@ -63,29 +78,22 @@ function MarketSheet({ market, mine, setup, onClose }: { market: Market; mine: S
   })
   return (
     <Sheet label={market.words} onClose={onClose}>
-      <h2>
-        <Icon name={market.icon} /> {market.words}
-      </h2>
-      <p className="soft">{market.summary}</p>
-      <ul className="rows">
+      <div className="sheet-title">
+        <h2>{market.words}</h2>
+      </div>
+      <ul className="roles">
         {market.roles.map((r) => (
-          <li key={r.label} className="row">
-            <span className="two">
-              <strong>{r.role.charAt(0).toUpperCase() + r.role.slice(1)}</strong>
-              <span className="soft small">{r.offers ? 'You offer' : 'You look for'}</span>
+          <li key={r.label} className="role">
+            <span className={`role-tile ${paintOf(r.label)}`}>
+              <Icon name={market.icon} size={25} weight="fill" />
             </span>
+            <strong>{r.role.charAt(0).toUpperCase() + r.role.slice(1)}</strong>
             {mine.has(r.label) ? (
-              setup ? (
-                <span className="chip ok">
-                  <Icon name="check" bold size={16} /> Started
-                </span>
-              ) : (
-                <Act kind="outline" onClick={() => go(`/p/${encodeURIComponent(r.label)}`)}>
-                  Open
-                </Act>
-              )
+              <span className="good round">
+                <Icon name="check" size={15} bold label="Started" />
+              </span>
             ) : (
-              <Act busy={starting === r.label} disabled={starting !== null} onClick={() => start.run(r.label)}>
+              <Act kind="small" busy={starting === r.label} disabled={starting !== null} onClick={() => start.run(r.label)}>
                 Start
               </Act>
             )}

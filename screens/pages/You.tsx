@@ -10,7 +10,7 @@ import { HOSTS, NOTIFY, PAGES } from '../config.ts'
 import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
 import { forgetDevice, ifHeld, useSession, withSeed } from '../session.ts'
-import { Act, Note, Tabs, Top, useAction } from '../ui.tsx'
+import { Act, Note, Top, useAction } from '../ui.tsx'
 
 function RowLink({ icon, name, detail, onClick }: { icon: string; name: string; detail?: string; onClick: () => void }) {
   return (
@@ -65,7 +65,6 @@ export function You() {
           Forget this device
         </Act>
       )}
-      <Tabs />
     </main>
   )
 }
