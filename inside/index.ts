@@ -52,6 +52,7 @@ export * from './waiting.ts'
 export { FIRST_PROOF } from './fallback.ts'
 export { type Device, type Mark, NoProofInTime, type Threads, provingThreads, thisDevice } from './threads.ts'
 export * from './unlock.ts'
+export { type UnreadCounts, openedHere, unreadCounts } from './unread.ts'
 export * from './waitlist.ts'
 // The 24 words: the seed's 32 bytes in BIP39's English words, the standard's own functions.
 export { exportWords, importWords } from '@foundationforest/keys'
