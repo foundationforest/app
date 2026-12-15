@@ -1266,7 +1266,9 @@ names, through its reach, one profile id or one listing a call:
 - **Checked** (`inside/index-answers.ts`, which the connector's tools use too): each id for its form
   before it goes in an address, and each answer against what was asked. One that names another
   profile or listing, holds a number out of its range or more than 100 reviews, or is no answer, is
-  refused (`IndexNotAnswered`); a cursor the index refuses, in its words (`IndexRefused`). Both are in `inside/index-errors.ts`, apart from the lists' code, so the connector, which reads profiles with these, loads none of it.
+  refused (`IndexNotAnswered`); a cursor the index refuses, in its words (`IndexRefused`). Both are
+  in `inside/index-errors.ts`, apart from the lists' code, so the connector, which reads profiles
+  with these, loads none of it.
 - **One rule for the caller: the app never asks an index about more than one of the person's own
   profiles by itself.** A person who opens one profile's page is one ask. So no call takes a list of
   profile ids, and Home shows no ratings. An index that keeps what it is asked would see which
