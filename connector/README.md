@@ -493,10 +493,11 @@ DATA_DIR=./data PUBLIC_URL=https://mcp.example APP_URL=https://app.example/test/
 
 Or its image, built from the repo's root (`Dockerfile`), on the mirrored Node images our services
 use: the full one to build, which holds git, the slim one to run. It holds only what the connector
-runs: its own files, the inside, the host's client, the shapes' check and files, the four standard
-packages it imports, built, and the production dependencies. The build loads every file the
-connector imports, and the verifiers package and snarkjs, which load only when a proof is first
-checked, so one left out fails the build, not a call.
+runs: its own files, the inside, the host's client, the verifier's list of codes, the shapes' check
+and files, the four standard packages it imports, built, and the production dependencies. The build
+loads every file the connector imports, and the verifiers package and snarkjs, which load only when a
+proof is first checked, so one left out fails the build, not a call. The checks build the image on
+every pull request, so one left out shows before a merge.
 
 It starts as root only to give `DATA_DIR`, and what it holds, to the node user, then runs as node
 with no capability left (`start.sh`). So a volume a platform mounts as root, as Railway does, works as

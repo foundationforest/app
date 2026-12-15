@@ -10,6 +10,10 @@
 # In Playwright's own image, at the version package.json pins: its Chromium and every system
 # package it needs come installed. --ipc=host, as Playwright asks of Docker, so Chromium has the
 # shared memory it needs.
+#
+# Beside them, the connector's image is built (connector/Dockerfile). Its build loads every file the
+# connector imports, so a file the image leaves out fails here, on the pull request, and not at the
+# deploy that follows a merge.
 
 name: checks
 
@@ -46,3 +50,11 @@ jobs:
         run: npm run build
       - name: Browser test
         run: npm run test:browser
+
+  connector-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the connector's image
+        run: docker build -f connector/Dockerfile -t forest-connector .
