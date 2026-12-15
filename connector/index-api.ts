@@ -16,6 +16,15 @@ export type { Answer }
 /** The index whose listings the AI finds, unless INDEX_URL says another: the Forest Foundation's. */
 export const INDEX_URL = 'https://index.forest.foundation'
 
+/**
+ * What the AI is told where the index holds no listing at a folder and id: removed, not read yet, or,
+ * for about a second, changed, its old entry dropped before the new one is put.
+ */
+export const NO_LISTING = 'The index holds no listing with this folder and id now. It may be removed or not read yet; one changed a moment ago is back within a second.'
+
+/** What `why: folder` means, as the index gives it: its folder does not count, or, for about a second, the listing waits to be worked out again after its folder changed. */
+export const WHY_FOLDER = 'the profile behind it does not count at the index now, or the index is working the listing out again, for about a second'
+
 /** The most hosts taken from the index's answer for one folder: each is then read, through the guard. */
 export const MOST_HOSTS = 8
 
