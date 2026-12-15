@@ -3,12 +3,14 @@
 // read (tools.ts, forCall). The connector adds no search logic, so when the index changes, the
 // connector does not. A folder id, a listing id and a profile id are checked for their form before
 // they go in a path, and each answer is checked against what was asked before the AI sees it
-// (index-answers.ts).
+// (index-answers.ts). A profile and its reviews are read by the app's inside, through the same guard
+// (reviews.ts, ../inside/index-profile.ts).
 
 import { idBytesOf } from '@foundationforest/hosts'
 
 import { isListingId } from '../inside/listings.ts'
-import { type About, type Answer, DOWN, isProfileId, oneListing, pageOf, placesOf, profileOf, reviewsOf } from './index-answers.ts'
+import { isProfileId } from '../inside/index-answers.ts'
+import { type Answer, DOWN, oneListing, pageOf, placesOf } from './index-answers.ts'
 import { Plain } from './messages.ts'
 
 export type { Answer }
@@ -91,23 +93,6 @@ export async function listingAt(get: typeof fetch, index: string, folder: string
   checkIds(folder, id)
   const got = await ask(get, index, `/v1/listings/${folder}/${id}`)
   return got === 'unknown' ? null : oneListing(got, folder, id)
-}
-
-/** What the index says of one profile: `GET /v1/profiles/<profile id>`, its numbers and whether it counts; null where it holds no proof that gives it. */
-export async function profileAt(get: typeof fetch, index: string, profileId: string): Promise<Answer | null> {
-  checkProfileId(profileId)
-  const got = await ask(get, index, `/v1/profiles/${profileId}`)
-  return got === 'unknown' ? null : profileOf(got, profileId)
-}
-
-/** One page of reviews, after the cursor `after`: about a profile, `GET /v1/profiles/<profile id>/reviews`, or naming a listing, `GET /v1/listings/<folder>/<id>/reviews`. */
-export async function reviewsAt(get: typeof fetch, index: string, about: About, after?: string): Promise<Answer> {
-  if ('profileId' in about) checkProfileId(about.profileId)
-  else checkIds(about.folder, about.id)
-  const path = 'profileId' in about ? `/v1/profiles/${about.profileId}/reviews` : `/v1/listings/${about.folder}/${about.id}/reviews`
-  const got = await ask(get, index, path, after === undefined ? undefined : new URLSearchParams({ after }), 'page of reviews')
-  if (got === 'unknown') throw new Plain(DOWN)
-  return reviewsOf(got, about)
 }
 
 /** Places whose names start with `words`, the best first, for picking where to search: `GET /v1/places?q=<words>`. */
