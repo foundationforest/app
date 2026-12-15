@@ -5,7 +5,8 @@
 // gives, so the test can start a person's folders from Node, as the first run would; and a proof
 // made through the inside's own fallback, in its own worker, with no passkey, so a browser that has
 // none, WebKit, shows it too; and a photo made ready as Post makes it (inside/photos.ts, readyPhoto),
-// then given to the listing write's own check (listingChange), as picked and as made ready.
+// then given to the listing write's own check (listingChange), as picked and as made ready; and
+// Start's look (findOrMake), from a press, so Chromium's own look is seen to find or make one.
 
 import { fileOf, folderIdOf } from '@foundationforest/hosts'
 import { mainKey, newSeed, verifierNumber } from '@foundationforest/keys'
@@ -16,7 +17,7 @@ import * as client from '../../host/client.ts'
 import { proveOn } from '../../inside/fallback.ts'
 import type { FileGiven } from '../../inside/folders.ts'
 import { listingChange, newListingId } from '../../inside/listings.ts'
-import { ask } from '../../inside/passkey.ts'
+import { ask, findOrMake } from '../../inside/passkey.ts'
 import { readyPhoto } from '../../inside/photos.ts'
 import { type SetupUrls, fetchSetup } from '../../inside/setups.ts'
 import { PLACE, exifWithPlace, withBlocks } from '../photo-bytes.ts'
@@ -44,6 +45,15 @@ export type Credits = typeof credits
 const person = { seed: async () => b64u.encode((await ask()).secret) }
 export type Person = typeof person
 ;(globalThis as unknown as { person: Person }).person = person
+/** Start's look, from a press: the seed of the passkey it found or made, in base64url, and whether it made one. */
+const start = {
+  async findOrMake() {
+    const { passkey, made } = await findOrMake()
+    return { seed: b64u.encode(passkey.secret), made }
+  },
+}
+export type Start = typeof start
+;(globalThis as unknown as { start: Start }).start = start
 
 /**
  * One verification proof for a throwaway profile, from a throwaway verifier's signature, made as the

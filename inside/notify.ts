@@ -110,3 +110,16 @@ export async function seenAt(service: string, addresses: readonly string[], reac
   const a = await call(service, '/v1/seen', { method: 'POST', body: { addresses } }, reach)
   if (a.status !== 200) throw refusal(service, a)
 }
+
+/**
+ * An email asked onto the waitlist for free face checks: `POST /v1/waitlist`, with no secret. True
+ * once asked: the service answers the same whatever the email, before anything is done, so true says
+ * it was asked, never that it is on the list. False where the service has no waitlist (`404`): the
+ * offer has nowhere to go. NotifySaid `bad_request` for what the service takes for no email.
+ */
+export async function joinWaitlist(service: string, email: string, reach: Reach = {}): Promise<boolean> {
+  const a = await call(service, '/v1/waitlist', { method: 'POST', body: { email } }, reach)
+  if (a.status === 404) return false
+  if (a.status !== 202) throw refusal(service, a)
+  return true
+}

@@ -14,7 +14,7 @@ const at = (path: string) => new URL(`../services/notify/${path}`, import.meta.u
 if (!existsSync(at('src/notify.ts'))) throw new Error('notify is not here: run ./services.sh first')
 
 type Sent = { to: string; subject: string; text: string; headers: Record<string, string> }
-type Resend = { sent: Sent[]; url: string; start(): Promise<void>; close(): Promise<void> }
+type Resend = { sent: Sent[]; contacts: Map<string, Record<string, unknown>>; url: string; start(): Promise<void>; close(): Promise<void> }
 type Service = { listen(): Promise<string>; tick(): Promise<void>; idle(): Promise<void>; close(): Promise<void> }
 const { Notify } = (await import(at('src/notify.ts').href)) as { Notify: new (options: object) => Service }
 const { FakeResend } = (await import(at('test/world.ts').href)) as { FakeResend: new () => Resend }
@@ -38,7 +38,7 @@ export type NotifyRun = Awaited<ReturnType<typeof startNotify>>
  * an email pressed; the morning emails sent to an email; a ping as a host sends one; the pings that
  * landed for a push address, and waiting for the next; and stopping it.
  */
-export async function startNotify() {
+export async function startNotify({ waitlist = false }: { waitlist?: boolean } = {}) {
   const resend = new FakeResend()
   await resend.start()
   const dir = mkdtempSync(join(tmpdir(), 'forest-app-notify-'))
@@ -52,6 +52,8 @@ export async function startNotify() {
     sendHour: 8,
     maxConfirmsADay: 1000,
     seenQuietSeconds: 20,
+    maxWaitlistADay: 1000,
+    ...(waitlist && { waitlistSegment: 'seg_waitlist' }),
     resendUrl: resend.url,
     now: () => clock.now,
     log: () => {},

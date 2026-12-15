@@ -15,6 +15,8 @@
 //    its bytes or less, with no Exif and no place; the listing write's check (listingChange)
 //    refuses it as picked, in words of its own, and takes it as made ready; a small WebP, refused
 //    as picked, comes out a JPEG of the same size, which it takes.
+// 1c. Start's look (findOrMake), from the harness at localhost, on a device with none: Chrome's look
+//    finds none, said at once, and one is made; pressed again, the look finds it and makes none.
 // 2. The test page at app.forest.foundation/test, on a device with no passkey: the line under the two
 //    buttons says none is in use and which to tap; I already use Forest, knowing none, opens the
 //    browser's own window, and with none there the line says nothing happened, and nothing is made;
@@ -154,7 +156,8 @@
 // 28. The app's own screens through a face check and an ID check, at setup's first step: each page
 //    the check or Stripe opens is sent back to the root, which takes the person to the check's own
 //    screen, where it is finished; while under way the device keeps the check locked, and once kept,
-//    nothing of it; both show Verified.
+//    nothing of it but what its gift came to, locked, which opens with the seed to that alone; both
+//    show Verified.
 // 29. The test page in frames, as the screens can take a check and a payment without leaving the
 //    app's page: the face check in a frame, a stand-in for Didit's page at Didit's own origin saying
 //    it is ready and then that the person is through, which closes the frame; the ID check paid on
@@ -199,6 +202,7 @@ import { serve as serveConnector } from '../../connector/http.ts'
 import { type Connector, createConnector } from '../../connector/server.ts'
 import { keysOf, signRequest } from '../../connector/tokens.ts'
 import * as client from '../../host/client.ts'
+import { openOnDevice } from '../../inside/device.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
 import { withProver } from '../../inside/proving.ts'
 import {
@@ -228,7 +232,7 @@ import { startIndex } from '../index.ts'
 import { startNotify } from '../notify.ts'
 import { exifWithPlace, jpegOf, withBlocks } from '../photo-bytes.ts'
 import { ID_CHECK_FOR_MS, type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
-import type { Credits, Person, Photos, Proving, Shared } from './harness.ts'
+import type { Credits, Person, Photos, Proving, Shared, Start } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -514,6 +518,24 @@ test('a photo is made ready in the browser before it is posted: its long side at
   const webp = await smaller(800, 600, 'image/webp')
   assert.equal(webp.writeAsPicked, 'PhotoRefused: This photo cannot go in a public listing: it is image/webp, and a listing’s photo is a JPEG or a PNG. Nothing was sent or paid.')
   assert.deepEqual([webp.width, webp.height, webp.type, webp.writeAsReady], [800, 600, 'image/jpeg', null])
+})
+
+test("Start's look, on a device with none: Chrome finds none, says so at once, and one is made; pressed again, it finds that one and makes none", async () => {
+  const other = await newDevice()
+  try {
+    await other.page.goto(at('localhost', '/harness/harness.html'))
+    await other.page.waitForFunction(() => document.title === 'ready')
+    // Playwright's evaluate runs as a press, which Chrome counts as the person's.
+    const look = () => other.page.evaluate(() => (globalThis as unknown as { start: Start }).start.findOrMake())
+    const first = await look()
+    assert.equal(first.made, true)
+    assert.deepEqual([other.made, other.asked], [1, 0])
+    const again = await look()
+    assert.deepEqual(again, { seed: first.seed, made: false })
+    assert.deepEqual([other.made, other.asked], [1, 1])
+  } finally {
+    await other.context.close()
+  }
 })
 
 /** What the first passkey gave, to compare with later visits. */
@@ -2255,7 +2277,7 @@ test('morning emails in the app’s screens: shown once the seed is held, the in
   }
 })
 
-test('the app’s screens through a face check and an ID check, each page sending the person back to the root, which takes them to the check’s screen; what the checks keep locked on the device, and nothing of it once kept', async () => {
+test('the app’s screens through a face check and an ID check, each page sending the person back to the root, which takes them to the check’s screen; what the checks keep locked on the device, and once kept nothing of it but what its gift came to', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
@@ -2285,7 +2307,9 @@ test('the app’s screens through a face check and an ID check, each page sendin
     await page.getByRole('button', { name: 'Finish my check' }).click()
     await page.getByText('Verified', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Continue' }).waitFor()
-    assert.deepEqual((await stored()).filter((e) => e.name.startsWith('forest/checks/')), [], 'nothing of the check left on the device')
+    // Once kept, only what its gift came to stays, locked: opened below, with the seed.
+    const afterFace = (await stored()).filter((e) => e.name.startsWith('forest/checks/'))
+    assert.equal(afterFace.length, 1)
 
     // The ID check: paid on Stripe's page, back at the root, opened, back at the root again, finished.
     await page.getByRole('button', { name: 'Verify with your ID' }).click()
@@ -2306,6 +2330,19 @@ test('the app’s screens through a face check and an ID check, each page sendin
     const remembered = await page.evaluate(() => JSON.parse(localStorage.getItem('forest/app')!) as { checks: string[]; stands: unknown })
     assert.deepEqual([remembered.checks, remembered.stands], [['face', 'id'], { face: false, id: 'none' }])
     assert.ok(sent.filter((r) => r === `POST ${VERIFIER}/face/session` || r === `POST ${VERIFIER}/id/payment` || r === `POST ${VERIFIER}/id/session`).length >= 3)
+
+    // What stays after each check opens to what its gift came to, and nothing else: no session, payment or signature.
+    const afterId = (await stored()).filter((e) => e.name.startsWith('forest/checks/'))
+    await page.goto(at('app.forest.foundation', '/harness/harness.html'))
+    await page.waitForFunction(() => document.title === 'ready')
+    const seed = b64u.decode(await page.evaluate(() => (globalThis as unknown as { person: Person }).person.seed()))
+    for (const [left, check] of [[afterFace, 'face'], [afterId, 'id']] as const) {
+      assert.equal(left.length, 1)
+      const opened = (await openOnDevice(seed, 'forest-app/checks', left[0]!.value, 'the checks')) as { gift?: { check: string; came: string; millionths: number } }
+      assert.deepEqual(Object.keys(opened), ['gift'], `${check}: ${JSON.stringify(opened)}`)
+      assert.deepEqual([opened.gift!.check, opened.gift!.came], [check, 'added'])
+      assert.ok(opened.gift!.millionths > 0)
+    }
   } finally {
     await d.context.close()
     await s.stop()

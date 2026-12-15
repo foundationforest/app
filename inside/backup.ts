@@ -10,11 +10,19 @@
 // seed. No main key is stored: the record holds an access key, and the seed entry the seed.
 //
 // The caller makes the backup passkey in the person's tap, before anything is read, so the browser
-// still counts the tap. Adding then checks that every host the Profiles folder names answers, writes
-// the record, and starts the backup's folder at those hosts, its profile entry and its seed entry in
-// one request. A failed add is undone the way a backup is removed: the seed deleted at every host
-// that holds it, then the record, then the passkey dropped at its manager. Its handle says backup,
-// so even a backup left unfinished opens nothing on its own.
+// still counts the tap; beforeBackup reads, first, what the make needs: that the Profiles folder is
+// started, and the recorded backups' passkeys, to exclude. Adding then reads the passkey's own folder,
+// checks that every host the Profiles folder names answers, writes the record, and starts the
+// backup's folder at those hosts, its profile entry and its seed entry in one request. A failed add is
+// undone the way a backup is removed: the seed deleted at every host that holds it, then the record,
+// then the passkey dropped at its manager. Its handle says backup, so even a backup left unfinished
+// opens nothing on its own.
+//
+// Adding again with the same passkey finishes what an add cut short left (a page closed midway): a
+// record that names it is used again, its folder started from the record's start, so with the
+// record's key; a backup already whole is given back as it is. A passkey is dropped only when its
+// folder is known to hold nothing: one whose folder is started is refused (AlreadyABackup), and one
+// whose folder could not be read is kept.
 //
 // Removing, and undoing, delete the seed with the record's key, at each host of the backup's folder
 // that holds it. Every host the folder names must answer, and each holding the seed take the delete:
@@ -49,6 +57,14 @@ export class NotABackup extends Error {
   constructor() {
     super('This passkey is not a backup.')
     this.name = 'NotABackup'
+  }
+}
+
+/** The passkey's own folder is started already: it holds a backup, this Forest's or another's, or held one since removed. It can't hold another. Nothing is written, and it is not dropped. */
+export class AlreadyABackup extends Error {
+  constructor() {
+    super('This passkey already holds a Forest backup, or held one that was removed, so it cannot hold another. Make a new one.')
+    this.name = 'AlreadyABackup'
   }
 }
 
@@ -104,10 +120,8 @@ async function recordOf(main: MainKey, id: string, e: Entry): Promise<Backup | n
   }
 }
 
-/** The backups the person's Profiles folder records, oldest first: any device holding the seed reads them. */
-export async function listBackups(seed: Uint8Array, hosts: readonly string[], reach: Reach = {}): Promise<Backup[]> {
-  const main = await mainKey(seed, '')
-  const view = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [BACKUP_PATH])
+/** The backups a read of the Profiles folder holds records of, oldest first. */
+async function recordsIn(main: MainKey, view: { current: Map<string, Entry> }): Promise<Backup[]> {
   const backups: Backup[] = []
   for (const [path, e] of view.current) {
     if (!path.startsWith(`${BACKUP_PATH}/`)) continue
@@ -115,6 +129,34 @@ export async function listBackups(seed: Uint8Array, hosts: readonly string[], re
     if (backup) backups.push(backup)
   }
   return backups.sort((a, b) => a.made - b.made)
+}
+
+/** The backups the person's Profiles folder records, oldest first: any device holding the seed reads them. */
+export async function listBackups(seed: Uint8Array, hosts: readonly string[], reach: Reach = {}): Promise<Backup[]> {
+  const main = await mainKey(seed, '')
+  return recordsIn(main, await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [BACKUP_PATH]))
+}
+
+/** The Profiles folder read at `hosts` with its records, every host it names answering: NotAnswered where one did not, NotStarted where it is not started. */
+async function profilesRead(main: MainKey, hosts: readonly string[], reach: Reach) {
+  const profiles = await readFolderAt(folderIdOf(main.publicKey), hosts, reach, [BACKUP_PATH])
+  if (!profiles.profile && profiles.failed.length) throw new NotAnswered(profiles.failed)
+  if (!profiles.profile || isDelete(profiles.profile)) throw new NotStarted()
+  const unread = profiles.failed.filter((f) => profiles.hosts.includes(f.host))
+  if (unread.length) throw new NotAnswered(unread)
+  return profiles
+}
+
+/**
+ * What making a backup passkey needs, read before the person's tap: the backups the Profiles folder
+ * records, oldest first, whose passkeys the make excludes, so a password manager that keeps one
+ * refuses another (`SameManager`) and the person can use the one it keeps. NotStarted where the
+ * Profiles folder is not started, as for words from another app: no backup can be added, so no
+ * passkey is made. NotAnswered where a host it names did not answer.
+ */
+export async function beforeBackup(seed: Uint8Array, hosts: readonly string[], reach: Reach = {}): Promise<Backup[]> {
+  const main = await mainKey(seed, '')
+  return recordsIn(main, await profilesRead(main, hosts, reach))
 }
 
 /**
@@ -150,11 +192,13 @@ export type AddHow = {
 }
 
 /**
- * A backup added for `seed`, the person's own, with `passkey`, of kind backup, just made in the
- * person's tap: its record written, then its folder started with the seed in it. Done when at least
- * one host took both the folder's entries; otherwise undone, and the error thrown again, or
- * NotUndone where undoing could not finish. A passkey that is not a backup is refused, and never
- * dropped: it may be the person's main passkey.
+ * A backup added for `seed`, the person's own, with `passkey`, of kind backup, made in the person's
+ * tap: its record written, then its folder started with the seed in it. Done when at least one host
+ * took both the folder's entries; otherwise undone, and the error thrown again, or NotUndone where
+ * undoing could not finish. Called again with the same passkey, it finishes what an add cut short
+ * left, or gives back the backup whole. A passkey whose own folder is started is refused
+ * (AlreadyABackup). A passkey that is not a backup is refused. Neither is ever dropped: either may
+ * open a Forest.
  */
 export function addBackup(seed: Uint8Array, passkey: Passkey, how: AddHow, reach: Reach = {}): Promise<Backup> {
   return oneAtATime(reach, async (reach) => {
@@ -167,35 +211,61 @@ export function addBackup(seed: Uint8Array, passkey: Passkey, how: AddHow, reach
     const path = `${BACKUP_PATH}/${id}`
     let hosts: string[] = []
     let recorded = false
+    // Set once the passkey's own folder is read and found not started at every host asked: only then may a failure drop it.
+    let holdsNothing = false
     // Set as the folder's start is sent: from then on, the seed may be at a host whose answer was lost.
     let sending: Backup | null = null
     try {
-      const profiles = await readFolderAt(folderIdOf(main.publicKey), how.hosts, reach, [BACKUP_PATH])
-      if (!profiles.profile && profiles.failed.length) throw new NotAnswered(profiles.failed)
-      if (!profiles.profile || isDelete(profiles.profile)) throw new NotStarted()
-      hosts = profiles.hosts
-      const unread = profiles.failed.filter((f) => hosts.includes(f.host))
-      if (unread.length) throw new NotAnswered(unread)
       const backupMain = await mainKey(passkey.secret, '')
+      const folder = folderIdOf(backupMain.publicKey)
+      const own = await readFolderAt(folder, how.hosts, reach, [SEED_PATH])
+      if (own.profile) {
+        const profiles = await profilesRead(main, how.hosts, reach)
+        const before = (await recordsIn(main, profiles)).find((b) => b.passkey === passkey.id && b.folder === folder)
+        if (before && (await holdsSeed(backupMain, own.current.get(SEED_PATH), seed))) return before
+        throw new AlreadyABackup()
+      }
+      if (own.failed.length) throw new NotAnswered(own.failed)
+      holdsNothing = true
+      const profiles = await profilesRead(main, how.hosts, reach)
+      hosts = profiles.hosts
+      const withSeed = async (app: Writer, lock: { count: number; key: Uint8Array }, time: number) => [await lockedEntry(app, SEED_PATH, { seed: b64u.encode(seed) }, time, lock)]
+      // An add cut short after its record: the record used again, its folder started from the record's start, so with its key. Kept, with the passkey, whatever happens.
+      const before = (await recordsIn(main, profiles)).find((b) => b.passkey === passkey.id && b.folder === folder)
+      if (before) {
+        holdsNothing = false
+        const started = await startFolder(backupMain, '', { hosts: before.hosts, rights: ['write'], start: before.made, with: withSeed }, reach)
+        if (!started.sent.took.length) throw new NotTaken(started.sent)
+        return before
+      }
       const start = nowOf(reach)
       const key = await keyOf(backupMain.secret, 'app', start, 1)
-      const backup: Backup = { id, key: key.id, secret: b64u.encode(key.key.secret), folder: folderIdOf(backupMain.publicKey), hosts, passkey: passkey.id, made: start }
+      const backup: Backup = { id, key: key.id, secret: b64u.encode(key.key.secret), folder, hosts, passkey: passkey.id, made: start }
       const { id: _, ...record } = backup
       const change: Change = { path, body: record, locked: true }
       await writeEntries(main, [change], hosts, reach)
       recorded = true
       sending = backup
-      const withSeed = async (app: Writer, lock: { count: number; key: Uint8Array }, time: number) => [await lockedEntry(app, SEED_PATH, { seed: b64u.encode(seed) }, time, lock)]
       const started = await startFolder(backupMain, '', { hosts, rights: ['write'], start, with: withSeed }, reach)
       if (!started.sent.took.length) throw new NotTaken(started.sent)
       return backup
     } catch (err) {
-      await undo(main, hosts, path, recorded, sending, passkey.id, how.drop ?? dropPasskey, err, reach)
+      if (holdsNothing || recorded) await undo(main, hosts, path, recorded, sending, passkey.id, how.drop ?? dropPasskey, err, reach)
       throw err
     } finally {
       passkey.secret.fill(0)
     }
   })
+}
+
+/** Whether a backup folder's seed entry holds `seed`, opened with the folder's main key. */
+async function holdsSeed(backupMain: MainKey, held: Entry | undefined, seed: Uint8Array): Promise<boolean> {
+  if (!held || isDelete(held) || held.fields.locked === undefined) return false
+  try {
+    return (await openLocked(backupMain, held)).seed === b64u.encode(seed)
+  } catch {
+    return false
+  }
 }
 
 /**

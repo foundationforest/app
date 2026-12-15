@@ -10,7 +10,7 @@
 import { HostSaid } from '../host/client.ts'
 import { mainKey } from '@foundationforest/keys'
 
-import { type CheckKept, type IdChoice, readKept, writeKept } from './check-kept.ts'
+import { type CheckKept, type GiftCame, type IdChoice, readKept, writeKept } from './check-kept.ts'
 import { type ChecksAt, type ChecksState, notKept, readHeld, stateOf } from './check-state.ts'
 import {
   type Gift,
@@ -40,12 +40,23 @@ const refusedBy = (err: unknown): err is VerifierSaid & { code: string } => err 
 /** The ticket of a gift that came, else none. */
 const ticketOf = (gift: Gift | undefined) => (gift && 'ticket' in gift ? [gift] : [])
 
-/** `kept` with what a finish gave back added, each signature once. */
-function withFinished(kept: CheckKept, signatures: VerifierSignature[], gift?: Gift): CheckKept {
+/** What a finish's gift came to, before any redeeming: none where the verifier gives no gifts, `held` where the signature came from what it held. */
+function cameOf(check: 'face' | 'id', gift: Gift | undefined | 'held'): GiftCame {
+  if (gift === 'held') return { check, came: 'none', why: 'held' }
+  if (!gift) return { check, came: 'none', why: 'none_offered' }
+  return 'ticket' in gift ? { check, came: 'waiting', ticket: gift.ticket } : { check, came: 'none', why: gift.error }
+}
+
+/** `kept` with what a finish of `check` gave back added, each signature once, and what its gift came to so far. */
+function withFinished(kept: CheckKept, check: 'face' | 'id', signatures: VerifierSignature[], gift: Gift | undefined | 'held'): CheckKept {
   const had = kept.signatures ?? []
   const added = signatures.filter((s) => !had.some((h) => h.signature === s.signature))
-  return { ...kept, signatures: [...had, ...added], gifts: [...(kept.gifts ?? []), ...ticketOf(gift)] }
+  const tickets = gift === 'held' ? [] : ticketOf(gift)
+  return { ...kept, signatures: [...had, ...added], gifts: [...(kept.gifts ?? []), ...tickets], gift: cameOf(check, gift) }
 }
+
+/** The gift's outcome once its ticket was redeemed or refused, where it is the last check's. */
+const redeemed = (kept: CheckKept, ticket: string, came: GiftCame): GiftCame | undefined => (kept.gift?.came === 'waiting' && kept.gift.ticket === ticket ? came : kept.gift)
 
 /** The Profiles folder started at the person's hosts, unless it is already. */
 async function startProfiles(seed: Uint8Array, at: ChecksAt): Promise<void> {
@@ -72,12 +83,12 @@ async function carryOn(seed: Uint8Array, at: ChecksAt): Promise<ChecksState> {
   if (kept.face && 'check' in kept.face) {
     try {
       const done = await finishFaceCheck(seed, at.offer, kept.face.check, at.reach)
-      await save(withFinished({ ...kept, face: undefined }, [done.signature], done.gift))
+      await save(withFinished({ ...kept, face: undefined }, 'face', [done.signature], done.gift))
     } catch (err) {
       if (!refusedBy(err)) throw err
       if (err.code !== 'not_approved') {
         const held = err.code === 'session_used' ? (await verifierHolds(seed, at.offer, at.reach)).face : null
-        await save(held ? withFinished({ ...kept, face: undefined }, [held]) : { ...kept, face: { refused: err.code } })
+        await save(held ? withFinished({ ...kept, face: undefined }, 'face', [held], 'held') : { ...kept, face: { refused: err.code } })
       }
     }
   }
@@ -87,13 +98,13 @@ async function carryOn(seed: Uint8Array, at: ChecksAt): Promise<ChecksState> {
     try {
       const done = await finishIdCheck(seed, at.offer, run.check, at.reach)
       const signatures = [done.face, done.id, done.strong].filter((s): s is VerifierSignature => s !== null)
-      await save(withFinished({ ...kept, id: undefined }, signatures, done.gift))
+      await save(withFinished({ ...kept, id: undefined }, 'id', signatures, done.gift))
     } catch (err) {
       if (!refusedBy(err)) throw err
       if (err.code !== 'not_approved') {
         const holds = err.code === 'session_used' ? await verifierHolds(seed, at.offer, at.reach) : null
         const held = holds ? [...holds.id, ...holds.strong] : []
-        if (held.length) await save(withFinished({ ...kept, id: undefined }, held))
+        if (held.length) await save(withFinished({ ...kept, id: undefined }, 'id', held, 'held'))
         else {
           // The check open is gone: the next try opens another, if the payment has one left.
           const { sessionId: _, ...check } = run.check
@@ -105,14 +116,19 @@ async function carryOn(seed: Uint8Array, at: ChecksAt): Promise<ChecksState> {
   }
 
   for (const gift of kept.gifts ?? []) {
+    let came: GiftCame
+    const check = kept.gift?.check ?? 'face'
     try {
-      await redeemGift(seed, gift, at.hosts, at.reach)
+      // 0: the host took this ticket before and its answer was lost, so the credits came, by an amount not known here.
+      const added = await redeemGift(seed, gift, at.hosts, at.reach)
+      came = { check, came: 'added', millionths: added || null }
     } catch (err) {
       // A host that refused the ticket will never take it: it goes, and the signatures are kept still.
       // Kept for next time when the host did not answer, or took it and said nothing it could use.
       if (!(err instanceof HostSaid && err.status >= 400 && err.status < 500)) throw err
+      came = { check, came: 'none', why: err.code ?? 'refused' }
     }
-    await save({ ...kept, gifts: kept.gifts!.filter((g) => g.ticket !== gift.ticket) })
+    await save({ ...kept, gifts: kept.gifts!.filter((g) => g.ticket !== gift.ticket), gift: redeemed(kept, gift.ticket, came) })
   }
 
   let { folder, holds } = await readHeld(seed, at)
@@ -168,13 +184,13 @@ export function beginFaceCheck(seed: Uint8Array, at: ChecksAt): Promise<Step> {
     if (kept.face && 'check' in kept.face) return { page: kept.face.page, frame: true }
     try {
       const { check, url } = await openFaceCheck(seed, at.offer, { returnUrl: at.returnUrl }, at.reach)
-      await writeKept(seed, at.keeper, { ...kept, face: { check, page: url } })
+      await writeKept(seed, at.keeper, { ...kept, face: { check, page: url }, gift: undefined })
       return { page: url, frame: true }
     } catch (err) {
       if (!(err instanceof VerifierSaid && (err.code === 'face_kept' || err.code === 'face_tries_used'))) throw err
       const held = (await verifierHolds(seed, at.offer, at.reach)).face
       // With no face signature, the refusal kept already says why better than the try used up.
-      await writeKept(seed, at.keeper, held ? withFinished({ ...kept, face: undefined }, [held]) : { ...kept, face: kept.face ?? { refused: err.code } })
+      await writeKept(seed, at.keeper, held ? withFinished({ ...kept, face: undefined }, 'face', [held], 'held') : { ...kept, face: kept.face ?? { refused: err.code } })
       return { state: await carryOn(seed, at) }
     }
   })
@@ -223,7 +239,7 @@ export function beginIdCheck(seed: Uint8Array, at: ChecksAt, choice?: IdChoice):
     const on = choice ?? run.choice
     try {
       const { check, url, triesLeft } = await openIdCheck(at.offer, run.check, { ...on, returnUrl: at.returnUrl }, at.reach)
-      await writeKept(seed, at.keeper, { ...kept, id: { check, page: url, choice: on, left: triesLeft } })
+      await writeKept(seed, at.keeper, { ...kept, id: { check, page: url, choice: on, left: triesLeft }, gift: undefined })
       return { page: url, frame: framed(at, on) }
     } catch (err) {
       if (!refusedBy(err)) throw err
