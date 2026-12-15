@@ -1,13 +1,13 @@
 // The pieces every screen shares: an action a tap starts, with its busy and its line when it failed;
-// the bar at the top with its back arrow; a sheet over the screen; the tell Forest link; and the
-// navigation at the foot of the main screens.
+// a link the router follows; the buttons; the back arrow; the bar at the top of the pages not redone yet; a sheet over the
+// screen; the tell Forest link; and what waits.
 
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import { SUPPORT } from './config.ts'
 import { Icon } from './icons.tsx'
-import { Loader } from './mark.tsx'
-import { go, usePath } from './router.ts'
+import { Loader, Mark } from './mark.tsx'
+import { go } from './router.ts'
 import { sentence } from './said.ts'
 
 /** An action a tap starts: whether it runs, and the sentence it failed with. */
@@ -15,7 +15,10 @@ export function useAction<A extends unknown[]>(run: (...args: A) => Promise<void
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const live = useRef(true)
-  useEffect(() => () => void (live.current = false), [])
+  useEffect(() => {
+    live.current = true
+    return () => void (live.current = false)
+  }, [])
   const start = useCallback(
     async (...args: A) => {
       setBusy(true)
@@ -33,6 +36,20 @@ export function useAction<A extends unknown[]>(run: (...args: A) => Promise<void
   return { busy, note, setNote, run: start }
 }
 
+/** A link the router follows: the address changes in place, and a new tab still opens where asked. */
+export function Link({ to, className, current, children }: { to: string; className?: string; current?: boolean; children: ReactNode }) {
+  const follow = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    go(to)
+  }
+  return (
+    <a className={className} href={to} aria-current={current ? 'page' : undefined} onClick={follow}>
+      {children}
+    </a>
+  )
+}
+
 /** A line under a button that says why it did not work. */
 export function Note({ text }: { text: string | null }) {
   return text ? (
@@ -42,7 +59,9 @@ export function Note({ text }: { text: string | null }) {
   ) : null
 }
 
-/** A button that shows the loader while its action runs. */
+const KINDS = { primary: 'btn', outline: 'btn ghost', small: 'btn small', quiet: 'text-link', danger: 'btn' } as const
+
+/** A button that shows the loader while its action runs: the screen's main one, an outline, a small pill, or a text link. */
 export function Act({
   kind = 'primary',
   busy = false,
@@ -50,20 +69,29 @@ export function Act({
   onClick,
   children,
 }: {
-  kind?: 'primary' | 'outline' | 'quiet' | 'danger'
+  kind?: keyof typeof KINDS
   busy?: boolean
   disabled?: boolean
   onClick: () => void
   children: ReactNode
 }) {
   return (
-    <button type="button" className={kind} disabled={busy || disabled} onClick={onClick}>
+    <button type="button" className={KINDS[kind]} disabled={busy || disabled} aria-busy={busy || undefined} onClick={onClick}>
       {busy ? <Loader /> : children}
     </button>
   )
 }
 
-/** The bar at the top: a back arrow when there is somewhere to go back to, and the screen's title. */
+/** The back arrow at the top left: to a path, or by a function. */
+export function Back({ to, label = 'Back' }: { to: string | (() => void); label?: string }) {
+  return (
+    <button type="button" className="back" aria-label={label} onClick={typeof to === 'string' ? () => go(to) : to}>
+      <Icon name="arrow-left" />
+    </button>
+  )
+}
+
+/** The bar at the top of the pages not redone yet: a back arrow when there is somewhere to go back to, and the screen's title. */
 export function Top({ title, back }: { title?: string; back?: string | (() => void) }) {
   const onBack = typeof back === 'string' ? () => go(back) : back
   return (
@@ -80,22 +108,69 @@ export function Top({ title, back }: { title?: string; back?: string | (() => vo
   )
 }
 
-/** A sheet over the screen, closed by its x, by Escape, or by a tap outside it. */
+/**
+ * A sheet over the screen it is about: the browser's own modal dialog, so the focus stays in it and
+ * comes back where it was, and Escape closes it, as does a tap on the screen around it or on its handle.
+ */
 export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const shown = useRef(false)
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    addEventListener('keydown', key)
-    return () => removeEventListener('keydown', key)
-  }, [onClose])
+    const d = ref.current
+    // What had the focus before: it gets it back once the sheet is gone.
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (d && !d.open) {
+      d.showModal()
+      // Focus starts on the sheet itself, not its first button: the Close handle would show a ring before anything is pressed.
+      d.focus()
+    }
+    shown.current = true
+    return () => {
+      shown.current = false
+      d?.close()
+      if (before?.isConnected) before.focus({ preventScroll: true })
+    }
+  }, [])
   return (
-    <div className="sheet-ground" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="sheet" role="dialog" aria-modal="true" aria-label={label}>
-        <button type="button" className="round close" aria-label="Close" onClick={onClose}>
-          <Icon name="x" />
-        </button>
-        {children}
-      </section>
-    </div>
+    <dialog
+      ref={ref}
+      tabIndex={-1}
+      className="sheet"
+      aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      // A browser may close it by itself (a second Escape): the screen is told, as for any close.
+      onClose={() => shown.current && onClose()}
+      onClick={(e) => {
+        // A tap on the backdrop lands on the dialog itself, outside its box.
+        if (e.target !== e.currentTarget) return
+        const box = e.currentTarget.getBoundingClientRect()
+        if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) onClose()
+      }}
+    >
+      <button type="button" className="handle" aria-label="Close" onClick={onClose} />
+      {children}
+    </dialog>
+  )
+}
+
+/** A warning's mark: the round "!" in the danger colour. */
+export function Warn({ size }: { size?: 'big' | 'small' }) {
+  return (
+    <span className={size ? `warn ${size}` : 'warn'} aria-hidden="true">
+      !
+    </span>
+  )
+}
+
+/** The line under every result a person cannot change: nobody changes it by hand, and where to write. */
+export function ByHand() {
+  return (
+    <p className="small-print">
+      Nobody at Forest changes a result by hand. Questions: <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>
+    </p>
   )
 }
 
@@ -110,28 +185,6 @@ export function TellForest({ about }: { about: string }) {
     <a className="tell" href={href}>
       <Icon name="flag" size={16} /> Tell Forest about this
     </a>
-  )
-}
-
-/** The navigation at the foot of the main screens. */
-export function Tabs() {
-  const path = usePath()
-  const tab = (to: string, icon: string, label: string) => {
-    const here = to === '/' ? path === '/' || path.startsWith('/p/') : path.startsWith(to)
-    return (
-      <button type="button" className={here ? 'tab here' : 'tab'} aria-current={here ? 'page' : undefined} onClick={() => go(to)}>
-        <Icon name={icon} fill={here} />
-        <span>{label}</span>
-      </button>
-    )
-  }
-  return (
-    <nav className="tabs" aria-label="Forest">
-      {tab('/', 'house', 'Home')}
-      {tab('/ai', 'sparkle', 'Your AI')}
-      {tab('/messages', 'chat', 'Messages')}
-      {tab('/you', 'user', 'You')}
-    </nav>
   )
 }
 
@@ -151,6 +204,18 @@ export function Waiting() {
   return (
     <div className="waiting">
       <Loader big />
+    </div>
+  )
+}
+
+/** A check's answer awaited: the mark, dimmed, and the one word. */
+export function Checking() {
+  return (
+    <div className="waiting" role="status">
+      <span className="dim">
+        <Mark size={72} />
+      </span>
+      <strong>Checking</strong>
     </div>
   )
 }

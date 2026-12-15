@@ -1,0 +1,103 @@
+// The app around the main screens. On a phone: the screen, and under the ones that are places
+// (Home, Messages, You and what opens from You) the three tabs. From 900px wide: a rail on the left
+// with the mark, the three places and the person's profiles with New, and the screen beside it. The
+// search is not here: the inside has no search across Forest yet.
+
+import type { ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
+
+import { named } from './flows/profiles.ts'
+import { Icon } from './icons.tsx'
+import { Mark } from './mark.tsx'
+import { paintOf } from './colours.ts'
+import { usePath } from './router.ts'
+import { useSession } from './session.ts'
+import { Link } from './ui.tsx'
+
+/** The three places, and which paths are in each. */
+const PLACES = [
+  { to: '/', icon: 'house', label: 'Home', has: (p: string) => p === '/' || p.startsWith('/p/') || p === '/new' },
+  { to: '/messages', icon: 'chat', label: 'Messages', has: (p: string) => p.startsWith('/messages') },
+  { to: '/you', icon: 'user', label: 'You', has: (p: string) => p.startsWith('/you') || p === '/ai' },
+] as const
+
+/** The tabs at the foot of a phone's screen. */
+function Tabs({ path }: { path: string }) {
+  return (
+    <nav className="tabs" aria-label="Forest">
+      {PLACES.map((p) => {
+        const here = p.has(path)
+        return (
+          <Link key={p.to} to={p.to} current={here}>
+            <span>
+              <Icon name={p.icon} weight={here ? 'fill' : 'regular'} />
+            </span>
+            {p.label}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
+/** The rail beside the screen on a laptop. */
+function Rail({ path }: { path: string }) {
+  const { profiles } = useSession()
+  return (
+    <nav className="rail" aria-label="Forest">
+      <div className="rail-top">
+        <Mark size={28} />
+      </div>
+      {PLACES.map((p) => {
+        const here = p.has(path) && !(p.to === '/' && path.startsWith('/p/'))
+        return (
+          <Link key={p.to} className="place" to={p.to} current={here}>
+            <Icon name={p.icon} size={21} weight={here ? 'fill' : 'regular'} />
+            <span>{p.label}</span>
+          </Link>
+        )
+      })}
+      <div className="rail-head">
+        <span>Profiles</span>
+        <Link className="btn small ghost" to="/new">
+          <Icon name="plus" size={13} bold /> New
+        </Link>
+      </div>
+      {(profiles ?? []).map((label) => {
+        const n = named(label)
+        const to = `/p/${encodeURIComponent(label)}`
+        return (
+          <Link key={label} className="mine" to={to} current={path === to}>
+            <span className={paintOf(label)}>
+              <Icon name={n.icon} size={17} weight="fill" />
+            </span>
+            <span>
+              <strong>{n.market}</strong>
+              <span className="mute">{n.role.toLowerCase()}</span>
+            </span>
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
+/** The screen inside the app around it: the rail on a laptop, and on a phone the tabs where `tabs`. */
+export function Shell({ tabs, children }: { tabs: boolean; children: ReactNode }) {
+  const path = usePath()
+  const main = useRef<HTMLDivElement>(null)
+  // Each new screen starts at its top: the screen scrolls inside the shell, not the window. A block,
+  // as a browser's scrollTo may give back a promise, which React would take for the effect's cleanup.
+  useEffect(() => {
+    main.current?.scrollTo(0, 0)
+  }, [path])
+  return (
+    <div className="shell">
+      <Rail path={path} />
+      <div className="shell-main" ref={main}>
+        {children}
+      </div>
+      {tabs && <Tabs path={path} />}
+    </div>
+  )
+}

@@ -7,6 +7,8 @@ import {
   ArrowSquareOutIcon,
   BarnIcon,
   BroomIcon,
+  CaretDownIcon,
+  CaretRightIcon,
   ChatCircleIcon,
   CheckIcon,
   CodeIcon,
@@ -42,6 +44,8 @@ const ICONS = {
   'arrow-square-out': ArrowSquareOutIcon,
   barn: BarnIcon,
   broom: BroomIcon,
+  'caret-down': CaretDownIcon,
+  'caret-right': CaretRightIcon,
   chat: ChatCircleIcon,
   check: CheckIcon,
   code: CodeIcon,
@@ -73,7 +77,10 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS
 
-export function Icon({ name, size = 22, fill = false, bold = false, label }: { name: string; size?: number; fill?: boolean; bold?: boolean; label?: string }) {
+/** How an icon is drawn: Phosphor's weights the boards use. */
+export type Weight = 'regular' | 'bold' | 'fill'
+
+export function Icon({ name, size = 22, fill = false, bold = false, weight, label }: { name: string; size?: number; fill?: boolean; bold?: boolean; weight?: Weight; label?: string }) {
   const Drawn = ICONS[name as IconName] ?? TagIcon
-  return <Drawn size={size} weight={fill ? 'fill' : bold ? 'bold' : 'regular'} aria-hidden={label ? undefined : true} aria-label={label} />
+  return <Drawn size={size} weight={weight ?? (fill ? 'fill' : bold ? 'bold' : 'regular')} aria-hidden={label ? undefined : true} aria-label={label} />
 }

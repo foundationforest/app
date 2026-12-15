@@ -16,7 +16,7 @@ import { keeper, named } from '../flows/profiles.ts'
 import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
 import { ifHeld, useSession, withSeed } from '../session.ts'
-import { Act, Note, Tabs, TellForest, Top, useAction } from '../ui.tsx'
+import { Act, Note, TellForest, Top, useAction } from '../ui.tsx'
 
 /** A day as a list shows it: the time today, else the day. */
 const day = (t: number) =>
@@ -113,7 +113,6 @@ export function Messages() {
           )}
         </>
       )}
-      <Tabs />
     </main>
   )
 }

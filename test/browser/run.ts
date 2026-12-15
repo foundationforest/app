@@ -30,7 +30,7 @@
 // 6. Another browser with an empty passkey manager: none answers, nothing made. A passkey this
 //    device knows, gone from its manager: the first tap on I already use Forest says it did not
 //    answer, and the next opens the window for any Forest passkey, which gets in with another.
-// 7. The root, and an old link at any depth, show one line and a link to forest.foundation. The
+// 7. The root, and an old link at any depth, open the app at Start when no passkey is in use. The
 //    connect page goes on only for a connector it lists, asking nothing of any other.
 // 7b. Connecting, end to end, in a browser of its own with no route, so its preflights are really
 //    sent: the connector (connector/) and the test host behind a TLS front on loopback, standing in
@@ -151,10 +151,16 @@
 //    the link's button pressed, and it is on; read again on a fresh page, still on; nothing in the
 //    browser's storage holds the email or its secret; Turn off, and the service holds that secret no
 //    more.
-// 28. The app's own screens through a face check and an ID check, at setup's first step: each page
-//    the check or Stripe opens is sent back to the root, which takes the person to the check's own
-//    screen, where it is finished; while under way the device keeps the check locked, and once kept,
-//    nothing of it; both show Verified.
+// 28. The app's own screens through a face check and an ID check, at setup's first step, the
+//    stand-in for Didit's page at Didit's own origin: each check's consent in full, its tick empty
+//    and its button working only once ticked; the face check in a frame of the app's page, then the
+//    page reloaded at the root mid-check, which takes the person to Get verified, where Continue
+//    asks the passkey and the check's answer is waited for; the ID check paid on the verifier's own
+//    page in a frame and taken in another; while under way the device keeps the check locked, and
+//    once kept, nothing of it; both show Verified, and Continue goes on to the first profiles.
+// 28b. The app's shell: Home, Messages and You, the one shown marked as the current page; a
+//    market's roles in a sheet that holds the focus while open, closes on Escape, and gives the
+//    focus back to the tile that opened it.
 // 29. The test page in frames, as the screens can take a check and a payment without leaving the
 //    app's page: the face check in a frame, a stand-in for Didit's page at Didit's own origin saying
 //    it is ready and then that the person is through, which closes the frame; the ID check paid on
@@ -658,8 +664,8 @@ test('a passkey this device knows, gone from its password manager: the first tap
 /** The root at `path`, opened afresh: the app's Start, drawn by its one script, with no passkey in use. */
 async function openRoot(page: Page, path = '/') {
   await page.goto(at('app.forest.foundation', path))
-  await page.waitForSelector('main.start')
-  return { start: await page.locator('main.start').count(), scripts: await page.locator('script[type="module"]').count() }
+  await page.waitForSelector('main.start-screen')
+  return { start: await page.locator('main.start-screen').count(), scripts: await page.locator('script[type="module"]').count() }
 }
 const ROOT = { start: 1, scripts: 1 }
 
@@ -957,7 +963,7 @@ test('the old app leaves: a root its worker holds is reloaded with no worker, no
     const reloaded = page.waitForEvent('load')
     await page.evaluate(() => void navigator.serviceWorker.getRegistration().then((r) => r?.update()))
     await reloaded
-    await page.waitForFunction(() => document.querySelector('main.start') !== null)
+    await page.waitForFunction(() => document.querySelector('main.start-screen') !== null)
     assert.equal(await page.evaluate(() => (globalThis as { before?: true }).before), undefined, 'the page was loaded again')
     assert.deepEqual(await state(), gone)
   } finally {
@@ -2255,60 +2261,125 @@ test('morning emails in the app’s screens: shown once the seed is held, the in
   }
 })
 
-test('the app’s screens through a face check and an ID check, each page sending the person back to the root, which takes them to the check’s screen; what the checks keep locked on the device, and nothing of it once kept', async () => {
+test('the app’s screens through a face check and an ID check, each in a frame of the app’s page once its tick is ticked, the ID check paid in one too; reloaded at the root mid-check, the root takes the person to Get verified, which asks the passkey and waits for the check; what the checks keep locked on the device, and nothing of it once kept', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
+  // What the app's origin keeps.
+  const stored = async () => (await d.context.storageState()).origins.find((o) => o.origin === at('app.forest.foundation', ''))?.localStorage ?? []
+  const frameOf = (title: string) => page.locator(`iframe[title="${title}"]`)
+  const sessionIn = async (title: string) => new URL((await frameOf(title).getAttribute('src'))!).pathname.split('/').at(-1)!
   try {
+    await pagesAtDidit(page, s.verifier, '/face/session')
+    await pagesAtDidit(page, s.verifier, '/id/session')
     // The app's screens, with this passkey in use, at setup's first step.
     await page.evaluate(() => {
       const [passkey] = JSON.parse(localStorage.getItem('forest-test/passkeys')!)
       localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: [], stands: { face: false, id: 'none' }, profiles: null, setup: 'verify' }))
     })
+    // A fresh page holds no seed: Continue asks the passkey, then the checks are read.
     await page.goto(at('app.forest.foundation', '/verify'))
+    await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('button', { name: 'Take a selfie' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/verify/face'))
+    assert.equal(await page.getByText(s.offer.face.consent, { exact: true }).count(), 1, 'the face consent in full, as the verifier serves it')
+    const start = page.getByRole('button', { name: 'Start', exact: true })
+    assert.ok(!(await page.getByRole('checkbox', { name: s.offer.agree }).isChecked()), 'the tick empty by default')
+    assert.ok(await start.isDisabled(), 'nothing starts before the tick')
     await page.getByRole('checkbox', { name: s.offer.agree }).check()
-    await Promise.all([page.waitForURL(`${CHECK_PAGE}/**`), page.getByRole('button', { name: 'Continue' }).click()])
-    const faceSession = new URL(page.url()).pathname.split('/').at(-1)!
-    // What the app's origin keeps, read while the page is the check's.
-    const stored = async () => (await d.context.storageState()).origins.find((o) => o.origin === at('app.forest.foundation', ''))?.localStorage ?? []
+    await start.click()
+
+    // The face check in a frame of the app's page.
+    await page.frameLocator('iframe[title="Your face check"]').locator('#through').waitFor()
+    assert.equal(await frameOf('Your face check').getAttribute('allow'), 'camera; microphone; fullscreen; autoplay; encrypted-media')
+    assert.equal(page.url(), at('app.forest.foundation', '/verify/face'), 'the person never left the app')
+    const faceSession = await sessionIn('Your face check')
     const kept = (await stored()).filter((e) => e.name.startsWith('forest/checks/'))
     assert.equal(kept.length, 1)
     assert.match(kept[0]!.value, /^[\w-]+$/, 'kept locked')
     assert.ok(!JSON.stringify(await stored()).includes(faceSession), 'the check’s session is kept in the clear')
 
-    // Back at the root, as Didit sends the person: the face check's screen, which finishes it.
+    // Reloaded at the root mid-check, the check passed at Didit: Get verified, Continue, and it waits for the answer.
     s.verifier.face(faceSession, 'ada')
     await page.goto(at('app.forest.foundation', '/'))
     await page.waitForURL(at('app.forest.foundation', '/verify'))
-    await page.getByText('Your face check is back.').waitFor()
-    await page.getByRole('button', { name: 'Finish my check' }).click()
+    await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByText('Verified', { exact: true }).waitFor()
-    await page.getByRole('button', { name: 'Continue' }).waitFor()
     assert.deepEqual((await stored()).filter((e) => e.name.startsWith('forest/checks/')), [], 'nothing of the check left on the device')
 
-    // The ID check: paid on Stripe's page, back at the root, opened, back at the root again, finished.
+    // The ID check: the tick and the right to cancel, paid in a frame, the check taken in another.
     await page.getByRole('button', { name: 'Verify with your ID' }).click()
     await page.waitForURL(at('app.forest.foundation', '/verify/id'))
     await page.selectOption('select', 'GBR')
-    await page.getByRole('checkbox').check()
-    await Promise.all([page.waitForURL(`${ID_STRIPE_PAGE}/**`), page.getByRole('button', { name: /^Pay/ }).click()])
-    s.verifier.pay(new URL(page.url()).pathname.split('/').at(-1)!)
-    await page.goto(at('app.forest.foundation', '/'))
-    await page.waitForURL(at('app.forest.foundation', '/verify/id'))
-    await Promise.all([page.waitForURL(`${CHECK_PAGE}/**`), page.getByRole('button', { name: 'Start my check' }).click()])
-    s.verifier.id(new URL(page.url()).pathname.split('/').at(-1)!, 'ada')
-    await page.goto(at('app.forest.foundation', '/'))
-    await page.waitForURL(at('app.forest.foundation', '/verify/id'))
-    await page.getByRole('button', { name: 'Finish my check' }).click()
+    assert.equal(await page.getByText(s.offer.consent, { exact: true }).count(), 1, 'the ID consent in full')
+    assert.equal(await page.getByText(s.offer.id.cancelRight, { exact: true }).count(), 1, 'the right to cancel, above Pay')
+    const pay = page.getByRole('button', { name: /^Pay/ })
+    assert.ok(await pay.isDisabled(), 'nothing is paid before the tick')
+    await page.getByRole('checkbox', { name: s.offer.agree }).check()
+    await pay.click()
+    await page.frameLocator('iframe[title="Pay for the ID check"]').locator('#pay').waitFor()
+    const [address, secret] = (await frameOf('Pay for the ID check').getAttribute('src'))!.split('#')
+    assert.equal(address, `${VERIFIER}/id/pay`, "the verifier's own page")
+    const checkout = secret!.split('_secret_')[0]!
+    s.verifier.pay(checkout)
+    await page.frameLocator('iframe[title="Pay for the ID check"]').locator('#pay').click()
+    const idCheck = page.frameLocator('iframe[title="Your ID check"]')
+    await idCheck.locator('#through').waitFor()
+    s.verifier.id(await sessionIn('Your ID check'), 'ada')
+    await idCheck.locator('#through').click()
     await page.waitForURL(at('app.forest.foundation', '/verify'))
+    await page.getByRole('region', { name: 'Face + ID' }).getByText('Verified', { exact: true }).waitFor()
     assert.equal(await page.getByText('Verified', { exact: true }).count(), 2, 'face, and face and ID')
+    assert.equal(s.verifier.hold(checkout), 'taken')
     const remembered = await page.evaluate(() => JSON.parse(localStorage.getItem('forest/app')!) as { checks: string[]; stands: unknown })
     assert.deepEqual([remembered.checks, remembered.stands], [['face', 'id'], { face: false, id: 'none' }])
-    assert.ok(sent.filter((r) => r === `POST ${VERIFIER}/face/session` || r === `POST ${VERIFIER}/id/payment` || r === `POST ${VERIFIER}/id/session`).length >= 3)
+    assert.deepEqual((await stored()).filter((e) => e.name.startsWith('forest/checks/')), [])
+
+    // Setup goes on: Continue to the first profiles.
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/start/profiles'))
+    await page.getByRole('heading', { name: 'Your first profiles' }).waitFor()
   } finally {
     await d.context.close()
     await s.stop()
+  }
+})
+
+test('the app’s shell: three places, Home, Messages and You, the one shown marked; a market’s roles in a sheet that holds the focus and closes on Escape, its market’s tile focused again', async () => {
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  try {
+    await page.evaluate(() => {
+      const [passkey] = JSON.parse(localStorage.getItem('forest-test/passkeys')!)
+      localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: ['face'], stands: { face: false, id: 'none' }, profiles: [], setup: 'done' }))
+    })
+    await page.goto(at('app.forest.foundation', '/'))
+    // The rail on a laptop, the tabs on a phone: the same three places first.
+    const places = page.getByRole('navigation', { name: 'Forest' })
+    assert.deepEqual((await places.getByRole('link').allTextContents()).slice(0, 3), ['Home', 'Messages', 'You'])
+    assert.equal(await places.getByRole('link', { name: 'Home' }).getAttribute('aria-current'), 'page')
+    await places.getByRole('link', { name: 'You' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/you'))
+    assert.equal(await places.getByRole('link', { name: 'You' }).getAttribute('aria-current'), 'page')
+    assert.equal(await places.getByRole('link', { name: 'Home' }).getAttribute('aria-current'), null)
+    await places.getByRole('link', { name: 'Home' }).click()
+
+    await page.getByRole('main').getByRole('link', { name: /^New/ }).click()
+    await page.waitForURL(at('app.forest.foundation', '/new'))
+    const tile = page.getByRole('button', { name: 'Sports coaching' })
+    await tile.click()
+    const sheet = page.getByRole('dialog')
+    await sheet.waitFor()
+    assert.ok(await page.evaluate(() => document.activeElement?.closest('dialog') !== null), 'the focus in the sheet')
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Tab')
+      assert.ok(await page.evaluate(() => document.activeElement === document.body || document.activeElement?.closest('dialog') !== null), 'the focus never leaves the sheet')
+    }
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'detached' })
+    assert.ok(await tile.evaluate((t) => t === document.activeElement), 'back on the tile it opened from')
+  } finally {
+    await d.context.close()
   }
 })
 
