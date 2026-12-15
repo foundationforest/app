@@ -3,11 +3,11 @@
 // A copy is taken first, and that copy is checked and written. Checked before anything is sent, each
 // answer with the format's own checkAnswer and the whole with its checkEntry, files included, every
 // file given named by a photo, and every file given a JPEG or a PNG with nothing beside its picture,
-// since a listing is public (photo-details.ts); written with the app's key, paid from the folder's balance, and funded
-// from the stock only where its host refuses the write for lack of credits (writePaid, funding.ts);
-// removed by a delete at its path; and read back from the folder, each checked again. An AI app
-// writes and removes them the same way with the access key handed to it (writeEntriesAs), paid from
-// the folder's balance alone: it funds nothing. See README.md, Listings.
+// since a listing is public (photo-details.ts); written with the app's key, paid from the folder's
+// balance, and funded from the stock only where its host refuses the write for lack of credits
+// (writePaid, funding.ts); removed by a delete at its path; and read back from the folder, each
+// checked again. An AI app writes and removes them the same way with the access key handed to it
+// (writeEntriesAs), paid from the folder's balance alone: it funds nothing. See README.md, Listings.
 
 import { type Body, type FileName, type Writer, fetchFile, fileOf, folderIdOf, isDelete } from '@foundationforest/hosts'
 import { mainKey } from '@foundationforest/keys'
