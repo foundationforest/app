@@ -144,19 +144,27 @@ export async function ownFolder(seed: Uint8Array, label: string, hosts: readonly
 }
 
 /**
+ * Of `keys`, the verifier keys a folder, as `read` holds it, shows no proof naming `id` for, its
+ * profile id: the proofs it owes. Cheap: nothing is checked or made; a proof that names the id but
+ * no longer checks is found only by making (lackedProofs).
+ */
+export function owedKeys(read: Read, id: string, keys: Iterable<string>): string[] {
+  const there = new Map(proofsIn(read).map((p) => [p.key, p.entry.body as { profileId?: unknown }]))
+  return [...keys].filter((key) => there.get(key)?.profileId !== id)
+}
+
+/**
  * The verification proofs a folder, as `read` holds it, lacks, made, in the caller's turn (inTurn),
  * not yet written: the entries, the keys whose proofs were left, and the threads they were made on,
  * 0 where none was. Nothing heavy starts where none is lacking.
  */
 export async function lackedProofs(seed: Uint8Array, label: string, folder: string, read: Read, proving: Proving, reach: Reach): Promise<{ made: { path: string; body: Body }[]; left: string[]; threads: number }> {
   const signatures = await signaturesByKey(seed, proving.profiles, reach)
-  const id = await profileId(seed, label)
   const there = new Map(proofsIn(read).map((p) => [p.key, p.entry]))
 
   // Cheap first: a proof is missing where none names this profile's id.
-  const ours = (key: string) => (there.get(key)?.body as { profileId?: unknown } | undefined)?.profileId === id
-  const missing = [...signatures.keys()].filter((key) => !ours(key))
-  const left = [...signatures.keys()].filter(ours)
+  const missing = owedKeys(read, await profileId(seed, label), signatures.keys())
+  const left = [...signatures.keys()].filter((key) => !missing.includes(key))
   if (!missing.length) return { made: [], left, threads: 0 }
 
   // Something is to be made: the proofs there of this app's version are checked, on one thread.
