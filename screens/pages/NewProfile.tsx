@@ -6,6 +6,7 @@
 import { useState } from 'react'
 
 import { type Market, markets, startProfile } from '../flows/profiles.ts'
+import { proveSoon } from '../flows/trust.ts'
 import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
 import { change, useSession, withSeed } from '../session.ts'
@@ -55,6 +56,7 @@ function MarketSheet({ market, mine, setup, onClose }: { market: Market; mine: S
     setStarting(label)
     try {
       await withSeed((seed) => startProfile(seed, label))
+      proveSoon()
     } finally {
       setStarting(null)
     }

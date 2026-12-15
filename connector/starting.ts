@@ -11,6 +11,10 @@
 // It is started only once both members are knocked at every host each folder names. Short of that,
 // the start stays kept, and the next start_conversation for that listing from that profile finishes
 // the same conversation, from what its host holds: the start and the first message are added once.
+//
+// Its own knock raises a ping for the profile, as a message sent does: once the conversation is at
+// its host, finished or not, its news is cleared where nothing unread is left on its list
+// (messages.ts, clearedIfDone), so the person's own start brings no morning email.
 
 import { newKey } from '@foundationforest/keys'
 import { base64urlnopad as b64u } from '@scure/base'
@@ -19,9 +23,9 @@ import { bodyToSend } from '../inside/bodies.ts'
 import { type Knocked, type Speaker, TakesNoKnocks, finishStart, startHostFor } from '../inside/conversations.ts'
 import { NoRight, NotStarted } from '../inside/folders.ts'
 import { type Shared, TooLarge } from '../inside/handoff.ts'
-import { checkIds, hostsAt, listingAt } from './index-api.ts'
+import { NO_LISTING, WHY_FOLDER, checkIds, hostsAt, listingAt } from './index-api.ts'
 import type { Start } from './kept.ts'
-import { type Asks, Plain, namesOf, sharedOf, speakerOf } from './messages.ts'
+import { type Asks, Plain, clearedIfDone, namesOf, sharedOf, speakerOf } from './messages.ts'
 import { OutOfCredits, paying } from './paying.ts'
 import { shortOfCredits } from './short.ts'
 
@@ -32,8 +36,11 @@ const KEPT = 'The conversation is not started yet, or only part way. This start 
 async function newStart(a: Asks, s: Shared, me: Speaker, folder: string, id: string): Promise<Start> {
   const get = a.reach.fetch ?? fetch
   const listing = await listingAt(get, a.index, folder, id)
-  if (!listing) throw new Plain('The index holds no listing with this folder and id. Nothing was sent.')
-  if (listing.listed !== true) throw new Plain(`The index does not list this listing${typeof listing.why === 'string' ? ` (${listing.why})` : ''}: a conversation starts from a listed one. Nothing was sent.`)
+  if (!listing) throw new Plain(`${NO_LISTING} Nothing was sent.`)
+  if (listing.listed !== true) {
+    const why = typeof listing.why === 'string' ? ` (${listing.why}${listing.why === 'folder' ? `: ${WHY_FOLDER}` : ''})` : ''
+    throw new Plain(`The index does not list this listing${why}: a conversation starts from a listed one. Nothing was sent.`)
+  }
   const hosts = await hostsAt(get, a.index, folder)
   if (!hosts) throw new Plain('The index does not know where the profile behind this listing is now. Nothing was sent.')
   const host = await startHostFor(me, { folder, hosts }, a.reach).catch((err: unknown) => {
@@ -76,6 +83,9 @@ export async function startFromListing(a: Asks, label: string, folder: string, i
     if (err instanceof NoRight) throw err
     throw new Plain(KEPT)
   }
+  // Its own knock brings a ping for this profile, as send_message's message does: where nothing unread
+  // is left on its list, its news is cleared, so the person gets no morning email for their AI's start.
+  await clearedIfDone(a, s).catch(() => undefined)
   const missing = notLeft(done.knocks, me.folder)
   if (missing.length) throw new Plain(`The conversation and its first message are at its host, but not every knock was left: ${missing.join('; ')}. ${KEPT}`)
   // Started: the start is no longer kept. Where taking it out fails, the next call for this listing finds it all there, and says so.

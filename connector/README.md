@@ -175,14 +175,17 @@ numbers says they are its opinion, to weigh, not facts.
   The rule that follows, never a folder id, a host or a key, is for what the connector holds: the
   person's own profiles and conversations. A folder id, a listing id and a profile id (keys'
   `profileIdNumber`) are checked for their form before they go in the index's address.
-- **What the index answers is checked against what was asked, and bounded** (`index-answers.ts`),
-  or the call is refused in plain words, "The index did not answer as it should", before anything
-  is spent:
+- **What the index answers is checked against what was asked, and bounded**, or the call is
+  refused in plain words, "The index did not answer as it should", before anything is spent. A
+  search, a listing and places are checked here (`index-answers.ts`); a profile and its reviews are
+  read with the app's inside, through the guard, and checked there, with the checks the app uses
+  (`../inside/index-profile.ts`, `../inside/index-answers.ts`), a listing's `by` with the same:
   - A listing names the folder and id asked, each in its form. Its `profileId` is in its form or
     null; its `captions` are text or null; and its `by` holds `confidence`, `trust` and `voice`
     from 0 to 100, `tag`, `new` or `outdated`, and `rating`, a value from 1 to 10 and a count. A
     number left out is null, and a `by` left out is every number null. The rest of it passes as
-    given.
+    given, so a listing waiting to be worked out again, not listed, `why` `folder`, with no market,
+    role or side, is given so.
   - A search's page holds at most 100 listings, each listed, each of the folder, market and side
     asked where one was. Its `order` is the one asked, and its `where` is the circle asked, or, for a
     place's name, a circle, each with its caption; null where none was asked.
@@ -195,6 +198,12 @@ numbers says they are its opinion, to weigh, not facts.
     path, which name folders, the person's own among them, are left out.
   - Places are cut to the first 8, each with its name, context, caption, country and circle.
   - At most 8 hosts are taken from its answer for a folder, each read through the guard.
+- **A 404 and `why` `folder` can each last about a second.** The index answers 404 for a listing
+  whose entry it no longer holds: removed, or changed a moment ago, its old entry dropped before the
+  new one is put. It gives `why` `folder` for a listing whose folder does not count, and, while it
+  works a folder's listings out again after the folder changed, for each one waiting
+  (services/index/README.md, Which listings are listed). `read_listing` and `start_conversation`
+  say both, so the AI can read again.
 - **Handshakes, reviews and reports.** `check_messages` and `read_conversation` say, for each
   conversation, whether the profile holds a handshake from the other member that holds
   (`newestHandshake`, `../inside/handshakes.ts`), which a review or a report about them needs. No tool
@@ -283,7 +292,11 @@ numbers says they are its opinion, to weigh, not facts.
     the service, `POST /v1/seen`, through the guard; so what the AI read all it is shown of brings
     no morning email. A message from a member with no check is not counted, so the news is cleared
     with it there (the app's README, Limits). `read_conversation` or `send_message` that empties the
-    list checks once more first, so what came in since stays news. A service that does not answer is not told to the AI: the email comes.
+    list checks once more first, so what came in since stays news; so does `start_conversation`,
+    once the conversation is at its host, as its own knock pings the profile too. The host holds a
+    ping up to 10 seconds, so the one for what the AI just did can land after the news is cleared:
+    the service marks no news for a ping in the quiet after it is told seen (services'
+    `notify/README.md`), so the person's own start or message brings no morning email. A service that does not answer is not told to the AI: the email comes.
 - **Only the profile's own hosts are read,** as the app reads: a conversation whose knock leads to
   another host is passed over. There is one host today, ours.
 - **Paying** (`paying.ts`). `send_message` and `start_conversation` spend pieces; a listing's write
@@ -561,7 +574,9 @@ naming another profile, listing, folder, market or place than asked, or a number
 refused; a listing
 posted, read back from the folder, found by the index, changed and removed; answers that do not
 fit, refused in the format's words with nothing sent; a profile out of credits; a conversation
-started from a listing, which the lister reads, and refused from one not listed; ids not in their
+started from a listing, which the lister reads, and refused from one not listed; with morning emails
+on, no morning email for the AI's own start; a listing waiting to be worked out again, and one the
+index holds no more, said so by `read_listing` and `start_conversation`; ids not in their
 form, and an index answer naming another listing or folder, refused with nothing spent; a listing
 write answered with an empty 200 or a 502 said to be maybe posted; a locked listing not changed; a
 knock that failed, and a lost answer to the first piece, each finished by the next call as one

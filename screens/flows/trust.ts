@@ -1,7 +1,8 @@
 // The proofs on the index's lists (README.md, Trust), made by the app by itself once it is open and
 // the seed is held: checked at the opening, after the top-up, then again at the time the last run
-// gave, while the page is open and the seed still held; a run that came while the seed was not held
-// is made at the next hold. Each run is an action of its own with the seed (session.ts, ifHeld), so
+// gave, and a minute after a profile is started, whose first proofs are due at once, while the page
+// is open and the seed still held; a run that came while the seed was not held is made at the next
+// hold. Each run is an action of its own with the seed (session.ts, ifHeld), so
 // a long proof keeps the seed it uses. What each profile's proof is now is kept here for the screens
 // (trustStates). None of it asks the passkey; a run that fails is left for the next.
 
@@ -44,6 +45,9 @@ function later(at: number | null): void {
   clearTimeout(timer)
   if (at !== null) timer = setTimeout(now, Math.min(LONGEST, Math.max(MINUTE, at - Date.now())))
 }
+
+/** A run a minute on, in place of the one set: a profile just started has its first proofs due (README.md, Trust). */
+export const proveSoon = (): void => later(Date.now())
 
 /** The proofs checked now, at the opening (`first`), or at a later hold after a run the seed was not held for. */
 export function proveWhenDue(first: boolean): void {
