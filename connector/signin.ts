@@ -16,16 +16,19 @@
 //    which sends access_denied back.
 // 5. POST /token checks the code, the client, the redirect and the PKCE verifier, marks the row as
 //    given its token, once, and answers the token.
-// 6. POST /end deletes a row, for whoever shows its secret.
+// 6. POST /end deletes a row, for whoever shows its secret; POST /share replaces the profiles it
+//    shares, for whoever shows its secret, with a list the app locked as it locks a row.
 
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { base64urlnopad as b64u } from '@scure/base'
 
-import { SECRET_BYTES, type Shared, bytesOf, endProof, isRowId, isRowSize, openRow } from '../inside/handoff.ts'
+import { SECRET_BYTES, type Shared, TooLarge, bytesOf, endProof, isRowId, isRowSize, openRow } from '../inside/handoff.ts'
 import { json, page, redirect } from './answers.ts'
 import { mayGoBackTo, readClient } from './clients.ts'
+import { reshare } from './kept.ts'
 import { type Table, isIdle } from './table.ts'
 import { CODE_MS, type Keys, REQUEST_MS, checkRequest, lockCode, lockToken, openCode, openToken, requestId, signRequest } from './tokens.ts'
+import { inTurnOf } from './turns.ts'
 
 /** What the sign-in works with: the connector's origin, the app's connect page, its keys and its table, its clock, and its two guarded fetches. */
 export type Ctx = {
@@ -196,16 +199,66 @@ export async function token(ctx: Ctx, req: Request): Promise<Response> {
   return json(200, { access_token: await lockToken(ctx.keys, { row: code.row, secret: code.secret }), token_type: 'Bearer' }, { pragma: 'no-cache' })
 }
 
+const goneAnswer = () => json(404, { error: 'gone', message: 'No row of this id is here.' })
+
+/** The row of `id` where `secret` is its secret, or the answer that refuses it: none here, or another secret. */
+async function rowFor(ctx: Ctx, id: string, secret: Uint8Array) {
+  const row = ctx.table.get(id)
+  if (!row) return goneAnswer()
+  if (!timingSafeEqual(await endProof(secret), row.proof)) return json(403, { error: 'not_yours', message: 'This is not that row’s secret.' })
+  return row
+}
+
 /** POST /end: a row deleted, for whoever shows its secret, in the body. */
 export async function end(ctx: Ctx, req: Request): Promise<Response> {
   const body = await jsonBody(req, 4_096)
   const secret = bytesOf(body?.secret, SECRET_BYTES)
   if (!body || !isRowId(body.row) || !secret) return json(400, { error: 'bad_request', message: 'A row’s id and its secret are needed.' })
-  const row = ctx.table.get(body.row)
-  if (!row) return json(404, { error: 'gone', message: 'No row of this id is here.' })
-  if (!timingSafeEqual(await endProof(secret), row.proof)) return json(403, { error: 'not_yours', message: 'This is not that row’s secret.' })
+  const row = await rowFor(ctx, body.row, secret)
+  if (row instanceof Response) return row
   ctx.table.remove(body.row)
   return json(200, { ended: true })
+}
+
+/**
+ * POST /share: the profiles a row shares replaced, for whoever shows its secret, in the body, with
+ * the list the app locked as it locks a row for /connect, at most as large, 1 to 32 profiles, each
+ * label and folder once. In the row's turn (turns.ts), so a call running finishes first and none
+ * writes the old list back; what the row kept for a profile taken off goes (kept.ts, reshare). A row
+ * still waiting for its token is not changed: the app tries again.
+ */
+export async function share(ctx: Ctx, req: Request): Promise<Response> {
+  const body = await jsonBody(req, 65_536)
+  const secret = bytesOf(body?.secret, SECRET_BYTES)
+  let locked: Uint8Array | null = null
+  try {
+    locked = typeof body?.locked === 'string' ? b64u.decode(body.locked) : null
+  } catch {}
+  if (!body || !isRowId(body.row) || !secret || !locked || !isRowSize(locked.length)) return json(400, { error: 'bad_row', message: 'A row’s id, its secret and its profiles, locked, are needed.' })
+  const id = body.row
+  const first = await rowFor(ctx, id, secret)
+  if (first instanceof Response) return first
+  return inTurnOf(id, async () => {
+    const row = await rowFor(ctx, id, secret)
+    if (row instanceof Response) return row
+    if (row.until !== null) return json(409, { error: 'waiting', message: 'This connection has not been given its token yet: try again in a minute.' })
+    let shared: Shared[]
+    try {
+      ;({ shared } = await openRow(id, secret, locked))
+    } catch {
+      return json(400, { error: 'bad_row', message: 'These are not this row’s profiles.' })
+    }
+    if (new Set(shared.map((s) => s.label)).size !== shared.length || new Set(shared.map((s) => s.folder)).size !== shared.length) {
+      return json(400, { error: 'bad_row', message: 'Each profile is shared once.' })
+    }
+    try {
+      if (!(await reshare(ctx.table, id, secret, shared))) return goneAnswer()
+    } catch (err) {
+      if (err instanceof TooLarge) return json(413, { error: 'too_large', message: 'These profiles and what this connection keeps do not fit one row.' })
+      throw err
+    }
+    return json(200, { shared: true })
+  })
 }
 
 /** The 401 that sends the AI app to sign in, naming the resource metadata; with `invalid_token` where a token came but opens nothing. */
@@ -214,26 +267,32 @@ export function challenge(ctx: Ctx, error?: 'invalid_token'): Response {
   return json(401, { error: error ?? 'unauthorized', message: 'Connect Forest again.' }, { 'www-authenticate': `Bearer ${said.join(', ')}` })
 }
 
-/**
- * The row a request's token opens, its secret, and the profiles it shares, read for this request alone, the row
- * marked as used today; or the 401 with the challenge: no token, one this connector did not lock,
- * or one whose row is gone, was never given a token, or does not open with its secret.
- */
-export async function opened(ctx: Ctx, req: Request): Promise<{ row: string; secret: Uint8Array; shared: Shared[] } | Response> {
+/** The row's id and secret a request's token carries; or the 401 with the challenge: no token, or one this connector did not lock. Nothing is read from the table yet. */
+export async function tokenOf(ctx: Ctx, req: Request): Promise<{ row: string; secret: Uint8Array } | Response> {
   const header = req.headers.get('authorization')
   if (header === null) return challenge(ctx)
   const t = await openToken(ctx.keys, /^Bearer ([A-Za-z0-9_-]+)$/i.exec(header)?.[1])
-  if (!t || !isRowId(t.row)) return challenge(ctx, 'invalid_token')
-  const secret = bytesOf(t.secret, SECRET_BYTES)
+  const secret = bytesOf(t?.secret, SECRET_BYTES)
+  if (!t || !isRowId(t.row) || !secret) return challenge(ctx, 'invalid_token')
+  return { row: t.row, secret }
+}
+
+/**
+ * The row a token names, opened with its secret, and the profiles it shares, read for this request
+ * alone, the row marked as used today; or the 401 with the challenge: a row that is gone, was never
+ * given a token, or does not open with its secret. Read in the request's turn (turns.ts), so a change
+ * to the profiles it shares (/share) is never written back over by a call that read them before it.
+ */
+export async function opened(ctx: Ctx, t: { row: string; secret: Uint8Array }): Promise<{ row: string; secret: Uint8Array; shared: Shared[] } | Response> {
   const row = ctx.table.get(t.row)
   // The sweep deletes a row no call used for 90 days, on a timer: one it has not reached yet, as just after a start, opens for no call either.
-  if (!row || row.until !== null || !secret || isIdle(row, ctx.now())) return challenge(ctx, 'invalid_token')
+  if (!row || row.until !== null || isIdle(row, ctx.now())) return challenge(ctx, 'invalid_token')
   let shared: Shared[]
   try {
-    ;({ shared } = await openRow(row.id, secret, row.locked))
+    ;({ shared } = await openRow(row.id, t.secret, row.locked))
   } catch {
     return challenge(ctx, 'invalid_token')
   }
   ctx.table.used(row.id, ctx.now())
-  return { row: row.id, secret, shared }
+  return { row: row.id, secret: t.secret, shared }
 }

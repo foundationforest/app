@@ -40,6 +40,7 @@ import {
   readEmails,
   readListings,
   readVerifier,
+  shareProfiles,
   startConversation,
   startFolder,
   turnOnEmails,
@@ -179,9 +180,9 @@ async function atIndex(path: string): Promise<{ status: number; body: any }> {
   return { status: res.status, body: await res.json() }
 }
 
-/** Ana: her buyer's profile, verified, and her seller's, both shared with an AI app; what it calls with. With `email`, morning emails on to it, its link pressed, before she connects. */
+/** Ana: her buyer's profile, verified, and her seller's, both shared with an AI app unless `shared` names fewer; what it calls with. With `email`, morning emails on to it, its link pressed, before she connects. */
 let ana: Awaited<ReturnType<typeof connected>>
-async function connected(email?: string) {
+async function connected({ email, shared = [BUYER, SELLER] }: { email?: string; shared?: string[] } = {}) {
   const p = await someone([BUYER, SELLER], true)
   const folders = p.folders.map((f) => ({ label: f.label, hosts: [host] }))
   await writeStarted(p.seed, folders, [host], reachOf().reach)
@@ -190,7 +191,7 @@ async function connected(email?: string) {
     assert.equal(await notify.press(email), 200)
   }
   const c = await startConnector(undefined, { verifierUrl: verifier.address, verifierName: VERIFIER_NAME, indexUrl: indexProxy.origin })
-  const { token, connection } = await signIn(c, await aiApp('Stand-in'), p.seed, folders, [host])
+  const { token, connection } = await signIn(c, await aiApp('Stand-in'), p.seed, folders.filter((f) => shared.includes(f.label)), [host])
   secrets.push(p.profiles, ...p.folders.flatMap((f) => [f.folder, f.me.id]), ...connection.profiles.map((s) => s.key))
 
   /** One tool call, as the AI app makes it: its answer kept for the last test. */
@@ -207,6 +208,9 @@ async function connected(email?: string) {
   }
   return {
     ...p,
+    /** Her market profiles as the list of started folders names them, and the connection. */
+    listed: folders,
+    connection,
     origin: c.origin,
     buyer: p.folders[0]!,
     seller: p.folders[1]!,
@@ -226,7 +230,7 @@ async function connected(email?: string) {
   }
 }
 // The connector is stopped after each test (stopAll): each test connects a new Ana's app.
-const connect = async () => (ana = await connected())
+const connect = async (shared?: string[]) => (ana = await connected({ shared }))
 
 test('list_markets gives the index’s markets as it gives them; with a market, what each role is asked, as the format asks it', async () => {
   await connect()
@@ -484,6 +488,25 @@ test('a listing posted by the AI is read back from the folder and found by the i
   assert.deepEqual((await atIndex(`/v1/listings?folder=${ana.buyer.folder}`)).body.listings, [], 'the index no longer lists it')
 })
 
+test('a profile added to the connection: the AI app’s next call lists it and posts from it, with no connecting again', async () => {
+  await connect([SELLER])
+  assert.deepEqual((await ana.ok('list_my_profiles')).profiles.map((p: { label: string }) => p.label), [SELLER])
+  const answersGiven = { title: 'Desk wanted', category: 'home', condition: ['good', 'like-new'], delivery: ['in-person'], area: LONDON }
+  assert.equal(await ana.refused('post_listing', { profile: BUYER, answers: answersGiven }), `No profile shared with this connection is labelled ${JSON.stringify(BUYER)}: list_my_profiles names them.`)
+
+  const changed = await shareProfiles(ana.seed, ana.connection.id, ana.listed, [host], reachOf().reach)
+  assert.ok('changed' in changed)
+  assert.deepEqual([changed.changed.connector, changed.changed.finished, changed.changed.takenOff], ['shared', true, []])
+  assert.deepEqual(changed.changed.connection.profiles.map((p) => p.label), [BUYER, SELLER])
+  assert.equal(changed.changed.connection.profiles[1]!.key, ana.connection.profiles[0]!.key, 'the seller’s profile keeps its key')
+  secrets.push(changed.changed.connection.profiles[0]!.key)
+
+  assert.deepEqual((await ana.ok('list_my_profiles')).profiles.map((p: { label: string }) => p.label), [BUYER, SELLER])
+  const { posted: done, profile, id } = await ana.ok('post_listing', { profile: BUYER, answers: answersGiven })
+  assert.deepEqual([done, profile], [true, BUYER])
+  assert.deepEqual((await ana.ok('my_listings', { profile: BUYER })).listings.map((l: { id: string; answers: unknown }) => [l.id, l.answers]), [[id, answersGiven]])
+})
+
 test('a change keeps the photos the app added: named again, and the listing still fits', async () => {
   await connect()
   const picture = { bytes: new Uint8Array(randomBytes(2_000)), type: 'image/jpeg' }
@@ -559,7 +582,7 @@ test('start_conversation reaches the lister, who reads the text and the listing 
 
 test('with morning emails on, the AI app’s start brings no morning email: the host’s ping for the person’s own knock lands in the quiet after its news is cleared', async () => {
   const email = 'ana-starts-with-ai@example.com'
-  ana = await connected(email)
+  ana = await connected({ email })
   const address = (await readEmails(ana.seed, [host])).emails!.addresses.find((a) => a.label === BUYER)!.address
   await ana.ok('start_conversation', { profile: BUYER, folder: bea.folders[0]!.folder, id: beas[0]!, text: 'Is the wool coat still for sale?' })
   await notify.pinged(address, 1)

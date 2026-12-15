@@ -49,18 +49,40 @@ address as the one connector it hands keys to.
 5. **The AI app gets its token.** `POST /token` checks the code, its client, where it went back to
    and the PKCE verifier, and gives the token once. A row no token was given for goes at the first
    sweep after its code's minute ends.
-6. **Each MCP request opens its row.** The token carries the row's id and secret, locked with the
-   connector's key. The connector opens the row for that request alone, with one MCP server made
-   for it and gone with it. A call that finds that no key in its row counts any more, every host
-   having answered, deletes the row and answers 401 with the challenge.
-7. **The person ends it** (`endConnection`), on the connect page, on any device their passkey
+6. **Each MCP request opens its row, in its turn.** The token carries the row's id and secret,
+   locked with the connector's key. The connector opens the row for that request alone, once the
+   calls before it on that row have ended, with one MCP server made for it and gone with it. A call
+   that finds that no key in its row counts any more, every host having answered, deletes the row
+   and answers 401 with the challenge.
+7. **The app changes which profiles it shares** (`shareProfiles` in `../inside/connections.ts`),
+   on any device the person's passkey unlocks, with no connecting again in the AI app. No screen
+   calls it yet: the new screens' Your AI will.
+   - The app sets the whole list. A profile it shares already keeps its key, read again from its
+     newest profile entry, since the record keeps only the key's id. A profile added gets a key as
+     `connect` hands one. Each profile's push address is read again, where morning emails are on.
+   - It writes the record first, marked as changing and naming the keys taken off. Only then does
+     the list leave the device: locked as a row is, `POST /share`, showing the row's secret.
+   - The connector replaces the row's profiles in the row's turn, so a call running at that moment
+     ends first and none writes the old list back. What the row keeps for the profiles that stay is
+     kept; what it kept for a profile taken off goes (its places, its news, its pieces and buys under
+     way, its starts). The marks stay, kept by conversation, not by profile.
+   - Then the app ends each key taken off, whatever the connector answered, and writes the record
+     plain. A change cut midway stays marked, and the same call finishes it, with the same keys, so
+     no key is handed twice and none stays handed that no record names. No profile left ends the
+     connection.
+   - What the AI app sees meanwhile: the old list until the connector takes the new one, and the
+     new one from its next call after. Where the connector did not answer, a profile taken off
+     still loses its key at once, so the AI app's calls in it fail, `list_my_profiles` showing that
+     its key no longer counts, and a profile added comes at the change's next try.
+8. **The person ends it** (`endConnection`), on the connect page, on any device their passkey
    unlocks:
    - The app marks the record as ended, then tells the connector to delete the row, `POST /end`,
      showing it the row's secret.
    - Then it ends each key, one after another (`endHandedKey`, which lists the next spare), at the
      hosts the record holds.
    - It removes the record only once the connector said the row is gone and every key is ended.
-     Until then the record stays, marked as ended, and End finishes it later.
+     Until then the record stays, marked as ended, and End finishes it later. The keys of a change
+     not finished end with the rest.
    - A connector that does not answer stops no key from ending. With its keys ended, the AI app's
      next call that reads its profiles finds no key that counts, and the connector deletes the row
      itself. Either way the AI app's next call answers 401 with the challenge, so it asks the person
@@ -86,13 +108,14 @@ connection ends its key alone.
 | `GET /denied?request=…` | the browser, after No | Back to the AI app with `access_denied`, only for a request this connector signed and still good; otherwise a 400 page |
 | `POST /token` | the AI app | A form: `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id`, `code_verifier`, and `resource` if sent. Gives `{access_token, token_type: "Bearer"}`, or `invalid_grant` and the other OAuth errors |
 | `POST /end` | the connect page | `{row, secret}` gives 200 `{ended: true}`; 404 `gone`; 403 `not_yours` |
+| `POST /share` | the app | `{row, secret, locked}`, the new list locked as the row is, 1 to 32 profiles, each label and folder once, at most 32 KiB, gives 200 `{shared: true}`; 404 `gone`; 403 `not_yours`; 400 `bad_row`; 409 `waiting`, for a row not given its token yet; 413 `too_large`, where what the row keeps does not fit beside the new list |
 | `POST /` | the AI app, with its token | MCP, the 2026-07-28 protocol and the older one with `initialize`. 401 with the challenge, `error="invalid_token"` where a token came but opens nothing |
 
-- **Methods:** each route takes only its own; any other answers 405. `/connect` and `/end` take
-  `application/json` only (415). The MCP address takes POST only: no listening streams, since no
+- **Methods:** each route takes only its own; any other answers 405. `/connect`, `/end` and
+  `/share` take `application/json` only (415). The MCP address takes POST only: no listening streams, since no
   tool needs them yet.
-- **Origins:** `/request`, `/connect` and `/end` refuse a browser's request from any origin but the
-  app's (403), and answer the app's across origins, preflights included. The MCP address refuses a
+- **Origins:** `/request`, `/connect`, `/end` and `/share` refuse a browser's request from any
+  origin but the app's (403), and answer the app's across origins, preflights included. The MCP address refuses a
   browser's origin other than its own or the app's (403). A request with no Origin is not a
   browser's, and goes on. The two metadata documents answer any origin.
 - **A path that starts with two slashes** answers 400.
@@ -296,8 +319,9 @@ numbers says they are its opinion, to weigh, not facts.
   connector has not started again and nothing came after it in the conversation.
 - **Calls of one connection take turns, whole** (`turns.ts`): a second call on the same connection
   waits for the first to end, and its 20 seconds start with its turn. So two calls never act on the
-  same old state of the row, and a mark never goes back. A call opens the row once and writes each
-  change at once.
+  same old state of the row, and a mark never goes back. A call opens the row once, in its turn,
+  and writes each change at once. `/share` takes a turn too, so a change to the profiles comes
+  between two calls, never inside one.
 - **The row's room is 64 KiB,** twice what the app hands over. Where what it keeps outgrows it,
   the oldest marks go, and those conversations read as new once more; then the oldest
   conversations with news, from the profile with the most, so news never stops a call. Pieces,
@@ -361,9 +385,18 @@ numbers says they are its opinion, to weigh, not facts.
   live one. A row whose `/end` did not answer, and that no AI app calls, waits for the person's End
   or for its 90 days.
 - **No wiping of memory:** an opened row's keys stay in memory until the runtime reuses it.
-- **Pieces left in a row go with it** when the connection ends. They are kept for each shared
-  profile at each of its hosts, so more than one buy's can be left: about one buy's for each, 3
-  pieces, 0.15 credits at ours.
+- **Pieces left in a row go with it** when the connection ends, and a profile's go when it is taken
+  off. They are kept for each shared profile at each of its hosts, so more than one buy's can be
+  left: about one buy's for each, 3 pieces, 0.15 credits at ours.
+- **A profile taken off loses its key even where the connector did not take the list,** so the AI
+  app's calls in it fail until the change is finished. Where every profile the row shares is taken
+  off so, the AI app's next call finds no key counting and the connector deletes the row: the
+  change then finds it gone, and the person connects the AI app again.
+- **Two devices changing one connection at once:** the last record written and the last list the
+  connector took can differ, and a key in the row then has no record naming it, so a later connect
+  could hand it again. The next change from either device sets both again.
+- **A change waits while the AI app has not taken its token,** a minute at most: the connector
+  answers `waiting`, and the change is finished at its next try.
 - **A buy comes right beside the spend it pays for:** the host can tie the profile to the
   conversation by their timing, as it already can from the traffic.
 - **A lost answer to `read_conversation` leaves the messages it gave marked as seen.** The AI reads
@@ -434,12 +467,16 @@ No delay is added for any of these.
 
 - **The Profiles folder's host** sees a locked entry at `connection/<id>` written when a person
   connects, its id random and not the row's, padded to 4,096 bytes; then rewritten when ending
-  begins, and deleted when it ends. So it sees when a person connected and ended an AI app.
+  begins, and deleted when it ends; and rewritten twice when its profiles change. So it sees when a
+  person connected, changed and ended an AI app.
 - **The first AI app on a profile connects with no write at that profile's hosts:** its spare was
   listed when the folder started. A later one writes that profile's entry first, listing the next
   spare, one profile after another.
 - **Ending ends each key one after another,** each a profile entry at that profile's hosts, so a
   host holding several of them sees writes close together, after the Profiles folder's.
+- **Changing which profiles a connection shares** rewrites the record twice, and writes at the hosts
+  of each profile taken off, ending its key, and of each one added whose spare is handed out
+  already, listing the next. A profile kept is only read.
 - **Reads come close together** from the person's address, as the app connects, and from the
   connector's, as the AI app calls. A host holding several of a person's profiles can guess they
   are one person's.
