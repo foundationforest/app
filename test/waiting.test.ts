@@ -14,7 +14,7 @@ import { PATHS, priceOf } from '../host/client.ts'
 import { MAX_SIZE, type Reach, forSaleAt, newListingId, readListings, refillStock, sendWaiting, startFolder, startMarketProfile, stockAt, writeListingOrWait } from '../inside/index.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { jpegOf } from './photo-bytes.ts'
-import { type Log, checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
+import { type Log, checkEverySent, memoryKeeper, newMain, noSignatures, reachOf } from './world.ts'
 
 /** A market whose sellers' listings hold photos. */
 const SELLER = 'goods-selling/seller'
@@ -56,7 +56,7 @@ async function newcomer(credits: number, reach: Reach = {}) {
   await startFolder(profiles, '', { hosts: [host] }, reach)
   await refillStock(seed, keeper, host, reach)
   await newMain(SELLER, seed)
-  await startMarketProfile(seed, keeper, SELLER, [host], reach)
+  await startMarketProfile(seed, keeper, SELLER, [host], noSignatures([host]), reach)
   return { seed, keeper, waits: memoryKeeper() }
 }
 

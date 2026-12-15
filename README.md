@@ -499,9 +499,22 @@ the standard's place
 ([verifiers](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/verifiers/README.md),
 The verification proof). Until the app makes them, no profile is verified to anyone.
 
-- **What is made** (`makeVerificationProofs`), for one profile, by its label: a proof for each
-  verifier key the person holds a signature of in the Profiles folder (`keptSignatures`), from any
-  one of that key's, at `proof/verification/<key>`, its body `{ name, profileId, version: "2",
+- **Made in the start itself** (`startMarketProfile`, `startPeople`, `inside/start.ts`). A market
+  profile's or People's start makes a proof for each verifier key the person holds a signature of,
+  before anything is sent: a proof needs only the seed, the label and a signature. The proofs go in
+  the start's own request, after the profile entry, written with the app's key at that entry's time,
+  so the folder shows them from its first moment, and a host that asks funds the request once, for
+  all of it (Credits). The caller hands in what proving takes (`Proving`) and cannot leave it out.
+  The call gives back the verifier keys whose proofs the folder holds (`proofs`). With no signature
+  kept, nothing heavy starts and none is owed. Where reading the signatures or proving fails, the
+  folder starts all the same and the call says why its proofs are owed (`owed`): the folder's next
+  proof on the index's lists brings them (Trust). A slow run is waited for, as every run is: the
+  60 s below ends a run on several threads that makes no proof, not a slow one. A folder some host
+  holds started already is given back with the proofs it lacks made and kept, as below: none where
+  it holds them. A page closed while proving starts nothing.
+- **What is made** (`makeVerificationProofs`), for one started profile, by its label: a proof for
+  each verifier key the person holds a signature of in the Profiles folder (`keptSignatures`), from
+  any one of that key's, at `proof/verification/<key>`, its body `{ name, profileId, version: "2",
   proof }`, made by the standard's `verificationProof` for that label's folder. A call keeps all it
   makes in one write, with the app's key, paid as every such write is (`writePaid`): tried first,
   and funded from the stock only where a host refuses it for lack of credits (Credits). The Profiles
@@ -574,9 +587,10 @@ The verification proof). Until the app makes them, no profile is verified to any
 
 **The caller's rules.**
 
-1. One profile per call. The caller asks when a profile's folder starts, and when the person opens a
-   profile that lacks a proof. It never asks for two profiles in one go: each run holds the device's
-   memory for as long as it proves.
+1. One profile per call. A start makes its folder's proofs itself, so the caller asks for none
+   there; `makeVerificationProofs` is for a started folder that lacks them, as the test page's Make
+   asks. It never asks for two profiles in one go: each run holds the device's memory for as long
+   as it proves.
 2. The caller keeps the mark where it outlives the page, in the browser's local storage, and hands
    it in (`Mark`, What a device keeps). The inside sets and clears it; the caller only keeps it.
 
@@ -926,18 +940,20 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   top-up or proof on the index's lists at that host (Trust, `inside/spacing.ts`), none in the quiet
   after a buy, and none that would run the stock down to half its size. When each was last topped up is kept on the device, in the credits part: a write to the
   Profiles folder would sit right beside the spend.
-- **Starting a market profile** (`startMarketProfile`): its label and hosts checked first, then the
-  start tried (The folders). A host that takes it free, or from what the folder's balance holds,
-  funds nothing. Only where a host refuses it for lack of credits is the folder funded there, from
-  the stock, with the pieces its first profile entry costs at the host's rate for entries, rounded
-  up, and started again with the same start. At our host that is 2 pieces, 0.1 credits, for a first
-  profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
-  is given back as it is; one not yet started starts from what the first try funded. A closed folder
-  is `AlreadyStarted`: it is started again, not started. A listing's write, a connection's, a
-  review's or a report's, and a profile's verification proofs are funded by the same code
-  (`writePaid`, `fundRefused`, `inside/funding.ts`; Listings, People, Reviews and reports, Proofs). A
-  delete goes through it only where some host holds an entry at its path: removing what is not there
-  sends nothing and pays nothing.
+- **Starting a market profile** (`startMarketProfile`): its label and hosts checked first, its
+  verification proofs made (Proofs), then the start tried (The folders), the proofs in its request.
+  A host that takes it free, or from what the folder's balance holds, funds nothing. Only where a
+  host refuses it for lack of credits is the folder funded there, from the stock, with the pieces
+  the whole request costs at the host's rate for entries, its first profile entry and its proofs,
+  rounded up, and started again with the same start. At our host a first profile entry alone, about
+  0.095 credits, takes 2 pieces, 0.1 credits; each proof it carries adds to that. A second try funds
+  nothing twice: a folder some host holds started is given back as it is; one not yet started starts
+  from what the first try funded. A closed folder is `AlreadyStarted`: it is started again, not
+  started. The paid start itself (`startPaid`) is the inside's alone: the screens start a profile
+  with its proofs. A listing's write, a connection's, a review's or a report's, and a profile's
+  verification proofs are funded by the same code (`writePaid`, `fundRefused`, `inside/funding.ts`;
+  Listings, People, Reviews and reports, Proofs). A delete goes through it only where some host holds
+  an entry at its path: removing what is not there sends nothing and pays nothing.
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
@@ -1050,9 +1066,9 @@ each other connect there: each asks the other in a message, then each app writes
 a public entry in its People folder that names the other. A connection counts when both hold one.
 The code is `inside/people.ts`; `inside/connections.ts` is the AI apps'.
 
-- **Starting** (`startPeople`): the People folder, started as a market profile is, funded from the
-  stock where its host asks (Credits). `peopleFolder` gives its folder id, which the other person
-  types to ask.
+- **Starting** (`startPeople`): the People folder, started as a market profile is, its verification
+  proofs in its start (Proofs), funded from the stock where its host asks (Credits). `peopleFolder`
+  gives its folder id, which the other person types to ask.
 - **Asking** (`askToConnect`): a message with `connect: true`, from the person's People profile to
   the other's, in a conversation of the two, the one the caller holds or a new one, paid from the
   stock ([Messages](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#messages)). It may carry `text`, and the person's name as a
@@ -1184,9 +1200,10 @@ them by itself (`proveDue`, `inside/index-proofs.ts`); what the index serves is 
   signing. It counts for the days that signing names, 30 at our index, from the signing's time, not
   from when it was made.
 - **Verification proofs come with it.** Our index counts a folder only beside a verification proof
-  under a verifier key it lists, so the write that keeps an index proof keeps the folder's missing
-  verification proofs too, made as Proofs makes them: a folder counts from the write that keeps its
-  first index proof.
+  under a verifier key it lists. A start carries them (Proofs), so a folder counts from its start;
+  the write that keeps an index proof keeps any the folder still lacks, made as Proofs makes them.
+  Proofs a start owes come so: for People with its reports proof, at the next due call; for a market
+  profile with its trust proof, once the trust list holds the person (Limits).
 - **Due**, as each call finds it, only while the Profiles folder keeps a verifier's signature:
 
   | Folder | Due |
@@ -1212,8 +1229,10 @@ them by itself (`proveDue`, `inside/index-proofs.ts`); what the index serves is 
   `inside/spacing.ts`), so two profiles due at once are written an hour apart. Paid as every write
   with the app's key (`writePaid`, Credits).
 - **People is started here** where it is not, when its first reports proof is made, funded as
-  `startPeople` funds it, and listed in the Profiles folder. A People folder the person closed is
-  left closed, and then nothing is due.
+  `startPeople` funds it, and listed in the Profiles folder. It starts bare (`startPaid`): the call
+  holds the proofs' turn, which a start with its proofs takes, and its verification proofs go in the
+  same call's write, beside its reports proof. A People folder the person closed is left closed,
+  and then nothing is due.
 - **What a call gives back** (`ProvedDue`): the folder it wrote, its proof made or renewed; each
   profile's state, by label (`TrustState`): no proof yet, waiting (People's proof counts, the trust
   list does not hold the person yet), fresh until a time, or outdated (its days ran out); and when to
@@ -1687,6 +1706,10 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A market profile waiting on the index takes each new trust list in, once a page load:** where a
   list does not hold the person, the next one the index signs is fetched and taken in again, whole,
   until one does.
+- **A market profile whose start could not prove waits for its proofs:** they come with its first
+  trust proof, once the index signs a trust list that holds the person, an hour after People's
+  write at the soonest, and until then the index does not count it, nor list its listings. People's
+  come with its reports proof, at the next due call.
 - **A newcomer's trust comes late:** People's first reports proof waits out the quiet after their
   first buy, up to half an hour, and a market profile's trust proof waits for the index to sign a
   trust list that holds them, an hour after People's write at the soonest.
@@ -1853,8 +1876,9 @@ the page says why.
 https://host.forest.foundation, one button each: its balance; what the host sells, its rates and
 packs; buy the smallest pack, which goes to Stripe's page, in test mode at our host, and comes back
 to this page; buy the stock, which first redeems the packs paid for and buys only when the stock is
-due; show the stock; start a market profile under the label typed in, funded from the stock
-where the host asks, then show its balance; and fund it with 2 pieces more from the stock
+due; show the stock; start a market profile under the label typed in, with its verification
+proofs, funded from the stock where the host asks, saying how many went in its start or why they
+are owed, then show its balance; and fund it with 2 pieces more from the stock
 (`fundFolder`), so a profile shared with an AI app has credits to answer messages with. Buying
 pieces, starting a profile and funding it write to the host. Each button reads the passkey in use
 once.
@@ -1886,8 +1910,9 @@ empty, so posting again changes it; List reads the profile's listings, each with
 photo read back by its hash; Remove writes a delete at the id. Posting and removing write to the
 host, funded from the stock where the host asks. Nothing of it is kept on the device.
 
-**People** (`test-page/people.ts`), bare: Start People starts the person's People profile, funded
-from the stock where the host asks, and says its folder id, which the other person types. Ask sends
+**People** (`test-page/people.ts`), bare: Start People starts the person's People profile, with its
+verification proofs, funded from the stock where the host asks, and says its folder id, which the
+other person types, and how many proofs went in its start or why they are owed. Ask sends
 a connect to the People folder id typed, in the conversation of the two where one is read, with the
 words typed and the person's name where a signature kept in the Profiles folder holds one; answering
 is asking back. See asks reads, for each conversation of two, where the two stand, their words and
@@ -2030,7 +2055,8 @@ cream, Figtree, with the name Forest drawn from Fraunces (`screens/wordmark.tsx`
 the old app (`screens/mark.tsx`). Morning emails use our notify service unless `VITE_NOTIFY_URL`
 names another at build time, whose origin must then join vercel.json's connect-src; set empty,
 there is none, and You shows no Morning emails row. Messages clears a profile's news once it reads
-it, and a profile started gets its push address (Morning emails). Post makes each photo ready
+it, and a profile started carries its verification proofs (Proofs) and gets its push address
+(Morning emails). Post makes each photo ready
 before it goes (`readyPhoto`, Listings), and where the listing waits for the stock it says by when it goes up by
 itself. Once the seed is held, the first time a page load holds it, the screens settle the credits,
 send the listings whose time came and top up one shared profile that is low (Credits), then make

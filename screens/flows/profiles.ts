@@ -1,11 +1,14 @@
 // The person's profiles: the list of started folders read with the seed, and a market profile
-// started, paid from the stock of pieces the Profiles folder's credits buy, then added to that list
-// so every device finds it, and, where morning emails are on, given its push address. A profile is never created or deleted: its folder is started and closed.
+// started with its verification proofs, paid from the stock of pieces the Profiles folder's credits
+// buy, then added to that list so every device finds it, and, where morning emails are on, given its
+// push address. A profile is never created or deleted: its folder is started and closed.
 // The markets and their words are the shapes' own (format/files.json).
 
 import { type Keeper, NeedsPieces, readStarted, refillStock, startMarketProfile, writeStarted } from '../../inside/index.ts'
 import { shapes } from '../../inside/markets.ts'
 import { keeperOf } from '../../test-page/credits.ts'
+import { mark } from '../../test-page/mark.ts'
+import { SETUPS } from '../../test-page/setups.ts'
 import { HOST, HOSTS } from '../config.ts'
 import { Said } from '../said.ts'
 import { giveAddresses } from './notify.ts'
@@ -59,7 +62,9 @@ export async function startProfile(seed: Uint8Array, label: string): Promise<str
     // A refill that fails leaves the stock as it was: the start says if it is short.
   }
   try {
-    await startMarketProfile(seed, k, label, HOSTS)
+    // Its verification proofs go in its start; any it could not make come with its first proof on
+    // the index's lists (README.md, Proofs).
+    await startMarketProfile(seed, k, label, HOSTS, { setup: SETUPS.verification, mark, profiles: HOSTS })
   } catch (err) {
     if (err instanceof NeedsPieces) throw new Said('You need more credits to start this profile.')
     throw err

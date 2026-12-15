@@ -1,11 +1,11 @@
 // A folder funded with pieces from the stock, and a write paid that way: tried first, and funded only
 // where a host refuses it for lack of credits, with the pieces its price there needs, from the host's
-// own rates; then sent again. A market profile's start is paid so (startMarketProfile), and a write
-// with the app's key (writePaid): a listing's (listings.ts), a connection's (people.ts), a review's
-// or a report's (feedback.ts) and a profile's verification proofs (proofs.ts). Only the Profiles
-// folder's credits buy pieces. See README.md, Credits.
+// own rates; then sent again. A market profile's start is paid so (startPaid, with its verification
+// proofs in it: start.ts), and a write with the app's key (writePaid): a listing's (listings.ts), a
+// connection's (people.ts), a review's or a report's (feedback.ts) and a profile's verification
+// proofs (proofs.ts). Only the Profiles folder's credits buy pieces. See README.md, Credits.
 
-import { type Entry, type FileName, MAX_HOSTS, type Writer, folderIdOf, isDelete, splitEntries } from '@foundationforest/hosts'
+import { type Body, type Entry, type FileName, MAX_HOSTS, type Writer, entry, folderIdOf, isDelete, splitEntries } from '@foundationforest/hosts'
 import { type MainKey, mainKey } from '@foundationforest/keys'
 
 import { HostSaid, priceOf, spendInto } from '../host/client.ts'
@@ -62,32 +62,42 @@ export function fundFolder(seed: Uint8Array, keeper: Keeper, label: string, coun
 /** A market profile started: its profile entry, the app's key as a writer, and the millionths the funding added at each host, none where it was not funded. */
 export type MarketStarted = { profile: Entry; app: Writer; funded: { [host: string]: number } }
 
-/**
- * The folder of `label` started at `hosts`. Its label and hosts are checked first, then the start is
- * tried: a host that takes it free, or from what the folder's balance holds, funds nothing. Only
- * where a host refuses it for lack of credits is the folder funded there, from the stock, with the
- * pieces its first profile entry costs at the host's rates, and started again, with the same start.
- * A second try finishes what the first left, and funds nothing twice: a folder some host holds
- * started is given back as it is; one not yet started is started from what the first try funded. A
- * closed folder is AlreadyStarted: it is started again, not started.
- */
-export function startMarketProfile(seed: Uint8Array, keeper: Keeper, label: string, hosts: readonly string[], reach: Reach = {}): Promise<MarketStarted> {
+/** `label` and `hosts` checked as a market profile's start takes them: the hosts, each once. */
+export function marketHosts(label: string, hosts: readonly string[]): string[] {
   if (typeof label !== 'string' || label === '' || !label.isWellFormed()) throw new Error('A market profile has a label: text, not empty and well formed. The Profiles folder is no market profile.')
   const at = [...new Set(hosts.map(hostOf))]
   if (at.length < 1 || at.length > MAX_HOSTS) throw new Error(`A folder lives at 1 to ${MAX_HOSTS} hosts.`)
+  return at
+}
+
+/**
+ * The folder of `label` started at `hosts`, `carried` sent in the same request, after its profile
+ * entry, each a plain entry written with the app's key at the profile entry's time. Its label and
+ * hosts are checked first, then the start is tried: a host that takes it free, or from what the
+ * folder's balance holds, funds nothing. Only where a host refuses it for lack of credits is the
+ * folder funded there, from the stock, with the pieces the whole request costs at the host's rates,
+ * and started again, with the same start. A second try finishes what the first left, and funds
+ * nothing twice: a folder some host holds started is given back as it is, `before`, with nothing
+ * carried; one not yet started is started from what the first try funded. A closed folder is
+ * AlreadyStarted: it is started again, not started. The screens start a market profile with its
+ * proofs in it (start.ts).
+ */
+export function startPaid(seed: Uint8Array, keeper: Keeper, label: string, hosts: readonly string[], carried: readonly { path: string; body: Body }[], reach: Reach = {}): Promise<MarketStarted & { before: boolean }> {
+  const at = marketHosts(label, hosts)
+  const carry = async (app: Writer, _lock: unknown, time: number) => carried.map((c) => entry(app, c.path, c.body, time))
   return oneAtATime(reach, async (reach) => {
     const main = await mainKey(seed, label)
     const start = nowOf(reach)
     const priced = pricing(reach)
     try {
-      const { profile, app } = await startFolder(main, label, { hosts: at, start }, priced.reach)
-      return { profile, app, funded: {} }
+      const { profile, app } = await startFolder(main, label, { hosts: at, start, with: carry }, priced.reach)
+      return { profile, app, funded: {}, before: false }
     } catch (err) {
-      if (err instanceof AlreadyStarted) return startedBefore(main, at, reach)
+      if (err instanceof AlreadyStarted) return { ...(await startedBefore(main, at, reach)), before: true }
       const funded = await fundRefused(seed, keeper, label, err, priced, reach)
       if (!funded) throw err
-      const { profile, app } = await startFolder(main, label, { hosts: at, start }, reach)
-      return { profile, app, funded }
+      const { profile, app } = await startFolder(main, label, { hosts: at, start, with: carry }, reach)
+      return { profile, app, funded, before: false }
     }
   })
 }

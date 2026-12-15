@@ -76,9 +76,10 @@
 //    verifier holds is kept instead. Then its credits: what the host sells, its rates and packs; the
 //    smallest pack paid on Stripe's page, answered here, and back on the page; the stock bought,
 //    the pack redeemed first, its size from what the Profiles folder holds, and not bought again
-//    above half that size; a market profile its host asked to
-//    fund, funded from the stock at its rates and started, its balance shown, and started again
-//    giving it back; what the credits part keeps, one locked text. Then listings, in a market profile
+//    above half that size; a market profile its host asked to fund, its face proof made in the
+//    worker and in its start's request, funded from the stock at its rates and started, its balance
+//    shown, and started again giving it back with that proof; what the credits part keeps, one
+//    locked text. Then listings, in a market profile
 //    of the shapes' own started the same way: its fields the format's ask, in order, each with when it
 //    applies where the format's when says; one posted with a
 //    photo, funded from the stock, the photo sent as a file and read back by its hash; changed under
@@ -135,12 +136,12 @@
 //    proof made again on one thread in the same call, the mark set; it checks. Then, with the
 //    inside's own time, the run on several threads makes its proof on them.
 // 26. People, two people each on a device of their own: each through the first run, the stock
-//    bought, People started from it; one asks the other by their People folder id, with words and no
-//    name, as a face signature holds none, no proof made, and a write then writes nothing; the other
-//    sees the ask, its words with no mark, answers in the same conversation, and writes theirs,
-//    naming the first by their folder, once; the first writes theirs, and each holds one about the
-//    other; the first removes theirs, a delete, the other told nothing, and the first's old ask
-//    writes nothing back.
+//    bought, People started from it with its face proof in its start, and started again, given back;
+//    one asks the other by their People folder id, with words and no name, as a face signature holds
+//    none, no proof made, and a write then writes nothing; the other sees the ask, its words with no
+//    mark, answers in the same conversation, and writes theirs, naming the first by profile id, once;
+//    the first writes theirs, and each holds one about the other; the first removes theirs, a delete,
+//    the other told nothing, and the first's old ask writes nothing back.
 // 27. Morning emails, in the app's own screens, on a device through the first run, against the test
 //    host and notify (test/notify.ts) standing in for https://host.forest.foundation and
 //    https://notify.forest.foundation: You shows the row, ours being the service by default; the
@@ -1323,11 +1324,13 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(await runStep(page, 'credits-stock'), 'pieces bought: '), '0', 'above half its size: not due')
     assert.equal(millionthsIn(await runStep(page, 'credits-balance'), profiles), before + 500_000_000 - 5_000_000, 'the pack in, a hundred pieces out')
     const market = await runStep(page, 'credits-start')
-    assert.equal(lineOf(market, 'funded with: '), '0.1 credits', 'its host asked: the pieces its first profile entry costs at its rates')
+    assert.equal(lineOf(market, 'verification proofs in its start: '), '1', 'its face proof, in the same request as its first profile entry')
+    assert.equal(lineOf(market, 'funded with: '), '0.1 credits', 'its host asked: the pieces its first profile entry and its proof cost at its rates')
     const left = millionthsIn(market, `its balance at ${HOST}: `)
-    assert.ok(left > 0 && left < 10_000, `the pieces, less its first profile entry: ${left}`)
+    assert.ok(left > 0 && left < 10_000, `the pieces, less its first profile entry and its proof: ${left}`)
     assert.equal(lineOf(market, `pieces at ${HOST}: `), '98')
-    assert.equal(lineOf(await runStep(page, 'credits-start'), 'funded with: '), 'nothing', 'started before: given back')
+    const marketAgain = await runStep(page, 'credits-start')
+    assert.deepEqual([lineOf(marketAgain, 'funded with: '), lineOf(marketAgain, 'verification proofs in its start: ')], ['nothing', '1'], 'started before: given back, with the proof it holds')
     assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '98')
     const funded = await runStep(page, 'credits-fund')
     assert.equal(lineOf(funded, 'added: '), '0.1 credits', 'two pieces, into the market profile')
@@ -2108,7 +2111,7 @@ test('a verified profile: refused while its folder is not started, then its proo
   }
 })
 
-test('People, two people each on a device of their own: each starts People; one asks the other by their People folder id, which writes no connection; the other sees the ask, its words with no mark, and answers; each writes theirs, naming the other by their folder; one removes theirs, and the other is told nothing', async () => {
+test('People, two people each on a device of their own: each starts People; one asks the other by their People folder id, which writes no connection; the other sees the ask, its words with no mark, and answers; each writes theirs, naming the other by profile id, as each People folder shows its face proof from its start; one removes theirs, and the other is told nothing', async () => {
   const s = await services()
   const ada = await withPasskey('app.forest.foundation')
   const bea = await withPasskey('app.forest.foundation')
@@ -2124,8 +2127,11 @@ test('People, two people each on a device of their own: each starts People; one 
       await runStep(d.page, 'credits-stock')
       const start = await runStep(d.page, 'people-start')
       assert.notEqual(lineOf(start, 'funded with: '), 'nothing', 'its host asked: funded from the stock')
+      assert.equal(lineOf(start, 'verification proofs in its start: '), '1', 'its proof from the face signature, made in the worker, in its start')
       started.push(lineOf(start, 'your People folder id: ')!)
-      assert.equal(lineOf(await runStep(d.page, 'people-start'), 'funded with: '), 'nothing', 'started before: given back')
+      const again = await runStep(d.page, 'people-start')
+      assert.equal(lineOf(again, 'funded with: '), 'nothing', 'started before: given back')
+      assert.equal(lineOf(again, 'verification proofs in its start: '), '1', 'the proof it holds already')
     }
     const [adaFolder, beaFolder] = started as [string, string]
 
@@ -2152,15 +2158,16 @@ test('People, two people each on a device of their own: each starts People; one 
     assert.equal(lineOf(seen, '  their name: '), 'none that holds: their words stand with no mark')
     assert.equal(lineOf(seen, '  they hold one about you: '), 'no')
 
-    // Bea answers, in the same conversation, and writes hers: Ada's folder shows no verification proof, so it names her by her folder.
+    // Bea answers, in the same conversation, and writes hers: Ada's folder shows the verification proof its start carried, by a key this page trusts, so it names her by her profile id.
     await bea.page.fill('#people-folder', adaFolder)
     assert.match(lineOf(await runStep(bea.page, 'people-ask'), 'asked: ')!, /^message \d+, in the conversation read$/)
     const beaWrote = await runStep(bea.page, 'people-write')
     assert.deepEqual(
-      ['where you stood: ', 'written at: ', 'naming them by: '].map((l) => lineOf(beaWrote, l)),
-      ['both asked', connectionPath(adaFolder), 'their folder'],
+      ['where you stood: ', 'written at: '].map((l) => lineOf(beaWrote, l)),
+      ['both asked', connectionPath(adaFolder)],
       beaWrote.join('\n'),
     )
+    assert.match(lineOf(beaWrote, 'naming them by: ')!, /^profile id [1-9A-HJ-NP-Za-km-z]{32,44}$/)
     writes = entriesSent()
     const again = await runStep(bea.page, 'people-write')
     assert.deepEqual([lineOf(again, 'where you stood: '), lineOf(again, 'written at: '), lineOf(again, 'funded with: ')], ['connected', `${connectionPath(adaFolder)}, as every host held it already`, 'nothing'])
@@ -2169,7 +2176,8 @@ test('People, two people each on a device of their own: each starts People; one 
     // Ada writes hers: each holds one about the other.
     assert.equal(lineOf(await runStep(ada.page, 'people-write'), 'written at: '), connectionPath(beaFolder))
     const adaSees = await runStep(ada.page, 'people-asks')
-    assert.deepEqual([lineOf(adaSees, `${beaFolder}: `), lineOf(adaSees, '  yours names them by '), lineOf(adaSees, '  they hold one about you: ')], ['connected', 'their folder', 'yes'])
+    assert.deepEqual([lineOf(adaSees, `${beaFolder}: `), lineOf(adaSees, '  they hold one about you: ')], ['connected', 'yes'])
+    assert.match(lineOf(adaSees, '  yours names them by ')!, /^profile id [1-9A-HJ-NP-Za-km-z]{32,44}$/)
     assert.equal(lineOf(await runStep(bea.page, 'people-asks'), '  they hold one about you: '), 'yes')
 
     // Ada removes hers: a delete at its path. Bea is told nothing: hers stays, and Ada no longer holds one.
