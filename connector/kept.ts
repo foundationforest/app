@@ -29,8 +29,12 @@ export const MOST = 16 * ROW_PAGE
 /** The other member of a conversation, as the AI is shown them: the label their folder states, null where it states none, and the kinds of check they hold. */
 export type Other = { label: string | null; checks: CheckKind[] }
 
-/** What a conversation with news held when check_messages last opened it: its other member, whether this connection never read it, and how many of the other's messages it has not. */
-export type Opened = { with: Other; new: boolean; unread: number }
+/**
+ * What a conversation with news held when check_messages last opened it: its other member, whether
+ * this connection never read it, how many of the other's messages it has not, and whether the profile
+ * holds a handshake from the other member that holds (inside/handshakes.ts).
+ */
+export type Opened = { with: Other; new: boolean; unread: number; theirHandshake: boolean }
 
 /** A conversation with news not yet read: the profile's knock id for it, and its host and key, so a later call opens it with no listing; and what it held when last opened, where it was. */
 export type Waiting = { knock: string; host: string; key: string; seen?: Opened }
@@ -74,7 +78,7 @@ function isWaiting(v: unknown): boolean {
   if (Object.keys(v).some((k) => !['knock', 'host', 'key', 'seen'].includes(k))) return false
   if (v.seen === undefined) return true
   const seen = v.seen
-  if (!isObject(seen) || typeof seen.new !== 'boolean' || !isPlace(seen.unread) || !isObject(seen.with)) return false
+  if (!isObject(seen) || typeof seen.new !== 'boolean' || !isPlace(seen.unread) || typeof seen.theirHandshake !== 'boolean' || !isObject(seen.with)) return false
   const other = seen.with
   return (other.label === null || typeof other.label === 'string') && Array.isArray(other.checks) && other.checks.every((c) => KINDS.includes(c))
 }
@@ -90,6 +94,8 @@ function keptOf(value: unknown): Kept {
   if (!isObject(value) || !isObject(value.cursors) || !isObject(value.credits) || !isObject(value.news) || !Array.isArray(value.marks)) throw wrong()
   value.starts ??= {}
   if (!isObject(value.starts) || !Object.values(value.starts).every((list) => Array.isArray(list) && list.every(isStart))) throw wrong()
+  // A conversation opened before the row kept whether a handshake is held is opened again at the next check.
+  for (const list of Object.values(value.news)) if (Array.isArray(list)) for (const w of list) if (isObject(w) && isObject(w.seen) && w.seen.theirHandshake === undefined) delete w.seen
   if (!Object.values(value.news).every((list) => Array.isArray(list) && list.every(isWaiting))) throw wrong()
   for (const cursor of Object.values(value.cursors)) {
     if (!isObject(cursor) || !Object.entries(cursor).every(([h, at]) => isHost(h) && isPlace(at))) throw wrong()

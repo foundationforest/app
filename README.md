@@ -1179,8 +1179,13 @@ neither without one: decided, not built yet, so none is written without one (`in
   first, each checked with `checkEntry` again: one that does not fit is given with why, never left
   out, and a locked one does not fit, since both are public. A removed one is not given.
 
-Not built yet: reviews and reports about this profile, which are in other people's folders and come
-with the index; ratings and counts; the AI's tools; the screens.
+The connector's tools read what the index gives of them: a profile's numbers, the reviews about a
+profile and those naming a listing (Connecting an AI app). They write none, by design: what a person
+says about another, they say themselves.
+
+Not built yet: in the app, reviews and reports about this profile, which are in other people's
+folders and come with the index, and ratings and counts; the screens, so a review or a report is
+written on the test page only.
 
 ## Trust
 
@@ -1293,20 +1298,24 @@ id in its path is random and not the row's, but a host still sees when a record 
 what is read and written beside it (`connector/README.md`, What a host can see). The bare connect
 page is in The test page; the app's own Connect screen is in The screens.
 
-With the key it was handed, the AI app finds what the person looks for, posts what they offer, and
-writes first to the profile behind a listing; then it reads and answers the messages. Twelve tools,
-one for each thing done, so an AI app's own switch for each tool limits it: `list_my_profiles`;
-`list_markets`, `search_listings` and `read_listing`, which ask the index (`INDEX_URL`, ours by
-default); `my_listings`, `post_listing`, `change_listing` and `remove_listing`, in a shared market
-profile's own folder, on the listings code above; `start_conversation`; and `check_messages`,
-`read_conversation` and `send_message`. It names a profile by its label and a conversation by a
-short name: the connector never gives out the folder ids, hosts or keys it holds, though text that
-people wrote can hold anything. What the index publishes, other people's listings with their folder
-ids and photo links, it gives as the index gives it. Only conversations of two, and no message from
-a member with no check (`memberChecks`), except the profile's own, which always show. What it writes
-is paid from that profile's own credits, never the connector's, which has none
-(`connector/README.md`, Its tools); the app tops each shared profile up to 1 credit when it is low,
-once a day (Credits, Top-ups).
+With the key it was handed, the AI app finds what the person looks for, reads what the index and
+other people say of the profile behind a listing, posts what they offer, and writes first to that
+profile; then it reads and answers the messages. Fifteen tools, one for each thing done, so an AI
+app's own switch for each tool limits it: `list_my_profiles`; `list_markets`, `search_listings`,
+`read_listing`, `find_places`, `read_profile` and `read_reviews`, which ask the index (`INDEX_URL`,
+ours by default), each answer checked against what was asked; `my_listings`, `post_listing`,
+`change_listing` and `remove_listing`, in a shared market profile's own folder, on the listings code
+above; `start_conversation`; and `check_messages`, `read_conversation` and `send_message`. It names
+a profile by its label and a conversation by a short name: the connector never gives out the folder
+ids, hosts or keys it holds, though text that people wrote can hold anything. What the index
+publishes, other people's listings with their folder ids and photo links, it gives as the index
+gives it. Only conversations of two, and no message from a member with no check (`memberChecks`),
+except the profile's own, which always show; each says whether the profile holds the other member's
+handshake. No tool gives a handshake or writes a review or a report: the person gives a handshake on
+the Messages screen, and writes a review or a report on the test page till the screens have it
+(Reviews and reports). What it writes is paid from that profile's own credits, never the
+connector's, which has none (`connector/README.md`, Its tools); the app tops each shared profile up
+to 1 credit when it is low, once a day (Credits, Top-ups).
 
 ## Morning emails
 

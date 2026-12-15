@@ -20,6 +20,10 @@
 // conversation's mark past only the messages it gave. A message the profile wrote, from the AI or the
 // app, counts as having read what came before it.
 //
+// Each conversation says whether the profile holds a handshake from the other member that holds, as a
+// review or a report about them needs (inside/handshakes.ts). No tool gives one, or writes a review
+// or a report: what a person says about another, they say themselves in the Forest app.
+//
 // Morning emails: where the row carries a profile's push address, its news is cleared at the notify
 // service once a check, its knocks listed whole and each conversation on its list opened, leaves
 // nothing unread on its list (clearRead): the AI has read all that came in, so no morning email says
@@ -34,6 +38,7 @@ import type { Offer } from '../inside/checks.ts'
 import { type Opened as ConversationRead, CountsForNothing, type Lead, type Message, NotMember, type Speaker, knocksAfter, readConversation } from '../inside/conversations.ts'
 import { Closed, NoRight, NotStarted } from '../inside/folders.ts'
 import { type Shared, TooLarge } from '../inside/handoff.ts'
+import { newestHandshake } from '../inside/handshakes.ts'
 import { memberChecks } from '../inside/members.ts'
 import { seenAt } from '../inside/notify.ts'
 import { NeedsPieces } from '../inside/pieces.ts'
@@ -133,6 +138,9 @@ async function seenOf(a: Asks, me: Speaker, lead: { host: string; key: Uint8Arra
   return { read, other, with: { label, checks: [...new Set(checks.map((c) => c.kind))] } }
 }
 
+/** Whether the profile holds a handshake that holds from the other member of `seen`, in a message shown or not: only theirs can hold for it (inside/handshakes.ts). */
+const theirsHeld = (seen: Seen): boolean => newestHandshake(seen.read) !== null
+
 /** The messages of `seen` the AI is given: this profile's, and the other's where they hold a check. */
 const shownIn = (seen: Seen): Message[] => seen.read.messages.filter((m) => m.folder !== seen.other || seen.with.checks.length > 0)
 
@@ -205,7 +213,7 @@ async function open(a: Asks, me: Speaker, w: Waiting, at: number | null): Promis
     const seen = await seenOf(a, me, { host: w.host, key: b64u.decode(w.key) })
     const upTo = readUpTo(seen, me, at)
     const unread = shownIn(seen).filter((m) => m.folder === seen.other && m.number > upTo).length
-    return { folder: me.folder, knock: w.knock, seen: unread ? { with: seen.with, new: at === null, unread } : null }
+    return { folder: me.folder, knock: w.knock, seen: unread ? { with: seen.with, new: at === null, unread, theirHandshake: theirsHeld(seen) } : null }
   } catch (err) {
     if (err instanceof RowGone) throw err
     return forNothing(err) ? { folder: me.folder, knock: w.knock, seen: null } : { folder: me.folder, knock: w.knock, failed: true }
@@ -278,7 +286,7 @@ export async function readMessages(
   label: string,
   name: string,
   before?: number,
-): Promise<{ profile: string; conversation: string; with: Other; messages: Said[]; earlier: number; later: number; hidden: number }> {
+): Promise<{ profile: string; conversation: string; with: Other; theirHandshake: boolean; messages: Said[]; earlier: number; later: number; hidden: number }> {
   const s = sharedOf(a.shared, label)
   const me = await speakerOf(s)
   const lead = await leadOf(me, name, a.reach).catch((err: unknown) => (err instanceof NotFound ? offList(a, s, (knocks) => knockNamed(knocks, name), err) : Promise.reject(err)))
@@ -296,7 +304,7 @@ export async function readMessages(
       mark(k, lead.knock, last.number)
       const unreadLeft = shown.filter((m) => m.folder === seen.other && m.number > last.number).length
       const w = k.news[s.folder]?.find((x) => x.knock === lead.knock)
-      if (w && unreadLeft && w.seen) w.seen = { ...w.seen, new: false, unread: unreadLeft }
+      if (w && unreadLeft && w.seen) w.seen = { ...w.seen, new: false, unread: unreadLeft, theirHandshake: theirsHeld(seen) }
       else if (w && !unreadLeft) dropNews(k, s.folder, lead.knock)
     })
     await clearedIfDone(a, s)
@@ -307,6 +315,7 @@ export async function readMessages(
     profile: s.label,
     conversation: name,
     with: seen.with,
+    theirHandshake: theirsHeld(seen),
     messages: given.map((m) => saidOf(m, me, upTo)),
     earlier: shown.filter((m) => m.number < first).length,
     later: shown.filter((m) => m.number > after).length,

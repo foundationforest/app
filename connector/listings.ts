@@ -1,7 +1,7 @@
-// What the listing tools do (README.md, Connecting an AI app). list_markets, search_listings and
-// read_listing ask the index (index-api.ts) and give back what it answers as it is: other people's
-// listings, with their folder ids, profile ids and photo links, are what the index publishes for
-// anyone. my_listings, post_listing, change_listing and remove_listing act in a shared market
+// What the listing tools do (README.md, Connecting an AI app). list_markets, search_listings,
+// read_listing and find_places ask the index (index-api.ts) and give back what it answers, checked
+// against what was asked (index-answers.ts): other people's listings, with their folder ids, profile
+// ids and photo links, are what the index publishes for anyone. my_listings, post_listing, change_listing and remove_listing act in a shared market
 // profile's own folder, with the access key the person handed this connection, on the inside's own
 // listings code (inside/listings.ts), as the app does with its key: each answer is checked with the
 // format's checkAnswer and the whole with its checkEntry before anything is sent, and the format's
@@ -21,7 +21,7 @@ import { shortOfCredits } from './short.ts'
 import { type ListingRead, ListingRefused, newListingId, readListingsAt, removeListingAs, writeListingAs } from '../inside/listings.ts'
 import { listingFields } from '../inside/markets.ts'
 import { NotAnswered } from '../inside/read.ts'
-import { type Answer, type Filters, listingAt, marketsAt, searchAt } from './index-api.ts'
+import { type Answer, type Filters, listingAt, marketsAt, placesAt, searchAt } from './index-api.ts'
 import { RowGone } from './kept.ts'
 import { type Asks, Plain, sharedOf, speakerOf } from './messages.ts'
 
@@ -52,9 +52,14 @@ export async function listMarkets(a: Asks, market?: string): Promise<Answer> {
   return { shapes: all.shapes, market: found, fields: Object.fromEntries(roles.map((role) => [role, fieldsOf(`${market}/${role}`)])) }
 }
 
-/** search_listings: one page of the index's search, the filters passed as they are, its answer given back as it is. */
+/** search_listings: one page of the index's search, the filters passed as they are, its answer given back as it is, once checked against them. */
 export function searchListings(a: Asks, filters: Filters): Promise<Answer> {
   return searchAt(getOf(a), a.index, filters)
+}
+
+/** find_places: the places whose names start with `words`, as the index finds them, for search_listings's `where`. */
+export function findPlaces(a: Asks, words: string): Promise<Answer> {
+  return placesAt(getOf(a), a.index, words)
 }
 
 /** read_listing: one listing whole, from the index, listed or not, with why not. */
