@@ -48,7 +48,7 @@ import {
 } from '../inside/index.ts'
 import { shapes } from '../inside/markets.ts'
 import { type Hosts, startHosts } from './host.ts'
-import { checkEverySent, newMain, reachOf } from './world.ts'
+import { checkEverySent, newMain, noSignatures, reachOf } from './world.ts'
 
 /** A market whose sellers' listings hold photos. */
 const SELLER = 'goods-selling/seller'
@@ -84,7 +84,7 @@ async function seller(label = SELLER, left = false) {
   const keeper = memoryKeeper()
   await refillStock(seed, keeper, host)
   const main = await newMain(label, seed)
-  await startMarketProfile(seed, keeper, label, [host])
+  await startMarketProfile(seed, keeper, label, [host], noSignatures([host]))
   if (!left) hosts.empty(folderIdOf(main.publicKey))
   return { seed, keeper, main, label, pieces: async () => (await stockAt(seed, keeper, host)).pieces }
 }

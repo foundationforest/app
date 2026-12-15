@@ -1,4 +1,5 @@
-// The proofs on an index's lists, made on the device when due (inside/index-proofs.ts), against the
+// The proofs on an index's lists, made on the device when due (inside/index-proofs.ts), and a
+// start's verification proofs, which the index counts a folder by (inside/start.ts), against the
 // host and the index on loopback (test/host.ts, test/index.ts), in this process, all on one clock,
 // which the tests move on, never back, and a verifier key of the test's own, listed at the index, whose signatures are
 // kept locked in each person's Profiles folder as a check's app keeps one. A newcomer's People starts
@@ -7,19 +8,23 @@
 // fetched of the lists or the setups, and nothing written, while no proof is due, nor asked of the
 // index at all without a signature. Two profiles due at once are written an hour apart. A list
 // signed again unchanged renews the proof by its signing alone; one whose root moved has its proof
-// made again. After each test, every profile entry the inside sent goes through the standard's checks.
+// made again. A market profile's start carries its verification proof (inside/start.ts): a
+// listing posted at once is listed as verified. A start whose proving fails still starts, and its
+// proof comes with the folder's next proof on the lists; a person with no signature starts with none,
+// and nothing is fetched of the setups. After each test, every profile entry the inside sent goes
+// through the standard's checks.
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, afterEach, before, test } from 'node:test'
-import { type Body, folderIdOf, isDelete } from '@foundationforest/hosts'
+import { type Body, folderIdOf, isDelete, splitEntries } from '@foundationforest/hosts'
 import { REPORTS_PATH, TRUST_PATH } from '@foundationforest/indexes'
 import { mainKey, newSeed, profileId, verifierNumber } from '@foundationforest/keys'
 import { VERIFICATION_PATH, factsNumber, newFact, signPerson, signaturePath, verifierKey } from '@foundationforest/verifiers'
 
-import { type DueSettings, type Keeper, type Mark, PEOPLE, proveDue, readFolderAt, refillStock, startFolder, startMarketProfile, writeEntries, writeStarted } from '../inside/index.ts'
+import { type DueSettings, type Keeper, type Mark, PEOPLE, type Proving, newListingId, proveDue, readFolderAt, refillStock, startFolder, startMarketProfile, startPeople, writeEntries, writeListing, writeStarted } from '../inside/index.ts'
 import { REPORTS, TRUST } from '../inside/index-lists.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { type TestIndex, startIndex } from './index.ts'
@@ -89,6 +94,13 @@ function markOf(): Mark {
 
 type Person = { seed: Uint8Array; keeper: Keeper }
 
+/** What a start proves with: the verification setup the test serves, or one it does not, where `setup` is 'missing'. */
+const proving = (setup: 'served' | 'missing' = 'served'): Proving => ({
+  setup: setup === 'served' ? settings.setups.verification : { wasm: `${setups}/missing.wasm`, zkey: `${setups}/missing.zkey` },
+  mark: settings.mark,
+  profiles: [host],
+})
+
 /**
  * A person: their Profiles folder started at the host with credits, a signature by the test's
  * verifier key kept there unless `signed` is false, their stock bought, and a market profile started
@@ -109,7 +121,7 @@ async function person(labels: string[], signed = true): Promise<Person> {
   }
   const keeper = memoryKeeper()
   await refillStock(seed, keeper, host, reach)
-  for (const label of labels) await startMarketProfile(seed, keeper, label, [host], reach)
+  for (const label of labels) await startMarketProfile(seed, keeper, label, [host], proving(), reach)
   if (labels.length) await writeStarted(seed, labels.map((label) => ({ label, hosts: [host] })), [host], reach)
   ahead += HOUR
   return { seed, keeper }
@@ -231,4 +243,52 @@ test('a list signed again unchanged renews the proof by its signing alone; one w
   assert.notEqual((await proofsOf(ada, 'tutoring/tutor'))[trust]!.proof, before.trust.proof, 'a new proof')
   await index.pass()
   assert.equal(typeof (await indexed(`/v1/profiles/${await profileId(ada.seed, 'tutoring/tutor')}`)).trust, 'number')
+})
+
+test('a verified person starts a market profile with its verification proof in its start, posts a listing at once, and the index lists it as verified', async () => {
+  const cy = await person([])
+  const label = 'tutoring/tutor'
+  await newMain(label, cy.seed)
+  const { reach, sent } = reachOf()
+  const started = await startMarketProfile(cy.seed, cy.keeper, label, [host], proving(), reach)
+  assert.deepEqual([started.proofs, started.owed], [[ID.key.key], null])
+  const writes = sent.filter((r) => r.path === '/v1/entries' && r.method === 'POST')
+  assert.equal(writes.length, 2, 'tried, then funded and started')
+  assert.deepEqual(writes.map((w) => splitEntries(w.body!).length), [2, 2], 'each time the profile entry and the proof, in one request: funded once for both')
+  assert.deepEqual(Object.keys(await proofsOf(cy, label)), [`${VERIFICATION_PATH}/${ID.key.key}`])
+
+  const id = newListingId()
+  const body = { title: 'Physics for secondary school', subjects: ['physics'], levels: ['secondary'], mode: ['online'], price: { amount: '30', currency: 'EUR', per: 'hour' } }
+  await writeListing(cy.seed, cy.keeper, label, id, { body }, [host], reach)
+  await index.pass()
+  const folder = folderIdOf((await mainKey(cy.seed, label)).publicKey)
+  const profile = await profileId(cy.seed, label)
+  const counted = await indexed(`/v1/folders/${folder}`)
+  assert.deepEqual([counted.counts, counted.why, counted.profileId], [true, null, profile], JSON.stringify(counted))
+  const hit = (await indexed('/v1/listings?market=tutoring&side=offers&q=physics')).listings.find((l: { folder: string; id: string }) => l.folder === folder && l.id === id)
+  assert.deepEqual([hit?.listed, hit?.profileId], [true, profile], 'listed, by the profile id its proof names')
+})
+
+test('a start whose proving fails still starts and says its proofs are owed; the next proof on the lists brings them', async () => {
+  const dee = await person([])
+  const { reach } = reachOf()
+  const started = await startPeople(dee.seed, dee.keeper, [host], proving('missing'), reach)
+  assert.deepEqual(started.proofs, [])
+  assert.match(started.owed ?? '', /./, 'owed, with why')
+  assert.ok(started.profile, 'started all the same')
+  assert.deepEqual(await proofsOf(dee, PEOPLE), {})
+
+  await index.pass()
+  assert.deepEqual((await proveDue(dee.seed, dee.keeper, settings, reach)).wrote, { label: PEOPLE, how: 'proved' })
+  assert.deepEqual(Object.keys(await proofsOf(dee, PEOPLE)).sort(), [`${REPORTS_PATH}/${indexKey}`, `${VERIFICATION_PATH}/${ID.key.key}`])
+})
+
+test('a person with no signature starts a profile with no proof and no error, and nothing is fetched of the setups', async () => {
+  const eve = await person([], false)
+  await newMain('tutoring/student', eve.seed)
+  const { reach, sent } = reachOf()
+  const started = await startMarketProfile(eve.seed, eve.keeper, 'tutoring/student', [host], proving(), reach)
+  assert.deepEqual([started.proofs, started.owed], [[], null])
+  assert.deepEqual(sent.filter((r) => r.host === setups), [])
+  assert.deepEqual(await proofsOf(eve, 'tutoring/student'), {})
 })

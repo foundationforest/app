@@ -109,6 +109,8 @@ const markOf = (): Mark => {
   return { isSet: () => on, set: (v) => void (on = v) }
 }
 const proving = (setup: 'verification' | 'facts'): Proving => ({ setup: at[setup], mark: markOf(), profiles: [host] })
+/** Proving with a setup nobody serves: a People folder started with it shows no proof, its proofs owed, until a test makes them (makeProofs). */
+const owing = (): Proving => ({ ...proving('verification'), setup: { wasm: `${at.verification.wasm}.missing`, zkey: `${at.verification.zkey}.missing` } })
 
 /** A keeper in memory, as a page's storage is, each change in its turn. */
 function memoryKeeper(): Keeper {
@@ -122,7 +124,8 @@ type Person = { seed: Uint8Array; keeper: Keeper; folder: string; me: Speaker; p
 /**
  * A person: their Profiles folder started at the host with credits, a signature by `signed`'s key
  * kept there with its facts list where given, their stock bought, and their People folder started,
- * funded from it.
+ * funded from it, with no proof: its proofs owed, as a start whose proving failed leaves them, so a
+ * test shows one only once it makes it (makeProofs).
  */
 async function person(signed?: { key: { name: string; key: VerifierKey }; list: Fact[] }): Promise<Person> {
   const seed = newSeed()
@@ -133,7 +136,8 @@ async function person(signed?: { key: { name: string; key: VerifierKey }; list: 
   if (signature) await writeEntries(profiles, [{ path: signaturePath(), body: signature as unknown as Body, locked: true }], [host])
   const keeper = memoryKeeper()
   await refillStock(seed, keeper, host)
-  await startPeople(seed, keeper, [host])
+  const started = await startPeople(seed, keeper, [host], owing())
+  assert.equal(started.owed === null, !signature, 'a signature held: its proofs owed')
   const me = await peopleSpeaker(seed, [host])
   return { seed, keeper, folder: me.folder, me, pieces: async () => (await stockAt(seed, keeper, host)).pieces, ...(signature && { signature }) }
 }
@@ -323,7 +327,7 @@ test('after I remove, reading again writes nothing, and a new ask of mine brings
 
 test('a market profile cannot ask or be asked: asking one is refused before any proof or piece; its ask is no ask, and a connection with it is refused', async () => {
   const dan = await person()
-  const market = await startMarketProfile(dan.seed, dan.keeper, 'tutoring/tutor', [host])
+  const market = await startMarketProfile(dan.seed, dan.keeper, 'tutoring/tutor', [host], proving('verification'))
   const danMarket: Speaker = { ...market.app, hosts: [host] }
 
   const stocked = await ada.pieces()

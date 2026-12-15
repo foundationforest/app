@@ -12,9 +12,11 @@ import { hkdf, mainKey } from '@foundationforest/keys'
 import { base64urlnopad } from '@scure/base'
 
 import { creditsText } from '../host/client.ts'
-import { type Keeper, balanceOf, forSaleAt, fundFolder, payForPack, redeemPacks, refillStock, startMarketProfile, stockAt, takingTurns } from '../inside/index.ts'
+import { type Keeper, type ProfileStarted, balanceOf, forSaleAt, fundFolder, payForPack, redeemPacks, refillStock, startMarketProfile, stockAt, takingTurns } from '../inside/index.ts'
 import { HOSTS } from './hosts.ts'
 import type { Seeds } from './first-run.ts'
+import { mark } from './mark.ts'
+import { SETUPS } from './setups.ts'
 import { $, type Steps, button } from './steps.ts'
 
 const HOST = HOSTS[0]!
@@ -49,6 +51,9 @@ export async function keeperOf(seed: Uint8Array): Promise<Keeper> {
 
 /** What a write was funded with at the first host, as a line: People's writes and a profile's proofs. */
 export const fundedLine = ({ funded }: { funded: { [host: string]: number } }) => `funded with: ${funded[HOST] === undefined ? 'nothing' : credits(funded[HOST])}`
+
+/** A start's verification proofs as a line: how many went in it, or why they are owed. */
+export const proofsLine = ({ proofs, owed }: ProfileStarted) => (owed === null ? `verification proofs in its start: ${proofs.length}` : `verification proofs owed: ${owed}`)
 
 /** The Credits section's buttons. */
 export function creditsPart({ current, withSeed }: Seeds): void {
@@ -108,9 +113,10 @@ export function creditsPart({ current, withSeed }: Seeds): void {
   step('credits-start', (steps) =>
     withKeeper(async (seed, keeper) => {
       const label = $<HTMLInputElement>('credits-label').value
-      const started = await steps.time(`start ${label}, funded where the host asks`, () => startMarketProfile(seed, keeper, label, HOSTS))
+      const started = await steps.time(`start ${label} with its verification proofs, funded where the host asks`, () => startMarketProfile(seed, keeper, label, HOSTS, { setup: SETUPS.verification, mark, profiles: HOSTS }))
       const funded = started.funded[HOST]
       steps.say(`funded with: ${funded === undefined ? 'nothing' : credits(funded)}`)
+      steps.say(proofsLine(started))
       steps.say(`its folder id: ${started.app.folder}`)
       const balance = await steps.time('read its balance', async () => balanceOf(await mainKey(seed, label), HOST))
       steps.say(`its balance at ${HOST}: ${credits(balance)}`)

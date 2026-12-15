@@ -26,7 +26,7 @@ import {
   theirName,
   writeConnection,
 } from '../inside/index.ts'
-import { fundedLine, keeperOf } from './credits.ts'
+import { fundedLine, keeperOf, proofsLine } from './credits.ts'
 import type { Seeds } from './first-run.ts'
 import { HOSTS, VERIFIER } from './hosts.ts'
 import { mark } from './mark.ts'
@@ -72,8 +72,9 @@ export function peoplePart({ current, withSeed }: Seeds): void {
   step('people-start', (steps) =>
     withKeeper(async (seed, keeper) => {
       steps.say(`your People folder id: ${await peopleFolder(seed)}`)
-      const started = await steps.time(`start it at ${HOSTS.join(', ')}, funded where the host asks`, () => startPeople(seed, keeper, HOSTS))
+      const started = await steps.time(`start it at ${HOSTS.join(', ')} with its verification proofs, funded where the host asks`, () => startPeople(seed, keeper, HOSTS, { setup: SETUPS.verification, mark, profiles: HOSTS }))
       steps.say(fundedLine(started))
+      steps.say(proofsLine(started))
     }),
   )
 
