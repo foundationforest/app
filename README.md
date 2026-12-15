@@ -507,9 +507,10 @@ The verification proof). Until the app makes them, no profile is verified to any
   all of it (Credits). The caller hands in what proving takes (`Proving`) and cannot leave it out.
   The call gives back the verifier keys whose proofs the folder holds (`proofs`). With no signature
   kept, nothing heavy starts and none is owed. Where reading the signatures or proving fails, the
-  folder starts all the same and the call says why its proofs are owed (`owed`): the folder's next
-  proof on the index's lists brings them (Trust). A slow run is waited for, as every run is: the
-  60 s below ends a run on several threads that makes no proof, not a slow one. A folder some host
+  folder starts all the same and the call says why its proofs are owed (`owed`): the next call that
+  makes the proofs on the index's lists brings them, before any other (Trust). A slow run is
+  waited for, as every run is: the 60 s below ends a run on several threads that makes no proof,
+  not a slow one. A folder some host
   holds started already is given back with the proofs it lacks made and kept, as below: none where
   it holds them. A page closed while proving starts nothing.
 - **What is made** (`makeVerificationProofs`), for one started profile, by its label: a proof for
@@ -937,7 +938,7 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   most an AI spends without the person is about 1 credit a day for each profile shared with it. The
   profiles are those of every connection not ended, read from the Profiles folder, their balances
   one after another, the one topped up longest ago first; one a call, none within an hour of the last
-  top-up or proof on the index's lists at that host (Trust, `inside/spacing.ts`), none in the quiet
+  top-up or write of `proveDue`'s at that host (Trust, `inside/spacing.ts`), none in the quiet
   after a buy, and none that would run the stock down to half its size. When each was last topped up is kept on the device, in the credits part: a write to the
   Profiles folder would sit right beside the spend.
 - **Starting a market profile** (`startMarketProfile`): its label and hosts checked first, its
@@ -1207,14 +1208,14 @@ them by itself (`proveDue`, `inside/index-proofs.ts`); what the index serves is 
 - **Verification proofs come with it.** Our index counts a folder only beside a verification proof
   under a verifier key it lists. A start carries them (Proofs), so a folder counts from its start;
   the write that keeps an index proof keeps any the folder still lacks, made as Proofs makes them.
-  Proofs a start owes come so: for People with its reports proof, at the next due call; for a market
-  profile with its trust proof, once the trust list holds the person (Limits).
+  Proofs a start owes are due on their own (below), so the next call brings them.
 - **Due**, as each call finds it, only while the Profiles folder keeps a verifier's signature:
 
   | Folder | Due |
   |---|---|
+  | Any started folder | Owed: no verification proof, under its own profile id, for a verifier key the person holds a signature of. People's go with its first reports proof where that is due |
   | People | Not started, or with no reports proof under the index key, once the index has signed a reports list; or with under half its days left and a newer reports list signed |
-  | A market profile | No trust proof while People's reports proof counts, unless this page already took in the index's latest trust list and did not find the person there; or with under half its days left and a newer trust list signed |
+  | A market profile | No trust proof while People's reports proof counts, unless this page knows the index's latest trust list to lack the person: taken in without finding them, or signed before People's first reports proof; or with under half its days left and a newer trust list signed |
 
 - **A newer signing of the same list renews a proof with no new proof:** where the root is the same,
   and for a reports list the labels too, the entry is written again with the newer signing in place
@@ -1224,30 +1225,45 @@ them by itself (`proveDue`, `inside/index-proofs.ts`); what the index serves is 
   it last signed each list, the same for everyone. Whether the trust list holds the person is learned by
   taking it in: asking for the person's own profiles would show the index which are one person's. A
   list taken in without the person is not taken in again by that page until the index signs another,
-  and the market profile waits on the index till then.
+  and the market profile waits on the index till then. Nor is one signed before People's first
+  reports proof, which cannot hold the person: after that write the next call comes 2 minutes on
+  (`SIGNED_WITHIN`), since our index reads its hosts 30 s after its last read ends and signs after
+  counting, about a minute after a write. A new signing time means a changed list, or the same one
+  signed again for its renewal: our index signs again only then. So the page compares times, and
+  needs no count of lines from `GET /`.
 - **A list is fetched and taken in only for a proof about to be made,** in the prover's worker, off
   the page's thread (Proofs), with the same turns, threads and 60 s for the first proof; the time
   taking it in takes is not counted in the 60 s.
-- **One folder a call:** People first, then a market profile with no proof, then the one ending
-  soonest. A write goes only where every host of its folder is open: none within an hour of the
-  app's last top-up or index proof there, and none in the quiet after a buy (`openAt`,
-  `inside/spacing.ts`), so two profiles due at once are written an hour apart. Paid as every write
-  with the app's key (`writePaid`, Credits).
+- **One folder a call:** owed proofs first, then People, then a market profile with no proof, then
+  the one ending soonest. Paid as every write with the app's key (`writePaid`, Credits). A write
+  goes only where every host of its folder is open (`inside/spacing.ts`):
+  - **What repeats,** a proof renewed or made again for a newer list, goes to no host within an
+    hour of the app's last top-up or `proveDue` write there (`openAt`).
+  - **A folder's first proof on a list, and the proofs its start owed,** wait for no hour, so
+    several due go one after another, one a call, a minute apart as the screens call. At that
+    moment the hour would hide little: the start they follow is already a public write, minutes
+    from People's, and the trust list gaining the person is public too.
+  - **None goes in the quiet after a buy** (`quietAt`), firsts included: where several newcomers
+    buy within the same half hour, the quiet keeps People's first write from showing which buy paid
+    for it, which is when hiding starts to matter. It costs a newcomer up to half an hour, once.
 - **People is started here** where it is not, when its first reports proof is made, funded as
   `startPeople` funds it, and listed in the Profiles folder. It starts bare (`startPaid`): the call
   holds the proofs' turn, which a start with its proofs takes, and its verification proofs go in the
   same call's write, beside its reports proof. A People folder the person closed is left closed,
   and then nothing is due.
-- **What a call gives back** (`ProvedDue`): the folder it wrote, its proof made or renewed; each
-  profile's state, by label (`TrustState`): no proof yet, waiting (People's proof counts, the trust
-  list does not hold the person yet), fresh until a time, or outdated (its days ran out); and when to
-  call again: when a due folder's hosts open, when a proof's end nears, or in 10 minutes while one
-  waits on the index (`ASK_AGAIN`).
+- **What a call gives back** (`ProvedDue`): the folder it wrote, its proof made or renewed, or its
+  owed proofs; each profile's state, by label (`TrustState`): no proof yet, waiting (People's proof
+  counts, the trust list does not hold the person yet), fresh until a time, or outdated (its days
+  ran out); and when to call again: when a due folder's hosts open, 2 minutes after People's first
+  reports proof, when a proof's end nears, or in 10 minutes while one waits on the index
+  (`ASK_AGAIN`).
 
 The screens call it once the seed is held, the first time a page load holds it, after the top-up,
-then at the time each call gives, while the page is open and the seed still held; a call that comes
-while the seed is not held is made at the next hold (`screens/flows/trust.ts`). They keep each
-profile's state in memory (`trustStates`), shown by no screen yet. The index is a setting: ours,
+then at the time each call gives, at least a minute and at most a day on, and a minute after the
+person starts a profile, whose first proofs are then due, while the page is open and the seed still
+held; a call that comes while the seed is not held is made at the next hold
+(`screens/flows/trust.ts`). They keep each profile's state in memory (`trustStates`), shown by no
+screen yet. The index is a setting: ours,
 `https://index.forest.foundation`, unless `VITE_INDEX_URL` names another at build time, whose origin
 must then join vercel.json's connect-src.
 
@@ -1529,8 +1545,9 @@ for up to a year, as long as it chooses to (The proofs page).
   person's folders can be guessed to be one person's. The spare means the first AI app on a profile
   connects with no write there; a later one writes first, and ending ends each key one after
   another (`connector/README.md`, What a host can see). Nothing delays the writes a person makes;
-  the app's own, top-ups and the proofs on the index's lists, go at least an hour apart at a host,
-  never in the quiet after a buy (Trust).
+  the app's own never go in the quiet after a buy, and top-ups and renewals of the proofs on the
+  index's lists go at least an hour apart at a host; a folder's first proofs and those its start
+  owed go as soon as they can, a minute apart (Trust).
 - **No wiping of memory:** JavaScript cannot promise the seed's bytes are erased.
 - **The standards' code was tested in Node only.** The test page is where it is seen working on
   phones.
@@ -1739,13 +1756,19 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A market profile waiting on the index takes each new trust list in, once a page load:** where a
   list does not hold the person, the next one the index signs is fetched and taken in again, whole,
   until one does.
-- **A market profile whose start could not prove waits for its proofs:** they come with its first
-  trust proof, once the index signs a trust list that holds the person, an hour after People's
-  write at the soonest, and until then the index does not count it, nor list its listings. People's
-  come with its reports proof, at the next due call.
-- **A newcomer's trust comes late:** People's first reports proof waits out the quiet after their
-  first buy, up to half an hour, and a market profile's trust proof waits for the index to sign a
-  trust list that holds them, an hour after People's write at the soonest.
+- **A folder whose start could not prove is not counted till the next call brings its proofs,** nor
+  are its listings listed, and the screens say nothing of it. That call comes a minute after a start
+  the screens made, past the quiet after a buy; after any other start, at the next call.
+- **A newcomer's first proofs still wait, a few minutes to half an hour.** Each holds them back:
+  - the quiet after a buy, up to half an hour: their first start buys the stock (Credits), so
+    People's first reports proof may wait that long, and a refill that comes between People's and a
+    market profile's puts a new quiet before the next;
+  - the index's signing: about a minute after People's write, asked again 2 minutes on, then every
+    10 minutes if it is slower;
+  - a minute between two calls, so each further profile's first proof comes a minute after the one
+    before;
+  - the seed's hold, 15 minutes from the last action: a call due once it lapses waits for the next
+    hold, so a person who leaves during the quiet gets their first proofs when they next come back.
 - **The proofs on the index's lists are renewed only while the app is open with the seed held,** from
   the moment half their days are left, 15 at our index: a person who opens the app less often lets
   them run out, and the index shows their profiles as Outdated, with no trust, until they open it
