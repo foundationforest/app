@@ -14,6 +14,7 @@ import { entry, folderIdOf, isDelete, keysOf, readAll, readEntry, splitEntries, 
 import { newSeed } from '@foundationforest/keys'
 
 import {
+  AlreadyABackup,
   BACKUP_PATH,
   BackupNotFound,
   BackupRemoved,
@@ -23,12 +24,14 @@ import {
   NotABackup,
   NotAnswered,
   NotRemoved,
+  NotStarted,
   NotTaken,
   NotUndone,
   type Passkey,
   type Reach,
   SEED_PATH,
   addBackup,
+  beforeBackup,
   closeFolder,
   keyOf,
   listBackups,
@@ -303,4 +306,89 @@ test('a passkey made for a backup that is not one is refused, and never dropped'
   assert.ok(given.secret.every((x) => x === 0), 'its secret is zeroed')
   assert.deepEqual(b.dropped, [])
   assert.deepEqual(await listBackups(seed, [h1]), [])
+})
+
+// Coming in with the 24 words: the words give the seed on a device with no passkey of the person's,
+// and the app makes a backup passkey there for it. What the inside's calls do for that flow.
+
+test('before a backup passkey is made: a Profiles folder not started, as from another app’s words, is NotStarted, nothing written; one started gives its backups, whose passkeys the make excludes', async () => {
+  const { reach, sent } = reachOf()
+  const elsewhere = newSeed()
+  await assert.rejects(beforeBackup(elsewhere, [h1], reach), NotStarted)
+  assert.equal(sent.filter((r) => r.path === '/v1/entries').length, 0, 'nothing written')
+
+  const { seed } = await person()
+  assert.deepEqual(await beforeBackup(seed, [h1], reach), [])
+  const b = await backupPasskey()
+  const added = await addBackup(seed, b.made(), b.how, reach)
+  assert.deepEqual((await beforeBackup(seed, [h1], reach)).map((k) => k.passkey), [b.id])
+  assert.deepEqual(await beforeBackup(seed, [h1], reach), [added])
+
+  const one = reachOf()
+  one.down.add(h2)
+  await assert.rejects(beforeBackup(seed, [h1], one.reach), (err) => err instanceof NotAnswered && err.failed[0]!.host === h2)
+})
+
+test('adding again with a passkey whose backup is whole gives it back: nothing written, no second record, nothing dropped', async () => {
+  const { reach, sent } = reachOf()
+  const { seed } = await person()
+  const b = await backupPasskey()
+  const added = await addBackup(seed, b.made(), b.how, reach)
+  const writes = sent.filter((r) => r.path === '/v1/entries').length
+  assert.deepEqual(await addBackup(seed, b.made(), b.how, reach), added)
+  assert.equal(sent.filter((r) => r.path === '/v1/entries').length, writes, 'nothing written again')
+  assert.deepEqual(await listBackups(seed, [h1], reach), [added])
+  assert.deepEqual(b.dropped, [])
+})
+
+test('a page closed after the record, before the backup’s folder: adding again with the same passkey uses the record, starts the folder with its key, and the backup opens', async () => {
+  const { reach } = reachOf()
+  const { seed, main } = await person()
+  const b = await backupPasskey()
+  // What the first add left when the page closed: its record, as it writes it, and no folder.
+  const made = Date.now() - 60_000
+  const key = await keyOf(b.main.secret, 'app', made, 1)
+  const record = { key: key.id, secret: Buffer.from(key.key.secret).toString('base64url'), folder: folderIdOf(b.main.publicKey), hosts: [h1, h2], passkey: b.id, made }
+  await writeEntries(main, [{ path: `${BACKUP_PATH}/0123456789abcdef0123456789abcdef`, body: record, locked: true }], [h1, h2], reach)
+  await assert.rejects(unlock(b.passkey(), [h1], reach), BackupNotFound, 'half added, it opens nothing')
+
+  const finished = await addBackup(seed, b.made(), b.how, reach)
+  assert.deepEqual(finished, { id: '0123456789abcdef0123456789abcdef', ...record }, 'the record’s own backup')
+  assert.deepEqual(await listBackups(seed, [h1], reach), [finished], 'one record still')
+  assert.deepEqual(await unlock(b.passkey(), [h1], reach), seed)
+  await removeBackup(seed, finished.id, [h1], reach, b.how.drop)
+  await assert.rejects(unlock(b.passkey(), [h1], reach), BackupRemoved, 'its key, the record’s, deletes its seed')
+})
+
+test('a passkey whose own folder is started is refused, written to nowhere and never dropped: another Forest’s backup, or one removed', async () => {
+  const { reach, sent } = reachOf()
+  const other = await person()
+  const b = await backupPasskey()
+  const theirs = await addBackup(other.seed, b.made(), b.how, reach)
+
+  const { seed, main } = await person()
+  const before = sent.filter((r) => r.path === '/v1/entries').length
+  await assert.rejects(addBackup(seed, b.made(), b.how, reach), AlreadyABackup)
+  assert.equal(sent.filter((r) => r.path === '/v1/entries').length, before, 'nothing written')
+  assert.deepEqual(b.dropped, [], 'it opens the other Forest still')
+  assert.deepEqual(await unlock(b.passkey(), [h1], reach), other.seed)
+  assert.equal(await checked(main, sent), 0)
+
+  await removeBackup(other.seed, theirs.id, [h1], reach, async () => {})
+  await assert.rejects(addBackup(other.seed, b.made(), b.how, reach), AlreadyABackup, 'removed, its folder stays started without the seed')
+  assert.deepEqual(b.dropped, [])
+})
+
+test('a passkey whose own folder can’t be read is kept: NotAnswered, nothing written, nothing dropped', async () => {
+  const { reach, down, sent } = reachOf()
+  const { seed } = await person()
+  const b = await backupPasskey()
+  down.add(h1)
+  await assert.rejects(addBackup(seed, b.made(), b.how, reach), (err) => err instanceof NotAnswered && err.failed[0]!.host === h1)
+  assert.equal(sent.filter((r) => r.path === '/v1/entries').length, 0)
+  assert.deepEqual(b.dropped, [], 'it may hold a backup: kept')
+  down.delete(h1)
+  const added = await addBackup(seed, b.made(), b.how, reach)
+  assert.deepEqual(await unlock(b.passkey(), [h1], reach), seed, 'the same passkey, once the host answers')
+  assert.equal(added.passkey, b.id)
 })
