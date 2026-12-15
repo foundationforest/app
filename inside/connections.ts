@@ -16,6 +16,15 @@
 // connection names, and that has not ended, is a spare. Then the row goes to the connector, locked
 // with its secret (handoff.ts), and the browser goes back to the AI app.
 //
+// Changing which profiles a connection shares (shareProfiles) sets the whole list: the same key for
+// a profile kept, read again from its newest profile entry, since the record keeps only its id; a
+// key handed as connecting hands one for a profile added. The record is written first, marked as
+// changing and naming the keys taken off (`ending`), so no key leaves the device, nor stays handed,
+// that no record names. Then the whole list goes to the connector, locked as the row is, and each key
+// taken off is ended, whatever the connector answered; then the record is written plain. A change cut
+// midway stays marked, and the same call finishes it, with the same keys. No profile left ends the
+// connection.
+//
 // Ending marks the record as ended, tells the connector to delete the row, showing it the row's
 // secret, then ends each key, one profile at a time (endHandedKey, which lists the next spare), at
 // the hosts the record holds. The record is removed only once the connector said the row is gone
@@ -45,11 +54,15 @@ export const CONNECTION_PATH = 'connection'
 /** The size a record's canonical text is padded to, or to a multiple of. */
 export const RECORD_BYTES = 4_096
 
+/** A profile in a connection's record: its label, its hosts and the id of the key handed out. */
+export type InRecord = { label: string; key: string; hosts: string[] }
+
 /**
  * A connection, as its record says: its id, the last segment of its record's path, 16 random bytes
  * in lower-case hex; the connector's origin; the AI app's name; the row's id at the connector and
- * its secret, in base64url; each profile shared, its label, its hosts and the id of the key handed
- * out; when it was made, in ms since 1970; and whether ending it has begun.
+ * its secret, in base64url; each profile shared; when it was made, in ms since 1970; whether ending
+ * it has begun; whether a change to its profiles is not finished (shareProfiles), the connector not
+ * having taken the list; and the profiles taken off whose keys are not ended yet.
  */
 export type Connection = {
   id: string
@@ -57,9 +70,11 @@ export type Connection = {
   name: string
   row: string
   secret: string
-  profiles: Array<{ label: string; key: string; hosts: string[] }>
+  profiles: InRecord[]
   made: number
   ended: boolean
+  changing: boolean
+  ending: InRecord[]
 }
 
 /** What a connector answers for a request, as the person is shown it: the connector, the AI app's name, where the browser goes back to, and until when, in ms since 1970. */
@@ -104,6 +119,14 @@ export class NotConnected extends Error {
   }
 }
 
+/** Ending this connection has begun: End finishes it, and nothing else changes it. */
+export class BeingEnded extends Error {
+  constructor() {
+    super('This connection is being ended: end it again to finish.')
+    this.name = 'BeingEnded'
+  }
+}
+
 /** No record of this connection in the Profiles folder, every host it names having answered. */
 export class NoSuchConnection extends Error {
   constructor() {
@@ -116,6 +139,9 @@ const isText = (v: unknown): v is string => typeof v === 'string'
 const randomHex = (bytes: number) => hex.encode(crypto.getRandomValues(new Uint8Array(bytes)))
 const isHosts = (v: unknown): v is string[] => Array.isArray(v) && v.length >= 1 && v.length <= MAX_HOSTS && v.every((h) => isText(h) && normalizeOrigin(h) === h)
 
+/** A profile as a record holds it: its fields, in their order. */
+const inRecord = ({ label, key, hosts }: InRecord): InRecord => ({ label, key, hosts })
+
 /** A record's body: the connection, its canonical text padded with spaces to a multiple of RECORD_BYTES. */
 function recordBody(c: Connection): Body {
   const body = {
@@ -123,9 +149,11 @@ function recordBody(c: Connection): Body {
     name: c.name,
     row: c.row,
     secret: c.secret,
-    profiles: c.profiles.map(({ label, key, hosts }) => ({ label, key, hosts })),
+    profiles: c.profiles.map(inRecord),
     made: c.made,
     ...(c.ended && { ended: true }),
+    ...(c.changing && { changing: true }),
+    ...(c.ending.length && { ending: c.ending.map(inRecord) }),
   }
   const size = new TextEncoder().encode(canonical({ ...body, pad: '' })).length
   return { ...body, pad: ' '.repeat(Math.ceil(size / RECORD_BYTES) * RECORD_BYTES - size) }
@@ -133,12 +161,21 @@ function recordBody(c: Connection): Body {
 
 /** The connection a record's body holds, or null where it is not one. */
 function connectionOf(id: string, body: Body): Connection | null {
-  const { connector, name, row, secret, profiles, made, ended } = body
-  if (!isText(connector) || !isText(name) || !isRowId(row) || !bytesOf(secret, SECRET_BYTES) || !Number.isSafeInteger(made) || (ended !== undefined && ended !== true)) return null
-  if (!Array.isArray(profiles) || !profiles.every((p) => typeof p === 'object' && p !== null && isText((p as Body).label) && isText((p as Body).key) && isHosts((p as Body).hosts))) return null
-  const shared = (profiles as Body[]).map((p) => ({ label: p.label as string, key: p.key as string, hosts: [...(p.hosts as string[])] }))
-  return { id, connector, name, row, secret: secret as string, profiles: shared, made: made as number, ended: ended === true }
+  const { connector, name, row, secret, profiles, made, ended, changing, ending = [] } = body
+  if (!isText(connector) || !isText(name) || !isRowId(row) || !bytesOf(secret, SECRET_BYTES) || !Number.isSafeInteger(made)) return null
+  if ((ended !== undefined && ended !== true) || (changing !== undefined && changing !== true)) return null
+  const list = (v: unknown): InRecord[] | null =>
+    Array.isArray(v) && v.every((p) => typeof p === 'object' && p !== null && isText((p as Body).label) && isText((p as Body).key) && isHosts((p as Body).hosts))
+      ? (v as Body[]).map((p) => ({ label: p.label as string, key: p.key as string, hosts: [...(p.hosts as string[])] }))
+      : null
+  const shared = list(profiles)
+  const going = list(ending)
+  if (!shared || !going) return null
+  return { id, connector, name, row, secret: secret as string, profiles: shared, made: made as number, ended: ended === true, changing: changing === true, ending: going }
 }
+
+/** The keys the connections name: those they share and those taken off and not ended yet. None of them is handed again. */
+const takenBy = (connections: readonly Connection[]) => new Set(connections.flatMap((c) => [...c.profiles, ...c.ending].map((p) => p.key)))
 
 /** The connection a record entry holds; null for a delete, a plain entry, one that does not open, or one that is no record. */
 async function recordOf(main: MainKey, id: string, e: Entry): Promise<Connection | null> {
@@ -208,12 +245,13 @@ export type ConnectHow = { request: string; trusted: readonly string[]; folders:
 
 /**
  * The key `folder`'s profile hands out now, from its newest profile entry, every host it names
- * having answered, as a step that writes one reads it (copies.ts): its first handed key of the
- * present life that has not ended and that no connection names, or, where there is none, the next
- * one, listed first. A host that did not answer stops it, so an ended key, or a closed folder's, is
- * never handed out. The folder must be started and not closed.
+ * having answered, as a step that writes one reads it (copies.ts): `kept`, the key a connection
+ * shares already, where it is a handed key of the present life that has not ended; else its first
+ * handed key of that life that has not ended and that no connection names, or, where there is none,
+ * the next one, listed first. A host that did not answer stops it, so an ended key, or a closed
+ * folder's, is never handed out. The folder must be started and not closed.
  */
-async function keyToHand(main: MainKey, folder: Listed, taken: ReadonlySet<string>, reach: Reach): Promise<{ hosts: string[]; id: string; secret: Uint8Array }> {
+async function keyToHand(main: MainKey, folder: Listed, taken: ReadonlySet<string>, reach: Reach, kept?: string): Promise<{ hosts: string[]; id: string; secret: Uint8Array }> {
   const n = await newest(main, folder.hosts, reach)
   mustHaveAnswered(n)
   if (!n.body) throw new NotStarted()
@@ -221,9 +259,11 @@ async function keyToHand(main: MainKey, folder: Listed, taken: ReadonlySet<strin
   const start = startOf(n.body)
   const ours = await whose(main.secret, start, keysOf(n.body))
   const live = new Set(keysOf(n.body).filter((k) => k.end === undefined).map((k) => k.id))
+  const same = kept === undefined ? undefined : ours.get(kept)
   const free = [...ours].filter(([id, w]) => w.family === 'handed' && live.has(id) && !taken.has(id)).sort((a, b) => a[1].count - b[1].count)
-  if (free.length) {
-    const key = await keyOf(main.secret, 'handed', start, free[0]![1].count)
+  const count = same?.family === 'handed' && live.has(kept!) ? same.count : free[0]?.[1].count
+  if (count !== undefined) {
+    const key = await keyOf(main.secret, 'handed', start, count)
     return { hosts: n.hosts, id: key.id, secret: key.key.secret }
   }
   const { spare, profile } = await listSpare(main, folder.hosts, reach)
@@ -265,7 +305,7 @@ export async function connect(seed: Uint8Array, how: ConnectHow, reach: Reach = 
     const read = await readConnections(profiles, how.hosts, reach)
     const unread = read.failed.filter((f) => read.named.includes(f.host))
     if (unread.length) throw new NotAnswered(unread)
-    const taken = new Set(read.connections.flatMap((c) => c.profiles.map((p) => p.key)))
+    const taken = takenBy(read.connections)
     const shared: Shared[] = []
     for (const folder of how.folders) {
       const main = await mainKey(seed, folder.label)
@@ -284,6 +324,8 @@ export async function connect(seed: Uint8Array, how: ConnectHow, reach: Reach = 
       profiles: shared.map((s) => ({ label: s.label, key: s.id, hosts: s.hosts })),
       made: nowOf(reach),
       ended: false,
+      changing: false,
+      ending: [],
     }
     await writeEntries(profiles, [{ path: `${CONNECTION_PATH}/${connection.id}`, body: recordBody(connection), locked: true }], how.hosts, reach)
     let res: Response
@@ -317,26 +359,43 @@ export type Ended = {
   unread: Failed[]
 }
 
-/** The connector told to delete the row: shown its secret, in the body, never in the address. */
-async function deleteRow(c: Connection, reach: Reach): Promise<Ended['connector']> {
+/** A POST about the row to its connector, at `path`: shown its secret, in the body, never in the address, with `more`. Whether it answered yes, held no row by that id, or did not answer or refused. */
+async function toRow(c: Connection, path: '/end' | '/share', more: object, reach: Reach): Promise<'yes' | 'gone' | 'unanswered'> {
   try {
-    const res = await (reach.fetch ?? fetch)(`${c.connector}/end`, {
+    const res = await (reach.fetch ?? fetch)(`${c.connector}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ row: c.row, secret: c.secret }),
+      body: JSON.stringify({ row: c.row, secret: c.secret, ...more }),
       referrerPolicy: 'no-referrer',
     })
     await res.body?.cancel()
-    return res.ok ? 'ended' : res.status === 404 ? 'gone' : 'unanswered'
+    return res.ok ? 'yes' : res.status === 404 ? 'gone' : 'unanswered'
   } catch {
     return 'unanswered'
   }
 }
 
+/** Each key of `profiles` ended, one profile at a time, with endHandedKey, at the hosts the record holds: ended now, ended before, or not, with why. */
+async function endKeys(seed: Uint8Array, profiles: readonly InRecord[], reach: Reach): Promise<Ended['profiles']> {
+  const ended: Ended['profiles'] = []
+  for (const p of profiles) {
+    try {
+      await endHandedKey(await mainKey(seed, p.label), p.key, p.hosts, reach)
+      ended.push({ label: p.label, key: 'ended' })
+    } catch (err) {
+      // NotHanded: ended already, or of an earlier life of a folder closed since, which ended it.
+      if (err instanceof NotHanded) ended.push({ label: p.label, key: 'was ended' })
+      else ended.push({ label: p.label, key: 'not ended', error: whyNot(err) })
+    }
+  }
+  return ended
+}
+
 /**
  * A connection ended, or its ending finished: its record marked as ended, the connector told to
- * delete its row, then each key it handed ended, one profile at a time, with endHandedKey, at the
- * hosts the record holds, then its record removed, once the connector said the row is gone and
+ * delete its row, then each key it handed ended, those taken off by a change not finished
+ * included, one profile at a time, with endHandedKey, at the hosts the record holds, then its record
+ * removed, once the connector said the row is gone and
  * every key is ended. What did not happen keeps the record, marked, to try again: once the record is
  * marked, nothing is thrown, and each step that failed is given back with why. NoSuchConnection
  * where no record has this id and every host the folder names answered; NotAnswered where one did
@@ -353,22 +412,87 @@ export function endConnection(seed: Uint8Array, id: string, hosts: readonly stri
     }
     const path = `${CONNECTION_PATH}/${c.id}`
     if (!c.ended) await writeEntries(profiles, [{ path, body: recordBody({ ...c, ended: true }), locked: true }], hosts, reach)
-    const connector = await deleteRow(c, reach)
-    const ended: Ended['profiles'] = []
-    for (const p of c.profiles) {
-      try {
-        await endHandedKey(await mainKey(seed, p.label), p.key, p.hosts, reach)
-        ended.push({ label: p.label, key: 'ended' })
-      } catch (err) {
-        // NotHanded: ended already, or of an earlier life of a folder closed since, which ended it.
-        if (err instanceof NotHanded) ended.push({ label: p.label, key: 'was ended' })
-        else ended.push({ label: p.label, key: 'not ended', error: whyNot(err) })
-      }
-    }
+    const deleted = await toRow(c, '/end', {}, reach)
+    const connector = deleted === 'yes' ? 'ended' : deleted
+    // The keys of a change not finished, taken off and not ended yet, end with the rest.
+    const ended = await endKeys(seed, [...c.profiles, ...c.ending], reach)
     if (connector === 'unanswered' || ended.some((p) => p.key === 'not ended')) return { connector, profiles: ended, removed: false, unread: read.failed }
     // By now the record is marked, the row gone and every key ended: a removal that fails is given
     // back, never thrown as if nothing had been written.
     const notRemoved = await writeEntries(profiles, [{ path, body: null }], hosts, reach).then(() => null, whyNot)
     return { connector, profiles: ended, removed: notRemoved === null, ...(notRemoved !== null && { notRemoved }), unread: read.failed }
+  })
+}
+
+/** What changing a connection's profiles came to (shareProfiles). */
+export type Reshared = {
+  /** `shared`: it took the list; `gone`: it held no row by that id; `unanswered`: it did not answer, or refused; `unchanged`: the same profiles with the same keys, nothing under way, so nothing was written and it was not asked. */
+  connector: 'shared' | 'gone' | 'unanswered' | 'unchanged'
+  /** Each profile taken off, by this change or one before it not finished: its key ended now, ended before, or not, with why. */
+  takenOff: Ended['profiles']
+  /** Whether the change is finished: the connector took the list, or holds no row, and every key taken off is ended. Until then the same call finishes it. */
+  finished: boolean
+  /** Why the record could not be written plain, where all else is done: calling again writes it. */
+  notFinished?: string
+  /** The connection, as its record says now. */
+  connection: Connection
+  unread: Failed[]
+}
+
+/**
+ * The profiles a connection shares set to `folders`, picked from the list of started folders, as a
+ * whole list: each profile it shares already keeps its key, read again from its newest profile entry;
+ * each one added gets one as `connect` hands one, its push address with it where morning emails are
+ * on, and so does one whose key ended since. Every key is had first, every host each folder names
+ * having answered, before anything is written. Then the record is written, marked as changing and
+ * naming the keys taken off; then the whole list goes to the connector, locked as the row is; then
+ * each key taken off is ended, whatever the connector answered; then the record is written plain. A
+ * change cut midway stays marked, and calling again with the same profiles finishes it, with the same
+ * keys. With no profile, the connection is ended (endConnection). Refused before anything is read or
+ * written: more than MAX_SHARED, a label twice or the Profiles folder's, profiles that do not fit in
+ * one row (TooLarge). NoSuchConnection, NotAnswered and BeingEnded before anything is written; once
+ * the record is written, nothing is thrown, and what was done is given back.
+ */
+export function shareProfiles(seed: Uint8Array, id: string, folders: readonly Listed[], hosts: readonly string[], reach: Reach = {}): Promise<{ ended: Ended } | { changed: Reshared }> {
+  if (folders.length > MAX_SHARED) throw new Error(`One connection shares at most ${MAX_SHARED} profiles.`)
+  const labels = folders.map((f) => f.label)
+  if (labels.includes('') || new Set(labels).size !== labels.length) throw new Error('Each profile is picked once, and the Profiles folder never.')
+  if (folders.length) rowText('0'.repeat(ROW_ID_BYTES * 2), folders.map((f) => ({ label: f.label, hosts: [...f.hosts], ...STAND_IN })))
+  return oneAtATime(reach, async (reach) => {
+    const profiles = await mainKey(seed, '')
+    const read = await readConnections(profiles, hosts, reach)
+    const unread = read.failed.filter((f) => read.named.includes(f.host))
+    const c = read.connections.find((c) => c.id === id)
+    if (!c) throw unread.length ? new NotAnswered(unread) : new NoSuchConnection()
+    if (c.ended) throw new BeingEnded()
+    if (!folders.length) return { ended: await endConnection(seed, id, hosts, reach) }
+    // As when connecting: a host that did not answer could record a key handed out already.
+    if (unread.length) throw new NotAnswered(unread)
+    const taken = takenBy(read.connections)
+    const keys = new Map(c.profiles.map((p) => [p.label, p.key]))
+    const shared: Shared[] = []
+    for (const folder of folders) {
+      const main = await mainKey(seed, folder.label)
+      const key = await keyToHand(main, folder, taken, reach, keys.get(folder.label))
+      shared.push({ label: folder.label, folder: folderIdOf(main.publicKey), hosts: key.hosts, id: key.id, key: b64u.encode(key.secret), ...pushedFor(read.emails, folder.label) })
+    }
+    // The same profiles with the same keys, and nothing under way: nothing to write. A key ended since, as when its folder was closed and started again, is a change.
+    const same = shared.length === c.profiles.length && shared.every((s) => c.profiles.some((p) => p.label === s.label && p.key === s.id))
+    if (same && !c.changing && !c.ending.length) return { changed: { connector: 'unchanged', takenOff: [], finished: true, connection: c, unread: read.failed } }
+    const kept = new Set(shared.map((s) => s.id))
+    const going = [...c.ending, ...c.profiles].filter((p, i, all) => !kept.has(p.key) && all.findIndex((q) => q.key === p.key) === i)
+    const marked: Connection = { ...c, profiles: shared.map((s) => ({ label: s.label, key: s.id, hosts: s.hosts })), changing: true, ending: going }
+    const path = `${CONNECTION_PATH}/${c.id}`
+    await writeEntries(profiles, [{ path, body: recordBody(marked), locked: true }], hosts, reach)
+
+    // From here on the record says what is under way: nothing is thrown as if nothing had been written.
+    const answered = await toRow(c, '/share', { locked: b64u.encode(await lockRow(c.row, b64u.decode(c.secret), shared)) }, reach)
+    const connector = answered === 'yes' ? 'shared' : answered
+    const takenOff = await endKeys(seed, going, reach)
+    const done: Connection = { ...marked, changing: connector === 'unanswered', ending: going.filter((_, i) => takenOff[i]!.key === 'not ended') }
+    const notFinished =
+      done.changing && done.ending.length === going.length ? null : await writeEntries(profiles, [{ path, body: recordBody(done), locked: true }], hosts, reach).then(() => null, whyNot)
+    const now = notFinished === null ? done : marked
+    return { changed: { connector, takenOff, finished: !now.changing && !now.ending.length, ...(notFinished !== null && { notFinished }), connection: now, unread: read.failed } }
   })
 }

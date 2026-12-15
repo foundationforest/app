@@ -4,26 +4,34 @@
 // Each is kept plain in its folder, at `proof/reports/<index key>` or `proof/trust/<index key>`, and
 // counts for the days its list's signing names, from that signing's time, not from when it was made.
 // The index counts a folder's proofs only beside a verification proof under a key it lists, so the
-// write that keeps an index proof keeps the folder's missing verification proofs too (proofs.ts):
-// those a start could not make are owed until then (start.ts).
+// write that keeps an index proof keeps the folder's missing verification proofs too (proofs.ts).
 //
 // Due, checked at each opening while the person holds a verifier's signature:
+// - a started folder whose verification proofs are owed: one it shows no proof naming its profile
+//   id for, under a key the person holds a signature of, as a start that could not prove leaves it
+//   (start.ts) or a new check's key does; but People when its first reports proof is due, which
+//   keeps them;
 // - People, when not started, or with no reports proof under the index key, or with under half its
 //   days left and a newer reports list signed;
-// - a market profile, when it has no trust proof, People's reports proof counts, and this page has
-//   not taken in the index's latest trust list without finding the person there; or with under half
-//   its days left and a newer trust list signed.
+// - a market profile, when it has no trust proof, People's reports proof counts, and this page does
+//   not know the index's latest trust list to lack the person, having taken it in without finding
+//   them, or it being signed before People's first proof; or with under half its days left and a
+//   newer trust list signed.
 // A newer list with the same root, and for a reports list the same labels, renews a proof with no new
 // proof: the entry is written again carrying the newer signing, read alone, the list's lines not
 // hashed. Otherwise the list is taken in inside the prover's worker and the proof made again.
 //
-// One folder a call, People first, then a market profile with no proof, then the one ending soonest;
-// spaced as every write the app makes with no one asking (spacing.ts), and paid as every write with
-// the app's key (writePaid). The whole call takes the proofs' turn (inTurn), so a second tab reads
+// One folder a call: owed verification proofs first, then People, then a market profile with no
+// proof, then the one ending soonest; paid as every write with the app's key (writePaid). Spaced as
+// every write the app makes with no one asking (spacing.ts): a renewal an hour after the last top-up
+// or proof's write at its hosts; owed proofs and a folder's first proof on a list as soon as the
+// quiet after a buy allows, one after another. After People's first proof the call asks again once
+// the index can have signed a trust list holding the person, SIGNED_WITHIN on. The whole call takes the proofs' turn (inTurn), so a second tab reads
 // what the first kept. The index is asked nothing about the person: its `GET /` and its lists are the
 // same for everyone.
 
 import { type Body, type Entry, isDelete } from '@foundationforest/hosts'
+import { profileId } from '@foundationforest/keys'
 
 import { PEOPLE } from '../format/shapes.ts'
 import { keptSignatures } from './checks.ts'
@@ -33,13 +41,13 @@ import { Closed, NotStarted } from './folders.ts'
 import { startPaid, writePaid } from './funding.ts'
 import { type IndexAt, REPORTS, type SigningRead, TRUST, carried, indexAt, listAt, signingOf } from './index-lists.ts'
 import { shapes } from './markets.ts'
-import { VERIFICATION, lackedProofs, ownFolder } from './proofs.ts'
+import { VERIFICATION, lackedProofs, owedKeys, ownFolder } from './proofs.ts'
 import type { IndexProof } from './prover.ts'
 import { inTurn } from './proving.ts'
 import type { Read } from './read.ts'
 import { type Reach, nowOf } from './send.ts'
 import { type SetupUrls, fetchSetup } from './setups.ts'
-import { openAt } from './spacing.ts'
+import { openAt, quietAt } from './spacing.ts'
 import { readStarted, writeStarted } from './started.ts'
 import { type Mark, provingThreads } from './threads.ts'
 
@@ -47,6 +55,9 @@ const DAY = 86_400_000
 
 /** How long until the index is asked again while a proof waits on it: for a trust list that holds the person, or a newer list for a proof near its end. */
 export const ASK_AGAIN = 10 * 60_000
+
+/** How long after People's first proof the index can have read it and signed a trust list that holds the person: about a minute, by the index's word, and a minute more. */
+export const SIGNED_WITHIN = 2 * 60_000
 
 /** The version of each proof this app makes, the standard's REPORTS_VERSION and TRUST_VERSION: a proof of it is renewed by its signing alone. */
 const VERSION = '1'
@@ -62,9 +73,9 @@ export type DueSettings = {
   mark: Mark
 }
 
-/** What a call did: the folder written, by its label, its proof made or renewed by its signing alone, null where none was; each profile's state, by label; and when to call again, null where nothing waits. */
+/** What a call did: the folder written, by its label, its proof made, renewed by its signing alone, or its owed verification proofs kept, null where none was; each profile's state, by label; and when to call again, null where nothing waits. */
 export type ProvedDue = {
-  wrote: { label: string; how: 'proved' | 'renewed' } | null
+  wrote: { label: string; how: 'proved' | 'renewed' | 'owed' } | null
   states: { [label: string]: TrustState }
   next: number | null
 }
@@ -72,10 +83,10 @@ export type ProvedDue = {
 /** A folder as the call found it: null `read` where it is not started; its proof under the index key, with the signing it carries, null where it has none. */
 type Found = { label: string; hosts: string[]; listed: boolean; folder: string | null; read: Read | null; proof: { body: Body; signing: SigningRead } | null }
 
-/** What is due in a folder: started and proved, proved, or renewed. */
-type Due = { found: Found; kind: 'reports' | 'trust' }
+/** What is due in a folder: its owed verification proofs, or a proof on a list, started and proved, proved, or renewed; and whether it repeats, a renewal, which waits its hour. */
+type Due = { found: Found; kind: 'owed' | 'reports' | 'trust'; repeats: boolean }
 
-/** The trust list's signing this page took in without finding the person, by index key: not taken in again. */
+/** The trust list's signing this page knows to lack the person, by index key: taken in without finding them, or signed before People's first proof. Not taken in again. */
 const missed = new Map<string, number>()
 
 const until = (s: SigningRead) => s.time + s.days * DAY
@@ -90,7 +101,8 @@ const nearAt = (s: SigningRead) => until(s) - (s.days * DAY) / 2
  */
 export function proveDue(seed: Uint8Array, keeper: Keeper, settings: DueSettings, reach: Reach = {}): Promise<ProvedDue> {
   return inTurn(async () => {
-    if (!(await keptSignatures(seed, settings.hosts, reach)).length) return { wrote: null, states: {}, next: null }
+    const keys = new Set((await keptSignatures(seed, settings.hosts, reach)).map((k) => k.signature.key))
+    if (!keys.size) return { wrote: null, states: {}, next: null }
     const index = await indexAt(settings.index, reach)
     const { folders } = await readStarted(seed, settings.hosts, reach)
     const listed = folders.find((f) => f.label === PEOPLE)
@@ -115,23 +127,36 @@ export function proveDue(seed: Uint8Array, keeper: Keeper, settings: DueSettings
     const waits = (m: Found) => !m.proof && counts && (!index.trust || missed.get(index.key) === index.trust.time)
 
     const due: Due[] = []
-    if (index.reports && (!people.proof || (near(people) && newer(people, 'reports')))) due.push({ found: people, kind: 'reports' })
+    if (index.reports && (!people.proof || (near(people) && newer(people, 'reports')))) due.push({ found: people, kind: 'reports', repeats: !!people.proof })
     const ending = markets.filter((m) => m.proof && near(m) && newer(m, 'trust')).sort((a, b) => until(a.proof!.signing) - until(b.proof!.signing))
-    for (const m of [...markets.filter((m) => !m.proof && counts && !waits(m)), ...ending]) due.push({ found: m, kind: 'trust' })
+    for (const m of markets.filter((m) => !m.proof && counts && !waits(m))) due.push({ found: m, kind: 'trust', repeats: false })
+    for (const m of ending) due.push({ found: m, kind: 'trust', repeats: true })
+    // Owed verification proofs first, each folder's on its own; but People's first reports write keeps them.
+    const owed: Due[] = []
+    for (const f of [people, ...markets]) {
+      if (!f.read || (f === people && due.some((d) => d.found === people && !d.repeats))) continue
+      if (owedKeys(f.read, await profileId(seed, f.label), keys).length) owed.push({ found: f, kind: 'owed', repeats: false })
+    }
+    due.unshift(...owed)
 
-    const openFor = (kept: CreditsKept, f: Found) => Math.max(...f.hosts.map((h) => openAt(kept, hostOf(h))))
+    // What repeats waits its hour at every host of its folder; the rest only the quiet after a buy.
+    const openFor = (kept: CreditsKept, d: Due) => Math.max(...d.found.hosts.map((h) => (d.repeats ? openAt : quietAt)(kept, hostOf(h))))
     const kept = await readKept(seed, keeper)
-    const ready = due.find((d) => openFor(kept, d.found) <= now)
+    const ready = due.find((d) => openFor(kept, d) <= now)
     const wrote = ready ? await write(seed, keeper, settings, index, ready, reach) : null
     const after = nowOf(reach)
+    // People's first proof: the trust list signed before it cannot hold the person, so it is not
+    // taken in; the next call comes once the index can have signed one that does.
+    const peopleFirst = wrote?.found === people && wrote.how === 'proved' && !people.proof
+    if (peopleFirst && index.trust) missed.set(index.key, index.trust.time)
 
     // Each profile's state, and when to ask again: when a due folder's hosts open, when a proof
     // nears its end, and in ASK_AGAIN while one waits on the index.
     const states: { [label: string]: TrustState } = {}
     const times: number[] = []
     const keptAfter = wrote ? await readKept(seed, keeper) : kept
-    for (const d of due) if (d !== ready && !waits(d.found)) times.push(openFor(keptAfter, d.found))
-    const proofOf = (f: Found) => (f === wrote?.found ? wrote.signing : f.proof?.signing)
+    for (const d of due) if (d !== ready) times.push(openFor(keptAfter, d))
+    const proofOf = (f: Found) => (f === wrote?.found && wrote.signing ? wrote.signing : f.proof?.signing)
     const countsNow = !!proofOf(people) && until(proofOf(people)!) > after
     for (const f of [people, ...markets]) {
       const proof = proofOf(f)
@@ -140,7 +165,8 @@ export function proveDue(seed: Uint8Array, keeper: Keeper, settings: DueSettings
         times.push(nearAt(proof) > after ? nearAt(proof) : after + ASK_AGAIN)
       } else if (f !== people && countsNow) {
         states[f.label] = { state: 'waiting' }
-        if (waits(f)) times.push(after + ASK_AGAIN)
+        if (peopleFirst) times.push(after + SIGNED_WITHIN)
+        else if (waits(f)) times.push(after + ASK_AGAIN)
       } else states[f.label] = { state: 'none' }
     }
     return {
@@ -167,46 +193,54 @@ async function look(seed: Uint8Array, label: string, hosts: string[], listed: bo
 }
 
 /**
- * The folder `due` names written: its proof renewed by the newer signing alone where the root is the
- * same; where not, made on the list taken in, People started first where it is not, and the folder's
- * missing verification proofs made beside it; People listed where the list lacks it; all in one
- * write. Null where the trust list taken in does not hold the person: nothing is started or written.
+ * The folder `due` names written: its owed verification proofs made, alone; or its proof renewed by
+ * the newer signing alone where the root is the same; where not, made on the list taken in, People
+ * started first where it is not, and the folder's missing verification proofs made beside it; People
+ * listed where the list lacks it; all in one write, its time kept as the hosts' last proof. Null
+ * where the trust list taken in does not hold the person, or another tab kept the owed proofs
+ * meanwhile: nothing is started or written.
  */
-async function write(seed: Uint8Array, keeper: Keeper, settings: DueSettings, index: IndexAt, due: Due, reach: Reach): Promise<{ found: Found; how: 'proved' | 'renewed'; signing: SigningRead } | null> {
+async function write(seed: Uint8Array, keeper: Keeper, settings: DueSettings, index: IndexAt, due: Due, reach: Reach): Promise<{ found: Found; how: 'proved' | 'renewed' | 'owed'; signing: SigningRead | null } | null> {
   const { found, kind } = due
-  const bytes = await listAt(settings.index, kind, reach)
-  const signing = signingOf(bytes, index.key)
-  if (signing.kind !== kind) throw new Error(`The index's ${kind} list is signed as a ${signing.kind} list.`)
-  const old = found.proof
-  const renew = !!old && (old.body as { version?: unknown }).version === VERSION && old.signing.root === signing.root && old.signing.labels.join('\n') === signing.labels.join('\n') && signing.time > old.signing.time
-
+  const proving = { setup: settings.setups.verification, mark: settings.mark, profiles: settings.hosts }
   const changes: { path: string; body: Body }[] = []
-  if (renew) changes.push({ path: `${kind === 'reports' ? REPORTS : TRUST}/${index.key}`, body: { ...old.body, signing: signing.signing } })
+  let signing: SigningRead | null = null
+  let renew = false
+  if (kind === 'owed') changes.push(...(await lackedProofs(seed, found.label, found.folder!, found.read!, proving, reach)).made)
   else {
-    const setup = await fetchSetup(settings.setups[kind], reach)
-    const { value } = await proveOn(setup, provingThreads(settings.mark.isSet()).threads, settings.mark, async (prover): Promise<IndexProof | null> => {
-      const taken = await prover.takeIn(bytes, index.key, seed)
-      if (kind === 'trust' && !taken.listed) return null
-      return kind === 'reports' ? prover.reports(seed, found.label) : prover.trust(seed, found.label)
-    })
-    if (!value) {
-      missed.set(index.key, signing.time)
-      return null
+    const bytes = await listAt(settings.index, kind, reach)
+    signing = signingOf(bytes, index.key)
+    if (signing.kind !== kind) throw new Error(`The index's ${kind} list is signed as a ${signing.kind} list.`)
+    const old = found.proof
+    renew = !!old && (old.body as { version?: unknown }).version === VERSION && old.signing.root === signing.root && old.signing.labels.join('\n') === signing.labels.join('\n') && signing.time > old.signing.time
+    if (renew) changes.push({ path: `${kind === 'reports' ? REPORTS : TRUST}/${index.key}`, body: { ...old!.body, signing: signing.signing } })
+    else {
+      const setup = await fetchSetup(settings.setups[kind], reach)
+      const { value } = await proveOn(setup, provingThreads(settings.mark.isSet()).threads, settings.mark, async (prover): Promise<IndexProof | null> => {
+        const taken = await prover.takeIn(bytes, index.key, seed)
+        if (kind === 'trust' && !taken.listed) return null
+        return kind === 'reports' ? prover.reports(seed, found.label) : prover.trust(seed, found.label)
+      })
+      if (!value) {
+        missed.set(index.key, signing.time)
+        return null
+      }
+      if (!found.read) {
+        // Started bare: this call holds the proofs' turn, which a start with its proofs takes (start.ts),
+        // and its own write below keeps the verification proofs with this one.
+        await startPaid(seed, keeper, PEOPLE, found.hosts, [], reach)
+        Object.assign(found, await look(seed, found.label, found.hosts, found.listed, index, reach))
+      }
+      changes.push(...(await lackedProofs(seed, found.label, found.folder!, found.read!, proving, reach)).made, { path: value.path, body: value.body as unknown as Body })
     }
-    if (!found.read) {
-      // Started bare: this call holds the proofs' turn, which a start with its proofs takes (start.ts),
-      // and its own write below keeps the verification proofs with this one.
-      await startPaid(seed, keeper, PEOPLE, found.hosts, [], reach)
-      Object.assign(found, await look(seed, found.label, found.hosts, found.listed, index, reach))
-    }
-    const proving = { setup: settings.setups.verification, mark: settings.mark, profiles: settings.hosts }
-    changes.push(...(await lackedProofs(seed, found.label, found.folder!, found.read!, proving, reach)).made, { path: value.path, body: value.body as unknown as Body })
   }
+  // Owed proofs another tab kept meanwhile: nothing to write.
+  if (!changes.length) return null
   if (!found.listed) await writeStarted(seed, [{ label: found.label, hosts: found.hosts }], settings.hosts, reach)
   await writePaid(seed, keeper, found.label, changes, [], found.hosts, reach)
   const at = nowOf(reach)
   await changeKept(seed, keeper, (k) => {
     for (const h of found.hosts) atHost(k, hostOf(h)).proved = at
   })
-  return { found, how: renew ? 'renewed' : 'proved', signing }
+  return { found, how: kind === 'owed' ? 'owed' : renew ? 'renewed' : 'proved', signing }
 }

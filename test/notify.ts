@@ -51,6 +51,7 @@ export async function startNotify({ waitlist = false }: { waitlist?: boolean } =
     from: 'Forest <notifications@forest.foundation>',
     sendHour: 8,
     maxConfirmsADay: 1000,
+    seenQuietSeconds: 20,
     maxWaitlistADay: 1000,
     ...(waitlist && { waitlistSegment: 'seg_waitlist' }),
     resendUrl: resend.url,
