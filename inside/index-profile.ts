@@ -12,19 +12,9 @@
 import { idBytesOf } from '@foundationforest/hosts'
 
 import { type About, type IndexProfile, type ListingNamed, type ReviewsPage, isProfileId, profileOf, reviewsOf } from './index-answers.ts'
-import { IndexNotAnswered } from './index-lists.ts'
+import { IndexNotAnswered, IndexRefused } from './index-errors.ts'
 import { isListingId } from './listings.ts'
 import type { Reach } from './send.ts'
-
-/** The index refused what was asked, as a cursor it does not take: in its own words. */
-export class IndexRefused extends Error {
-  readonly why: string
-  constructor(why: string) {
-    super(`The index refused this: ${why}.`)
-    this.name = 'IndexRefused'
-    this.why = why
-  }
-}
 
 /** How long a request to the index may take. */
 const TIMEOUT_MS = 20_000

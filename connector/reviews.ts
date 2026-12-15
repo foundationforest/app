@@ -8,8 +8,8 @@
 // or a report only in the Forest app.
 
 import type { Review } from '../inside/index-answers.ts'
-import { IndexNotAnswered } from '../inside/index-lists.ts'
-import { IndexRefused, profileAt, reviewsAbout, reviewsNaming } from '../inside/index-profile.ts'
+import { IndexNotAnswered, IndexRefused } from '../inside/index-errors.ts'
+import { profileAt, reviewsAbout, reviewsNaming } from '../inside/index-profile.ts'
 import { DOWN } from './index-answers.ts'
 import { type Answer, checkIds, checkProfileId } from './index-api.ts'
 import { type Asks, Plain } from './messages.ts'
