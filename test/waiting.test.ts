@@ -6,7 +6,6 @@
 // (test/world.ts, checkEverySent).
 
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
 import { after, afterEach, before, test } from 'node:test'
 import { fileOf, folderIdOf } from '@foundationforest/hosts'
 import { newSeed } from '@foundationforest/keys'
@@ -14,7 +13,8 @@ import { newSeed } from '@foundationforest/keys'
 import { PATHS, priceOf } from '../host/client.ts'
 import { MAX_SIZE, type Reach, forSaleAt, newListingId, readListings, refillStock, sendWaiting, startFolder, startMarketProfile, stockAt, writeListingOrWait } from '../inside/index.ts'
 import { type Hosts, startHosts } from './host.ts'
-import { type Log, checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
+import { jpegOf } from './photo-bytes.ts'
+import { type Log, checkEverySent, memoryKeeper, newMain, noSignatures, reachOf } from './world.ts'
 
 /** A market whose sellers' listings hold photos. */
 const SELLER = 'goods-selling/seller'
@@ -35,8 +35,8 @@ before(async () => {
 after(() => hosts.stop())
 afterEach(checkEverySent)
 
-/** Bytes standing in for a photo as a phone takes it: 2 MB of them, random, so nothing makes them smaller. */
-const photo = () => ({ bytes: new Uint8Array(randomBytes(2_000_000)), type: 'image/jpeg' })
+/** A photo of 2 MB, as a phone takes it, with nothing beside its picture: a JPEG whose coded data is random, so nothing makes it smaller. */
+const photo = () => ({ bytes: jpegOf(2_000_000), type: 'image/jpeg' })
 
 /** A listing of `count` photos, its body naming each. */
 function listing(count: number) {
@@ -56,7 +56,7 @@ async function newcomer(credits: number, reach: Reach = {}) {
   await startFolder(profiles, '', { hosts: [host] }, reach)
   await refillStock(seed, keeper, host, reach)
   await newMain(SELLER, seed)
-  await startMarketProfile(seed, keeper, SELLER, [host], reach)
+  await startMarketProfile(seed, keeper, SELLER, [host], noSignatures([host]), reach)
   return { seed, keeper, waits: memoryKeeper() }
 }
 

@@ -4,14 +4,16 @@
 // and keeps it there, plain, at the standard's place: `proof/verification/<key>`, one entry for each
 // verifier key the person holds a signature of (the verifiers README, The verification proof).
 //
-// One profile per call (README.md, Proofs, the caller's rules). Nothing heavy starts until a proof
-// must be made: the folder is read first, then the signatures; where each key has a proof naming
-// this profile's id, the call stops there, with no worker and no setup. Otherwise the proofs there
-// are checked on one thread, and the missing ones made on the threads the rule gives (threads.ts),
-// again on one where a run on several makes no proof in its time (fallback.ts), from the setup
-// fetched through the caller's reach and handed to the worker, and kept in one write,
-// paid as every write with the app's key is (writePaid): funded from the stock where a host refuses
-// it for lack of credits.
+// A market profile's start, and People's, makes them itself, in its own request (start.ts); a call
+// here makes those a started folder lacks, one profile per call (README.md, Proofs, the caller's
+// rules).
+// Nothing heavy starts until a proof must be made: the folder is read first, then the signatures;
+// where each key has a proof naming this profile's id, the call stops there, with no worker and no
+// setup. Otherwise the proofs there are checked on one thread, and the missing ones made on the
+// threads the rule gives (threads.ts), again on one where a run on several makes no proof in its
+// time (fallback.ts), from the setup fetched through the caller's reach and handed to the worker,
+// and kept in one write, paid as every write with the app's key is (writePaid): funded from the
+// stock where a host refuses it for lack of credits.
 // Runs take turns, and in a browser check and prove in a worker of the inside's own (proving.ts). A
 // call made while another runs waits for it, then finds what it kept.
 //
@@ -101,7 +103,7 @@ async function readProofs(folder: string, hosts: readonly string[], reach: Reach
 }
 
 /** One signature for each verifier key, the first by its path: any one makes the same proof. */
-async function signaturesByKey(seed: Uint8Array, profiles: readonly string[], reach: Reach): Promise<Map<string, VerifierSignature>> {
+export async function signaturesByKey(seed: Uint8Array, profiles: readonly string[], reach: Reach): Promise<Map<string, VerifierSignature>> {
   const each = new Map<string, VerifierSignature>()
   for (const k of await keptSignatures(seed, profiles, reach)) if (!each.has(k.signature.key)) each.set(k.signature.key, k.signature)
   return each
@@ -169,16 +171,26 @@ export async function lackedProofs(seed: Uint8Array, label: string, folder: stri
     })
   }
 
+  return { ...(await proveKeys(seed, label, signatures, missing, proving, reach)), left }
+}
+
+/**
+ * The verification proofs of `label`'s folder for `keys`, each from its signature in `signatures`,
+ * made in the caller's turn (inTurn), not yet written: the setup fetched, and the proofs made on the
+ * threads the rule gives, again on one where a run on several makes no proof in its time. The folder
+ * need not be started: a proof is made for the folder its seed and label give (start.ts).
+ */
+export async function proveKeys(seed: Uint8Array, label: string, signatures: ReadonlyMap<string, VerifierSignature>, keys: readonly string[], proving: Proving, reach: Reach): Promise<{ made: { path: string; body: Body }[]; threads: number }> {
   const setup = await fetchSetup(proving.setup, reach)
   const { value: made, threads } = await proveOn(setup, provingThreads(proving.mark.isSet()).threads, proving.mark, async (prover) => {
     const proofs: { path: string; body: Body }[] = []
-    for (const key of missing) {
+    for (const key of keys) {
       const proof = await prover.prove(seed, signatures.get(key)!, label)
       proofs.push({ path: proof.path, body: proof.body as unknown as Body })
     }
     return proofs
   })
-  return { made, left, threads }
+  return { made, threads }
 }
 
 /**

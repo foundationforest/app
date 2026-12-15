@@ -1,12 +1,13 @@
 // A market profile's listings: each an entry at listing/<id> in the profile's own folder, holding what
 // its market's shape asks (format/README.md, What entries hold), with any photo a file beside its body.
 // A copy is taken first, and that copy is checked and written. Checked before anything is sent, each
-// answer with the format's own checkAnswer and the whole with its checkEntry, files included, and every
-// file given named by a photo; written with the app's key, paid from the folder's balance, and funded
-// from the stock only where its host refuses the write for lack of credits (writePaid, funding.ts);
-// removed by a delete at its path; and read back from the folder, each checked again. An AI app
-// writes and removes them the same way with the access key handed to it (writeEntriesAs), paid from
-// the folder's balance alone: it funds nothing. See README.md, Listings.
+// answer with the format's own checkAnswer and the whole with its checkEntry, files included, every
+// file given named by a photo, and every file given a JPEG or a PNG with nothing beside its picture,
+// since a listing is public (photo-details.ts); written with the app's key, paid from the folder's
+// balance, and funded from the stock only where its host refuses the write for lack of credits
+// (writePaid, funding.ts); removed by a delete at its path; and read back from the folder, each
+// checked again. An AI app writes and removes them the same way with the access key handed to it
+// (writeEntriesAs), paid from the folder's balance alone: it funds nothing. See README.md, Listings.
 
 import { type Body, type FileName, type Writer, fetchFile, fileOf, folderIdOf, isDelete } from '@foundationforest/hosts'
 import { mainKey } from '@foundationforest/keys'
@@ -16,6 +17,7 @@ import type { Keeper } from './credits.ts'
 import { type Change, type FileGiven, NotStarted, type Written, writeEntriesAs } from './folders.ts'
 import { type PaidWrite, writePaid } from './funding.ts'
 import { listingFields, shapes } from './markets.ts'
+import { photoWrong } from './photo-details.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
 import type { Reach } from './send.ts'
 
@@ -44,6 +46,21 @@ export class ListingRefused extends Error {
     super(`This listing does not fit: ${why}.`)
     this.name = 'ListingRefused'
     this.why = why
+  }
+}
+
+/**
+ * A photo given that cannot go in a public listing as it is (photoWrong): not a JPEG or a PNG, or one
+ * that still carries more than its picture, such as Exif with where it was taken. Nothing was sent or
+ * paid. `sha256` names the photo; readyPhoto makes one that goes.
+ */
+export class PhotoRefused extends ListingRefused {
+  readonly sha256: string
+  constructor(sha256: string, why: string) {
+    super(why)
+    this.message = `This photo cannot go in a public listing: ${why}. Nothing was sent or paid.`
+    this.name = 'PhotoRefused'
+    this.sha256 = sha256
   }
 }
 
@@ -98,8 +115,9 @@ export function listingWrong(label: string, body: unknown, files: readonly FileN
 /**
  * The change that writes `listing` at `id` in the market profile `label`: a copy of its body and
  * files, taken first, so what is checked is what is written, whatever the caller changes after. It
- * must fit (listingWrong), and every file must be named by a photo: ListingRefused otherwise, with
- * nothing sent.
+ * must fit (listingWrong), and every file must be named by a photo: ListingRefused otherwise; and
+ * every file given must be a photo with nothing beside its picture: PhotoRefused otherwise. Nothing
+ * is sent either way. Files `kept` are not sent, so not read.
  */
 export function listingChange(label: string, id: string, listing: Listing): { change: Change; names: FileName[] } {
   const { body, kept } = structuredClone({ body: listing.body, kept: [...(listing.kept ?? [])] })
@@ -118,6 +136,10 @@ export function listingChange(label: string, id: string, listing: Listing): { ch
   if (why) throw new ListingRefused(why)
   const unnamed = unnamedFile(label, body, names)
   if (unnamed) throw new ListingRefused(`no photo names the file ${unnamed}`)
+  files.forEach((f, i) => {
+    const wrong = photoWrong(f.bytes, f.type)
+    if (wrong) throw new PhotoRefused(names[kept.length + i]!.sha256, wrong)
+  })
   return { change: { path, body, ...(kept.length && { kept }), ...(files.length && { files }) }, names }
 }
 

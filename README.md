@@ -499,9 +499,22 @@ the standard's place
 ([verifiers](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/verifiers/README.md),
 The verification proof). Until the app makes them, no profile is verified to anyone.
 
-- **What is made** (`makeVerificationProofs`), for one profile, by its label: a proof for each
-  verifier key the person holds a signature of in the Profiles folder (`keptSignatures`), from any
-  one of that key's, at `proof/verification/<key>`, its body `{ name, profileId, version: "2",
+- **Made in the start itself** (`startMarketProfile`, `startPeople`, `inside/start.ts`). A market
+  profile's or People's start makes a proof for each verifier key the person holds a signature of,
+  before anything is sent: a proof needs only the seed, the label and a signature. The proofs go in
+  the start's own request, after the profile entry, written with the app's key at that entry's time,
+  so the folder shows them from its first moment, and a host that asks funds the request once, for
+  all of it (Credits). The caller hands in what proving takes (`Proving`) and cannot leave it out.
+  The call gives back the verifier keys whose proofs the folder holds (`proofs`). With no signature
+  kept, nothing heavy starts and none is owed. Where reading the signatures or proving fails, the
+  folder starts all the same and the call says why its proofs are owed (`owed`): the folder's next
+  proof on the index's lists brings them (Trust). A slow run is waited for, as every run is: the
+  60 s below ends a run on several threads that makes no proof, not a slow one. A folder some host
+  holds started already is given back with the proofs it lacks made and kept, as below: none where
+  it holds them. A page closed while proving starts nothing.
+- **What is made** (`makeVerificationProofs`), for one started profile, by its label: a proof for
+  each verifier key the person holds a signature of in the Profiles folder (`keptSignatures`), from
+  any one of that key's, at `proof/verification/<key>`, its body `{ name, profileId, version: "2",
   proof }`, made by the standard's `verificationProof` for that label's folder. A call keeps all it
   makes in one write, with the app's key, paid as every such write is (`writePaid`): tried first,
   and funded from the stock only where a host refuses it for lack of credits (Credits). The Profiles
@@ -574,9 +587,10 @@ The verification proof). Until the app makes them, no profile is verified to any
 
 **The caller's rules.**
 
-1. One profile per call. The caller asks when a profile's folder starts, and when the person opens a
-   profile that lacks a proof. It never asks for two profiles in one go: each run holds the device's
-   memory for as long as it proves.
+1. One profile per call. A start makes its folder's proofs itself, so the caller asks for none
+   there; `makeVerificationProofs` is for a started folder that lacks them, as the test page's Make
+   asks. It never asks for two profiles in one go: each run holds the device's memory for as long
+   as it proves.
 2. The caller keeps the mark where it outlives the page, in the browser's local storage, and hands
    it in (`Mark`, What a device keeps). The inside sets and clears it; the caller only keeps it.
 
@@ -926,18 +940,20 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   top-up or proof on the index's lists at that host (Trust, `inside/spacing.ts`), none in the quiet
   after a buy, and none that would run the stock down to half its size. When each was last topped up is kept on the device, in the credits part: a write to the
   Profiles folder would sit right beside the spend.
-- **Starting a market profile** (`startMarketProfile`): its label and hosts checked first, then the
-  start tried (The folders). A host that takes it free, or from what the folder's balance holds,
-  funds nothing. Only where a host refuses it for lack of credits is the folder funded there, from
-  the stock, with the pieces its first profile entry costs at the host's rate for entries, rounded
-  up, and started again with the same start. At our host that is 2 pieces, 0.1 credits, for a first
-  profile entry of about 0.095. A second try funds nothing twice: a folder some host holds started
-  is given back as it is; one not yet started starts from what the first try funded. A closed folder
-  is `AlreadyStarted`: it is started again, not started. A listing's write, a connection's, a
-  review's or a report's, and a profile's verification proofs are funded by the same code
-  (`writePaid`, `fundRefused`, `inside/funding.ts`; Listings, People, Reviews and reports, Proofs). A
-  delete goes through it only where some host holds an entry at its path: removing what is not there
-  sends nothing and pays nothing.
+- **Starting a market profile** (`startMarketProfile`): its label and hosts checked first, its
+  verification proofs made (Proofs), then the start tried (The folders), the proofs in its request.
+  A host that takes it free, or from what the folder's balance holds, funds nothing. Only where a
+  host refuses it for lack of credits is the folder funded there, from the stock, with the pieces
+  the whole request costs at the host's rate for entries, its first profile entry and its proofs,
+  rounded up, and started again with the same start. At our host a first profile entry alone, about
+  0.095 credits, takes 2 pieces, 0.1 credits; each proof it carries adds to that. A second try funds
+  nothing twice: a folder some host holds started is given back as it is; one not yet started starts
+  from what the first try funded. A closed folder is `AlreadyStarted`: it is started again, not
+  started. The paid start itself (`startPaid`) is the inside's alone: the screens start a profile
+  with its proofs. A listing's write, a connection's, a review's or a report's, and a profile's
+  verification proofs are funded by the same code (`writePaid`, `fundRefused`, `inside/funding.ts`;
+  Listings, People, Reviews and reports, Proofs). A delete goes through it only where some host holds
+  an entry at its path: removing what is not there sends nothing and pays nothing.
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
@@ -963,14 +979,13 @@ seed is first held, and run the refill and the waiting listings again at the tim
 gives, and the proofs at the time `proveDue` gives, while the page is open and the seed still held
 (`screens/flows/opening.ts`, `screens/flows/trust.ts`).
 
-Photos are made smaller on the device before they are posted (`screens/flows/photos.ts`): drawn
+Photos are made smaller on the device before they are posted (`readyPhoto`, Listings): drawn
 again with their long side at most 1,600 pixels, as a JPEG at quality 0.82. Sent as picked, a photo
 of 2 MB costs 0.74 credits at our host's rate for files, 15 pieces, and a listing with five such
 photos 3.7 credits, 75 pieces with its entry. Drawn again, a phone's photo
 should come out at a few hundred KB, about 0.1 credits and 2 or 3 pieces: five, about 0.5 credits.
 That is an estimate, not measured on real photos; the browser test measures only a picture of noise,
-which compresses worst. Drawing it again also drops everything the file held beside the picture, the
-place it was taken among it, and turns a WebP, which our host does not take, into a JPEG.
+which compresses worst.
 
 ## Listings
 
@@ -991,11 +1006,26 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
   `checkAnswer`, each answer of a list on its own, and every one that does not fit said at once; then,
   where each fits, the whole listing and the files its photos name with its `checkEntry`. The app and
   the connector both check with it.
+- **Photos** (`readyPhoto`, `inside/photos.ts`): what a person picked, any picture the browser
+  reads, made ready to send: drawn again, its long side at most 1,600 pixels, as a JPEG at quality
+  0.82 (Credits), which drops everything the file held beside the picture, the place it was taken
+  among it, and turns a WebP into a JPEG; then whatever the browser's own JPEG holds beside the
+  picture is taken out (`withoutDetails`). It draws, so it runs in a browser only. Post makes each
+  photo ready with it.
 - **Writing** (`writeListing`): only in a started market profile. The listing's body and files are
   copied as the write is asked, each file's bytes into a buffer of their own, and the copy is what
   is checked and written: a change the caller makes to them after is not. The copy is checked
   (`listingWrong`) before anything is sent, and a file no photo names is refused; what is refused is
-  `ListingRefused`, in the format's words. The Profiles folder, People and a label the directory does
+  `ListingRefused`, in the format's words. Then each file given is read (`photoWrong`,
+  `inside/photo-details.ts`), since a listing is public: one that is not a JPEG or a PNG, whose bytes
+  are not what its type says, or that carries more than its picture is `PhotoRefused`, in words of
+  its own, naming what it carries, such as "Exif, with where it was taken". More than the picture is
+  anything but what drawing it needs: in a JPEG, Exif, XMP, IPTC, a comment, any block but JFIF, an
+  ICC colour profile and Adobe's colour mark, and bytes after its end; in a PNG, its text, its Exif,
+  its time, any chunk but those of its pixels, colours, size and frames, and bytes after its end.
+  `PhotoRefused` is a `ListingRefused`, and nothing is sent or paid. Files named again (`kept`) are
+  not sent, so not read. Every listing write is checked so, the AI app's and one that waits
+  included, so a screen that forgets `readyPhoto` cannot post where a photo was taken. The Profiles folder, People and a label the directory does
   not name are refused the same way. Then the entry is written with the app's key, its photos as
   files beside it (The folders, Write), paid from the folder's balance. Only where a host refuses for
   lack of credits is the folder funded there, from the stock, with the pieces what it refused costs at
@@ -1036,9 +1066,9 @@ each other connect there: each asks the other in a message, then each app writes
 a public entry in its People folder that names the other. A connection counts when both hold one.
 The code is `inside/people.ts`; `inside/connections.ts` is the AI apps'.
 
-- **Starting** (`startPeople`): the People folder, started as a market profile is, funded from the
-  stock where its host asks (Credits). `peopleFolder` gives its folder id, which the other person
-  types to ask.
+- **Starting** (`startPeople`): the People folder, started as a market profile is, its verification
+  proofs in its start (Proofs), funded from the stock where its host asks (Credits). `peopleFolder`
+  gives its folder id, which the other person types to ask.
 - **Asking** (`askToConnect`): a message with `connect: true`, from the person's People profile to
   the other's, in a conversation of the two, the one the caller holds or a new one, paid from the
   stock ([Messages](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#messages)). It may carry `text`, and the person's name as a
@@ -1175,9 +1205,10 @@ them by itself (`proveDue`, `inside/index-proofs.ts`); what the index serves is 
   signing. It counts for the days that signing names, 30 at our index, from the signing's time, not
   from when it was made.
 - **Verification proofs come with it.** Our index counts a folder only beside a verification proof
-  under a verifier key it lists, so the write that keeps an index proof keeps the folder's missing
-  verification proofs too, made as Proofs makes them: a folder counts from the write that keeps its
-  first index proof.
+  under a verifier key it lists. A start carries them (Proofs), so a folder counts from its start;
+  the write that keeps an index proof keeps any the folder still lacks, made as Proofs makes them.
+  Proofs a start owes come so: for People with its reports proof, at the next due call; for a market
+  profile with its trust proof, once the trust list holds the person (Limits).
 - **Due**, as each call finds it, only while the Profiles folder keeps a verifier's signature:
 
   | Folder | Due |
@@ -1203,8 +1234,10 @@ them by itself (`proveDue`, `inside/index-proofs.ts`); what the index serves is 
   `inside/spacing.ts`), so two profiles due at once are written an hour apart. Paid as every write
   with the app's key (`writePaid`, Credits).
 - **People is started here** where it is not, when its first reports proof is made, funded as
-  `startPeople` funds it, and listed in the Profiles folder. A People folder the person closed is
-  left closed, and then nothing is due.
+  `startPeople` funds it, and listed in the Profiles folder. It starts bare (`startPaid`): the call
+  holds the proofs' turn, which a start with its proofs takes, and its verification proofs go in the
+  same call's write, beside its reports proof. A People folder the person closed is left closed,
+  and then nothing is due.
 - **What a call gives back** (`ProvedDue`): the folder it wrote, its proof made or renewed; each
   profile's state, by label (`TrustState`): no proof yet, waiting (People's proof counts, the trust
   list does not hold the person yet), fresh until a time, or outdated (its days ran out); and when to
@@ -1547,8 +1580,16 @@ for up to a year, as long as it chooses to (The proofs page).
   is pieces spent into that profile's folder, never beside a buy, and at most one an hour at a host.
 - **Buys of 100 pieces at most are our host's own choice** (`maxBuy`), which its directory does not
   say: a host with a smaller one refuses a refill's buy, `too_many`, and the stock stays as it was.
-- **Photos are made smaller in the screens only:** the test page posts them as picked, and an AI app
-  adds none (`connector/README.md`).
+- **The test page posts photos as picked:** only Post makes them ready (`readyPhoto`), so a phone's
+  photo that says where it was taken is refused there. An AI app adds none (`connector/README.md`).
+- **A listing's photo is a JPEG or a PNG:** our host also takes MP4, which can say where it was
+  taken in a way the check does not read, so a listing refuses it, and any other type.
+- **Photos posted before the write read them are not read again:** a change names them again and
+  sends nothing (`kept`), so one the test page posted as picked keeps what it carried at the host
+  until its listing is removed.
+- **What a phone's browser adds to its own JPEG is not seen:** `readyPhoto` takes out whatever it
+  holds beside the picture, and the browser test runs it in Chromium, and WebKit on Linux, which is
+  not Safari on a phone.
 - **Proofs made while the stock is short are made again:** their write is funded only once its host
   refuses it, so where the stock cannot fund it (`NeedsPieces`) the proofs just made are not kept,
   and the next call proves them again.
@@ -1674,6 +1715,10 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A market profile waiting on the index takes each new trust list in, once a page load:** where a
   list does not hold the person, the next one the index signs is fetched and taken in again, whole,
   until one does.
+- **A market profile whose start could not prove waits for its proofs:** they come with its first
+  trust proof, once the index signs a trust list that holds the person, an hour after People's
+  write at the soonest, and until then the index does not count it, nor list its listings. People's
+  come with its reports proof, at the next due call.
 - **A newcomer's trust comes late:** People's first reports proof waits out the quiet after their
   first buy, up to half an hour, and a market profile's trust proof waits for the index to sign a
   trust list that holds them, an hour after People's write at the soonest.
@@ -1840,8 +1885,9 @@ the page says why.
 https://host.forest.foundation, one button each: its balance; what the host sells, its rates and
 packs; buy the smallest pack, which goes to Stripe's page, in test mode at our host, and comes back
 to this page; buy the stock, which first redeems the packs paid for and buys only when the stock is
-due; show the stock; start a market profile under the label typed in, funded from the stock
-where the host asks, then show its balance; and fund it with 2 pieces more from the stock
+due; show the stock; start a market profile under the label typed in, with its verification
+proofs, funded from the stock where the host asks, saying how many went in its start or why they
+are owed, then show its balance; and fund it with 2 pieces more from the stock
 (`fundFolder`), so a profile shared with an AI app has credits to answer messages with. Buying
 pieces, starting a profile and funding it write to the host. Each button reads the passkey in use
 once.
@@ -1868,13 +1914,14 @@ placeholder, and, where the format's `when` makes a field apply only for some an
 the question saying so in the format's labels, such as "only when Subjects includes Languages": a
 choice a select, a photo a file input, a text, a link and a number as typed, and a
 price, a place, a date or a list of texts typed as JSON. An input left empty leaves its field out.
-Post writes the listing under the id in its box, a new one when the box is empty, so posting again
-changes it; List reads the profile's listings, each with whether it fits and why not, and each
+Post writes the listing, its photos as picked, under the id in its box, a new one when the box is
+empty, so posting again changes it; List reads the profile's listings, each with whether it fits and why not, and each
 photo read back by its hash; Remove writes a delete at the id. Posting and removing write to the
 host, funded from the stock where the host asks. Nothing of it is kept on the device.
 
-**People** (`test-page/people.ts`), bare: Start People starts the person's People profile, funded
-from the stock where the host asks, and says its folder id, which the other person types. Ask sends
+**People** (`test-page/people.ts`), bare: Start People starts the person's People profile, with its
+verification proofs, funded from the stock where the host asks, and says its folder id, which the
+other person types, and how many proofs went in its start or why they are owed. Ask sends
 a connect to the People folder id typed, in the conversation of the two where one is read, with the
 words typed and the person's name where a signature kept in the Profiles folder holds one; answering
 is asking back. See asks reads, for each conversation of two, where the two stand, their words and
@@ -2017,8 +2064,9 @@ cream, Figtree, with the name Forest drawn from Fraunces (`screens/wordmark.tsx`
 the old app (`screens/mark.tsx`). Morning emails use our notify service unless `VITE_NOTIFY_URL`
 names another at build time, whose origin must then join vercel.json's connect-src; set empty,
 there is none, and You shows no Morning emails row. Messages clears a profile's news once it reads
-it, and a profile started gets its push address (Morning emails). Post makes each photo smaller
-before it goes (Credits), and where the listing waits for the stock it says by when it goes up by
+it, and a profile started carries its verification proofs (Proofs) and gets its push address
+(Morning emails). Post makes each photo ready
+before it goes (`readyPhoto`, Listings), and where the listing waits for the stock it says by when it goes up by
 itself. Once the seed is held, the first time a page load holds it, the screens settle the credits,
 send the listings whose time came and top up one shared profile that is low (Credits), then make
 the proofs on the index's lists that are due, ours unless `VITE_INDEX_URL` names another (Trust).
@@ -2048,7 +2096,8 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # verification proofs made, kept and checked there, proofs for one
                                # reader made, sent in a message and checked by that reader, a
                                # market profile's listings posted, funded, read and removed
-                               # there, two people asking to connect, their connections written
+                               # there, a photo carrying more than its picture refused, what a
+                               # photo carries read and taken out, two people asking to connect, their connections written
                                # and removed there, reviews and reports written, refused, read and
                                # removed there, morning emails against notify there, the host
                                # pinging it and its morning round sending through its own
@@ -2062,8 +2111,10 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # host's client against the host on loopback, the first run
                                # and the ID check against the verifier and the host there, with
                                # the verifier's stand-in for Stripe, and its credits, a pack
-                               # paid on Stripe's page answered here, a listing posted with a
-                               # photo, changed and removed, a review and a report carrying a
+                               # paid on Stripe's page answered here, a phone's photo made
+                               # ready and the listing write refusing it as picked, a listing
+                               # posted with a photo, one saying where it was taken refused,
+                               # changed and removed, a review and a report carrying a
                                # handshake a buyer in Node gave, read and removed, two people on
                                # two devices asking, answering, connecting and one removing, a
                                # profile's proofs made

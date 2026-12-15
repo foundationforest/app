@@ -10,9 +10,11 @@
 //    makes for the same seeds; a profile entry and a locked entry made on one side check and open on
 //    the other. Message bodies, by the shapes' check in the harness's bundle, are refused and read
 //    in Chromium as in Node.
-// 1b. A photo made smaller as Post makes it (screens/flows/photos.ts), in the harness: a phone's
-//    4,000 by 3,000 JPEG with an Exif block naming a place comes out 1,600 by 1,200, a quarter of
-//    its bytes or less, with no Exif and no place; a small WebP comes out a JPEG of the same size.
+// 1b. A photo made ready as Post makes it (inside/photos.ts, readyPhoto), in the harness: a phone's
+//    4,000 by 3,000 JPEG with Exif saying where it was taken comes out 1,600 by 1,200, a quarter of
+//    its bytes or less, with no Exif and no place; the listing write's check (listingChange)
+//    refuses it as picked, in words of its own, and takes it as made ready; a small WebP, refused
+//    as picked, comes out a JPEG of the same size, which it takes.
 // 2. The test page at app.forest.foundation/test, on a device with no passkey: the line under the two
 //    buttons says none is in use and which to tap; I already use Forest, knowing none, opens the
 //    browser's own window, and with none there the line says nothing happened, and nothing is made;
@@ -74,9 +76,10 @@
 //    verifier holds is kept instead. Then its credits: what the host sells, its rates and packs; the
 //    smallest pack paid on Stripe's page, answered here, and back on the page; the stock bought,
 //    the pack redeemed first, its size from what the Profiles folder holds, and not bought again
-//    above half that size; a market profile its host asked to
-//    fund, funded from the stock at its rates and started, its balance shown, and started again
-//    giving it back; what the credits part keeps, one locked text. Then listings, in a market profile
+//    above half that size; a market profile its host asked to fund, its face proof made in the
+//    worker and in its start's request, funded from the stock at its rates and started, its balance
+//    shown, and started again giving it back with that proof; what the credits part keeps, one
+//    locked text. Then listings, in a market profile
 //    of the shapes' own started the same way: its fields the format's ask, in order, each with when it
 //    applies where the format's when says; one posted with a
 //    photo, funded from the stock, the photo sent as a file and read back by its hash; changed under
@@ -133,12 +136,12 @@
 //    proof made again on one thread in the same call, the mark set; it checks. Then, with the
 //    inside's own time, the run on several threads makes its proof on them.
 // 26. People, two people each on a device of their own: each through the first run, the stock
-//    bought, People started from it; one asks the other by their People folder id, with words and no
-//    name, as a face signature holds none, no proof made, and a write then writes nothing; the other
-//    sees the ask, its words with no mark, answers in the same conversation, and writes theirs,
-//    naming the first by their folder, once; the first writes theirs, and each holds one about the
-//    other; the first removes theirs, a delete, the other told nothing, and the first's old ask
-//    writes nothing back.
+//    bought, People started from it with its face proof in its start, and started again, given back;
+//    one asks the other by their People folder id, with words and no name, as a face signature holds
+//    none, no proof made, and a write then writes nothing; the other sees the ask, its words with no
+//    mark, answers in the same conversation, and writes theirs, naming the first by profile id, once;
+//    the first writes theirs, and each holds one about the other; the first removes theirs, a delete,
+//    the other told nothing, and the first's old ask writes nothing back.
 // 27. Morning emails, in the app's own screens, on a device through the first run, against the test
 //    host and notify (test/notify.ts) standing in for https://host.forest.foundation and
 //    https://notify.forest.foundation: You shows the row, ours being the service by default; the
@@ -223,6 +226,7 @@ import { readEmail } from '../../inside/notify.ts'
 import { type Pushes, type Stripe, startHosts, startStripe } from '../host.ts'
 import { startIndex } from '../index.ts'
 import { startNotify } from '../notify.ts'
+import { exifWithPlace, jpegOf, withBlocks } from '../photo-bytes.ts'
 import { ID_CHECK_FOR_MS, type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Person, Photos, Proving, Shared } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
@@ -492,7 +496,7 @@ test('the key functions in Chromium make what Node makes, entries made on one si
   assert.deepEqual(inNode.read[2], { shown: { listing: { folder: inNode.read[0]!.shown.listing!.folder, id: 'maths-1' } }, unchecked: {}, skipped: ['place'] })
 })
 
-test('a photo is made smaller in the browser before it is posted: its long side at most 1,600 pixels, a JPEG, with nothing of the file kept beside the picture, the place it was taken among it; a WebP becomes a JPEG', async () => {
+test('a photo is made ready in the browser before it is posted: its long side at most 1,600 pixels, a JPEG, with nothing of the file kept beside the picture, the place it was taken among it; the listing write refuses it as picked and takes it as made ready; a WebP becomes a JPEG', async () => {
   const { page } = device
   await page.goto(at('localhost', '/harness/harness.html'))
   await page.waitForFunction(() => document.title === 'ready')
@@ -502,12 +506,14 @@ test('a photo is made smaller in the browser before it is posted: its long side 
   // As a phone's camera gives it: 4,000 by 3,000, several MB, with where it was taken.
   const phone = await smaller(4000, 3000, 'image/jpeg')
   assert.ok(phone.placeBefore, 'the place was in the photo picked')
-  assert.deepEqual([phone.width, phone.height, phone.type, phone.exif, phone.place], [1600, 1200, 'image/jpeg', false, false])
+  assert.equal(phone.writeAsPicked, 'PhotoRefused: This photo cannot go in a public listing: it still carries more than the picture: Exif, with where it was taken. Nothing was sent or paid.', 'refused as picked, in words of its own')
+  assert.deepEqual([phone.width, phone.height, phone.type, phone.exif, phone.place, phone.writeAsReady], [1600, 1200, 'image/jpeg', false, false, null])
   assert.ok(phone.after < phone.before / 4, `${phone.before} bytes made ${phone.after}`)
 
   // A small WebP, which the host does not take: a JPEG of the same size, never made larger.
   const webp = await smaller(800, 600, 'image/webp')
-  assert.deepEqual([webp.width, webp.height, webp.type], [800, 600, 'image/jpeg'])
+  assert.equal(webp.writeAsPicked, 'PhotoRefused: This photo cannot go in a public listing: it is image/webp, and a listing’s photo is a JPEG or a PNG. Nothing was sent or paid.')
+  assert.deepEqual([webp.width, webp.height, webp.type, webp.writeAsReady], [800, 600, 'image/jpeg', null])
 })
 
 /** What the first passkey gave, to compare with later visits. */
@@ -1318,11 +1324,13 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(lineOf(await runStep(page, 'credits-stock'), 'pieces bought: '), '0', 'above half its size: not due')
     assert.equal(millionthsIn(await runStep(page, 'credits-balance'), profiles), before + 500_000_000 - 5_000_000, 'the pack in, a hundred pieces out')
     const market = await runStep(page, 'credits-start')
-    assert.equal(lineOf(market, 'funded with: '), '0.1 credits', 'its host asked: the pieces its first profile entry costs at its rates')
+    assert.equal(lineOf(market, 'verification proofs in its start: '), '1', 'its face proof, in the same request as its first profile entry')
+    assert.equal(lineOf(market, 'funded with: '), '0.1 credits', 'its host asked: the pieces its first profile entry and its proof cost at its rates')
     const left = millionthsIn(market, `its balance at ${HOST}: `)
-    assert.ok(left > 0 && left < 10_000, `the pieces, less its first profile entry: ${left}`)
+    assert.ok(left > 0 && left < 10_000, `the pieces, less its first profile entry and its proof: ${left}`)
     assert.equal(lineOf(market, `pieces at ${HOST}: `), '98')
-    assert.equal(lineOf(await runStep(page, 'credits-start'), 'funded with: '), 'nothing', 'started before: given back')
+    const marketAgain = await runStep(page, 'credits-start')
+    assert.deepEqual([lineOf(marketAgain, 'funded with: '), lineOf(marketAgain, 'verification proofs in its start: ')], ['nothing', '1'], 'started before: given back, with the proof it holds')
     assert.equal(lineOf(await runStep(page, 'credits-show'), `pieces at ${HOST}: `), '98')
     const funded = await runStep(page, 'credits-fund')
     assert.equal(lineOf(funded, 'added: '), '0.1 credits', 'two pieces, into the market profile')
@@ -1343,13 +1351,20 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(await page.textContent('#listing-when-age'), 'only when Kind is Clothes and Made for includes Children')
     assert.equal(await page.$('#listing-when-title'), null)
 
-    // Posted with a photo, the stock funding what the write needs where the host refuses it: the entry and its file, at the host's rates, one piece.
-    const photo = randomBytes(60_000)
-    const sha256 = fileOf(photo, 'image/jpeg').sha256
+    // The test page posts a photo as picked: one that says where it was taken is refused by the write, in words of its own, with nothing sent.
     await page.fill('#listing-field-title', 'A blue coat')
     await page.selectOption('#listing-field-condition', 'good')
     await page.fill('#listing-field-price', '{"amount":"20","currency":"EUR"}')
-    await page.setInputFiles('#listing-field-photos', { name: 'coat.jpg', mimeType: 'image/jpeg', buffer: photo })
+    await page.setInputFiles('#listing-field-photos', { name: 'coat.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(withBlocks(jpegOf(60_000), exifWithPlace())) })
+    const writesAsPicked = sent.filter((r) => !r.startsWith('GET ')).length
+    const placeRefused = await runStep(page, 'listing-post', true)
+    assert.equal(placeRefused.at(-1), 'ERROR PhotoRefused: This photo cannot go in a public listing: it still carries more than the picture: Exif, with where it was taken. Nothing was sent or paid.', placeRefused.join('\n'))
+    assert.equal(sent.filter((r) => !r.startsWith('GET ')).length, writesAsPicked, 'nothing sent')
+
+    // Posted with a photo of nothing but its picture, the stock funding what the write needs where the host refuses it: the entry and its file, at the host's rates, one piece.
+    const photo = jpegOf(60_000)
+    const sha256 = fileOf(photo, 'image/jpeg').sha256
+    await page.setInputFiles('#listing-field-photos', { name: 'coat.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo) })
     const posted = await runStep(page, 'listing-post')
     const listingId = lineOf(posted, 'listing id: ')!
     assert.match(listingId, /^[0-9a-f]{32}$/, 'a random id')
@@ -2096,7 +2111,7 @@ test('a verified profile: refused while its folder is not started, then its proo
   }
 })
 
-test('People, two people each on a device of their own: each starts People; one asks the other by their People folder id, which writes no connection; the other sees the ask, its words with no mark, and answers; each writes theirs, naming the other by their folder; one removes theirs, and the other is told nothing', async () => {
+test('People, two people each on a device of their own: each starts People; one asks the other by their People folder id, which writes no connection; the other sees the ask, its words with no mark, and answers; each writes theirs, naming the other by profile id, as each People folder shows its face proof from its start; one removes theirs, and the other is told nothing', async () => {
   const s = await services()
   const ada = await withPasskey('app.forest.foundation')
   const bea = await withPasskey('app.forest.foundation')
@@ -2112,8 +2127,11 @@ test('People, two people each on a device of their own: each starts People; one 
       await runStep(d.page, 'credits-stock')
       const start = await runStep(d.page, 'people-start')
       assert.notEqual(lineOf(start, 'funded with: '), 'nothing', 'its host asked: funded from the stock')
+      assert.equal(lineOf(start, 'verification proofs in its start: '), '1', 'its proof from the face signature, made in the worker, in its start')
       started.push(lineOf(start, 'your People folder id: ')!)
-      assert.equal(lineOf(await runStep(d.page, 'people-start'), 'funded with: '), 'nothing', 'started before: given back')
+      const again = await runStep(d.page, 'people-start')
+      assert.equal(lineOf(again, 'funded with: '), 'nothing', 'started before: given back')
+      assert.equal(lineOf(again, 'verification proofs in its start: '), '1', 'the proof it holds already')
     }
     const [adaFolder, beaFolder] = started as [string, string]
 
@@ -2140,15 +2158,16 @@ test('People, two people each on a device of their own: each starts People; one 
     assert.equal(lineOf(seen, '  their name: '), 'none that holds: their words stand with no mark')
     assert.equal(lineOf(seen, '  they hold one about you: '), 'no')
 
-    // Bea answers, in the same conversation, and writes hers: Ada's folder shows no verification proof, so it names her by her folder.
+    // Bea answers, in the same conversation, and writes hers: Ada's folder shows the verification proof its start carried, by a key this page trusts, so it names her by her profile id.
     await bea.page.fill('#people-folder', adaFolder)
     assert.match(lineOf(await runStep(bea.page, 'people-ask'), 'asked: ')!, /^message \d+, in the conversation read$/)
     const beaWrote = await runStep(bea.page, 'people-write')
     assert.deepEqual(
-      ['where you stood: ', 'written at: ', 'naming them by: '].map((l) => lineOf(beaWrote, l)),
-      ['both asked', connectionPath(adaFolder), 'their folder'],
+      ['where you stood: ', 'written at: '].map((l) => lineOf(beaWrote, l)),
+      ['both asked', connectionPath(adaFolder)],
       beaWrote.join('\n'),
     )
+    assert.match(lineOf(beaWrote, 'naming them by: ')!, /^profile id [1-9A-HJ-NP-Za-km-z]{32,44}$/)
     writes = entriesSent()
     const again = await runStep(bea.page, 'people-write')
     assert.deepEqual([lineOf(again, 'where you stood: '), lineOf(again, 'written at: '), lineOf(again, 'funded with: ')], ['connected', `${connectionPath(adaFolder)}, as every host held it already`, 'nothing'])
@@ -2157,7 +2176,8 @@ test('People, two people each on a device of their own: each starts People; one 
     // Ada writes hers: each holds one about the other.
     assert.equal(lineOf(await runStep(ada.page, 'people-write'), 'written at: '), connectionPath(beaFolder))
     const adaSees = await runStep(ada.page, 'people-asks')
-    assert.deepEqual([lineOf(adaSees, `${beaFolder}: `), lineOf(adaSees, '  yours names them by '), lineOf(adaSees, '  they hold one about you: ')], ['connected', 'their folder', 'yes'])
+    assert.deepEqual([lineOf(adaSees, `${beaFolder}: `), lineOf(adaSees, '  they hold one about you: ')], ['connected', 'yes'])
+    assert.match(lineOf(adaSees, '  yours names them by ')!, /^profile id [1-9A-HJ-NP-Za-km-z]{32,44}$/)
     assert.equal(lineOf(await runStep(bea.page, 'people-asks'), '  they hold one about you: '), 'yes')
 
     // Ada removes hers: a delete at its path. Bea is told nothing: hers stays, and Ada no longer holds one.

@@ -12,7 +12,7 @@ import { newSeed } from '@foundationforest/keys'
 
 import { type Reach, closeFolder, creditsTotal, forSaleAt, refillStock, startFolder, startMarketProfile, stockAt, writeStarted } from '../inside/index.ts'
 import { type Hosts, startHosts } from './host.ts'
-import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
+import { checkEverySent, memoryKeeper, newMain, noSignatures, reachOf } from './world.ts'
 
 let hosts: Hosts
 let host: string
@@ -55,7 +55,7 @@ async function person() {
   const mains = []
   for (const label of labels) {
     mains.push(await newMain(label, seed))
-    await startMarketProfile(seed, keeper, label, [host])
+    await startMarketProfile(seed, keeper, label, [host], noSignatures([host]))
   }
   await writeStarted(seed, labels.map((label) => ({ label, hosts: [host] })), [host], reachOf().reach)
   return { seed, keeper, profiles: folderIdOf(profiles.publicKey), mains }

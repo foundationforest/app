@@ -47,7 +47,7 @@ import {
 import { atHost, changeKept, readKept } from '../inside/credits.ts'
 import { sizeFor } from '../inside/stock.ts'
 import { type Hosts, type Stripe, startHosts, startStripe } from './host.ts'
-import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
+import { checkEverySent, memoryKeeper, newMain, noSignatures, reachOf } from './world.ts'
 
 /** A credit, in the millionths a balance counts. */
 const CREDIT = 1_000_000
@@ -329,7 +329,7 @@ test('a market profile is tried first, and funded only when its host refuses it 
   const label = 'market/one'
   const main = await newMain(label, p.seed)
   const { reach, sent } = reachOf()
-  const started = await startMarketProfile(p.seed, p.keeper, label, [host], reach)
+  const started = await startMarketProfile(p.seed, p.keeper, label, [host], noSignatures([host]), reach)
   const writes = sent.flatMap((r, i) => (r.path === '/v1/entries' && r.method === 'POST' ? [i] : []))
   const spends = sent.flatMap((r, i) => (r.path === '/credits/spend' ? [i] : []))
   assert.equal(writes.length, 2, 'tried, then started')
@@ -344,19 +344,19 @@ test('a market profile is tried first, and funded only when its host refuses it 
   const cost = needs * piece - (await balanceOf(main, host))
   assert.ok(cost > (needs - 1) * piece && cost <= needs * piece, `a first profile entry cost ${cost} millionths, ${needs} pieces`)
 
-  const again = await startMarketProfile(p.seed, p.keeper, label, [host], reach)
+  const again = await startMarketProfile(p.seed, p.keeper, label, [host], noSignatures([host]), reach)
   assert.deepEqual([again.profile.id, again.app.id, again.funded], [started.profile.id, started.app.id, {}], 'started before: given back, nothing spent')
   assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, p.size - needs)
 
   // The start after the funding, its answer lost though the host took it: the second try finds it started.
-  await assert.rejects(startMarketProfile(p.seed, p.keeper, 'market/two', [host], losing('/v1/entries', 2, 'after')), NotTaken)
-  assert.deepEqual((await startMarketProfile(p.seed, p.keeper, 'market/two', [host], reach)).funded, {}, 'funded once')
+  await assert.rejects(startMarketProfile(p.seed, p.keeper, 'market/two', [host], noSignatures([host]), losing('/v1/entries', 2, 'after')), NotTaken)
+  assert.deepEqual((await startMarketProfile(p.seed, p.keeper, 'market/two', [host], noSignatures([host]), reach)).funded, {}, 'funded once')
   assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, p.size - 2 * needs)
 
   // The start after the funding never reached the host: the second try starts it from what the first funded.
   const third = await newMain('market/three', p.seed)
-  await assert.rejects(startMarketProfile(p.seed, p.keeper, 'market/three', [host], losing('/v1/entries', 2, 'before')), NotTaken)
-  assert.deepEqual((await startMarketProfile(p.seed, p.keeper, 'market/three', [host], reach)).funded, {}, 'funded once')
+  await assert.rejects(startMarketProfile(p.seed, p.keeper, 'market/three', [host], noSignatures([host]), losing('/v1/entries', 2, 'before')), NotTaken)
+  assert.deepEqual((await startMarketProfile(p.seed, p.keeper, 'market/three', [host], noSignatures([host]), reach)).funded, {}, 'funded once')
   const left = await balanceOf(third, host)
   assert.ok(left >= 0 && left < piece, `its funding, less its first profile entry: ${left}`)
   assert.equal((await stockAt(p.seed, p.keeper, host)).pieces, p.size - 3 * needs)
@@ -365,11 +365,11 @@ test('a market profile is tried first, and funded only when its host refuses it 
   const fourth = await newMain('market/four', p.seed)
   await hosts.gift(folderIdOf(fourth.publicKey), 1, [host])
   const spent = sent.filter((r) => r.path === '/credits/spend').length
-  assert.deepEqual((await startMarketProfile(p.seed, p.keeper, 'market/four', [host], reach)).funded, {})
+  assert.deepEqual((await startMarketProfile(p.seed, p.keeper, 'market/four', [host], noSignatures([host]), reach)).funded, {})
   assert.equal(sent.filter((r) => r.path === '/credits/spend').length, spent)
 
   await closeFolder(third, [host], reach)
-  await assert.rejects(startMarketProfile(p.seed, p.keeper, 'market/three', [host], reach), AlreadyStarted, 'a closed folder is started again, not started')
+  await assert.rejects(startMarketProfile(p.seed, p.keeper, 'market/three', [host], noSignatures([host]), reach), AlreadyStarted, 'a closed folder is started again, not started')
 })
 
 test('a market profile’s label and hosts are checked before anything is sent; with too few pieces in the stock it is not funded or started: NeedsPieces, nothing spent', async () => {
@@ -382,19 +382,19 @@ test('a market profile’s label and hosts are checked before anything is sent; 
     ['market/ok', ['not a host']],
     ['market/ok', Array.from({ length: 9 }, (_, i) => `https://h${i}.example`)],
   ] as const) {
-    assert.throws(() => startMarketProfile(p.seed, p.keeper, label, at, reach), Error, `${JSON.stringify(label)} at ${at.length} hosts`)
+    assert.throws(() => startMarketProfile(p.seed, p.keeper, label, at, noSignatures([host]), reach), Error, `${JSON.stringify(label)} at ${at.length} hosts`)
   }
   assert.equal(sent.length, 0, 'nothing sent')
 
   await newMain('market/short', p.seed)
-  await assert.rejects(startMarketProfile(p.seed, p.keeper, 'market/short', [host], reach), (err) => err instanceof NeedsPieces && err.missing[host]! > 0)
+  await assert.rejects(startMarketProfile(p.seed, p.keeper, 'market/short', [host], noSignatures([host]), reach), (err) => err instanceof NeedsPieces && err.missing[host]! > 0)
   assert.ok(!sent.some((r) => r.path === '/credits/spend'), 'nothing spent')
   assert.equal(sent.filter((r) => r.path === '/v1/entries').length, 1, 'the try, refused')
 })
 
 test('pieces from the stock pay for a conversation, and its balance is read by its address', async () => {
   const p = await stocked()
-  const mine = await startMarketProfile(p.seed, p.keeper, 'tutoring/student', [host])
+  const mine = await startMarketProfile(p.seed, p.keeper, 'tutoring/student', [host], noSignatures([host]))
   const tutorMain = await newMain('tutoring/tutor')
   await hosts.gift(folderIdOf(tutorMain.publicKey), 10, [host])
   const tutor = await startFolder(tutorMain, 'tutoring/tutor', { hosts: [host] })

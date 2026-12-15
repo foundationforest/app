@@ -3,8 +3,9 @@
 // the format's ask gives them and with its own words, each with when it applies where the format's
 // when says; and a listing posted, changed, listed and
 // removed in that profile's folder, paid as the inside pays it (README.md, Listings). Bare: a choice
-// is a select, a photo a file input, a text, a link and a number what is typed, and a price, a place,
-// a date or a list of texts typed as JSON; an input left empty leaves its field out.
+// is a select, a photo a file input, posted as picked, so one that carries more than its picture is
+// the listing write's to refuse (PhotoRefused), a text, a link and a number what is typed, and a
+// price, a place, a date or a list of texts typed as JSON; an input left empty leaves its field out.
 
 import { mainKey } from '@foundationforest/keys'
 
@@ -95,7 +96,7 @@ async function answers(fields: AskedField[]): Promise<Listing & { files: FileGiv
       const given = await Promise.all([...(input.files ?? [])].map(async (f) => ({ bytes: new Uint8Array(await f.arrayBuffer()), type: f.type })))
       if (!given.length) continue
       files.push(...given)
-      // A photo's name is the SHA-256 of its bytes; a type the hosts refuse is the inside's to refuse, in their words.
+      // A photo's name is the SHA-256 of its bytes; a type the hosts refuse, or a photo that carries more than its picture, is the inside's to refuse.
       const shas = given.map((f) => {
         try {
           return fileOf(f.bytes, f.type).sha256
