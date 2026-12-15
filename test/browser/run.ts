@@ -10,9 +10,11 @@
 //    makes for the same seeds; a profile entry and a locked entry made on one side check and open on
 //    the other. Message bodies, by the shapes' check in the harness's bundle, are refused and read
 //    in Chromium as in Node.
-// 1b. A photo made smaller as Post makes it (screens/flows/photos.ts), in the harness: a phone's
-//    4,000 by 3,000 JPEG with an Exif block naming a place comes out 1,600 by 1,200, a quarter of
-//    its bytes or less, with no Exif and no place; a small WebP comes out a JPEG of the same size.
+// 1b. A photo made ready as Post makes it (inside/photos.ts, readyPhoto), in the harness: a phone's
+//    4,000 by 3,000 JPEG with Exif saying where it was taken comes out 1,600 by 1,200, a quarter of
+//    its bytes or less, with no Exif and no place; the listing write's check (listingChange)
+//    refuses it as picked, in words of its own, and takes it as made ready; a small WebP, refused
+//    as picked, comes out a JPEG of the same size, which it takes.
 // 2. The test page at app.forest.foundation/test, on a device with no passkey: the line under the two
 //    buttons says none is in use and which to tap; I already use Forest, knowing none, opens the
 //    browser's own window, and with none there the line says nothing happened, and nothing is made;
@@ -224,6 +226,7 @@ import { readEmail } from '../../inside/notify.ts'
 import { type Pushes, type Stripe, startHosts, startStripe } from '../host.ts'
 import { startIndex } from '../index.ts'
 import { startNotify } from '../notify.ts'
+import { exifWithPlace, jpegOf, withBlocks } from '../photo-bytes.ts'
 import { ID_CHECK_FOR_MS, type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
 import type { Credits, Person, Photos, Proving, Shared } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
@@ -493,7 +496,7 @@ test('the key functions in Chromium make what Node makes, entries made on one si
   assert.deepEqual(inNode.read[2], { shown: { listing: { folder: inNode.read[0]!.shown.listing!.folder, id: 'maths-1' } }, unchecked: {}, skipped: ['place'] })
 })
 
-test('a photo is made smaller in the browser before it is posted: its long side at most 1,600 pixels, a JPEG, with nothing of the file kept beside the picture, the place it was taken among it; a WebP becomes a JPEG', async () => {
+test('a photo is made ready in the browser before it is posted: its long side at most 1,600 pixels, a JPEG, with nothing of the file kept beside the picture, the place it was taken among it; the listing write refuses it as picked and takes it as made ready; a WebP becomes a JPEG', async () => {
   const { page } = device
   await page.goto(at('localhost', '/harness/harness.html'))
   await page.waitForFunction(() => document.title === 'ready')
@@ -503,12 +506,14 @@ test('a photo is made smaller in the browser before it is posted: its long side 
   // As a phone's camera gives it: 4,000 by 3,000, several MB, with where it was taken.
   const phone = await smaller(4000, 3000, 'image/jpeg')
   assert.ok(phone.placeBefore, 'the place was in the photo picked')
-  assert.deepEqual([phone.width, phone.height, phone.type, phone.exif, phone.place], [1600, 1200, 'image/jpeg', false, false])
+  assert.equal(phone.writeAsPicked, 'PhotoRefused: This photo cannot go in a public listing: it still carries more than the picture: Exif, with where it was taken. Nothing was sent or paid.', 'refused as picked, in words of its own')
+  assert.deepEqual([phone.width, phone.height, phone.type, phone.exif, phone.place, phone.writeAsReady], [1600, 1200, 'image/jpeg', false, false, null])
   assert.ok(phone.after < phone.before / 4, `${phone.before} bytes made ${phone.after}`)
 
   // A small WebP, which the host does not take: a JPEG of the same size, never made larger.
   const webp = await smaller(800, 600, 'image/webp')
-  assert.deepEqual([webp.width, webp.height, webp.type], [800, 600, 'image/jpeg'])
+  assert.equal(webp.writeAsPicked, 'PhotoRefused: This photo cannot go in a public listing: it is image/webp, and a listing’s photo is a JPEG or a PNG. Nothing was sent or paid.')
+  assert.deepEqual([webp.width, webp.height, webp.type, webp.writeAsReady], [800, 600, 'image/jpeg', null])
 })
 
 /** What the first passkey gave, to compare with later visits. */
@@ -1346,13 +1351,20 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     assert.equal(await page.textContent('#listing-when-age'), 'only when Kind is Clothes and Made for includes Children')
     assert.equal(await page.$('#listing-when-title'), null)
 
-    // Posted with a photo, the stock funding what the write needs where the host refuses it: the entry and its file, at the host's rates, one piece.
-    const photo = randomBytes(60_000)
-    const sha256 = fileOf(photo, 'image/jpeg').sha256
+    // The test page posts a photo as picked: one that says where it was taken is refused by the write, in words of its own, with nothing sent.
     await page.fill('#listing-field-title', 'A blue coat')
     await page.selectOption('#listing-field-condition', 'good')
     await page.fill('#listing-field-price', '{"amount":"20","currency":"EUR"}')
-    await page.setInputFiles('#listing-field-photos', { name: 'coat.jpg', mimeType: 'image/jpeg', buffer: photo })
+    await page.setInputFiles('#listing-field-photos', { name: 'coat.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(withBlocks(jpegOf(60_000), exifWithPlace())) })
+    const writesAsPicked = sent.filter((r) => !r.startsWith('GET ')).length
+    const placeRefused = await runStep(page, 'listing-post', true)
+    assert.equal(placeRefused.at(-1), 'ERROR PhotoRefused: This photo cannot go in a public listing: it still carries more than the picture: Exif, with where it was taken. Nothing was sent or paid.', placeRefused.join('\n'))
+    assert.equal(sent.filter((r) => !r.startsWith('GET ')).length, writesAsPicked, 'nothing sent')
+
+    // Posted with a photo of nothing but its picture, the stock funding what the write needs where the host refuses it: the entry and its file, at the host's rates, one piece.
+    const photo = jpegOf(60_000)
+    const sha256 = fileOf(photo, 'image/jpeg').sha256
+    await page.setInputFiles('#listing-field-photos', { name: 'coat.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo) })
     const posted = await runStep(page, 'listing-post')
     const listingId = lineOf(posted, 'listing id: ')!
     assert.match(listingId, /^[0-9a-f]{32}$/, 'a random id')

@@ -979,14 +979,13 @@ seed is first held, and run the refill and the waiting listings again at the tim
 gives, and the proofs at the time `proveDue` gives, while the page is open and the seed still held
 (`screens/flows/opening.ts`, `screens/flows/trust.ts`).
 
-Photos are made smaller on the device before they are posted (`screens/flows/photos.ts`): drawn
+Photos are made smaller on the device before they are posted (`readyPhoto`, Listings): drawn
 again with their long side at most 1,600 pixels, as a JPEG at quality 0.82. Sent as picked, a photo
 of 2 MB costs 0.74 credits at our host's rate for files, 15 pieces, and a listing with five such
 photos 3.7 credits, 75 pieces with its entry. Drawn again, a phone's photo
 should come out at a few hundred KB, about 0.1 credits and 2 or 3 pieces: five, about 0.5 credits.
 That is an estimate, not measured on real photos; the browser test measures only a picture of noise,
-which compresses worst. Drawing it again also drops everything the file held beside the picture, the
-place it was taken among it, and turns a WebP, which our host does not take, into a JPEG.
+which compresses worst.
 
 ## Listings
 
@@ -1007,11 +1006,26 @@ app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lis
   `checkAnswer`, each answer of a list on its own, and every one that does not fit said at once; then,
   where each fits, the whole listing and the files its photos name with its `checkEntry`. The app and
   the connector both check with it.
+- **Photos** (`readyPhoto`, `inside/photos.ts`): what a person picked, any picture the browser
+  reads, made ready to send: drawn again, its long side at most 1,600 pixels, as a JPEG at quality
+  0.82 (Credits), which drops everything the file held beside the picture, the place it was taken
+  among it, and turns a WebP into a JPEG; then whatever the browser's own JPEG holds beside the
+  picture is taken out (`withoutDetails`). It draws, so it runs in a browser only. Post makes each
+  photo ready with it.
 - **Writing** (`writeListing`): only in a started market profile. The listing's body and files are
   copied as the write is asked, each file's bytes into a buffer of their own, and the copy is what
   is checked and written: a change the caller makes to them after is not. The copy is checked
   (`listingWrong`) before anything is sent, and a file no photo names is refused; what is refused is
-  `ListingRefused`, in the format's words. The Profiles folder, People and a label the directory does
+  `ListingRefused`, in the format's words. Then each file given is read (`photoWrong`,
+  `inside/photo-details.ts`), since a listing is public: one that is not a JPEG or a PNG, whose bytes
+  are not what its type says, or that carries more than its picture is `PhotoRefused`, in words of
+  its own, naming what it carries, such as "Exif, with where it was taken". More than the picture is
+  anything but what drawing it needs: in a JPEG, Exif, XMP, IPTC, a comment, any block but JFIF, an
+  ICC colour profile and Adobe's colour mark, and bytes after its end; in a PNG, its text, its Exif,
+  its time, any chunk but those of its pixels, colours, size and frames, and bytes after its end.
+  `PhotoRefused` is a `ListingRefused`, and nothing is sent or paid. Files named again (`kept`) are
+  not sent, so not read. Every listing write is checked so, the AI app's and one that waits
+  included, so a screen that forgets `readyPhoto` cannot post where a photo was taken. The Profiles folder, People and a label the directory does
   not name are refused the same way. Then the entry is written with the app's key, its photos as
   files beside it (The folders, Write), paid from the folder's balance. Only where a host refuses for
   lack of credits is the folder funded there, from the stock, with the pieces what it refused costs at
@@ -1557,8 +1571,16 @@ for up to a year, as long as it chooses to (The proofs page).
   is pieces spent into that profile's folder, never beside a buy, and at most one an hour at a host.
 - **Buys of 100 pieces at most are our host's own choice** (`maxBuy`), which its directory does not
   say: a host with a smaller one refuses a refill's buy, `too_many`, and the stock stays as it was.
-- **Photos are made smaller in the screens only:** the test page posts them as picked, and an AI app
-  adds none (`connector/README.md`).
+- **The test page posts photos as picked:** only Post makes them ready (`readyPhoto`), so a phone's
+  photo that says where it was taken is refused there. An AI app adds none (`connector/README.md`).
+- **A listing's photo is a JPEG or a PNG:** our host also takes MP4, which can say where it was
+  taken in a way the check does not read, so a listing refuses it, and any other type.
+- **Photos posted before the write read them are not read again:** a change names them again and
+  sends nothing (`kept`), so one the test page posted as picked keeps what it carried at the host
+  until its listing is removed.
+- **What a phone's browser adds to its own JPEG is not seen:** `readyPhoto` takes out whatever it
+  holds beside the picture, and the browser test runs it in Chromium, and WebKit on Linux, which is
+  not Safari on a phone.
 - **Proofs made while the stock is short are made again:** their write is funded only once its host
   refuses it, so where the stock cannot fund it (`NeedsPieces`) the proofs just made are not kept,
   and the next call proves them again.
@@ -1883,8 +1905,8 @@ placeholder, and, where the format's `when` makes a field apply only for some an
 the question saying so in the format's labels, such as "only when Subjects includes Languages": a
 choice a select, a photo a file input, a text, a link and a number as typed, and a
 price, a place, a date or a list of texts typed as JSON. An input left empty leaves its field out.
-Post writes the listing under the id in its box, a new one when the box is empty, so posting again
-changes it; List reads the profile's listings, each with whether it fits and why not, and each
+Post writes the listing, its photos as picked, under the id in its box, a new one when the box is
+empty, so posting again changes it; List reads the profile's listings, each with whether it fits and why not, and each
 photo read back by its hash; Remove writes a delete at the id. Posting and removing write to the
 host, funded from the stock where the host asks. Nothing of it is kept on the device.
 
@@ -2034,8 +2056,8 @@ the old app (`screens/mark.tsx`). Morning emails use our notify service unless `
 names another at build time, whose origin must then join vercel.json's connect-src; set empty,
 there is none, and You shows no Morning emails row. Messages clears a profile's news once it reads
 it, and a profile started carries its verification proofs (Proofs) and gets its push address
-(Morning emails). Post makes each photo smaller
-before it goes (Credits), and where the listing waits for the stock it says by when it goes up by
+(Morning emails). Post makes each photo ready
+before it goes (`readyPhoto`, Listings), and where the listing waits for the stock it says by when it goes up by
 itself. Once the seed is held, the first time a page load holds it, the screens settle the credits,
 send the listings whose time came and top up one shared profile that is low (Credits), then make
 the proofs on the index's lists that are due, ours unless `VITE_INDEX_URL` names another (Trust).
@@ -2065,7 +2087,8 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # verification proofs made, kept and checked there, proofs for one
                                # reader made, sent in a message and checked by that reader, a
                                # market profile's listings posted, funded, read and removed
-                               # there, two people asking to connect, their connections written
+                               # there, a photo carrying more than its picture refused, what a
+                               # photo carries read and taken out, two people asking to connect, their connections written
                                # and removed there, reviews and reports written, refused, read and
                                # removed there, morning emails against notify there, the host
                                # pinging it and its morning round sending through its own
@@ -2079,8 +2102,10 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # host's client against the host on loopback, the first run
                                # and the ID check against the verifier and the host there, with
                                # the verifier's stand-in for Stripe, and its credits, a pack
-                               # paid on Stripe's page answered here, a listing posted with a
-                               # photo, changed and removed, a review and a report carrying a
+                               # paid on Stripe's page answered here, a phone's photo made
+                               # ready and the listing write refusing it as picked, a listing
+                               # posted with a photo, one saying where it was taken refused,
+                               # changed and removed, a review and a report carrying a
                                # handshake a buyer in Node gave, read and removed, two people on
                                # two devices asking, answering, connecting and one removing, a
                                # profile's proofs made

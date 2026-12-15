@@ -4,7 +4,8 @@
 // given with why; one with a field its market does not ask, refused before anything is sent, in the
 // format's words, as are more answers than a field takes and a key set to undefined, while one answer
 // is checked as a form types it, and a file no photo names; a photo, a file beside the body, read back
-// by its hash; a profile with an empty balance funded for what the host refused, its entry alone and
+// by its hash; a photo that says where it was taken, or that is no JPEG or PNG, refused before
+// anything is sent or paid, and the same picture alone written and read back untouched; a profile with an empty balance funded for what the host refused, its entry alone and
 // then its photo, once each, also when an answer was lost; a change over a photo the host holds,
 // funded for its entry alone; a photo's upload whose answer was lost, said as written and not, paid
 // once when tried again; a change that replaces, written from the copy taken when it was asked, and a
@@ -13,7 +14,6 @@
 // goes through the standard's own checks (test/world.ts, checkEverySent).
 
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
 import { after, afterEach, before, test } from 'node:test'
 import { entry, folderIdOf } from '@foundationforest/hosts'
 import { newSeed } from '@foundationforest/keys'
@@ -27,6 +27,7 @@ import {
   NeedsPieces,
   NotStarted,
   NotTaken,
+  PhotoRefused,
   type Reach,
   balanceOf,
   checkAnswer,
@@ -47,7 +48,9 @@ import {
   writeListing,
 } from '../inside/index.ts'
 import { shapes } from '../inside/markets.ts'
+import { withoutDetails } from '../inside/photo-details.ts'
 import { type Hosts, startHosts } from './host.ts'
+import { exifWithPlace, jpegOf, withBlocks, xmp } from './photo-bytes.ts'
 import { checkEverySent, newMain, noSignatures, reachOf } from './world.ts'
 
 /** A market whose sellers' listings hold photos. */
@@ -107,8 +110,8 @@ const losing = (path: string, nth: number, method = 'POST'): Reach & { entries: 
   }
 }
 
-/** Bytes standing in for a photo: `size` of them, random. */
-const photo = (size = 20_000) => ({ bytes: new Uint8Array(randomBytes(size)), type: 'image/jpeg' })
+/** A photo of `size` bytes: a JPEG with nothing beside its picture, its coded data random. */
+const photo = (size = 20_000) => ({ bytes: jpegOf(size), type: 'image/jpeg' })
 
 test('what a role is asked is the format’s ask, in its order and words; a listing that fits is written and read back, and one in its folder that does not fit is given with why', async () => {
   assert.deepEqual(listingFields('tutoring/tutor'), shapes.ask('tutoring/tutor'), 'the format’s own, as it gives them')
@@ -196,6 +199,35 @@ test('a photo travels as a file beside the body, uploaded once the entry names i
   assert.deepEqual([read!.id, read!.files, read!.why], [id, [name], null])
   const file = await listingFile([host], name.sha256)
   assert.deepEqual([file?.bytes, file?.type], [picture.bytes, 'image/jpeg'], 'its bytes, checked against the hash')
+})
+
+test('a photo that still says where it was taken is refused by the write as picked, in words of its own, with nothing sent or paid; the same picture alone, as the shrinker leaves it, goes and is read back untouched', async () => {
+  const p = await seller()
+  const { reach, sent } = reachOf()
+  const picture = jpegOf(20_000)
+  const picked = { bytes: withBlocks(picture, exifWithPlace(), xmp()), type: 'image/jpeg' }
+  const pickedName = fileOf(picked.bytes, picked.type).sha256
+  const body = (sha256: string) => ({ title: 'A coat', photos: [sha256], condition: 'good' })
+  const stocked = await p.pieces()
+  await assert.rejects(
+    writeListing(p.seed, p.keeper, p.label, newListingId(), { body: body(pickedName), files: [picked] }, [host], reach),
+    (err) =>
+      err instanceof PhotoRefused &&
+      err instanceof ListingRefused &&
+      err.sha256 === pickedName &&
+      err.message === 'This photo cannot go in a public listing: it still carries more than the picture: Exif, with where it was taken, XMP. Nothing was sent or paid.',
+  )
+  const webp = { bytes: picture, type: 'image/webp' }
+  await assert.rejects(writeListing(p.seed, p.keeper, p.label, newListingId(), { body: body(fileOf(webp.bytes, webp.type).sha256), files: [webp] }, [host], reach), (err) => err instanceof PhotoRefused && err.why === 'it is image/webp, and a listing’s photo is a JPEG or a PNG')
+  assert.deepEqual(sent, [], 'nothing sent')
+  assert.deepEqual([await p.pieces(), await balanceOf(p.main, host)], [stocked, 0], 'nothing paid')
+
+  const ready = { bytes: withoutDetails(picked.bytes, picked.type), type: 'image/jpeg' }
+  assert.deepEqual(ready.bytes, picture, 'the picture alone')
+  const name = fileOf(ready.bytes, ready.type)
+  await writeListing(p.seed, p.keeper, p.label, newListingId(), { body: body(name.sha256), files: [ready] }, [host], reach)
+  const file = await listingFile([host], name.sha256)
+  assert.deepEqual([file?.bytes, file?.type], [picture, 'image/jpeg'], 'untouched: the same bytes')
 })
 
 test('a profile with an empty balance is funded for what the host refused: the entry alone, then its photo once refused; once each, also when the funded write’s answer was lost, or the first try’s; one whose balance pays the entry and not its photo, for the photo alone', async () => {
@@ -343,7 +375,7 @@ test('a change writes the same id again and replaces it, from the copy taken whe
 
   // A photo's bytes, like the body, even in memory shared with something else: they are copied when the write is asked.
   const shared = new Uint8Array(new SharedArrayBuffer(20_000))
-  shared.set(randomBytes(20_000))
+  shared.set(jpegOf(20_000))
   const original = shared.slice()
   const sha256 = fileOf(original, 'image/jpeg').sha256
   const withPhoto = writeListing(p.seed, p.keeper, p.label, newListingId(), { body: { title: 'A coat', photos: [sha256] }, files: [{ bytes: shared, type: 'image/jpeg' }] }, [host])
