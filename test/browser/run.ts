@@ -15,6 +15,8 @@
 //    its bytes or less, with no Exif and no place; the listing write's check (listingChange)
 //    refuses it as picked, in words of its own, and takes it as made ready; a small WebP, refused
 //    as picked, comes out a JPEG of the same size, which it takes.
+// 1c. Start's look (findOrMake), from the harness at localhost, on a device with none: Chrome's look
+//    finds none, said at once, and one is made; pressed again, the look finds it and makes none.
 // 2. The test page at app.forest.foundation/test, on a device with no passkey: the line under the two
 //    buttons says none is in use and which to tap; I already use Forest, knowing none, opens the
 //    browser's own window, and with none there the line says nothing happened, and nothing is made;
@@ -228,7 +230,7 @@ import { startIndex } from '../index.ts'
 import { startNotify } from '../notify.ts'
 import { exifWithPlace, jpegOf, withBlocks } from '../photo-bytes.ts'
 import { ID_CHECK_FOR_MS, type Verifier, doc, startVerifier, verifierSecret } from '../verifier.ts'
-import type { Credits, Person, Photos, Proving, Shared } from './harness.ts'
+import type { Credits, Person, Photos, Proving, Shared, Start } from './harness.ts'
 import { bodies, entriesChecked, entriesMade, summary } from './shared.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -514,6 +516,24 @@ test('a photo is made ready in the browser before it is posted: its long side at
   const webp = await smaller(800, 600, 'image/webp')
   assert.equal(webp.writeAsPicked, 'PhotoRefused: This photo cannot go in a public listing: it is image/webp, and a listing’s photo is a JPEG or a PNG. Nothing was sent or paid.')
   assert.deepEqual([webp.width, webp.height, webp.type, webp.writeAsReady], [800, 600, 'image/jpeg', null])
+})
+
+test("Start's look, on a device with none: Chrome finds none, says so at once, and one is made; pressed again, it finds that one and makes none", async () => {
+  const other = await newDevice()
+  try {
+    await other.page.goto(at('localhost', '/harness/harness.html'))
+    await other.page.waitForFunction(() => document.title === 'ready')
+    // Playwright's evaluate runs as a press, which Chrome counts as the person's.
+    const look = () => other.page.evaluate(() => (globalThis as unknown as { start: Start }).start.findOrMake())
+    const first = await look()
+    assert.equal(first.made, true)
+    assert.deepEqual([other.made, other.asked], [1, 0])
+    const again = await look()
+    assert.deepEqual(again, { seed: first.seed, made: false })
+    assert.deepEqual([other.made, other.asked], [1, 1])
+  } finally {
+    await other.context.close()
+  }
 })
 
 /** What the first passkey gave, to compare with later visits. */

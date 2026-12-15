@@ -291,6 +291,65 @@ export async function ask({ allow = [] }: { allow?: readonly Known[] } = {}): Pr
 }
 
 /**
+ * How long Chrome takes at most to say it holds no passkey to show, in ms, with room to spare: it
+ * gives up after half a second when it has nothing to draw (Chromium's immediate timeout, 500 ms). A
+ * "none" that comes later is a window the person saw and closed: the browser answers both the same.
+ */
+export const QUICK_NONE_MS = 1_000
+
+/** Start's look was not run from the person's press: Chrome would answer "none" at once, and the sheet to make a passkey would open on its own. */
+export class NotPressed extends Error {
+  constructor() {
+    super('Start looks for a passkey only from the person\'s press.')
+    this.name = 'NotPressed'
+  }
+}
+
+/** Whether this browser can look for a passkey without showing anything when it holds none: Chrome's `uiMode: 'immediate'`, as getClientCapabilities says. */
+async function canLookFirst(): Promise<boolean> {
+  const said = await (globalThis.PublicKeyCredential as { getClientCapabilities?: () => Promise<Record<string, boolean>> } | undefined)?.getClientCapabilities?.().catch(() => undefined)
+  return said?.immediateGet === true
+}
+
+/**
+ * Start's one call, from the person's press: a Forest passkey this browser already knows, else a new
+ * one, and whether it was made.
+ * - Knowing passkeys (`known`), it asks for those, in the browser's own window, and makes none.
+ * - Knowing none, where the browser can look first (Chrome), it looks, showing nothing unless its
+ *   managers keep a Forest passkey: one picked answers. None there, said at once, and one is made.
+ *   Said later, it was a window the person closed: NoAnswer, and none is made. Called from anything
+ *   but a press, NotPressed, and nothing is asked.
+ * - Where the browser can't look first (Safari, Firefox), it makes one, as Start did.
+ * The look reaches only this browser's own password managers, never a passkey on a phone, so asking
+ * for any Forest passkey (`ask`, "I already use Forest") stays beside Start.
+ */
+export async function findOrMake({ known = [] }: { known?: readonly Known[] } = {}): Promise<{ passkey: Passkey; made: boolean }> {
+  if (known.length) return { passkey: await ask({ allow: known }), made: false }
+  // Read before anything waits: the press is the browser's to count, and it does not last.
+  const pressed = (globalThis.navigator as { userActivation?: { isActive: boolean } } | undefined)?.userActivation?.isActive
+  await refuseBrowsersThatCannot()
+  if (!(await canLookFirst())) return { passkey: await make(), made: true }
+  if (pressed === false) throw new NotPressed()
+  const began = Date.now()
+  let credential: Credential | null
+  try {
+    // Beside publicKey, where Chrome reads it; it names no passkey, as Chrome takes none with it.
+    credential = await navigator.credentials.get({ publicKey: asking(), uiMode: 'immediate' } as CredentialRequestOptions)
+  } catch (err) {
+    if (!notAllowed(err)) throw err
+    if (Date.now() - began > QUICK_NONE_MS) throw new NoAnswer()
+    return { passkey: await make(), made: true }
+  }
+  if (!credential) throw new NoAnswer()
+  try {
+    return { passkey: answerOf(credential, []), made: false }
+  } catch (err) {
+    if (err instanceof MadeBeforeRebuild) err.dropped = await dropPasskey(err.id)
+    throw err
+  }
+}
+
+/**
  * A new passkey of `kind` and its secret, made only when the person chose to. `exclude`, the ids of
  * every passkey this device knows, makes a manager that keeps one of them refuse (`SameManager`).
  * Some managers give the PRF secret as the passkey is made; the others (Safari's) only when it is
