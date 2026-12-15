@@ -18,9 +18,9 @@ So far it builds getting in, the hold, the keys of a profile, the folders, the l
 folders, the backup, the checks, a profile's verification proofs, conversations with message bodies
 by the shapes format and handshakes in them, proofs made for one reader in a message and checked by
 that reader, credits, a market profile's listings, connecting two people in People, reviews and
-reports, connecting an AI app through the connector, which lists the profiles shared with it and
-reads and answers their messages, and morning emails. Later parts add the other proofs, the connector's other tools and
-the screens.
+reports, the proofs on the index's lists, made and renewed when due, connecting an AI app through
+the connector, which lists the profiles shared with it and reads and answers their messages, and
+morning emails. Later parts add the connector's other tools and the screens.
 
 ## Getting in
 
@@ -923,8 +923,8 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   most an AI spends without the person is about 1 credit a day for each profile shared with it. The
   profiles are those of every connection not ended, read from the Profiles folder, their balances
   one after another, the one topped up longest ago first; one a call, none within an hour of the last
-  at that host, none in the quiet after a buy, and none that would run the stock down to half its
-  size. When each was last topped up is kept on the device, in the credits part: a write to the
+  top-up or proof on the index's lists at that host (Trust, `inside/spacing.ts`), none in the quiet
+  after a buy, and none that would run the stock down to half its size. When each was last topped up is kept on the device, in the credits part: a write to the
   Profiles folder would sit right beside the spend.
 - **Starting a market profile** (`startMarketProfile`): its label and hosts checked first, then the
   start tried (The folders). A host that takes it free, or from what the folder's balance holds,
@@ -957,9 +957,11 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
 At each start the caller redeems the packs (`redeemPacks`), then refills each host's stock
 (`refillStock`), which buys only when it is due, then sends the listings whose time came
 (`sendWaiting`) and tops up one shared profile that is low (`topUpShared`); both wait out the quiet
-after a buy, so neither spends beside it. The screens do this once a page load, when the seed is
-first held, and run the refill and the waiting listings again at the time `sendWaiting` gives, while
-the page is open and the seed still held (`screens/flows/opening.ts`).
+after a buy, so neither spends beside it. Then it makes the proofs on the index's lists that are due
+(`proveDue`, Trust), which wait out the same quiet. The screens do this once a page load, when the
+seed is first held, and run the refill and the waiting listings again at the time `sendWaiting`
+gives, and the proofs at the time `proveDue` gives, while the page is open and the seed still held
+(`screens/flows/opening.ts`, `screens/flows/trust.ts`).
 
 Photos are made smaller on the device before they are posted (`screens/flows/photos.ts`): drawn
 again with their long side at most 1,600 pixels, as a JPEG at quality 0.82. Sent as picked, a photo
@@ -1084,7 +1086,7 @@ The code is `inside/people.ts`; `inside/connections.ts` is the AI apps'.
   conversations given, and one, so no ask the device had read counts again after it, however slow
   its clock. The other is told nothing.
 
-Not built yet: private names for contacts, trust numbers, a link or QR code to share a
+Not built yet: private names for contacts, showing trust numbers, a link or QR code to share a
 People profile, the connector's tools for it, and connecting from a market conversation.
 
 ## Reviews and reports
@@ -1149,6 +1151,70 @@ neither without one: decided, not built yet, so none is written without one (`in
 
 Not built yet: reviews and reports about this profile, which are in other people's folders and come
 with the index; ratings and counts; the AI's tools; the screens.
+
+## Trust
+
+An index reads the folders at the hosts it lists and signs two lists with its index key: the reports
+list, one number for each profile id it lists, and the trust list, three
+([indexes](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/indexes/README.md)).
+The person's device proves from them: People shows a reports proof, made from the reports list, and
+each market profile a trust proof, made from the trust list, which shows there the numbers the list
+holds for People. Our index puts a person on its trust list once People shows a fresh reports
+proof, and shows a profile's trust (`GET /v1/profiles/<id>`) once the numbers it publishes include
+the person and that profile holds its proof. The app makes and renews
+them by itself (`proveDue`, `inside/index-proofs.ts`); what the index serves is read by
+`inside/index-lists.ts`.
+
+- **Where each is kept:** plain, in its folder, at `proof/reports/<index key>` in People and
+  `proof/trust/<index key>` in each market profile, its body the standard's, carrying its list's
+  signing. It counts for the days that signing names, 30 at our index, from the signing's time, not
+  from when it was made.
+- **Verification proofs come with it.** Our index counts a folder only beside a verification proof
+  under a verifier key it lists, so the write that keeps an index proof keeps the folder's missing
+  verification proofs too, made as Proofs makes them: a folder counts from the write that keeps its
+  first index proof.
+- **Due**, as each call finds it, only while the Profiles folder keeps a verifier's signature:
+
+  | Folder | Due |
+  |---|---|
+  | People | Not started, or with no reports proof under the index key, once the index has signed a reports list; or with under half its days left and a newer reports list signed |
+  | A market profile | No trust proof while People's reports proof counts, unless this page already took in the index's latest trust list and did not find the person there; or with under half its days left and a newer trust list signed |
+
+- **A newer signing of the same list renews a proof with no new proof:** where the root is the same,
+  and for a reports list the labels too, the entry is written again with the newer signing in place
+  of the old, read alone by the standard's `readSigning`, the list's lines not hashed. Otherwise the
+  list is taken in whole, by the standard's `readList`, and the proof made again.
+- **The index is asked nothing about the person.** Each call reads its `GET /`, which says when it
+  last signed each list, the same for everyone. Whether the trust list holds the person is learned by
+  taking it in: asking for the person's own profiles would show the index which are one person's. A
+  list taken in without the person is not taken in again by that page until the index signs another,
+  and the market profile waits on the index till then.
+- **A list is fetched and taken in only for a proof about to be made,** in the prover's worker, off
+  the page's thread (Proofs), with the same turns, threads and 60 s for the first proof; the time
+  taking it in takes is not counted in the 60 s.
+- **One folder a call:** People first, then a market profile with no proof, then the one ending
+  soonest. A write goes only where every host of its folder is open: none within an hour of the
+  app's last top-up or index proof there, and none in the quiet after a buy (`openAt`,
+  `inside/spacing.ts`), so two profiles due at once are written an hour apart. Paid as every write
+  with the app's key (`writePaid`, Credits).
+- **People is started here** where it is not, when its first reports proof is made, funded as
+  `startPeople` funds it, and listed in the Profiles folder. A People folder the person closed is
+  left closed, and then nothing is due.
+- **What a call gives back** (`ProvedDue`): the folder it wrote, its proof made or renewed; each
+  profile's state, by label (`TrustState`): no proof yet, waiting (People's proof counts, the trust
+  list does not hold the person yet), fresh until a time, or outdated (its days ran out); and when to
+  call again: when a due folder's hosts open, when a proof's end nears, or in 10 minutes while one
+  waits on the index (`ASK_AGAIN`).
+
+The screens call it once the seed is held, the first time a page load holds it, after the top-up,
+then at the time each call gives, while the page is open and the seed still held; a call that comes
+while the seed is not held is made at the next hold (`screens/flows/trust.ts`). They keep each
+profile's state in memory (`trustStates`), shown by no screen yet. The index is a setting: ours,
+`https://index.forest.foundation`, unless `VITE_INDEX_URL` names another at build time, whose origin
+must then join vercel.json's connect-src.
+
+Not built yet: a screen that shows a profile's state or its trust number, and checking another
+person's proofs on the index's lists.
 
 ## Connecting an AI app
 
@@ -1315,7 +1381,8 @@ What the credits part keeps is one locked text too (`inside/credits.ts`), with t
 (`inside/device.ts`) under the app's text `forest-app/credits`: at each host, the stock's pieces,
 its size, when it is due a refill, the buys under way, the payments not yet redeemed, what each
 listing that waits needs, when the last refill bought and when the app's own spends may follow it,
-and when each shared profile was last topped up, as JSON. A piece
+when each shared profile was last topped up, and when the last proof on the index's lists was
+written there, as JSON. A piece
 spends like money and a payment's id redeems a pack, so none is kept in the clear; another seed, or a
 changed text, gives `NotOpened`. The caller's keeper gives each change its turn (`Keeper`): the test
 page keeps it in local storage under a name made from the seed, so a main passkey and its backup
@@ -1330,6 +1397,7 @@ share it, each change under `navigator.locks`, so its tabs take turns, or in the
 | What each listing that waits needs, in pieces | When it begins to wait | When it is written, or dropped |
 | When the last refill bought, and when the app's own spends may follow | A refill that buys | The next refill that buys |
 | When each shared profile was last topped up | Its top-up | The next top-up at that host, once it is a day old |
+| When the last proof on the index's lists was written | Its write | The next such write at that host |
 | Each buy under way: what finishes its pieces | Before it is sent | When its pieces arrive, or the host refused it, or answered it with pieces that do not check |
 | A pack's payment id | Before Stripe's page is given | Once its host added credits for it, or said it was redeemed before, its page expired unpaid, or it made no such payment; or at once, when the page given is not https |
 
@@ -1394,7 +1462,9 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A host's public feed shows the order entries arrive.** Writes close together for several of a
   person's folders can be guessed to be one person's. The spare means the first AI app on a profile
   connects with no write there; a later one writes first, and ending ends each key one after
-  another (`connector/README.md`, What a host can see). Nothing adds delays between writes.
+  another (`connector/README.md`, What a host can see). Nothing delays the writes a person makes;
+  the app's own, top-ups and the proofs on the index's lists, go at least an hour apart at a host,
+  never in the quiet after a buy (Trust).
 - **No wiping of memory:** JavaScript cannot promise the seed's bytes are erased.
 - **The standards' code was tested in Node only.** The test page is where it is seen working on
   phones.
@@ -1586,6 +1656,27 @@ for up to a year, as long as it chooses to (The proofs page).
   nothing in the app sees how close a proof comes to the device's limit: a proof that runs out of
   memory shows as the page stopping or reloading. Measured from outside the browser, Chromium here
   peaked at 389 MB proving on one thread and 758 MB on four (The proofs page).
+- **What taking the index's lists in costs on a phone is not measured:** headless Chromium took in
+  10,000 lines in 1.8 s for the reports list and 2.5 s for the trust list (The proofs page); no phone
+  has run that step. Each proof made on an index's list takes the whole list in, in the worker.
+- **Each proof's setup was made by one party,** the Forest Foundation, which could make a false proof
+  with it: the verification, facts, reports and trust setups alike (the standards' verifiers and
+  indexes READMEs, Limits).
+- **A market profile waiting on the index takes each new trust list in, once a page load:** where a
+  list does not hold the person, the next one the index signs is fetched and taken in again, whole,
+  until one does.
+- **A newcomer's trust comes late:** People's first reports proof waits out the quiet after their
+  first buy, up to half an hour, and a market profile's trust proof waits for the index to sign a
+  trust list that holds them, an hour after People's write at the soonest.
+- **The proofs on the index's lists are renewed only while the app is open with the seed held,** from
+  the moment half their days are left, 15 at our index: a person who opens the app less often lets
+  them run out, and the index shows their profiles as Outdated, with no trust, until they open it
+  again.
+- **A market profile shows the numbers of the trust list it was proved on** until its proof nears its
+  end: a newer list with other numbers is proved again only from then, up to 15 days later at our
+  index.
+- **One index at a time:** the app proves to the one its build names; a folder's proofs under another
+  index key are left as they are, neither renewed nor removed.
 - **Whoever runs both the host and the notify service can join a folder to an email:** the host
   pings a push address for that folder, and the service holds that address for the email. Both are
   ours today.
@@ -1920,7 +2011,8 @@ there is none, and You shows no Morning emails row. Messages clears a profile's 
 it, and a profile started gets its push address (Morning emails). Post makes each photo smaller
 before it goes (Credits), and where the listing waits for the stock it says by when it goes up by
 itself. Once the seed is held, the first time a page load holds it, the screens settle the credits,
-send the listings whose time came and top up one shared profile that is low (Credits).
+send the listings whose time came and top up one shared profile that is low (Credits), then make
+the proofs on the index's lists that are due, ours unless `VITE_INDEX_URL` names another (Trust).
 
 ## Run it
 
@@ -1951,9 +2043,10 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # and removed there, reviews and reports written, refused, read and
                                # removed there, morning emails against notify there, the host
                                # pinging it and its morning round sending through its own
-                               # stand-in for Resend, and the connector with a stand-in AI app,
-                               # its message tools, its listing tools against the index on
-                               # loopback, and its guard
+                               # stand-in for Resend, the proofs on the index's lists made,
+                               # renewed and spaced against the index and the host on loopback,
+                               # and the connector with a stand-in AI app, its message tools,
+                               # its listing tools against the index there, and its guard
 npm run build                  # the app at the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
@@ -1971,7 +2064,8 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
                                # (needs openssl), morning emails turned on and off in the
-                               # app's screens, against notify and the host there, a face
+                               # app's screens, against notify and the host there, the index
+                               # asked there once the seed is held, a face
                                # check and an ID check through the app's screens, each back at
                                # the root, and both checks and the payment in frames on the test
                                # page, with stand-ins for Didit's page and Stripe's script, and a
@@ -1987,8 +2081,9 @@ Two more, by hand, not in CI:
                                # strangers each get in, take the face check, buy their stock and
                                # start a market profile with its proof; one posts a listing, the
                                # other finds it at the index by searching, they write and shake
-                               # hands, and a review counts at the index and shows in its search
-                               # (test/story/). ./story.sh pins runs it on the pins instead
+                               # hands, and a review counts at the index; the reviewer's app makes
+                               # the proofs on the index's lists, and the review gives a rating in
+                               # its search (test/story/). ./story.sh pins runs it on the pins
 FOREST_SCREEN=phone npm run test:browser   # every context on a phone's screen
 FOREST_BROWSER=webkit npm run test:browser # in WebKit, which has no virtual passkey: each step
                                            # that needs one fails, saying so. The fallback's

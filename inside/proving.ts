@@ -50,6 +50,9 @@ function proverInWorker(setup: SetupBytes | null, threads: number): Prover {
     proveFor: (...args) => call('proveFor', args),
     factsFor: (...args) => call('factsFor', args),
     checkFor: (...args) => call('checkFor', args),
+    takeIn: (...args) => call('takeIn', args),
+    reports: (...args) => call('reports', args),
+    trust: (...args) => call('trust', args),
     async end() {
       stop(new ProverStopped('it was ended'))
     },

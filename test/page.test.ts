@@ -1,6 +1,7 @@
 // The site's deploy settings (vercel.json): one CSP for every path, line breaks in it and all. It
 // lets the pages reach their own address, the hosts the test page reads, the verifier its first run
-// checks at and the connectors the connect page hands keys to, and nothing else; run WebAssembly,
+// checks at, the notify service, the index the app proves to and the connectors the connect page
+// hands keys to, and nothing else; run WebAssembly,
 // which the proofs are and which the verifiers package compiles as it loads; and start their own
 // workers, and blob: workers, which snarkjs starts to prove on more than one thread. No other site's
 // window keeps a handle on them. The build they name is the one npm run build makes; /test serves
@@ -14,7 +15,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { test } from 'node:test'
 
 import { CONNECTORS } from '../test-page/connectors.ts'
-import { HOSTS, NOTIFY, VERIFIER } from '../test-page/hosts.ts'
+import { HOSTS, INDEX, NOTIFY, VERIFIER } from '../test-page/hosts.ts'
 
 type Vercel = {
   installCommand: string
@@ -36,12 +37,12 @@ const policy = (source: string) =>
   )
 const csp = policy(EVERY)
 
-test('the CSP: everything from the page itself, WebAssembly but no eval, its own workers and blob: workers, connections to itself, the hosts it reads, the verifier, the notify service and the connectors it lists alone, never framed', () => {
+test('the CSP: everything from the page itself, WebAssembly but no eval, its own workers and blob: workers, connections to itself, the hosts it reads, the verifier, the notify service, the index and the connectors it lists alone, never framed', () => {
   assert.deepEqual(csp.get('default-src'), ["'self'"])
   assert.deepEqual(csp.get('script-src'), ["'self'", "'wasm-unsafe-eval'"])
   assert.deepEqual(csp.get('worker-src'), ["'self'", 'blob:'])
   assert.deepEqual(csp.get('style-src'), ["'self'"])
-  assert.deepEqual(csp.get('connect-src'), ["'self'", ...[...HOSTS, VERIFIER, NOTIFY, ...CONNECTORS].map((h) => new URL(h).origin)])
+  assert.deepEqual(csp.get('connect-src'), ["'self'", ...[...HOSTS, VERIFIER, NOTIFY, INDEX, ...CONNECTORS].map((h) => new URL(h).origin)])
   assert.doesNotMatch(header('Content-Security-Policy')!, /'unsafe-eval'|'unsafe-inline'|data:/)
   assert.equal([...csp].filter(([, values]) => values.includes('blob:')).length, 1, 'blob: in worker-src alone')
   assert.deepEqual(csp.get('frame-ancestors'), ["'none'"])

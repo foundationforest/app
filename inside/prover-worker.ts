@@ -1,4 +1,4 @@
-// The inside's worker for the verifiers' proofs, off the page's thread (proving.ts starts it). Told
+// The inside's worker for the proofs, off the page's thread (proving.ts starts it). Told
 // first the setup's bytes and how many threads to prove on: one, on its own thread (oneThread), or
 // snarkjs's own, which it starts from blob: URLs (threads), set before its first proof or check
 // builds the curve. Then it checks and proves on this thread (prover.ts), each answer by its call's

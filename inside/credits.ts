@@ -42,8 +42,9 @@ export function takingTurns(): <T>(work: () => Promise<T>) => Promise<T> {
  * What the credits part keeps at one host: its pieces, base64url; the stock's size, as the last refill
  * set it (stock.ts); when the stock is due a refill; the buys under way; the payments not yet
  * redeemed; the pieces each waiting write needs, by its id (waiting.ts); when the last refill bought,
- * and the time the app's own spends wait for after it; and when each shared profile was last topped
- * up, by its label (topups.ts).
+ * and the time the app's own spends wait for after it; when each shared profile was last topped
+ * up, by its label (topups.ts); and when the app last wrote a proof on an index's list there
+ * (index-proofs.ts).
  */
 export type AtHost = {
   pieces: string[]
@@ -55,6 +56,7 @@ export type AtHost = {
   bought?: number
   after?: number
   topped?: { [label: string]: number }
+  proved?: number
 }
 
 /** What the credits part keeps, by host, each in its one form (hostOf). */
@@ -80,8 +82,8 @@ function checked(value: unknown): CreditsKept {
   for (const [host, at] of Object.entries(value as object)) {
     if (normalizeOrigin(host) !== host) throw wrong()
     if (at === null || typeof at !== 'object' || !isStrings(at.pieces)) throw wrong()
-    for (const k of Object.keys(at)) if (!['pieces', 'size', 'due', 'buying', 'payments', 'owed', 'bought', 'after', 'topped'].includes(k)) throw wrong()
-    for (const k of ['size', 'due', 'bought', 'after'] as const) if (at[k] !== undefined && !Number.isSafeInteger(at[k])) throw wrong()
+    for (const k of Object.keys(at)) if (!['pieces', 'size', 'due', 'buying', 'payments', 'owed', 'bought', 'after', 'topped', 'proved'].includes(k)) throw wrong()
+    for (const k of ['size', 'due', 'bought', 'after', 'proved'] as const) if (at[k] !== undefined && !Number.isSafeInteger(at[k])) throw wrong()
     if ((at.owed !== undefined && !isCounts(at.owed)) || (at.topped !== undefined && !isCounts(at.topped))) throw wrong()
     if (at.buying !== undefined) {
       if (!Array.isArray(at.buying)) throw wrong()

@@ -92,9 +92,9 @@ const proofsIn = (read: Read) =>
     .filter(([path, e]) => path.startsWith(`${VERIFICATION}/`) && !isDelete(e))
     .map(([path, e]) => ({ key: path.slice(VERIFICATION.length + 1), entry: { path, body: e.fields.body as unknown } }))
 
-/** A folder read for its proofs: NotAnswered where no host answered, NotStarted where none holds it or it was deleted. */
-async function readProofs(folder: string, hosts: readonly string[], reach: Reach, within?: readonly string[]): Promise<Read> {
-  const read = await readFolderAt(folder, hosts, reach, [VERIFICATION], within)
+/** A folder read for its proofs, under each of `paths`: NotAnswered where no host answered, NotStarted where none holds it or it was deleted. */
+async function readProofs(folder: string, hosts: readonly string[], reach: Reach, within?: readonly string[], paths: readonly string[] = [VERIFICATION]): Promise<Read> {
+  const read = await readFolderAt(folder, hosts, reach, [...paths], within)
   if (!read.profile && read.failed.length) throw new NotAnswered(read.failed)
   if (!read.profile || isDelete(read.profile)) throw new NotStarted()
   return read
@@ -119,46 +119,66 @@ async function signaturesByKey(seed: Uint8Array, profiles: readonly string[], re
 export function makeVerificationProofs(seed: Uint8Array, keeper: Keeper, label: string, hosts: readonly string[], proving: Proving, reach: Reach = {}): Promise<Made> {
   if (label === '') return Promise.reject(new Error('The Profiles folder has no profile id, so no verification proof.'))
   return inTurn(async () => {
-    const main = await mainKey(seed, label)
-    const folder = folderIdOf(main.publicKey)
-    const read = await readProofs(folder, hosts, reach)
-    await appWriter(main, read)
-    if (read.profile!.fields.body?.label !== label) throw new Error(`This folder's profile entry states another label than ${label}: its proofs would check for none.`)
-    const signatures = await signaturesByKey(seed, proving.profiles, reach)
-    const id = await profileId(seed, label)
-    const there = new Map(proofsIn(read).map((p) => [p.key, p.entry]))
-
-    // Cheap first: a proof is missing where none names this profile's id.
-    const ours = (key: string) => (there.get(key)?.body as { profileId?: unknown } | undefined)?.profileId === id
-    const missing = [...signatures.keys()].filter((key) => !ours(key))
-    const left = [...signatures.keys()].filter(ours)
-    const none: Made = { made: [], left, threads: 0, sent: null, unread: [], funded: {} }
-    if (!missing.length) return none
-
-    // Something is to be made: the proofs there of this app's version are checked, on one thread.
-    const checking = left.filter((key) => (there.get(key)!.body as { version?: unknown }).version === VERSION)
-    if (checking.length) {
-      await withProver(null, 1, async (checker) => {
-        for (const key of checking) {
-          if (await checker.check(there.get(key)!, folder, label)) continue
-          missing.push(key)
-          left.splice(left.indexOf(key), 1)
-        }
-      })
-    }
-
-    const setup = await fetchSetup(proving.setup, reach)
-    const { value: made, threads } = await proveOn(setup, provingThreads(proving.mark.isSet()).threads, proving.mark, async (prover) => {
-      const proofs: { path: string; body: Body }[] = []
-      for (const key of missing) {
-        const proof = await prover.prove(seed, signatures.get(key)!, label)
-        proofs.push({ path: proof.path, body: proof.body as unknown as Body })
-      }
-      return proofs
-    })
+    const { folder, read } = await ownFolder(seed, label, hosts, reach)
+    const { made, left, threads } = await lackedProofs(seed, label, folder, read, proving, reach)
+    if (!made.length) return { made: [], left, threads: 0, sent: null, unread: [], funded: {} }
     const written = await writePaid(seed, keeper, label, made, [], hosts, reach)
     return { made: made.map((m) => m.path.slice(VERIFICATION.length + 1)), left, threads, sent: written.sent, unread: written.unread, funded: written.funded }
   })
+}
+
+/**
+ * The person's own folder for `label`, read at `hosts` for its proofs under each of `paths`: refused
+ * where it is not started (NotStarted), where the app's key cannot write it (appWriter), and where its
+ * profile entry states another label.
+ */
+export async function ownFolder(seed: Uint8Array, label: string, hosts: readonly string[], reach: Reach, paths: readonly string[] = [VERIFICATION]): Promise<{ folder: string; read: Read }> {
+  const main = await mainKey(seed, label)
+  const folder = folderIdOf(main.publicKey)
+  const read = await readProofs(folder, hosts, reach, undefined, paths)
+  await appWriter(main, read)
+  if (read.profile!.fields.body?.label !== label) throw new Error(`This folder's profile entry states another label than ${label}: its proofs would check for none.`)
+  return { folder, read }
+}
+
+/**
+ * The verification proofs a folder, as `read` holds it, lacks, made, in the caller's turn (inTurn),
+ * not yet written: the entries, the keys whose proofs were left, and the threads they were made on,
+ * 0 where none was. Nothing heavy starts where none is lacking.
+ */
+export async function lackedProofs(seed: Uint8Array, label: string, folder: string, read: Read, proving: Proving, reach: Reach): Promise<{ made: { path: string; body: Body }[]; left: string[]; threads: number }> {
+  const signatures = await signaturesByKey(seed, proving.profiles, reach)
+  const id = await profileId(seed, label)
+  const there = new Map(proofsIn(read).map((p) => [p.key, p.entry]))
+
+  // Cheap first: a proof is missing where none names this profile's id.
+  const ours = (key: string) => (there.get(key)?.body as { profileId?: unknown } | undefined)?.profileId === id
+  const missing = [...signatures.keys()].filter((key) => !ours(key))
+  const left = [...signatures.keys()].filter(ours)
+  if (!missing.length) return { made: [], left, threads: 0 }
+
+  // Something is to be made: the proofs there of this app's version are checked, on one thread.
+  const checking = left.filter((key) => (there.get(key)!.body as { version?: unknown }).version === VERSION)
+  if (checking.length) {
+    await withProver(null, 1, async (checker) => {
+      for (const key of checking) {
+        if (await checker.check(there.get(key)!, folder, label)) continue
+        missing.push(key)
+        left.splice(left.indexOf(key), 1)
+      }
+    })
+  }
+
+  const setup = await fetchSetup(proving.setup, reach)
+  const { value: made, threads } = await proveOn(setup, provingThreads(proving.mark.isSet()).threads, proving.mark, async (prover) => {
+    const proofs: { path: string; body: Body }[] = []
+    for (const key of missing) {
+      const proof = await prover.prove(seed, signatures.get(key)!, label)
+      proofs.push({ path: proof.path, body: proof.body as unknown as Body })
+    }
+    return proofs
+  })
+  return { made, left, threads }
 }
 
 /**
