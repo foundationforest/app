@@ -9,6 +9,7 @@ import { readBlocks } from '@foundationforest/hosts'
 import { type Kind, readSigning } from '@foundationforest/indexes'
 import { base64urlnopad as b64u, hex } from '@scure/base'
 
+import { IndexNotAnswered } from './index-errors.ts'
 import type { Reach } from './send.ts'
 
 /**
@@ -27,14 +28,6 @@ export type IndexAt = { key: string; reports: Signed | null; trust: Signed | nul
 
 /** A signing, read and checked: its list's kind, time, root as decimal text, labels and days, and its bytes as an entry carries them, base64url. */
 export type SigningRead = { kind: Kind; time: number; root: string; labels: string[]; days: number; signing: string }
-
-/** The index did not answer, or not as an index does: why. */
-export class IndexNotAnswered extends Error {
-  constructor(why: string) {
-    super(`The index did not answer: ${why}.`)
-    this.name = 'IndexNotAnswered'
-  }
-}
 
 /** How long a request to the index may take. */
 const TIMEOUT_MS = 20_000

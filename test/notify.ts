@@ -51,6 +51,7 @@ export async function startNotify() {
     from: 'Forest <notifications@forest.foundation>',
     sendHour: 8,
     maxConfirmsADay: 1000,
+    seenQuietSeconds: 20,
     resendUrl: resend.url,
     now: () => clock.now,
     log: () => {},

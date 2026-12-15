@@ -1180,13 +1180,13 @@ neither without one: decided, not built yet, so none is written without one (`in
   first, each checked with `checkEntry` again: one that does not fit is given with why, never left
   out, and a locked one does not fit, since both are public. A removed one is not given.
 
-The connector's tools read what the index gives of them: a profile's numbers, the reviews about a
-profile and those naming a listing (Connecting an AI app). They write none, by design: what a person
-says about another, they say themselves.
+Reviews about a profile, which are in other people's folders and come with the index, are read
+from it with a profile's numbers, its rating among them, one profile at a time (Trust, What an
+index says of one profile); the connector's tools read them the same way (Connecting an AI app).
+They write none, by design: what a person says about another, they say themselves.
 
-Not built yet: in the app, reviews and reports about this profile, which are in other people's
-folders and come with the index, and ratings and counts; the screens, so a review or a report is
-written on the test page only.
+Not built yet: reading the reports about a profile, which the index counts and does not list; the
+screens, so a review or a report is written on the test page only.
 
 ## Trust
 
@@ -1221,8 +1221,8 @@ them by itself (`proveDue`, `inside/index-proofs.ts`); what the index serves is 
   and for a reports list the labels too, the entry is written again with the newer signing in place
   of the old, read alone by the standard's `readSigning`, the list's lines not hashed. Otherwise the
   list is taken in whole, by the standard's `readList`, and the proof made again.
-- **The index is asked nothing about the person.** Each call reads its `GET /`, which says when it
-  last signed each list, the same for everyone. Whether the trust list holds the person is learned by
+- **Proving asks the index nothing about the person.** Each call reads its `GET /`, which says when
+  it last signed each list, the same for everyone. Whether the trust list holds the person is learned by
   taking it in: asking for the person's own profiles would show the index which are one person's. A
   list taken in without the person is not taken in again by that page until the index signs another,
   and the market profile waits on the index till then. Nor is one signed before People's first
@@ -1267,8 +1267,32 @@ screen yet. The index is a setting: ours,
 `https://index.forest.foundation`, unless `VITE_INDEX_URL` names another at build time, whose origin
 must then join vercel.json's connect-src.
 
-Not built yet: a screen that shows a profile's state or its trust number, and checking another
-person's proofs on the index's lists.
+**What an index says of one profile** is read by `inside/index-profile.ts`, at the index the caller
+names, through its reach, one profile id or one listing a call:
+
+- **`profileAt`**: a profile's numbers by its profile id, as the index shows them: whether it counts
+  there, its confidence, trust, voice, tag and rating, and for People its connected voices, reports
+  and Judgment; null where the index holds no proof that gives it. The folders that show it are left
+  out.
+- **`reviewsAbout`**: one page of the reviews about a profile id, newest first, each writer's newest,
+  with how many reports about it count; **`reviewsNaming`**: one page of those that name a listing.
+  Each review gives its writer's and its subject's profile ids, its time, score, words and listing,
+  and whether it counts, with why not; its subject, giver and path, which name folders, are left
+  out. A page goes on from the cursor the one before gave.
+- **Checked** (`inside/index-answers.ts`, which the connector's tools use too): each id for its form
+  before it goes in an address, and each answer against what was asked. One that names another
+  profile or listing, holds a number out of its range or more than 100 reviews, or is no answer, is
+  refused (`IndexNotAnswered`); a cursor the index refuses, in its words (`IndexRefused`). Both are
+  in `inside/index-errors.ts`, apart from the lists' code, so the connector, which reads profiles
+  with these, loads none of it.
+- **One rule for the caller: the app never asks an index about more than one of the person's own
+  profiles by itself.** A person who opens one profile's page is one ask. So no call takes a list of
+  profile ids, and Home shows no ratings. An index that keeps what it is asked would see which
+  profile ids one address asks about together, which is why the trust list is taken in whole.
+
+Not built yet: a screen that shows a profile's state or its trust number; the two screens these
+reads are for, the page of the person someone is talking with and a profile's own page; and
+checking another person's proofs on the index's lists.
 
 ## Connecting an AI app
 

@@ -37,10 +37,12 @@ import {
   makeVerificationProofs,
   newListingId,
   readConversations,
+  readEmails,
   readListings,
   readVerifier,
   startConversation,
   startFolder,
+  turnOnEmails,
   writeEntries,
   writeReview,
   writeStarted,
@@ -49,6 +51,7 @@ import {
 import { aiApp, mcpClient, signIn, startConnector, stopAll } from './connecting.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { type TestIndex, startIndex } from './index.ts'
+import { type NotifyRun, ZONE, startNotify } from './notify.ts'
 import { type Proxy, startProxy } from './proxy.ts'
 import { VERIFIER_NAME, startVerifier, type Verifier, verifierSecret } from './verifier.ts'
 import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
@@ -60,6 +63,8 @@ const FILES: Record<string, Uint8Array> = { '/verification.wasm': readFileSync(n
 const PIECE = 50_000
 const SELLER = 'goods-selling/seller'
 const BUYER = 'goods-selling/buyer'
+/** What the AI is told where the index holds no listing at a folder and id. */
+const NO_LISTING = 'The index holds no listing with this folder and id now. It may be removed or not read yet; one changed a moment ago is back within a second.'
 /** London, as a place's answer. */
 const LONDON = { lat: '51.5072', lon: '-0.1276', radiusKm: 20 }
 /** Madrid, as a place's answer: within the town of that name in the index's place file. */
@@ -71,6 +76,8 @@ let verifier: Verifier
 let offer: Offer
 let files: Server
 let index: TestIndex
+/** The notify service the host pings, for a person with morning emails on. */
+let notify: NotifyRun
 /** In front of the host, and of the index as the connector asks it. */
 let hostProxy: Proxy
 let indexProxy: Proxy
@@ -116,7 +123,8 @@ let cals: string[]
 before(async () => {
   const secret = await verifierSecret()
   hostProxy = await startProxy()
-  hosts = await startHosts(1, [secret.sponsor], [hostProxy.origin])
+  notify = await startNotify()
+  hosts = await startHosts(1, [secret.sponsor], [hostProxy.origin], undefined, notify.pushes)
   hostProxy.to(hosts.urls[0]!)
   host = hostProxy.origin
   verifier = await startVerifier(secret, host)
@@ -155,6 +163,7 @@ after(async () => {
   await index.stop()
   await verifier.stop()
   await hosts.stop()
+  await notify.stop()
   files.closeAllConnections()
   await new Promise((done) => files.close(done))
   await hostProxy.stop()
@@ -170,12 +179,16 @@ async function atIndex(path: string): Promise<{ status: number; body: any }> {
   return { status: res.status, body: await res.json() }
 }
 
-/** Ana: her buyer's profile, verified, and her seller's, both shared with an AI app; what it calls with. */
+/** Ana: her buyer's profile, verified, and her seller's, both shared with an AI app; what it calls with. With `email`, morning emails on to it, its link pressed, before she connects. */
 let ana: Awaited<ReturnType<typeof connected>>
-async function connected() {
+async function connected(email?: string) {
   const p = await someone([BUYER, SELLER], true)
   const folders = p.folders.map((f) => ({ label: f.label, hosts: [host] }))
   await writeStarted(p.seed, folders, [host], reachOf().reach)
+  if (email) {
+    await turnOnEmails(p.seed, { service: notify.url, email, zone: ZONE, lang: 'en', folders }, [host], reachOf().reach)
+    assert.equal(await notify.press(email), 200)
+  }
   const c = await startConnector(undefined, { verifierUrl: verifier.address, verifierName: VERIFIER_NAME, indexUrl: indexProxy.origin })
   const { token, connection } = await signIn(c, await aiApp('Stand-in'), p.seed, folders, [host])
   secrets.push(p.profiles, ...p.folders.flatMap((f) => [f.folder, f.me.id]), ...connection.profiles.map((s) => s.key))
@@ -275,7 +288,7 @@ test('read_listing gives one listing whole, listed or not, with why not; one the
   const bicycle = await ana.ok('read_listing', { folder: cal.folders[0]!.folder, id: cals[0] })
   assert.equal(bicycle.listed, false)
   assert.equal(typeof bicycle.why, 'string', 'why it is not listed, in the index’s words')
-  assert.equal(await ana.refused('read_listing', { folder: bea.folders[0]!.folder, id: newListingId() }), 'The index holds no listing with this folder and id.')
+  assert.equal(await ana.refused('read_listing', { folder: bea.folders[0]!.folder, id: newListingId() }), NO_LISTING)
 
   // Ids not in their form never reach the index: `..` for both would ask for its front page.
   const hits = indexProxy.tamper.hits
@@ -308,6 +321,9 @@ test('a search answer carries by, the index’s numbers for the profile behind e
   const top = await ana.ok('search_listings', { market: 'goods-selling', order: 'top' })
   assert.deepEqual(top, (await atIndex('/v1/listings?market=goods-selling&order=top')).body)
   assert.equal(top.order, 'top')
+  const newest = await ana.ok('search_listings', { market: 'goods-selling' })
+  const ids = (page: { listings: Array<{ folder: string; id: string }> }) => page.listings.map((l) => [l.folder, l.id])
+  assert.deepEqual(ids(top), ids(newest), 'equal, as none is rated: newest first')
   assert.match(await ana.refused('search_listings', { order: 'top' }), /^The index refused this search: /, 'top needs a market')
 
   // An index that gives no numbers: every one null.
@@ -541,16 +557,62 @@ test('start_conversation reaches the lister, who reads the text and the listing 
   assert.deepEqual(read.messages.map((m: { from: string; text: string; also: string }) => [m.from, m.text, m.also]), [['this profile', 'Is the wool coat still for sale?', 'a listing: open the Forest app to see it']])
 })
 
+test('with morning emails on, the AI app’s start brings no morning email: the host’s ping for the person’s own knock lands in the quiet after its news is cleared', async () => {
+  const email = 'ana-starts-with-ai@example.com'
+  ana = await connected(email)
+  const address = (await readEmails(ana.seed, [host])).emails!.addresses.find((a) => a.label === BUYER)!.address
+  await ana.ok('start_conversation', { profile: BUYER, folder: bea.folders[0]!.folder, id: beas[0]!, text: 'Is the wool coat still for sale?' })
+  await notify.pinged(address, 1)
+  await notify.morning()
+  assert.deepEqual(notify.news(email), [], 'the ping for her own start marks no news')
+
+  // Past the quiet time, a ping to the same address is news again: the morning email comes.
+  assert.equal(await notify.ping(address), 201)
+  await notify.morning()
+  assert.equal(notify.news(email).length, 1)
+})
+
+test('for a moment the index lists a listing no more, waiting to be worked out again, or holds it no more, just changed: read_listing gives it so, start_conversation says why, and nothing is sent', async () => {
+  await connect()
+  const before = await ana.balance()
+  const coat = { folder: bea.folders[0]!.folder, id: beas[0]! }
+  const path = `/v1/listings/${coat.folder}/${coat.id}`
+  const listed = (await atIndex(path)).body
+  assert.equal(listed.listed, true)
+
+  // As the index answers a listing waiting to be worked out again after its folder changed.
+  const waiting = { ...listed, listed: false, why: 'folder', says: null, market: null, role: null, side: null }
+  indexProxy.tamper.now = {
+    match: (method, url) => method === 'GET' && url === path,
+    how: ({ status, body }) => ({ status, body: JSON.stringify({ ...JSON.parse(body), listed: false, why: 'folder', says: null, market: null, role: null, side: null }) }),
+  }
+  assert.deepEqual(await ana.ok('read_listing', coat), waiting, 'given as the index gives it')
+  assert.equal(
+    await ana.refused('start_conversation', { profile: BUYER, ...coat, text: 'Hello' }),
+    'The index does not list this listing (folder: the profile behind it does not count at the index now, or the index is working the listing out again, for about a second): a conversation starts from a listed one. Nothing was sent.',
+  )
+
+  // As the index answers a listing whose entry it no longer holds: a 404, as for one it never held.
+  indexProxy.tamper.now = { match: (method, url) => method === 'GET' && url === path, how: () => ({ status: 404, body: '{"error":"unknown"}' }) }
+  assert.equal(await ana.refused('read_listing', coat), NO_LISTING)
+  assert.equal(await ana.refused('start_conversation', { profile: BUYER, ...coat, text: 'Hello' }), `${NO_LISTING} Nothing was sent.`)
+
+  indexProxy.tamper.now = null
+  assert.deepEqual(await ana.ok('read_listing', coat), listed, 'listed again')
+  assert.equal(await ana.balance(), before, 'nothing bought')
+  assert.deepEqual((await readConversations(bea.folders[0]!.me, {}, reachOf().reach)).conversations.filter((c) => c.members.includes(ana.buyer.folder)), [], 'nothing reached Bea')
+})
+
 test('start_conversation refuses a listing the index does not list, one it does not hold, and one in a profile the person shared; nothing is sent', async () => {
   await connect()
   const before = await ana.balance()
   const bicycle = (await atIndex(`/v1/listings/${cal.folders[0]!.folder}/${cals[0]}`)).body
-  assert.equal(bicycle.listed, false)
+  assert.deepEqual([bicycle.listed, bicycle.why], [false, 'folder'], 'Cal’s folder does not count')
   assert.equal(
     await ana.refused('start_conversation', { profile: BUYER, folder: cal.folders[0]!.folder, id: cals[0], text: 'Hello' }),
-    `The index does not list this listing (${bicycle.why}): a conversation starts from a listed one. Nothing was sent.`,
+    'The index does not list this listing (folder: the profile behind it does not count at the index now, or the index is working the listing out again, for about a second): a conversation starts from a listed one. Nothing was sent.',
   )
-  assert.equal(await ana.refused('start_conversation', { profile: BUYER, folder: bea.folders[0]!.folder, id: newListingId(), text: 'Hello' }), 'The index holds no listing with this folder and id. Nothing was sent.')
+  assert.equal(await ana.refused('start_conversation', { profile: BUYER, folder: bea.folders[0]!.folder, id: newListingId(), text: 'Hello' }), `${NO_LISTING} Nothing was sent.`)
   assert.equal(
     await ana.refused('start_conversation', { profile: BUYER, folder: ana.seller.folder, id: newListingId(), text: 'Hello' }),
     'This listing is in a profile the person shared with this connection: a conversation is with someone else. Nothing was sent.',
