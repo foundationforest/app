@@ -19,8 +19,10 @@ folders, the backup, the checks, a profile's verification proofs, conversations 
 by the shapes format and handshakes in them, proofs made for one reader in a message and checked by
 that reader, credits, a market profile's listings, connecting two people in People, reviews and
 reports, the proofs on the index's lists, made and renewed when due, connecting an AI app through
-the connector, which lists the profiles shared with it and reads and answers their messages, and
-morning emails. Later parts add the connector's other tools and the screens.
+the connector, which lists the profiles shared with it and reads and answers their messages,
+morning emails, and what the new screens ask of the inside: the appearance and the waitlist, news
+not yet opened on a device, what a check's gift came to, what credits buy, a backup added again, and
+Start's look. Later parts add the connector's other tools and the screens.
 
 ## Getting in
 
@@ -31,14 +33,27 @@ morning emails. Later parts add the connector's other tools and the screens.
 - **Passkeys belong to the page's own host.** On `app.forest.foundation` the relying party is named
   "Forest". Anywhere else a passkey is made for that host and the relying party is named "Forest
   test", so it is never taken for the real one. Only a backup's user name adds "backup" and the day.
-- **One person, one main passkey.** Nothing makes a passkey on its own, and nothing looks for one
-  quietly. The person picks one of two ways in:
+- **One person, one main passkey.** Nothing makes a passkey on its own: only the person's press
+  does. The person picks one of two ways in:
   - `ask`, in the browser's own window: the passkeys the device knows, by their ids, or, knowing
     none, any Forest passkey of this relying party. The window also reaches a passkey on another
     device through its QR code.
   - `make` excludes every passkey the device knows, so a manager that keeps one refuses, and the
     person is told to pick another password manager or device. A manager that gives no secret, or
     one that is not 32 bytes, has its new passkey dropped.
+- **Start looks before it makes** (`findOrMake`), one call for Start, from the person's press:
+  - Knowing passkeys, it asks for those (`ask`) and makes none.
+  - Knowing none, where the browser can look without showing anything when it holds none (Chrome's
+    `uiMode: 'immediate'`, which `getClientCapabilities` names `immediateGet`), it looks first. The
+    browser shows its window only when its password managers keep a Forest passkey, and the one
+    picked gets in. None there is said at once, and one is made, which the person confirms in the
+    browser's own sheet. "None" said after a second (`QUICK_NONE_MS`) is a window the person saw
+    and closed: `NoAnswer`, and none is made. Called from anything but a press, `NotPressed`, and
+    nothing is asked, as Chrome would say "none" at once.
+  - Where the browser can't look first (Safari and Firefox, today), it makes one, as `make` does.
+
+  The look reaches only this browser's own password managers, never a passkey on a phone, so `ask`
+  ("I already use Forest", with the phone's QR code) is the way in for those (Limits).
 - **Two kinds of passkey, said in its user handle,** which every sign-in gives back: 17 bytes, the
   kind's byte (1 for a main passkey, 2 for a backup), then 16 random bytes. The handle says it so a
   device that never saw the passkey knows its kind before it uses the secret.
@@ -225,14 +240,21 @@ backup's folder: the Profiles folder of that seed, which holds the person's seed
 entry.
 
 - **Adding**, in this order:
-  1. The caller makes the passkey, of kind backup, in the person's tap, before anything is read, so
-     the browser still counts the tap. It is named "Forest backup 2026-12-11" for the day it is made
-     ("Forest test backup 2026-12-11" off app.forest.foundation), every passkey the device knows
-     excluded. A passkey that is not a backup is refused, and never dropped.
-  2. Read the person's Profiles folder: every host it names must answer before anything is written.
+  1. Before the person's tap, `beforeBackup` reads the Profiles folder. It must be started:
+     otherwise `NotStarted`, as for 24 words from another app, and no passkey is made. Every host it
+     names must answer. It gives the backups it records, oldest first.
+  2. The caller makes the passkey, of kind backup, in the person's tap, before anything else is
+     read, so the browser still counts the tap. It is named "Forest backup 2026-12-11" for the day
+     it is made ("Forest test backup 2026-12-11" off app.forest.foundation), every passkey the
+     device knows and every recorded backup's excluded, so a manager that keeps one of them refuses
+     (`SameManager`) and the person can use the one it keeps. A passkey that is not a backup is
+     refused, and never dropped.
+  3. Read the passkey's own folder. Started, it is a backup already (Adding again, below). Not read
+     at every host asked, `NotAnswered`, and the passkey is kept.
+  4. Read the person's Profiles folder: every host it names must answer before anything is written.
      The backup's folder goes to those hosts.
-  3. Write the record, `backup/<id>`, in the Profiles folder.
-  4. Start the backup's folder: its first profile entry and its `seed` entry, in one request. It has
+  5. Write the record, `backup/<id>`, in the Profiles folder.
+  6. Start the backup's folder: its first profile entry and its `seed` entry, in one request. It has
      no label, takes no knocks and lists one access key, with `write` alone.
 
   It is done when at least one host took both, and none refused them. The record comes first, so no
@@ -240,7 +262,24 @@ entry.
   seed deleted wherever it may have been sent, then the record, then the passkey dropped. The record
   is deleted only when every host that may hold the seed took the delete or answered holding none;
   otherwise it stays, and so does the passkey, and the error, `NotUndone`, says where the seed may
-  be, so the backup can be removed later.
+  be, so the backup can be removed later. A passkey is dropped only when its own folder was read and
+  held nothing.
+- **Adding again** with the same passkey finishes what an add cut short left, as a page closed
+  midway:
+  - a record that names the passkey, its folder not started: the folder is started from the
+    record's start time, so with the record's key, and the record given back. Neither the record
+    nor the passkey is undone, whatever fails;
+  - a backup whole, its record naming the passkey and its folder holding this seed: given back as
+    it is, nothing written;
+  - a passkey whose folder is started otherwise, another Forest's backup or one removed:
+    `AlreadyABackup`, nothing written, and the passkey not dropped.
+
+  A second try needs the passkey: the caller keeps a made passkey's id before adding, as it keeps
+  each one used, and asks for it again.
+- **The day stays in a backup's name.** Two backups of one person can sit in one manager: one
+  removed, or undone, where the manager ignored the drop (`signalUnknownCredential` is a request),
+  or one made on a device that did not know the other's id, so did not exclude it. The day, which
+  the list gives as `made`, is how the person tells the live one from the one to delete by hand.
 - **Listing:** any device holding the seed reads the `backup/` entries of the Profiles folder. A
   plain entry there, or one that does not open as a record, is skipped.
 - **Unlocking** only reports: it starts, writes and drops nothing. It says what it finds only when
@@ -426,6 +465,14 @@ the site's root; the verifier takes a page on any origin it lists for apps (its 
   A payment on the device shows before a signature kept, so it can still be cancelled. `paid` means
   kept from before Stripe's page: whether Stripe holds its money shows when a check opens, as
   `not_paid`.
+- **What the gift came to** (`gift` in the state), once a check finishes, from what happened, never
+  from the offer. It names its check, and stays until another check opens:
+  - `added`, with the millionths the host added, or null where the host had taken that ticket
+    before, its answer lost, so the credits came by an amount not known here;
+  - `waiting`: its ticket not yet redeemed, as when its host did not answer;
+  - `none`, with why: `none_offered` where the verifier gave no gift, `held` where the signature
+    came from what the verifier held, the verifier's own code (`no_gift`, `bad_gift`, `given`), or
+    the host's code where it refused the ticket.
 - **Continue** (`continueChecks`), called once the passkey answers on any return or reload: a check
   open is finished and its answer kept at once, each gift redeemed, the Profiles folder started and
   the signatures kept, those the verifier holds and no folder keeps among them; then the state. A
@@ -507,9 +554,10 @@ The verification proof). Until the app makes them, no profile is verified to any
   all of it (Credits). The caller hands in what proving takes (`Proving`) and cannot leave it out.
   The call gives back the verifier keys whose proofs the folder holds (`proofs`). With no signature
   kept, nothing heavy starts and none is owed. Where reading the signatures or proving fails, the
-  folder starts all the same and the call says why its proofs are owed (`owed`): the folder's next
-  proof on the index's lists brings them (Trust). A slow run is waited for, as every run is: the
-  60 s below ends a run on several threads that makes no proof, not a slow one. A folder some host
+  folder starts all the same and the call says why its proofs are owed (`owed`): the next call that
+  makes the proofs on the index's lists brings them, before any other (Trust). A slow run is
+  waited for, as every run is: the 60 s below ends a run on several threads that makes no proof,
+  not a slow one. A folder some host
   holds started already is given back with the proofs it lacks made and kept, as below: none where
   it holds them. A page closed while proving starts nothing.
 - **What is made** (`makeVerificationProofs`), for one started profile, by its label: a proof for
@@ -722,6 +770,13 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   own. It only lists, at the hosts given, and a host gives a knock whole once, then only its id and
   flag time, 89 bytes, so asking often is cheap. The person's own messages raise no flag of theirs
   (Write), so they are not news: another device of theirs finds them when it reads.
+- **Unread here** (`unreadCounts`, `openedHere`, `inside/unread.ts`): the counts by profile of the
+  conversations with news not yet opened on this device. One call lists each profile's news from
+  the cursor this device kept, one profile after another, never two side by side, adds what is
+  new, and gives the counts; opening a conversation here
+  takes it off. A profile's first listing on a device counts nothing and only sets its cursor: news
+  before it is not unread there. Starting a conversation knocks the starter's own folder too, so
+  the caller takes it off once it is open. What it keeps is in What a device keeps.
 - **Removing a knock** (`removeKnock`) is how a person blocks: its id is closed at every host the
   profile entry names, for good, so the conversation stops showing and no knock or flag under that id
   is taken there again.
@@ -937,7 +992,7 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   most an AI spends without the person is about 1 credit a day for each profile shared with it. The
   profiles are those of every connection not ended, read from the Profiles folder, their balances
   one after another, the one topped up longest ago first; one a call, none within an hour of the last
-  top-up or proof on the index's lists at that host (Trust, `inside/spacing.ts`), none in the quiet
+  top-up or write of `proveDue`'s at that host (Trust, `inside/spacing.ts`), none in the quiet
   after a buy, and none that would run the stock down to half its size. When each was last topped up is kept on the device, in the credits part: a write to the
   Profiles folder would sit right beside the spend.
 - **Starting a market profile** (`startMarketProfile`): its label and hosts checked first, its
@@ -982,10 +1037,21 @@ gives, and the proofs at the time `proveDue` gives, while the page is open and t
 Photos are made smaller on the device before they are posted (`readyPhoto`, Listings): drawn
 again with their long side at most 1,600 pixels, as a JPEG at quality 0.82. Sent as picked, a photo
 of 2 MB costs 0.74 credits at our host's rate for files, 15 pieces, and a listing with five such
-photos 3.7 credits, 75 pieces with its entry. Drawn again, a phone's photo
-should come out at a few hundred KB, about 0.1 credits and 2 or 3 pieces: five, about 0.5 credits.
-That is an estimate, not measured on real photos; the browser test measures only a picture of noise,
-which compresses worst.
+photos 3.7 credits, 75 pieces with its entry. Drawn again, twenty real photos came to 185 KB to
+557 KB: fourteen from digital cameras 185 KB to 313 KB, six scans of film, whose grain is dearer to
+draw, 308 KB to 557 KB. At 320 KB a photo costs about 0.12 credits, 3 pieces: five, about 0.6
+credits.
+
+**What credits buy** (`whatCreditsBuy`, `inside/buys.ts`): about how many listings, or how many
+photos, an amount of credits pays for, at a host's own rates (`forSaleAt`), rounded down. Its two
+sizes are its assumptions, there alone:
+
+- a listing's entry, 2,000 bytes (`LISTING_BYTES`), its photos paid apart: a usual goods listing
+  naming four photos is 1,546 bytes as the host prices it (test/buys.test.ts);
+- a photo, 320 KB (`PHOTO_BYTES`): above every camera photo above, so most cost less.
+
+At our host, 10 credits buy about 1,388 listings, or 84 photos. A host that prices entries or files
+at nothing, or in no whole millionths, gives none (null): no honest line.
 
 ## Listings
 
@@ -1179,13 +1245,13 @@ neither without one: decided, not built yet, so none is written without one (`in
   first, each checked with `checkEntry` again: one that does not fit is given with why, never left
   out, and a locked one does not fit, since both are public. A removed one is not given.
 
-The connector's tools read what the index gives of them: a profile's numbers, the reviews about a
-profile and those naming a listing (Connecting an AI app). They write none, by design: what a person
-says about another, they say themselves.
+Reviews about a profile, which are in other people's folders and come with the index, are read
+from it with a profile's numbers, its rating among them, one profile at a time (Trust, What an
+index says of one profile); the connector's tools read them the same way (Connecting an AI app).
+They write none, by design: what a person says about another, they say themselves.
 
-Not built yet: in the app, reviews and reports about this profile, which are in other people's
-folders and come with the index, and ratings and counts; the screens, so a review or a report is
-written on the test page only.
+Not built yet: reading the reports about a profile, which the index counts and does not list; the
+screens, so a review or a report is written on the test page only.
 
 ## Trust
 
@@ -1207,52 +1273,91 @@ them by itself (`proveDue`, `inside/index-proofs.ts`); what the index serves is 
 - **Verification proofs come with it.** Our index counts a folder only beside a verification proof
   under a verifier key it lists. A start carries them (Proofs), so a folder counts from its start;
   the write that keeps an index proof keeps any the folder still lacks, made as Proofs makes them.
-  Proofs a start owes come so: for People with its reports proof, at the next due call; for a market
-  profile with its trust proof, once the trust list holds the person (Limits).
+  Proofs a start owes are due on their own (below), so the next call brings them.
 - **Due**, as each call finds it, only while the Profiles folder keeps a verifier's signature:
 
   | Folder | Due |
   |---|---|
+  | Any started folder | Owed: no verification proof, under its own profile id, for a verifier key the person holds a signature of. People's go with its first reports proof where that is due |
   | People | Not started, or with no reports proof under the index key, once the index has signed a reports list; or with under half its days left and a newer reports list signed |
-  | A market profile | No trust proof while People's reports proof counts, unless this page already took in the index's latest trust list and did not find the person there; or with under half its days left and a newer trust list signed |
+  | A market profile | No trust proof while People's reports proof counts, unless this page knows the index's latest trust list to lack the person: taken in without finding them, or signed before People's first reports proof; or with under half its days left and a newer trust list signed |
 
 - **A newer signing of the same list renews a proof with no new proof:** where the root is the same,
   and for a reports list the labels too, the entry is written again with the newer signing in place
   of the old, read alone by the standard's `readSigning`, the list's lines not hashed. Otherwise the
   list is taken in whole, by the standard's `readList`, and the proof made again.
-- **The index is asked nothing about the person.** Each call reads its `GET /`, which says when it
-  last signed each list, the same for everyone. Whether the trust list holds the person is learned by
+- **Proving asks the index nothing about the person.** Each call reads its `GET /`, which says when
+  it last signed each list, the same for everyone. Whether the trust list holds the person is learned by
   taking it in: asking for the person's own profiles would show the index which are one person's. A
   list taken in without the person is not taken in again by that page until the index signs another,
-  and the market profile waits on the index till then.
+  and the market profile waits on the index till then. Nor is one signed before People's first
+  reports proof, which cannot hold the person: after that write the next call comes 2 minutes on
+  (`SIGNED_WITHIN`), since our index reads its hosts 30 s after its last read ends and signs after
+  counting, about a minute after a write. A new signing time means a changed list, or the same one
+  signed again for its renewal: our index signs again only then. So the page compares times, and
+  needs no count of lines from `GET /`.
 - **A list is fetched and taken in only for a proof about to be made,** in the prover's worker, off
   the page's thread (Proofs), with the same turns, threads and 60 s for the first proof; the time
   taking it in takes is not counted in the 60 s.
-- **One folder a call:** People first, then a market profile with no proof, then the one ending
-  soonest. A write goes only where every host of its folder is open: none within an hour of the
-  app's last top-up or index proof there, and none in the quiet after a buy (`openAt`,
-  `inside/spacing.ts`), so two profiles due at once are written an hour apart. Paid as every write
-  with the app's key (`writePaid`, Credits).
+- **One folder a call:** owed proofs first, then People, then a market profile with no proof, then
+  the one ending soonest. Paid as every write with the app's key (`writePaid`, Credits). A write
+  goes only where every host of its folder is open (`inside/spacing.ts`):
+  - **What repeats,** a proof renewed or made again for a newer list, goes to no host within an
+    hour of the app's last top-up or `proveDue` write there (`openAt`).
+  - **A folder's first proof on a list, and the proofs its start owed,** wait for no hour, so
+    several due go one after another, one a call, a minute apart as the screens call. At that
+    moment the hour would hide little: the start they follow is already a public write, minutes
+    from People's, and the trust list gaining the person is public too.
+  - **None goes in the quiet after a buy** (`quietAt`), firsts included: where several newcomers
+    buy within the same half hour, the quiet keeps People's first write from showing which buy paid
+    for it, which is when hiding starts to matter. It costs a newcomer up to half an hour, once.
 - **People is started here** where it is not, when its first reports proof is made, funded as
   `startPeople` funds it, and listed in the Profiles folder. It starts bare (`startPaid`): the call
   holds the proofs' turn, which a start with its proofs takes, and its verification proofs go in the
   same call's write, beside its reports proof. A People folder the person closed is left closed,
   and then nothing is due.
-- **What a call gives back** (`ProvedDue`): the folder it wrote, its proof made or renewed; each
-  profile's state, by label (`TrustState`): no proof yet, waiting (People's proof counts, the trust
-  list does not hold the person yet), fresh until a time, or outdated (its days ran out); and when to
-  call again: when a due folder's hosts open, when a proof's end nears, or in 10 minutes while one
-  waits on the index (`ASK_AGAIN`).
+- **What a call gives back** (`ProvedDue`): the folder it wrote, its proof made or renewed, or its
+  owed proofs; each profile's state, by label (`TrustState`): no proof yet, waiting (People's proof
+  counts, the trust list does not hold the person yet), fresh until a time, or outdated (its days
+  ran out); and when to call again: when a due folder's hosts open, 2 minutes after People's first
+  reports proof, when a proof's end nears, or in 10 minutes while one waits on the index
+  (`ASK_AGAIN`).
 
 The screens call it once the seed is held, the first time a page load holds it, after the top-up,
-then at the time each call gives, while the page is open and the seed still held; a call that comes
-while the seed is not held is made at the next hold (`screens/flows/trust.ts`). They keep each
-profile's state in memory (`trustStates`), shown by no screen yet. The index is a setting: ours,
+then at the time each call gives, at least a minute and at most a day on, and a minute after the
+person starts a profile, whose first proofs are then due, while the page is open and the seed still
+held; a call that comes while the seed is not held is made at the next hold
+(`screens/flows/trust.ts`). They keep each profile's state in memory (`trustStates`), shown by no
+screen yet. The index is a setting: ours,
 `https://index.forest.foundation`, unless `VITE_INDEX_URL` names another at build time, whose origin
 must then join vercel.json's connect-src.
 
-Not built yet: a screen that shows a profile's state or its trust number, and checking another
-person's proofs on the index's lists.
+**What an index says of one profile** is read by `inside/index-profile.ts`, at the index the caller
+names, through its reach, one profile id or one listing a call:
+
+- **`profileAt`**: a profile's numbers by its profile id, as the index shows them: whether it counts
+  there, its confidence, trust, voice, tag and rating, and for People its connected voices, reports
+  and Judgment; null where the index holds no proof that gives it. The folders that show it are left
+  out.
+- **`reviewsAbout`**: one page of the reviews about a profile id, newest first, each writer's newest,
+  with how many reports about it count; **`reviewsNaming`**: one page of those that name a listing.
+  Each review gives its writer's and its subject's profile ids, its time, score, words and listing,
+  and whether it counts, with why not; its subject, giver and path, which name folders, are left
+  out. A page goes on from the cursor the one before gave.
+- **Checked** (`inside/index-answers.ts`, which the connector's tools use too): each id for its form
+  before it goes in an address, and each answer against what was asked. One that names another
+  profile or listing, holds a number out of its range or more than 100 reviews, or is no answer, is
+  refused (`IndexNotAnswered`); a cursor the index refuses, in its words (`IndexRefused`). Both are
+  in `inside/index-errors.ts`, apart from the lists' code, so the connector, which reads profiles
+  with these, loads none of it.
+- **One rule for the caller: the app never asks an index about more than one of the person's own
+  profiles by itself.** A person who opens one profile's page is one ask. So no call takes a list of
+  profile ids, and Home shows no ratings. An index that keeps what it is asked would see which
+  profile ids one address asks about together, which is why the trust list is taken in whole.
+
+Not built yet: a screen that shows a profile's state or its trust number; the two screens these
+reads are for, the page of the person someone is talking with and a profile's own page; and
+checking another person's proofs on the index's lists.
 
 ## Connecting an AI app
 
@@ -1281,12 +1386,36 @@ An AI app, such as Claude or ChatGPT, acts in a person's profiles through the co
   so the connector clears its news once its tools read it (Morning emails). The
   Profiles folder is never shared.
 - **`listConnections`**: any device holding the seed lists them, and the hosts that did not answer,
-  one of which could hold a record the others lack.
+  one of which could hold a record the others lack. A record shows whether a change to its profiles
+  is not finished (`changing`) and the profiles taken off whose keys are not ended yet (`ending`).
+- **`shareProfiles`** sets which profiles a connection shares, as a whole list, so the AI app gets a
+  profile added at its next call, with no connecting again. Before reading or writing anything it
+  refuses more than 32 profiles, a label twice, the Profiles folder, and profiles that would not fit
+  one row; no profile at all ends the connection (`endConnection`). A connection being ended is not
+  changed (`BeingEnded`). Every host the Profiles folder names must answer, and every host of each
+  profile in the list. A profile it shares already keeps its key, read
+  again from its newest profile entry; one added gets a key as `connect` hands one; one whose key
+  ended since, as when its folder was closed and started again, gets a new one. Each profile's push
+  address is read again, where morning emails are on. The same profiles with the same keys, and
+  nothing under way, write nothing. Otherwise:
+  1. it writes the record, marked as changing and naming the keys taken off;
+  2. it sends the whole list to the connector, locked as the row is, `POST /share`, showing the
+     row's secret; the connector replaces the row's profiles in the row's turn, keeping what the row
+     keeps for the profiles that stay;
+  3. it ends each key taken off (`endHandedKey`), whatever the connector answered;
+  4. it writes the record plain.
+
+  A change cut midway stays marked, and calling again finishes it, with the same keys: no key is
+  handed twice, and none stays handed that no record names. Once the record is marked, nothing is
+  thrown: the answer says what the connector said, each key taken off, and whether the change is
+  finished. Until the connector takes the list, the AI app keeps the old one, but a profile taken
+  off has lost its key already (`connector/README.md`, How it works).
 - **`endConnection`** marks the record as ended, tells the connector to delete the row, showing it
   the row's secret, then ends each key, one after another (`endHandedKey`), at the hosts the record
   holds, so ending does not depend on the list of started folders. It removes the record only once
   the connector said the row is gone and every key is ended; until then the record stays, marked,
-  and ending is finished later. A connector that does not answer stops no key from ending. Once the
+  and ending is finished later. A connector that does not answer stops no key from ending. The keys
+  of a change not finished end with the rest. Once the
   record is marked, a host that goes quiet throws nothing: the answer says what was done, the
   connector's row and each key, and where only removing the record failed, that it was not removed
   and why (`removed: false`, `notRemoved`); ending again finishes it. Where no
@@ -1377,9 +1506,19 @@ What each side learns: the service, the email, its time zone and language, and a
 each profile, never a folder id; the host, each folder's push endpoint, never the email (the tests
 read every request). Whoever runs both can still join them (Limits).
 
+**The waitlist** for free face checks is at the same service (`joinWaitlist`, `inside/notify.ts`):
+`POST /v1/waitlist` with the email, and nothing else. What each answer means for a screen:
+
+- `true`, the service's 202: asked. It answers 202 before it does anything, whatever the email, so
+  it never says the email is on the list (Limits).
+- `false`, its 404: there is no waitlist, so the offer is not shown.
+- `NotifySaid` `bad_request`: not an email. `NotAnswered`: try again.
+
+The device keeps only that it asked, never the email (What a device keeps).
+
 ## What a device keeps
 
-The inside keeps nothing of its own: what a caller of the checks' single steps keeps between them,
+The inside keeps nothing of its own but two facts in the clear (below): what a caller of the checks' single steps keeps between them,
 and after a finish, is in The checks, and the checks' state and continue keep one locked text
 through the caller's keeper (below). An AI app's connections are kept in the Profiles folder, morning emails too, and two
 people's in each one's People folder, not on a device; the screens hold what they read of morning
@@ -1410,6 +1549,7 @@ lock under the app's text `forest-app/checks`, and nothing else; once nothing is
 | An ID check's payment, `{ payment, salt }`, the way and country it opens on, the tries it has left, and its last refusal | Before Stripe's page is given | When a check on it gives its signatures, or it is dropped |
 | The ID check open on it, its `sessionId`, and its page | When it opens | When it gives its signatures, or is refused |
 | What a finish gave back: the signatures with their facts lists, and the gift's ticket | The finish, the moment it arrives; or the face signature the verifier holds, with no list | Each signature once kept in the Profiles folder; the ticket once redeemed, or refused by its host |
+| What the last check's gift came to (The checks, The state) | Its finish, then its redeem | When another check opens |
 
 The screens keep it in local storage under a name made from the seed with the app's text
 `forest-app/checks-name`, so a main passkey and its backup share it, each call in its turn under
@@ -1454,6 +1594,28 @@ own queue where there are none (`screens/flows/waits.ts`).
 | Kept | From | Removed |
 |---|---|---|
 | A listing that waits, with its photos | Before the answer that it waits | When it is written, or dropped (`dropWaiting`) |
+
+What is unread here (Conversations) is one locked text too (`inside/unread.ts`), with the same lock
+under the app's text `forest-app/unread`, in a keeper the caller passes in, each change in its turn:
+for each profile, by its folder id, the cursor its knocks were last listed at here, and a hash of
+each conversation with news not opened here, 16 bytes of HMAC-SHA256 of its knock id under a key
+HKDF makes from the seed with the app's text `forest-app/unread-hash`. Never the knock id: a flag is
+not signed, so a knock id with the folder's id, which is public, lets anyone raise that flag and
+make the conversation news again. A hash raises nothing and opens nothing, and only the seed makes
+another to match it.
+
+| Kept | From | Removed |
+|---|---|---|
+| A profile's cursor | Its first listing on this device, moved on by each | Never |
+| Each conversation with news not opened here, as its hash | The listing that finds its news | When it is opened here (`openedHere`) |
+
+Two facts are kept in the clear, in the browser's local storage unless the caller gives another
+shelf. Neither is a secret or the email:
+
+| Kept | At | From | Removed |
+|---|---|---|---|
+| The appearance picked, `night` or `paper` (`readAppearance`, `keepAppearance`, `inside/appearance.ts`) | `forest-app/appearance` | When it is picked | When the device's own is picked; anything else read there is the device's own |
+| That this device asked to join the waitlist (`askedToJoin`, `keepAskedToJoin`, `inside/waitlist.ts`) | `forest-app/waitlist` | Once `joinWaitlist` answers true | Never |
 
 The test page's first run keeps, in the browser's local storage, what must survive the trip to the
 check's page (`test-page/kept.ts`), and nothing else:
@@ -1500,13 +1662,21 @@ for up to a year, as long as it chooses to (The proofs page).
   offers both, alike. Picked, it is refused and dropped where the browser can; a browser that
   cannot drop it, or a manager that ignores it, leaves it there.
 - **A sign-in window the person closed looks like none there.** The browser can't tell them apart,
-  so making a passkey is always the person's own choice.
+  so making a passkey is always the person's own choice. Start's look tells them apart by time
+  alone (`QUICK_NONE_MS`, a second): Chrome says none within half a second, faster than a person
+  sees a window and closes it. A browser that took longer to say none would answer `NoAnswer` each
+  time, and the person would need `make`.
+- **Start's look finds only this browser's own passkeys, and only in Chrome:** a passkey on the
+  person's phone, or in a manager this browser does not reach, is not found, and Start makes a
+  second Forest. Safari and Firefox have no such look, so there Start makes one at once. Only
+  `ask`, with the phone's QR code, reaches those.
 - **A host's public feed shows the order entries arrive.** Writes close together for several of a
   person's folders can be guessed to be one person's. The spare means the first AI app on a profile
   connects with no write there; a later one writes first, and ending ends each key one after
   another (`connector/README.md`, What a host can see). Nothing delays the writes a person makes;
-  the app's own, top-ups and the proofs on the index's lists, go at least an hour apart at a host,
-  never in the quiet after a buy (Trust).
+  the app's own never go in the quiet after a buy, and top-ups and renewals of the proofs on the
+  index's lists go at least an hour apart at a host; a folder's first proofs and those its start
+  owed go as soon as they can, a minute apart (Trust).
 - **No wiping of memory:** JavaScript cannot promise the seed's bytes are erased.
 - **The standards' code was tested in Node only.** The test page is where it is seen working on
   phones.
@@ -1582,6 +1752,9 @@ for up to a year, as long as it chooses to (The proofs page).
   say: a host with a smaller one refuses a refill's buy, `too_many`, and the stock stays as it was.
 - **The test page posts photos as picked:** only Post makes them ready (`readyPhoto`), so a phone's
   photo that says where it was taken is refused there. An AI app adds none (`connector/README.md`).
+- **What credits buy is an estimate** from two sizes: a usual listing with no photo, measured
+  once, and a photo above every camera photo measured. A film scan can cost more, and so can a
+  listing with a long description. It reads one host's rates.
 - **A listing's photo is a JPEG or a PNG:** our host also takes MP4, which can say where it was
   taken in a way the check does not read, so a listing refuses it, and any other type.
 - **Photos posted before the write read them are not read again:** a change names them again and
@@ -1611,10 +1784,20 @@ for up to a year, as long as it chooses to (The proofs page).
   it is given back as started. Funding works only at a host where the Profiles folder has a stock.
 - **The backup's folder stays at the hosts the Profiles folder named when it was added,** and
   unlocking must ask one of those.
+- **A backup cannot exclude the main passkey:** its id is recorded nowhere, so a manager that keeps
+  the main passkey takes a backup beside it, unless this device knows the main passkey's id. Then
+  one manager holds both, and losing it loses both.
+- **A page closed while a backup was added leaves what it got to:** the passkey alone, where it
+  closed before the record; the record too, where it closed before the folder started, and the list
+  shows that backup until a second add finishes it or it is removed. A second try needs the
+  passkey's id, which only a caller that kept it before adding has: otherwise the passkey stays in
+  its manager, named for its day, and opens nothing.
 - **Removing a backup leaves its folder at its hosts,** without the seed. And it cannot help against
   someone who read the seed before: it stops later reads only.
 - **A check's gift pays at one host,** the verifier's: a Profiles folder at other hosts too cannot
   start on it alone, since they take no start without credits.
+- **What a gift came to is known on the device that finished the check:** another device, or one
+  that kept nothing, shows no outcome, only the credits in the total.
 - **The checks' state says no time an ID check ends:** the verifier serves none, in `GET /` or
   when a check opens.
 - **The screens and the test page keep their checks apart:** a check begun on one is not finished
@@ -1715,13 +1898,19 @@ for up to a year, as long as it chooses to (The proofs page).
 - **A market profile waiting on the index takes each new trust list in, once a page load:** where a
   list does not hold the person, the next one the index signs is fetched and taken in again, whole,
   until one does.
-- **A market profile whose start could not prove waits for its proofs:** they come with its first
-  trust proof, once the index signs a trust list that holds the person, an hour after People's
-  write at the soonest, and until then the index does not count it, nor list its listings. People's
-  come with its reports proof, at the next due call.
-- **A newcomer's trust comes late:** People's first reports proof waits out the quiet after their
-  first buy, up to half an hour, and a market profile's trust proof waits for the index to sign a
-  trust list that holds them, an hour after People's write at the soonest.
+- **A folder whose start could not prove is not counted till the next call brings its proofs,** nor
+  are its listings listed, and the screens say nothing of it. That call comes a minute after a start
+  the screens made, past the quiet after a buy; after any other start, at the next call.
+- **A newcomer's first proofs still wait, a few minutes to half an hour.** Each holds them back:
+  - the quiet after a buy, up to half an hour: their first start buys the stock (Credits), so
+    People's first reports proof may wait that long, and a refill that comes between People's and a
+    market profile's puts a new quiet before the next;
+  - the index's signing: about a minute after People's write, asked again 2 minutes on, then every
+    10 minutes if it is slower;
+  - a minute between two calls, so each further profile's first proof comes a minute after the one
+    before;
+  - the seed's hold, 15 minutes from the last action: a call due once it lapses waits for the next
+    hold, so a person who leaves during the quiet gets their first proofs when they next come back.
 - **The proofs on the index's lists are renewed only while the app is open with the seed held,** from
   the moment half their days are left, 15 at our index: a person who opens the app less often lets
   them run out, and the index shows their profiles as Outdated, with no trust, until they open it
@@ -1736,7 +1925,10 @@ for up to a year, as long as it chooses to (The proofs page).
   ours today.
 - **Morning emails turned on after connecting an AI app are not cleared by what it reads:** the row
   carries the push addresses as they were at connect, so its reads still bring a morning email until
-  the person connects again.
+  the person changes which profiles it shares, or connects again.
+- **The waitlist's 202 is not "on the list":** the service answers before it adds the email, and an
+  email Resend refuses, or one past the day's cap, is left off with nothing to say so (services'
+  `notify/README.md`). So a screen says the email was sent, not that it is on the list.
 - **A morning email can come for news already read or written:** the host pings a folder at most
   once every 10 seconds, and once more at their end where news came within them, so a message read
   within seconds of arriving can set the news again after it was cleared. A conversation a profile
@@ -1753,6 +1945,9 @@ for up to a year, as long as it chooses to (The proofs page).
   read. It goes with the email when morning emails are turned off.
 - **Two devices turning morning emails on at once can leave one's email at the service with no
   secret kept:** the later write wins, and only that email's stop link removes the other.
+- **Unread is counted on each device for itself:** a conversation opened on one device stays unread
+  on another, and a profile's first listing on a device counts nothing. A host that did not answer
+  leaves that profile's count where it was, named in `failed`.
 - **Connecting has limits of its own,** among them that whoever runs the connector sees each row's
   secret as it is handed over, that a token has no end until the person ends the connection or 90
   days pass with no call, and that a stranger can fill the connector's table to its caps and keep

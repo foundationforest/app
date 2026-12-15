@@ -26,7 +26,7 @@ import { isClosed } from '../inside/folders.ts'
 import type { Shared } from '../inside/handoff.ts'
 import { readFolderAt } from '../inside/read.ts'
 import { ownTurn } from '../inside/send.ts'
-import type { Filters } from './index-api.ts'
+import { type Filters, WHY_FOLDER } from './index-api.ts'
 import type { RowKept } from './kept.ts'
 import { MOST_PLACES } from './index-answers.ts'
 import { MOST_LISTINGS, changeListing, findPlaces, listMarkets, myListings, postListing, readListing, removeListing, searchListings } from './listings.ts'
@@ -227,7 +227,7 @@ function serverFor(call: Call): McpServer {
           when: 'One date, as JSON, as the shapes write one: {"on":"2026-12-24"}, or {"from":"2026-12-24","to":"2026-12-31"}.',
           fields: 'With market: answers by field name, each as JSON, as list_markets gives the field: one answer, or a list of up to 16 any of which may match.',
           folder: 'Only the listings of this folder, as a listing gave it.',
-          order: 'The order of the page, as the index names it: newest, the default; or top, with market, the best rated first.',
+          order: 'The order of the page, as the index names it: newest, the default; or top, with market, the best rated first, equal ones newest first.',
           after: AFTER,
         },
         [],
@@ -243,7 +243,8 @@ function serverFor(call: Call): McpServer {
     {
       title: 'Read a listing',
       description:
-        'Reads one listing whole from the index, by the folder and id a search gave: whether it is listed, and why not where it is not; its answers; captions, a name for each place it answers; its photos, with where each is fetched; and by, the index’s numbers for the profile behind it, as search_listings gives them. read_reviews gives the reviews that name it.' +
+        `Reads one listing whole from the index, by the folder and id a search gave: whether it is listed, and why not where it is not, why folder meaning ${WHY_FOLDER}; ` +
+        'its answers; captions, a name for each place it answers; its photos, with where each is fetched; and by, the index’s numbers for the profile behind it, as search_listings gives them. read_reviews gives the reviews that name it.' +
         others('The listing, its captions and the index’s words') +
         OPINION,
       inputSchema: input<{ folder: string; id: string }>({ folder: FOLDER, id: LISTING_ID }, ['folder', 'id']),

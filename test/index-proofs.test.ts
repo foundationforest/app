@@ -1,17 +1,18 @@
 // The proofs on an index's lists, made on the device when due (inside/index-proofs.ts), and a
 // start's verification proofs, which the index counts a folder by (inside/start.ts), against the
 // host and the index on loopback (test/host.ts, test/index.ts), in this process, all on one clock,
-// which the tests move on, never back, and a verifier key of the test's own, listed at the index, whose signatures are
+// which the tests move on by minutes, never back, and a verifier key of the test's own, listed at the index, whose signatures are
 // kept locked in each person's Profiles folder as a check's app keeps one. A newcomer's People starts
-// with its verification and reports proofs; once the trust list holds them, a market profile gets its
-// trust proof beside its own verification proof, and the index shows its trust number. Nothing is
-// fetched of the lists or the setups, and nothing written, while no proof is due, nor asked of the
-// index at all without a signature. Two profiles due at once are written an hour apart. A list
-// signed again unchanged renews the proof by its signing alone; one whose root moved has its proof
-// made again. A market profile's start carries its verification proof (inside/start.ts): a
-// listing posted at once is listed as verified. A start whose proving fails still starts, and its
-// proof comes with the folder's next proof on the lists; a person with no signature starts with none,
-// and nothing is fetched of the setups. After each test, every profile entry the inside sent goes
+// with its verification and reports proofs; minutes later, once the index signs a trust list holding
+// them, a market profile gets its trust proof beside its own verification proof, and the index shows
+// its trust number. Nothing is fetched of the lists or the setups, and nothing written, while no
+// proof is due, nor asked of the index at all without a signature. Two market profiles get their
+// first trust proofs a minute apart, not an hour. A list signed again unchanged renews the proof by
+// its signing alone; one whose root moved has its proof made again, an hour after the renewal before
+// it. A market profile's start carries its verification proof (inside/start.ts): a listing posted at
+// once is listed as verified. A start whose proving fails still starts, and the next run brings its
+// verification proofs, before any trust proof; a person with no signature starts with none, and
+// nothing is fetched of the setups. After each test, every profile entry the inside sent goes
 // through the standard's checks.
 
 import assert from 'node:assert/strict'
@@ -24,14 +25,17 @@ import { REPORTS_PATH, TRUST_PATH } from '@foundationforest/indexes'
 import { mainKey, newSeed, profileId, verifierNumber } from '@foundationforest/keys'
 import { VERIFICATION_PATH, factsNumber, newFact, signPerson, signaturePath, verifierKey } from '@foundationforest/verifiers'
 
-import { type DueSettings, type Keeper, type Mark, PEOPLE, type Proving, newListingId, proveDue, readFolderAt, refillStock, startFolder, startMarketProfile, startPeople, writeEntries, writeListing, writeStarted } from '../inside/index.ts'
+import { type DueSettings, type Keeper, type Mark, PEOPLE, type Proving, SIGNED_WITHIN, newListingId, proveDue, readFolderAt, refillStock, startFolder, startMarketProfile, startPeople, writeEntries, writeListing, writeStarted } from '../inside/index.ts'
 import { REPORTS, TRUST } from '../inside/index-lists.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { type TestIndex, startIndex } from './index.ts'
 import { type Log, checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
 
-const HOUR = 3_600_000
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
+/** The longest quiet after a buy (stock.ts, quietDelay): under half an hour. */
+const QUIET = 30 * MINUTE
 
 /**
  * The clock this process reads, the host's, the index's and the app's alike: real time, moved on by
@@ -104,9 +108,9 @@ const proving = (setup: 'served' | 'missing' = 'served'): Proving => ({
 /**
  * A person: their Profiles folder started at the host with credits, a signature by the test's
  * verifier key kept there unless `signed` is false, their stock bought, and a market profile started
- * and listed for each label given, as the screens start one; then an hour on, past the quiet after
- * the buy (stock.ts), which no write the app makes by itself sits in. Their People folder is not
- * started.
+ * and listed for each label given, as the screens start one; then half an hour on, past the quiet
+ * after the buy (stock.ts), which no write the app makes by itself sits in. Their People folder is
+ * not started.
  */
 async function person(labels: string[], signed = true): Promise<Person> {
   const seed = newSeed()
@@ -123,7 +127,7 @@ async function person(labels: string[], signed = true): Promise<Person> {
   await refillStock(seed, keeper, host, reach)
   for (const label of labels) await startMarketProfile(seed, keeper, label, [host], proving(), reach)
   if (labels.length) await writeStarted(seed, labels.map((label) => ({ label, hosts: [host] })), [host], reach)
-  ahead += HOUR
+  ahead += QUIET
   return { seed, keeper }
 }
 
@@ -148,7 +152,7 @@ test("the paths a folder keeps an index's proofs at are the standard's", () => {
   assert.equal(TRUST, TRUST_PATH)
 })
 
-test('a newcomer: People starts with its verification and reports proofs; once the trust list holds them, a market profile gets its trust proof, and the index shows its trust number', async () => {
+test("a newcomer verified, with a market profile started: People's reports proof at once, the profile's trust proof soon after the index signs, and the index shows its trust number", async () => {
   ada = await person(['tutoring/tutor'])
   await index.pass()
   indexKey = (await indexed()).indexKey
@@ -161,17 +165,20 @@ test('a newcomer: People starts with its verification and reports proofs; once t
   const people = await proofsOf(ada, PEOPLE)
   assert.deepEqual(Object.keys(people).sort(), [`${REPORTS_PATH}/${indexKey}`, `${VERIFICATION_PATH}/${ID.key.key}`])
   assert.equal(people[`${REPORTS_PATH}/${indexKey}`]!.total, 0, 'an empty reports list proves a total of 0')
+  assert.ok(first.next! <= now() + SIGNED_WITHIN, 'asked again once the index can have signed, not in an hour')
 
-  // An hour must pass before the next write: nothing is fetched of the lists or the setups meanwhile.
+  // Before the index signs again, its trust list was signed before People's proof and cannot hold
+  // the person: it is not taken in, and nothing is fetched of the setups.
   sent.length = 0
-  const spaced = await proveDue(ada.seed, ada.keeper, settings, reach)
-  assert.equal(spaced.wrote, null)
+  const early = await proveDue(ada.seed, ada.keeper, settings, reach)
+  assert.equal(early.wrote, null)
   assert.deepEqual(heavy(sent), [])
-  assert.ok(spaced.next! >= now() + HOUR - 60_000, 'asked again once the hour has passed')
 
-  // The index reads People; its trust list now holds the person.
+  // A minute on, the index reads People and signs a trust list holding the person; a minute more,
+  // the next run.
+  ahead += MINUTE
   await index.pass()
-  ahead += HOUR
+  ahead += MINUTE
   const second = await proveDue(ada.seed, ada.keeper, settings, reach)
   assert.deepEqual(second.wrote, { label: 'tutoring/tutor', how: 'proved' })
   assert.equal(second.states['tutoring/tutor']?.state, 'fresh')
@@ -196,28 +203,28 @@ test('nothing is fetched of the lists or the setups, and nothing written, while 
   assert.deepEqual(asked.sent.filter((r) => r.host === new URL(index.url).origin), [])
 })
 
-test('two profiles due at once are written an hour apart, the list taken in only for the write that goes', async () => {
+test('two market profiles get their first trust proofs a minute apart, not an hour, the list taken in only for the write that goes', async () => {
   const ben = await person(['tutoring/student', 'tutoring/tutor'])
   const { reach, sent } = reachOf()
   assert.deepEqual((await proveDue(ben.seed, ben.keeper, settings, reach)).wrote, { label: PEOPLE, how: 'proved' })
+  ahead += MINUTE
   await index.pass()
-  ahead += HOUR
+  ahead += MINUTE
 
+  sent.length = 0
   const first = await proveDue(ben.seed, ben.keeper, settings, reach)
   assert.deepEqual(first.wrote, { label: 'tutoring/student', how: 'proved' })
   assert.deepEqual(first.states['tutoring/tutor'], { state: 'waiting' })
-  sent.length = 0
-  const between = await proveDue(ben.seed, ben.keeper, settings, reach)
-  assert.equal(between.wrote, null)
-  assert.deepEqual(heavy(sent), [], 'not side by side')
-  assert.ok(between.next! >= now() + HOUR - 60_000)
+  assert.equal(sent.filter((r) => r.path === '/v1/trust').length, 1, 'the list taken in once, for the write that goes')
+  assert.ok(first.next! <= now(), 'the other due at once')
 
-  ahead += HOUR
+  // The screens' next run, a minute on (screens/flows/trust.ts).
+  ahead += MINUTE
   assert.deepEqual((await proveDue(ben.seed, ben.keeper, settings, reach)).wrote, { label: 'tutoring/tutor', how: 'proved' })
   await index.pass()
 })
 
-test('a list signed again unchanged renews the proof by its signing alone; one whose root moved has its proof made again', async () => {
+test('a list signed again unchanged renews the proof by its signing alone; one whose root moved has its proof made again, an hour after the renewal', async () => {
   const people = `${REPORTS_PATH}/${indexKey}`
   const trust = `${TRUST_PATH}/${indexKey}`
   const before = { people: (await proofsOf(ada, PEOPLE))[people]!, trust: (await proofsOf(ada, 'tutoring/tutor'))[trust]! }
@@ -235,7 +242,15 @@ test('a list signed again unchanged renews the proof by its signing alone; one w
   assert.deepEqual(sent.filter((r) => r.host === setups), [], 'no setup fetched')
   assert.ok(renewed.states[PEOPLE]?.state === 'fresh' && renewed.states[PEOPLE].until > now() + 29 * DAY)
 
-  ahead += HOUR
+  // The trust proof made again repeats too: it waits its hour after the renewal's write.
+  sent.length = 0
+  for (const on of [MINUTE, HOUR - 3 * MINUTE]) {
+    ahead += on
+    assert.equal((await proveDue(ada.seed, ada.keeper, settings, reach)).wrote, null, 'within the hour')
+  }
+  assert.deepEqual(heavy(sent), [], 'nothing fetched within the hour')
+
+  ahead += 2 * MINUTE
   sent.length = 0
   const remade = await proveDue(ada.seed, ada.keeper, settings, reach)
   assert.deepEqual(remade.wrote, { label: 'tutoring/tutor', how: 'proved' })
@@ -269,18 +284,57 @@ test('a verified person starts a market profile with its verification proof in i
   assert.deepEqual([hit?.listed, hit?.profileId], [true, profile], 'listed, by the profile id its proof names')
 })
 
-test('a start whose proving fails still starts and says its proofs are owed; the next proof on the lists brings them', async () => {
+test('a start whose proving fails still starts and says its proofs are owed; the next run brings them, before any trust proof', async () => {
   const dee = await person([])
+  const label = 'tutoring/tutor'
+  await newMain(label, dee.seed)
   const { reach } = reachOf()
   const started = await startPeople(dee.seed, dee.keeper, [host], proving('missing'), reach)
   assert.deepEqual(started.proofs, [])
   assert.match(started.owed ?? '', /./, 'owed, with why')
   assert.ok(started.profile, 'started all the same')
-  assert.deepEqual(await proofsOf(dee, PEOPLE), {})
-
+  const market = await startMarketProfile(dee.seed, dee.keeper, label, [host], proving('missing'), reach)
+  assert.deepEqual(market.proofs, [])
+  assert.match(market.owed ?? '', /./)
+  await writeStarted(dee.seed, [{ label, hosts: [host] }], [host], reach)
+  assert.deepEqual([await proofsOf(dee, PEOPLE), await proofsOf(dee, label)], [{}, {}])
   await index.pass()
+
+  // The market profile's owed proof first, on its own; then People's reports proof, which carries
+  // People's owed one; each as soon as it can be, a minute apart.
+  const owed = await proveDue(dee.seed, dee.keeper, settings, reach)
+  assert.deepEqual(owed.wrote, { label, how: 'owed' })
+  assert.deepEqual(Object.keys(await proofsOf(dee, label)), [`${VERIFICATION_PATH}/${ID.key.key}`])
+  assert.ok(owed.next! <= now(), 'People due at once')
+  ahead += MINUTE
   assert.deepEqual((await proveDue(dee.seed, dee.keeper, settings, reach)).wrote, { label: PEOPLE, how: 'proved' })
   assert.deepEqual(Object.keys(await proofsOf(dee, PEOPLE)).sort(), [`${REPORTS_PATH}/${indexKey}`, `${VERIFICATION_PATH}/${ID.key.key}`])
+
+  // And its trust proof once the index signs a trust list holding the person.
+  ahead += MINUTE
+  await index.pass()
+  ahead += MINUTE
+  assert.deepEqual((await proveDue(dee.seed, dee.keeper, settings, reach)).wrote, { label, how: 'proved' })
+})
+
+test('a started folder that lacks only its verification proof gets it at the next run, with nothing on the lists due', async () => {
+  const fay = await person(['tutoring/student'])
+  const { reach } = reachOf()
+  assert.deepEqual((await proveDue(fay.seed, fay.keeper, settings, reach)).wrote, { label: PEOPLE, how: 'proved' })
+  ahead += MINUTE
+  await index.pass()
+  ahead += MINUTE
+  assert.deepEqual((await proveDue(fay.seed, fay.keeper, settings, reach)).wrote, { label: 'tutoring/student', how: 'proved' })
+
+  // A new market profile whose start could not prove, with nothing else due.
+  const label = 'tutoring/tutor'
+  await newMain(label, fay.seed)
+  assert.match((await startMarketProfile(fay.seed, fay.keeper, label, [host], proving('missing'), reach)).owed ?? '', /./)
+  await writeStarted(fay.seed, [{ label, hosts: [host] }], [host], reach)
+  ahead += MINUTE
+  const owed = await proveDue(fay.seed, fay.keeper, settings, reach)
+  assert.deepEqual(owed.wrote, { label, how: 'owed' })
+  assert.deepEqual(Object.keys(await proofsOf(fay, label)), [`${VERIFICATION_PATH}/${ID.key.key}`])
 })
 
 test('a person with no signature starts a profile with no proof and no error, and nothing is fetched of the setups', async () => {

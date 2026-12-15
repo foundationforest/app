@@ -9,6 +9,7 @@ import { useState } from 'react'
 
 import { colourOf, paintOf } from '../colours.ts'
 import { type Market, markets, startProfile } from '../flows/profiles.ts'
+import { proveSoon } from '../flows/trust.ts'
 import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
 import { change, useSession, withSeed } from '../session.ts'
@@ -70,6 +71,7 @@ function RoleSheet({ market, mine, onClose }: { market: Market; mine: Set<string
     setStarting(label)
     try {
       await withSeed((seed) => startProfile(seed, label))
+      proveSoon()
     } finally {
       setStarting(null)
     }

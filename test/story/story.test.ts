@@ -6,9 +6,9 @@
 // listing; Ben finds it at the index (test/story/index.ts) by searching; Ben writes to Ana about it
 // and Ana gives a handshake; Ben writes a review of Ana from the conversation, carrying that
 // handshake; the review counts at the index. Ben's app makes Ben's proofs on the index's lists when
-// they are due, People's first, then the market profile's once the trust list holds Ben, an hour
-// apart, as the app spaces its own writes; the story moves the one clock of this process on for
-// those hours, never back. Then the review, weighed by Ben's voice, gives Ana a rating in the
+// they are due, People's first, past the quiet after Ben's buy, then the market profile's minutes
+// later, once the trust list holds Ben; the story moves the one clock of this process on for those
+// minutes, never back. Then the review, weighed by Ben's voice, gives Ana a rating in the
 // index's search.
 //
 // Each step is its own test, in order, and says which step it needs: a step that breaks names the
@@ -69,11 +69,11 @@ const FILES: Record<string, Uint8Array> = Object.fromEntries(
     ['trust', 'indexes/proof/trust/setup/trust'],
   ].flatMap(([name, at]) => ['wasm', 'zkey'].map((ext) => [`/${name}.${ext}`, readFileSync(new URL(`${at}.${ext}`, STANDARD))])),
 )
-const HOUR = 3_600_000
+const MINUTE = 60_000
 
 /**
  * The clock this process reads, the host's, the index's and the apps' alike: real time, moved on by
- * step 7 for the hours the app waits between its own writes, never back. Set before anything starts.
+ * step 7 for the minutes the app waits before its own writes, never back. Set before anything starts.
  */
 const real = Date.now
 let ahead = 0
@@ -261,17 +261,18 @@ test("6. the review counts at the index: it reads review/, and Ana's profile hol
   assert.ok(!folder.body.ignored.some((i: { path: string }) => i.path === review), `Ben's review counts; the index says ${JSON.stringify(folder.body.ignored)}`)
 })
 
-test("7. Ben's app makes Ben's proofs on the index's lists when they are due: People with its reports proof, then, an hour later and once the trust list holds Ben, the market profile's trust proof; the index shows Ben's trust", async () => {
+test("7. Ben's app makes Ben's proofs on the index's lists when they are due: People with its reports proof, then, minutes later, once the trust list holds Ben, the market profile's trust proof; the index shows Ben's trust", async () => {
   needs('review', '5. Ben writes a review')
   const ben = needs('ben', '1. two strangers')
   const settings = { hosts: [host], index: index.url, setups, mark: { isSet: () => false, set: () => undefined } }
-  // An hour on: the quiet after Ben's stock was bought is over.
-  ahead += HOUR
+  // Half an hour on: the quiet after Ben's stock was bought is over.
+  ahead += 30 * MINUTE
   const first = await proveDue(ben.seed, ben.keeper, settings)
   assert.deepEqual(first.wrote, { label: PEOPLE, how: 'proved' }, `People started with its reports proof; the call gave ${JSON.stringify(first)}, the index says ${JSON.stringify((await index.get('/')).body.signings)}`)
+  // A minute on, the index signs a trust list holding Ben; a minute more, the call People's gave.
+  ahead += MINUTE
   await index.pass()
-  // An hour on again: the app's own writes at a host go an hour apart.
-  ahead += HOUR
+  ahead += MINUTE
   const second = await proveDue(ben.seed, ben.keeper, settings)
   assert.deepEqual(second.wrote, { label: ben.label, how: 'proved' }, `the market profile's trust proof; the call gave ${JSON.stringify(second)}, the index says ${JSON.stringify((await index.get('/')).body.signings)}`)
   await index.pass()

@@ -21,7 +21,7 @@ import { shortOfCredits } from './short.ts'
 import { type ListingRead, ListingRefused, newListingId, readListingsAt, removeListingAs, writeListingAs } from '../inside/listings.ts'
 import { listingFields } from '../inside/markets.ts'
 import { NotAnswered } from '../inside/read.ts'
-import { type Answer, type Filters, listingAt, marketsAt, placesAt, searchAt } from './index-api.ts'
+import { type Answer, type Filters, NO_LISTING, listingAt, marketsAt, placesAt, searchAt } from './index-api.ts'
 import { RowGone } from './kept.ts'
 import { type Asks, Plain, sharedOf, speakerOf } from './messages.ts'
 
@@ -65,7 +65,7 @@ export function findPlaces(a: Asks, words: string): Promise<Answer> {
 /** read_listing: one listing whole, from the index, listed or not, with why not. */
 export async function readListing(a: Asks, folder: string, id: string): Promise<Answer> {
   const got = await listingAt(getOf(a), a.index, folder, id)
-  if (!got) throw new Plain('The index holds no listing with this folder and id.')
+  if (!got) throw new Plain(NO_LISTING)
   return got
 }
 

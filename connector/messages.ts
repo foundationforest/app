@@ -354,7 +354,7 @@ export async function sendMessage(a: Asks, label: string, name: string, text: st
  * for what was just read opens with nothing unread and goes, and with nothing left the news is
  * cleared at the service. Its answer is not the AI's.
  */
-async function clearedIfDone(a: Asks, s: Shared): Promise<void> {
+export async function clearedIfDone(a: Asks, s: Shared): Promise<void> {
   if (s.address && !(await a.row.read()).news[s.folder]?.length) await checkMessages(a, s.label).catch(() => undefined)
 }
 

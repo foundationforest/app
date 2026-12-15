@@ -5,8 +5,9 @@
 // check and payment is sent back to the site's root, which the verifier takes. A face check left
 // half way and finished by continue after a reload; an ID check paid and left, found as paid with
 // its tries and cancelled; continue twice redeeming one gift; each refusal the stand-in gives
-// arriving as its code, with an ID refusal's tries, and a code the app does not know marked so; and
-// the state on a device that keeps nothing, from the Profiles folder and the verifier.
+// arriving as its code, with an ID refusal's tries, and a code the app does not know marked so; what
+// each check's gift came to; and the state on a device that keeps nothing, from the Profiles folder
+// and the verifier.
 
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
@@ -17,6 +18,7 @@ import {
   type ChecksAt,
   type ChecksState,
   type Offer,
+  NotTaken,
   type Reach,
   VerifierSaid,
   balanceOf,
@@ -34,6 +36,7 @@ import {
   startFolder,
   takingTurns,
 } from '../inside/index.ts'
+import { readKept } from '../inside/check-kept.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { APP_ORIGIN, ID_CHECK_FOR_MS, VERIFIER_NAME, type Verifier, doc, startVerifier, verifierSecret } from './verifier.ts'
 import { checkEverySent, entriesSent, newMain, reachOf } from './world.ts'
@@ -108,11 +111,12 @@ test('a face check left half way is finished by continue after a reload: kept, i
   // A reload: a fresh page, the same text kept on the device.
   const reloaded = atOf(at.keeper.get())
   verifier.face(sessionId, 'ada')
-  assert.deepEqual(await continueChecks(seed, reloaded), { face: { at: 'kept', triesLeft: 0 }, id: { at: 'none' } })
+  const kept = { face: { at: 'kept', triesLeft: 0 }, id: { at: 'none' }, gift: { check: 'face', came: 'added', millionths: 10 * CREDIT } }
+  assert.deepEqual(await continueChecks(seed, reloaded), kept)
   const balance = await balanceOf(main, host)
   assert.ok(balance > 9.9 * CREDIT && balance < 10 * CREDIT, `the gift, less the folder's first profile entry: ${balance}`)
-  assert.equal(reloaded.keeper.get(), null, 'nothing left kept on the device')
-  assert.deepEqual(await continueChecks(seed, reloaded), { face: { at: 'kept', triesLeft: 0 }, id: { at: 'none' } })
+  assert.deepEqual(await readKept(seed, reloaded.keeper), { gift: kept.gift }, 'nothing left kept on the device but what the gift came to')
+  assert.deepEqual(await continueChecks(seed, reloaded), kept)
 })
 
 test('every page sends the person back to the site’s root, which the verifier takes; a page on another origin it refuses, and nothing is kept', async () => {
@@ -172,6 +176,84 @@ test('continue called twice, at once and again after, redeems one gift and write
   const balance = await balanceOf(main, host)
   assert.ok(balance > 9.9 * CREDIT && balance < 10 * CREDIT, `one gift, less the folder's first profile entry: ${balance}`)
   assert.equal(entriesSent(sent).filter((e) => e.fields.path.startsWith('signature/')).length, 1, 'one signature written')
+})
+
+/** A reach where the verifier's answer at `path` says `gift` for its gift, and the rest as it said. */
+const giftSaid = (path: string, gift: unknown): Reach => ({
+  fetch: async (input, init) => {
+    const res = await fetch(input, init)
+    if (new URL(String(input)).pathname !== path || !res.ok) return res
+    return Response.json({ ...((await res.json()) as object), gift })
+  },
+})
+
+/** A reach where the host answers a gift's redeem with `status` and `code`, or does not answer at all with no status. */
+const redeemAnswered = (status?: number, code?: string): Reach => ({
+  fetch: async (input, init) => {
+    if (new URL(String(input)).pathname !== '/credits/redeem') return fetch(input, init)
+    if (status === undefined) throw new TypeError('fetch failed')
+    return Response.json({ error: code }, { status })
+  },
+})
+
+test('what the gift came to, from what happened: the credits the host added; none, with the verifier’s or the host’s code; none offered; and waiting while the host does not answer', async () => {
+  const added = await person()
+  const at = atOf()
+  verifier.face(lastOf(pageOf(await beginFaceCheck(added.seed, at))), 'gia')
+  assert.deepEqual((await continueChecks(added.seed, at)).gift, { check: 'face', came: 'added', millionths: 10 * CREDIT })
+
+  const given = await person()
+  const g = atOf(null, giftSaid('/face/signature', { error: 'given' }))
+  verifier.face(lastOf(pageOf(await beginFaceCheck(given.seed, g))), 'gus')
+  // With no gift, the Profiles folder has no credits to start with: continue stops there, and says what the gift came to.
+  await assert.rejects(continueChecks(given.seed, g), NotTaken)
+  assert.deepEqual((await checksState(given.seed, g)).gift, { check: 'face', came: 'none', why: 'given' })
+
+  const refused = await person()
+  const r = atOf(null, redeemAnswered(400, 'bad_ticket'))
+  verifier.face(lastOf(pageOf(await beginFaceCheck(refused.seed, r))), 'ria')
+  await assert.rejects(continueChecks(refused.seed, r), NotTaken)
+  const state = await checksState(refused.seed, r)
+  assert.equal(state.face.at, 'under_way', 'the signature waits to be kept')
+  assert.deepEqual(state.gift, { check: 'face', came: 'none', why: 'bad_ticket' })
+
+  const none = await person()
+  const n: ChecksAt = { ...atOf(), offer: { ...offer, gift: undefined } }
+  verifier.face(lastOf(pageOf(await beginFaceCheck(none.seed, n))), 'nel')
+  await assert.rejects(continueChecks(none.seed, n), NotTaken)
+  assert.deepEqual((await checksState(none.seed, n)).gift, { check: 'face', came: 'none', why: 'none_offered' })
+
+  const later = await person()
+  const away = atOf(null, redeemAnswered())
+  verifier.face(lastOf(pageOf(await beginFaceCheck(later.seed, away))), 'lia')
+  await assert.rejects(continueChecks(later.seed, away), 'the host did not answer')
+  const back = atOf(away.keeper.get())
+  assert.deepEqual((await checksState(later.seed, back)).gift, { check: 'face', came: 'waiting' }, 'the ticket waits, and the screen says so')
+  assert.deepEqual((await continueChecks(later.seed, back)).gift, { check: 'face', came: 'added', millionths: 10 * CREDIT })
+})
+
+test('what the gift came to lasts till another check opens; a signature the verifier held, with no gift asked, came with none', async () => {
+  const { seed } = await person()
+  const at = atOf()
+  verifier.face(lastOf(pageOf(await beginFaceCheck(seed, at))), 'hal')
+  assert.equal((await continueChecks(seed, at)).gift?.came, 'added')
+  const paid = lastOf((await payForIdCheck(seed, at, { way: 'photo', country: 'GBR' })).page)
+  verifier.pay(paid)
+  assert.equal((await checksState(seed, at)).gift?.came, 'added', 'paying opens no check')
+  pageOf(await beginIdCheck(seed, at))
+  assert.equal((await checksState(seed, at)).gift, undefined, 'an ID check opened: the face check’s gift is no longer the last')
+
+  // Held: the check was finished away from this device, its gift redeemed there, and here the verifier says its session is used.
+  const held = await person()
+  const opened = atOf()
+  verifier.face(lastOf(pageOf(await beginFaceCheck(held.seed, opened))), 'hob')
+  const under = (await readKept(held.seed, opened.keeper)).face
+  assert.ok(under && 'check' in under)
+  const away = await finishFaceCheck(held.seed, offer, under.check)
+  await redeemGift(held.seed, away.gift as Parameters<typeof redeemGift>[1], [host])
+  const state = await continueChecks(held.seed, { ...opened, reach: answering('/face/signature', 409, 'session_used') })
+  assert.equal(state.face.at, 'kept')
+  assert.deepEqual(state.gift, { check: 'face', came: 'none', why: 'held' })
 })
 
 /** A face check opened through the door for a new person, and Didit's decision on it. */
@@ -284,8 +366,9 @@ test('the state with nothing kept on the device is right from the Profiles folde
   const done = await idOpened(undefined, seed)
   verifier.id(done.sessionId, 'nia')
   const both = { face: { at: 'kept', triesLeft: 1 }, id: { at: 'kept' } }
-  assert.deepEqual(await continueChecks(seed, done.at), both, 'the ID check gave a face signature too, and used no free face try')
-  assert.deepEqual(await checksState(seed, atOf()), both)
+  const gift = { check: 'id', came: 'added', millionths: 100 * CREDIT }
+  assert.deepEqual(await continueChecks(seed, done.at), { ...both, gift }, 'the ID check gave a face signature too, and used no free face try')
+  assert.deepEqual(await checksState(seed, atOf()), both, 'what the gift came to is the device’s that finished the check')
 
   // Refused: the free try used, no face signature.
   const refused = await faceCame('Declined', [])
