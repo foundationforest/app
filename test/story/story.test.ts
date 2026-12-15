@@ -38,7 +38,6 @@ import {
   finishFaceCheck,
   giveHandshake,
   keepSignatures,
-  makeVerificationProofs,
   newListingId,
   newestHandshake,
   openFaceCheck,
@@ -148,8 +147,8 @@ function needs<K extends keyof typeof story>(key: K, step: string): NonNullable<
 /**
  * A stranger: a new seed; the face check at the verifier, as Didit's stand-in passes `face`; the
  * gift redeemed and the Profiles folder started with it, the signature kept there; the stock bought
- * from its balance; the market profile `label` started, funded from the stock, and listed; and its
- * verification proof made from the signature and kept in its folder.
+ * from its balance; and the market profile `label` started with its verification proof, made from
+ * the signature, in its start, funded from the stock, and listed.
  */
 async function stranger(name: string, label: string): Promise<Person> {
   const seed = newSeed()
@@ -164,11 +163,10 @@ async function stranger(name: string, label: string): Promise<Person> {
   await keepSignatures(seed, offer, [done.signature], [host])
   const { bought } = await refillStock(seed, keeper, host)
   assert.ok(bought > 0, 'the stock is bought from the gift')
-  const started = await startMarketProfile(seed, keeper, label, [host])
+  const started = await startMarketProfile(seed, keeper, label, [host], { setup, mark: { isSet: () => false, set: () => undefined }, profiles: [host] })
+  assert.deepEqual([started.proofs, started.owed], [[offer.face.key], null], 'its proof made from the face signature, in its start')
   // Listed in the Profiles folder, as the screens list a profile they start (screens/flows/profiles.ts).
   await writeStarted(seed, [{ label, hosts: [host] }], [host])
-  const made = await makeVerificationProofs(seed, keeper, label, [host], { setup, mark: { isSet: () => false, set: () => undefined }, profiles: [host] })
-  assert.deepEqual(made.made, [offer.face.key], 'its proof made from the face signature')
   const main = await keys.mainKey(seed, label)
   return { name, seed, keeper, label, main, folder: folderIdOf(main.publicKey), profileId: await profileId(seed, label), me: { ...started.app, hosts: [host] } }
 }

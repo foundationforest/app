@@ -4,8 +4,9 @@
 // and keeps it there, plain, at the standard's place: `proof/verification/<key>`, one entry for each
 // verifier key the person holds a signature of (the verifiers README, The verification proof).
 //
-// A market profile's start makes them itself, in its own request (start.ts); a call here makes
-// those a started folder lacks, one profile per call (README.md, Proofs, the caller's rules).
+// A market profile's start, and People's, makes them itself, in its own request (start.ts); a call
+// here makes those a started folder lacks, one profile per call (README.md, Proofs, the caller's
+// rules).
 // Nothing heavy starts until a proof must be made: the folder is read first, then the signatures;
 // where each key has a proof naming this profile's id, the call stops there, with no worker and no
 // setup. Otherwise the proofs there are checked on one thread, and the missing ones made on the

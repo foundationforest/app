@@ -1,12 +1,12 @@
-// A market profile's start with its verification proofs inside it (README.md, Proofs and Credits).
-// The proofs are made on this device first, from the signatures the person holds, before anything
-// is sent: a proof needs only the seed, the label and a signature, as it is made for the folder its
-// seed and label give. Then they go in the start's own request, after the profile entry, written
-// with the app's key at the entry's time, so the folder shows them from its first moment and a host
-// that asks is funded once, for all of it (funding.ts, startPaid). A slow run is waited for, as every
-// run is (fallback.ts). Where proving fails, the folder starts all the same and the call says its
-// proofs are owed: the next write of a proof on the index's lists brings them (index-proofs.ts). A
-// person with no signature starts with no proof, and nothing heavy starts.
+// A market profile's start, and People's, with its verification proofs inside it (README.md, Proofs
+// and Credits). The proofs are made on this device first, from the signatures the person holds,
+// before anything is sent: a proof needs only the seed, the label and a signature, as it is made for
+// the folder its seed and label give. Then they go in the start's own request, after the profile
+// entry, written with the app's key at the entry's time, so the folder shows them from its first
+// moment and a host that asks is funded once, for all of it (funding.ts, startPaid). A slow run is
+// waited for, as every run is (fallback.ts). Where proving fails, the folder starts all the same and
+// the call says its proofs are owed: the next write of a proof on the index's lists brings them
+// (index-proofs.ts). A person with no signature starts with no proof, and nothing heavy starts.
 
 import type { Body } from '@foundationforest/hosts'
 
