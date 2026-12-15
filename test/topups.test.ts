@@ -1,9 +1,10 @@
 // Profiles shared with an AI app topped up from the stock (inside/topups.ts), against the host and
 // the connector on loopback (test/host.ts, test/connecting.ts): a shared profile below the floor is
 // brought up to the ceiling once, a second opening the same day adds nothing, and the next day it is
-// topped up again; a profile not shared is never topped up; and two shared profiles are never topped
-// up side by side, the second an hour after the first. After each test, every profile entry the
-// inside sent goes through the standard's own checks (test/world.ts, checkEverySent).
+// topped up again; a profile not shared is never topped up; two shared profiles are never topped
+// up side by side, the second an hour after the first; and a top-up waits an hour after a proof's
+// write at its host, as a renewal's. After each test, every profile entry the inside sent goes
+// through the standard's own checks (test/world.ts, checkEverySent).
 
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
@@ -11,6 +12,7 @@ import { folderIdOf } from '@foundationforest/hosts'
 import { newSeed } from '@foundationforest/keys'
 
 import { type Listed, TOP_UP_CEILING, TOP_UP_FLOOR, refillStock, startFolder, topUpShared, writeStarted } from '../inside/index.ts'
+import { atHost, changeKept, hostOf } from '../inside/credits.ts'
 import { aiApp, signIn, startConnector, stopAll } from './connecting.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
@@ -92,4 +94,20 @@ test('two shared profiles are never topped up side by side: one an opening, the 
   now += 1
   assert.deepEqual(await topUpShared(p.seed, p.keeper, [host], reach), { topped: { label: other, host, added: TOP_UP_CEILING } })
   assert.deepEqual([p.holds(first.label), p.holds(other)], [TOP_UP_CEILING, TOP_UP_CEILING])
+})
+
+test("a top-up waits an hour after a proof's write at its host, as beside a renewal (inside/index-proofs.ts)", async () => {
+  const p = await person(['tutoring/tutor'], ['tutoring/tutor'])
+  let now = Date.now() + HOUR
+  const { reach } = reachOf(() => now)
+  // What a proof's write keeps at its folder's hosts, a renewal's among them.
+  await changeKept(p.seed, p.keeper, (k) => {
+    atHost(k, hostOf(host)).proved = now
+  })
+
+  assert.deepEqual(await topUpShared(p.seed, p.keeper, [host], reach), { topped: null }, 'not beside it')
+  now += HOUR - 1
+  assert.deepEqual(await topUpShared(p.seed, p.keeper, [host], reach), { topped: null }, 'still within the hour')
+  now += 1
+  assert.deepEqual(await topUpShared(p.seed, p.keeper, [host], reach), { topped: { label: 'tutoring/tutor', host, added: TOP_UP_CEILING } })
 })
