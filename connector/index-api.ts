@@ -1,21 +1,20 @@
 // The index's API, as the connector asks it (services/index/README.md, Its API): one GET a request,
 // at the index INDEX_URL names, through the connector's guard with the call's signal, as a host is
-// read (tools.ts, forCall). What it answers is given back as it is: the connector adds no search
-// logic, so when the index changes, the connector does not. A folder id and a listing id are checked
-// for their form before they go in a path, and an answer for one listing or folder must name it.
+// read (tools.ts, forCall). The connector adds no search logic, so when the index changes, the
+// connector does not. A folder id, a listing id and a profile id are checked for their form before
+// they go in a path, and each answer is checked against what was asked before the AI sees it
+// (index-answers.ts).
 
 import { idBytesOf } from '@foundationforest/hosts'
 
 import { isListingId } from '../inside/listings.ts'
+import { type About, type Answer, DOWN, isProfileId, oneListing, pageOf, placesOf, profileOf, reviewsOf } from './index-answers.ts'
 import { Plain } from './messages.ts'
+
+export type { Answer }
 
 /** The index whose listings the AI finds, unless INDEX_URL says another: the Forest Foundation's. */
 export const INDEX_URL = 'https://index.forest.foundation'
-
-/** What the index answers, as JSON: an object. */
-export type Answer = { [key: string]: unknown }
-
-const DOWN = 'The index did not answer as it should: try again later.'
 
 /** The most hosts taken from the index's answer for one folder: each is then read, through the guard. */
 export const MOST_HOSTS = 8
@@ -24,6 +23,11 @@ export const MOST_HOSTS = 8
 export function checkIds(folder: string, id?: string): void {
   if (idBytesOf(folder) === null) throw new Plain('This is not a folder id: give the folder as search_listings or read_listing gave it.')
   if (id !== undefined && !isListingId(id)) throw new Plain('This is not a listing id: give the id as search_listings or read_listing gave it.')
+}
+
+/** `id` checked for its form before it goes in a path: a profile id, as a listing or a review gives it. */
+export function checkProfileId(id: string): void {
+  if (!isProfileId(id)) throw new Plain('This is not a profile id: give it as search_listings, read_listing or read_reviews gave it.')
 }
 
 /**
@@ -62,7 +66,7 @@ export async function marketsAt(get: typeof fetch, index: string): Promise<Answe
 /** The filters a search takes, each as the index takes it, passed as they are. */
 export type Filters = { market?: string; side?: string; q?: string; where?: string; when?: string; folder?: string; order?: string; fields?: { [name: string]: string }; after?: string }
 
-/** One page of a search, `GET /v1/listings`: the filters given, each `fields` one as `f.<name>`, and the index's page as it answers it, its cursor with it. */
+/** One page of a search, `GET /v1/listings`: the filters given, each `fields` one as `f.<name>`, and the index's page as it answers it, checked against them, its cursor with it. */
 export async function searchAt(get: typeof fetch, index: string, filters: Filters): Promise<Answer> {
   const query = new URLSearchParams()
   for (const name of ['market', 'side', 'q', 'where', 'when', 'folder', 'order'] as const) if (filters[name] !== undefined) query.set(name, filters[name])
@@ -70,16 +74,38 @@ export async function searchAt(get: typeof fetch, index: string, filters: Filter
   if (filters.after !== undefined) query.set('after', filters.after)
   const got = await ask(get, index, '/v1/listings', query, 'search')
   if (got === 'unknown') throw new Plain(DOWN)
-  return got
+  return pageOf(got, filters)
 }
 
 /** One listing whole, listed or not, with why not: `GET /v1/listings/<folder>/<id>`; null where the index holds none. */
 export async function listingAt(get: typeof fetch, index: string, folder: string, id: string): Promise<Answer | null> {
   checkIds(folder, id)
   const got = await ask(get, index, `/v1/listings/${folder}/${id}`)
-  if (got === 'unknown') return null
-  if (got.folder !== folder || got.id !== id) throw new Plain(DOWN)
-  return got
+  return got === 'unknown' ? null : oneListing(got, folder, id)
+}
+
+/** What the index says of one profile: `GET /v1/profiles/<profile id>`, its numbers and whether it counts; null where it holds no proof that gives it. */
+export async function profileAt(get: typeof fetch, index: string, profileId: string): Promise<Answer | null> {
+  checkProfileId(profileId)
+  const got = await ask(get, index, `/v1/profiles/${profileId}`)
+  return got === 'unknown' ? null : profileOf(got, profileId)
+}
+
+/** One page of reviews, after the cursor `after`: about a profile, `GET /v1/profiles/<profile id>/reviews`, or naming a listing, `GET /v1/listings/<folder>/<id>/reviews`. */
+export async function reviewsAt(get: typeof fetch, index: string, about: About, after?: string): Promise<Answer> {
+  if ('profileId' in about) checkProfileId(about.profileId)
+  else checkIds(about.folder, about.id)
+  const path = 'profileId' in about ? `/v1/profiles/${about.profileId}/reviews` : `/v1/listings/${about.folder}/${about.id}/reviews`
+  const got = await ask(get, index, path, after === undefined ? undefined : new URLSearchParams({ after }), 'page of reviews')
+  if (got === 'unknown') throw new Plain(DOWN)
+  return reviewsOf(got, about)
+}
+
+/** Places whose names start with `words`, the best first, for picking where to search: `GET /v1/places?q=<words>`. */
+export async function placesAt(get: typeof fetch, index: string, words: string): Promise<Answer> {
+  const got = await ask(get, index, '/v1/places', new URLSearchParams({ q: words }))
+  if (got === 'unknown') throw new Plain(DOWN)
+  return placesOf(got)
 }
 
 /** Where a folder is, as the index read its profile entry last: its first MOST_HOSTS hosts, or null where it holds none. `GET /v1/folders/<folder>`. */

@@ -214,7 +214,7 @@ async function person(labels = ['market/ana'], credits = 10, email?: string) {
 
 type Checked = { news: News[]; notChecked: unknown[] }
 type Said = { number: number; from: string; time: string; text?: string; place?: unknown; also?: string; new?: true }
-type Read = { profile: string; conversation: string; with: { label: string | null; checks: string[] }; messages: Said[]; earlier: number; later: number; hidden: number }
+type Read = { profile: string; conversation: string; with: { label: string | null; checks: string[] }; theirHandshake: boolean; messages: Said[]; earlier: number; later: number; hidden: number }
 
 /** A conversation `from` starts with the profile `to`, its first message `text`, paid with pieces bought here. */
 async function started(from: Speaker, to: string, text: string): Promise<Conversation> {
@@ -267,7 +267,7 @@ test('a conversation with news stays listed until it is read; read_conversation 
 
   const conversation = await started(bea, ana, 'Hello Ana')
   const name = await nameIn(conversation, ana)
-  const listed = { news: [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 1 }], notChecked: [] }
+  const listed = { news: [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 1, theirHandshake: false }], notChecked: [] }
   assert.deepEqual(await p.ok<Checked>('check_messages'), listed)
   assert.deepEqual(await p.ok<Checked>('check_messages'), listed, 'the same, until it is read')
   assert.deepEqual(await p.ok<Checked>('check_messages', { profile: 'market/ana' }), listed, 'by its label too')
@@ -277,6 +277,7 @@ test('a conversation with news stays listed until it is read; read_conversation 
     profile: 'market/ana',
     conversation: name,
     with: { label: 'market/bea', checks: ['face'] },
+    theirHandshake: false,
     messages: [{ from: 'the other', text: 'Hello Ana', new: true }],
     earlier: 0,
     later: 0,
@@ -289,7 +290,7 @@ test('a conversation with news stays listed until it is read; read_conversation 
 
   // A message with a place and a listing: the place shown, the listing only named, its folder id never.
   await writeMessage(bea, conversation, { text: 'This one', place: { lat: '51.5', lon: '-0.12', radiusKm: 2 }, listing: { folder: bea.folder, id: 'flat' } }, {}, reachOf().reach)
-  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: false, unread: 1 }])
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: false, unread: 1, theirHandshake: false }])
   const again = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
   assert.deepEqual(
     again.messages.map(({ time, number, ...m }) => m),
@@ -298,10 +299,15 @@ test('a conversation with news stays listed until it is read; read_conversation 
   )
   assert.equal(again.earlier, 1)
 
-  // A handshake: only named, whether it holds or not.
+  // A handshake: only named, whether it holds or not; and once Bea gave one that holds, both tools say Ana holds it.
+  assert.equal(again.theirHandshake, false, 'none given yet')
   await giveHandshake(bea, await mainKey(beaSeed, 'market/bea'), conversation, { text: 'Deal' }, { [host]: await hosts.pieces(host, 3) }, reachOf().reach)
-  const deal = (await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })).messages.at(-1)!
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: false, unread: 1, theirHandshake: true }])
+  const held = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
+  assert.equal(held.theirHandshake, true, 'Bea’s handshake, held')
+  const deal = held.messages.at(-1)!
   assert.deepEqual(deal, { number: deal.number, from: 'the other', time: deal.time, text: 'Deal', also: 'a handshake: open the Forest app to see it', new: true })
+  assert.equal((await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })).theirHandshake, true, 'still held once read')
 
   // Names it does not know, in plain words.
   assert.match(await p.refused('read_conversation', { profile: 'market/ana', conversation: 'nothing1' }), /no conversation named "nothing1": check_messages names them/)
@@ -320,7 +326,7 @@ test('51 unread arrive whole over two calls, none skipped; before reaches back, 
   assert.deepEqual(one.messages.map((m) => m.text), texts(1, 50), 'the oldest unread first, 50 of them')
   assert.ok(one.messages.every((m) => m.new))
   assert.deepEqual([one.earlier, one.later], [0, 1])
-  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: false, unread: 1 }], 'one left')
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: false, unread: 1, theirHandshake: false }], 'one left')
 
   const two = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
   assert.deepEqual(two.messages.map((m) => [m.text, m.new]), [['m51', true]])
@@ -369,7 +375,7 @@ test('a conversation whose read failed stays listed, as not readable now, until 
   assert.deepEqual(await p.ok<Checked>('check_messages'), failing, 'still listed')
   assert.match(await p.refused('read_conversation', { profile: 'market/ana', conversation: name }), /^A host did not answer as it should/)
   tamper.now = null
-  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 1 }])
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 1, theirHandshake: false }])
 })
 
 test('a call opens at most 20 conversations: the rest stay listed, not opened yet, for the next', async () => {
@@ -574,7 +580,7 @@ test('before, with unread messages still waiting, moves no mark: they stay unrea
   const conversation = await started(bea, ana, 'm1')
   await wrote(bea, conversation, 2, 3)
   const name = await nameIn(conversation, ana)
-  const listed = [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 3 }]
+  const listed = [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 3, theirHandshake: false }]
   assert.deepEqual((await p.ok<Checked>('check_messages')).news, listed)
   const last = (await readConversation(bea, conversation, {}, reachOf().reach)).messages.at(-1)!.number
   const back = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name, before: last })
@@ -599,7 +605,7 @@ test('a reply that only flags a conversation read before: where listing from the
   assert.deepEqual(await p.ok<Checked>('check_messages'), { news: [], notChecked: [{ profile: 'market/ana', why: 'Not every host of this profile answered: what came in there shows at a later check.' }] })
   assert.equal(tamper.hits, hits + 1, 'the listing from the start was the one that failed')
   tamper.now = null
-  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: false, unread: 1 }], 'the news kept')
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: false, unread: 1, theirHandshake: false }], 'the news kept')
 })
 
 test('a full list still answers: the oldest conversations go, and new news comes in', async () => {
@@ -645,7 +651,7 @@ test('a conversation that fails to open goes to the back of the line: twenty tha
   assert.deepEqual(one[0], { profile: 'market/ana', conversation: name, notOpenedYet: true }, 'the twenty failed, and went behind it')
   assert.equal(one.filter((n) => 'notReadableNow' in n).length, 20)
   const two = (await p.ok<Checked>('check_messages')).news
-  assert.deepEqual(two.find((n) => n.conversation === name), { profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 1 }, 'opened at the next check')
+  assert.deepEqual(two.find((n) => n.conversation === name), { profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 1, theirHandshake: false }, 'opened at the next check')
 })
 
 test('a conversation removed in the app leaves the list once read_conversation can no longer find it', async () => {
@@ -708,6 +714,8 @@ function aRow() {
       assert.ok(table.claim(id, Date.now()))
     },
     open: () => new RowKept(table, id, secret, shared),
+    /** What the row keeps, written over as it is, for a row kept by an older connector. */
+    write: async (kept: unknown) => assert.ok(table.rewrite(id, await lockRow(id, secret, shared, kept as never, MOST))),
     locked: () => table.get(id)!.locked,
     end() {
       table.close()
@@ -752,6 +760,21 @@ test('the row: marks that outgrow it go, the oldest first, and a piece is never 
     assert.deepEqual(kept.marks.at(-1), [knock(MARKS - 1), MARKS - 1], 'the newest stays')
     assert.deepEqual(kept.marks[0], [knock(MARKS - kept.marks.length), MARKS - kept.marks.length], 'the oldest went first')
     assert.deepEqual(kept.credits[folder], { 'https://host.forest.test': { pieces: [piece] } }, 'the piece stays')
+  } finally {
+    r.end()
+  }
+})
+
+test('the row: a conversation opened before the row kept whether a handshake is held opens again at the next check, and the rest stays', async () => {
+  const r = aRow()
+  try {
+    await r.put()
+    const folder = r.shared[0]!.folder
+    const [w] = madeUp(1, 'https://host.forest.test')
+    await r.write({ cursors: {}, credits: {}, news: { [folder]: [{ ...w!, seen: { with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 2 } }] }, marks: [['one', 3]], starts: {} })
+    const kept = await r.open().read()
+    assert.deepEqual(kept.news[folder], [w], 'kept as not opened yet')
+    assert.deepEqual(kept.marks, [['one', 3]])
   } finally {
     r.end()
   }

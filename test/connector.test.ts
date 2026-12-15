@@ -143,7 +143,7 @@ test('an AI app signs in, the person picks two profiles, it lists them, and once
   )
   assert.deepEqual(await listConnections(p.seed, [h1], reachOf().reach), { connections: [connection], unread: [] }, 'any device lists the connection')
 
-  // The twelve tools, each with its title and all four hints; then the first, in the 2026-07-28 protocol and the older one.
+  // The fifteen tools, each with its title and all four hints; then the first, in the 2026-07-28 protocol and the older one.
   const client = await mcpClient(c, token)
   const { tools } = await client.listTools()
   await client.close()
@@ -157,6 +157,9 @@ test('an AI app signs in, the person picks two profiles, it lists them, and once
       ['list_markets', 'List markets', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }],
       ['search_listings', 'Search listings', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }],
       ['read_listing', 'Read a listing', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }],
+      ['find_places', 'Find places', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }],
+      ['read_profile', 'Read a profile', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }],
+      ['read_reviews', 'Read reviews', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }],
       ['my_listings', 'My listings', { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }],
       ['post_listing', 'Post a listing', { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }],
       ['change_listing', 'Change a listing', { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }],
