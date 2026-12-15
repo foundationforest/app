@@ -1281,12 +1281,36 @@ An AI app, such as Claude or ChatGPT, acts in a person's profiles through the co
   so the connector clears its news once its tools read it (Morning emails). The
   Profiles folder is never shared.
 - **`listConnections`**: any device holding the seed lists them, and the hosts that did not answer,
-  one of which could hold a record the others lack.
+  one of which could hold a record the others lack. A record shows whether a change to its profiles
+  is not finished (`changing`) and the profiles taken off whose keys are not ended yet (`ending`).
+- **`shareProfiles`** sets which profiles a connection shares, as a whole list, so the AI app gets a
+  profile added at its next call, with no connecting again. Before reading or writing anything it
+  refuses more than 32 profiles, a label twice, the Profiles folder, and profiles that would not fit
+  one row; no profile at all ends the connection (`endConnection`). A connection being ended is not
+  changed (`BeingEnded`). Every host the Profiles folder names must answer, and every host of each
+  profile in the list. A profile it shares already keeps its key, read
+  again from its newest profile entry; one added gets a key as `connect` hands one; one whose key
+  ended since, as when its folder was closed and started again, gets a new one. Each profile's push
+  address is read again, where morning emails are on. The same profiles with the same keys, and
+  nothing under way, write nothing. Otherwise:
+  1. it writes the record, marked as changing and naming the keys taken off;
+  2. it sends the whole list to the connector, locked as the row is, `POST /share`, showing the
+     row's secret; the connector replaces the row's profiles in the row's turn, keeping what the row
+     keeps for the profiles that stay;
+  3. it ends each key taken off (`endHandedKey`), whatever the connector answered;
+  4. it writes the record plain.
+
+  A change cut midway stays marked, and calling again finishes it, with the same keys: no key is
+  handed twice, and none stays handed that no record names. Once the record is marked, nothing is
+  thrown: the answer says what the connector said, each key taken off, and whether the change is
+  finished. Until the connector takes the list, the AI app keeps the old one, but a profile taken
+  off has lost its key already (`connector/README.md`, How it works).
 - **`endConnection`** marks the record as ended, tells the connector to delete the row, showing it
   the row's secret, then ends each key, one after another (`endHandedKey`), at the hosts the record
   holds, so ending does not depend on the list of started folders. It removes the record only once
   the connector said the row is gone and every key is ended; until then the record stays, marked,
-  and ending is finished later. A connector that does not answer stops no key from ending. Once the
+  and ending is finished later. A connector that does not answer stops no key from ending. The keys
+  of a change not finished end with the rest. Once the
   record is marked, a host that goes quiet throws nothing: the answer says what was done, the
   connector's row and each key, and where only removing the record failed, that it was not removed
   and why (`removed: false`, `notRemoved`); ending again finishes it. Where no
@@ -1736,7 +1760,7 @@ for up to a year, as long as it chooses to (The proofs page).
   ours today.
 - **Morning emails turned on after connecting an AI app are not cleared by what it reads:** the row
   carries the push addresses as they were at connect, so its reads still bring a morning email until
-  the person connects again.
+  the person changes which profiles it shares, or connects again.
 - **A morning email can come for news already read or written:** the host pings a folder at most
   once every 10 seconds, and once more at their end where news came within them, so a message read
   within seconds of arriving can set the news again after it was cleared. A conversation a profile

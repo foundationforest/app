@@ -1,6 +1,6 @@
 // The connector: its routes (README.md, Its API), each request answered in full, with nothing about
-// it logged or kept but the row the app hands over and the request it came with. The app's connect
-// page reaches /request, /connect and /end from its own origin, so those answer it, and only it,
+// it logged or kept but the row the app hands over and the request it came with. The app reaches
+// /request, /connect, /end and /share from its own origin, so those answer it, and only it,
 // across origins; a browser's request from any other origin is refused, there and at the MCP address.
 
 import { chmodSync, mkdirSync } from 'node:fs'
@@ -11,7 +11,7 @@ import { CLIENT_DOCUMENT } from './clients.ts'
 import { guarded } from './guard.ts'
 import { RowKept } from './kept.ts'
 import { connectorKey } from './key.ts'
-import { type Ctx, authorize, challenge, connect, denied, end, opened, request, resourceMetadata, serverMetadata, token, tokenOf } from './signin.ts'
+import { type Ctx, authorize, challenge, connect, denied, end, opened, request, resourceMetadata, serverMetadata, share, token, tokenOf } from './signin.ts'
 import { MAX_ROWS, MAX_WAITING, Table } from './table.ts'
 import { keysOf } from './tokens.ts'
 import { INDEX_URL } from './index-api.ts'
@@ -109,7 +109,7 @@ export async function createConnector(settings: Settings): Promise<Connector> {
     const path = new URL(req.url).pathname
     const from = req.headers.get('origin')
     const at = (method: string, p: string) => req.method === method && path === p
-    if (path === '/request' || path === '/connect' || path === '/end') {
+    if (path === '/request' || path === '/connect' || path === '/end' || path === '/share') {
       // A browser's request from anywhere but the app is refused; one with no Origin is not a browser's.
       if (from !== null && from !== appOrigin) return refused(403, 'not_the_app', 'Only the Forest app asks this.')
       if (req.method === 'OPTIONS') {
@@ -118,7 +118,7 @@ export async function createConnector(settings: Settings): Promise<Connector> {
       if (at('GET', '/request')) return withHeaders(request(ctx, req), fromApp)
       if (req.method !== 'POST' || path === '/request') return refused(405, 'method', 'Not answered with this method.', { allow: path === '/request' ? 'GET' : 'POST', ...fromApp })
       if (!/^application\/json\s*(;|$)/i.test(req.headers.get('content-type') ?? '')) return withHeaders(refused(415, 'json_only', 'The body is application/json.'), fromApp)
-      return withHeaders(await (path === '/connect' ? connect : end)(ctx, req), fromApp)
+      return withHeaders(await ({ '/connect': connect, '/end': end, '/share': share } as const)[path](ctx, req), fromApp)
     }
     if (at('GET', '/.well-known/oauth-protected-resource')) return resourceMetadata(ctx)
     if (at('GET', '/.well-known/oauth-authorization-server')) return serverMetadata(ctx)

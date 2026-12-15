@@ -16,15 +16,20 @@ import { mainKey, newSeed } from '@foundationforest/keys'
 import { Client, type OAuthClientProvider, StreamableHTTPClientTransport, UnauthorizedError } from '@modelcontextprotocol/client'
 import { base64urlnopad as b64u } from '@scure/base'
 
+import { MOST } from '../connector/kept.ts'
 import { SWEEP_MS, TABLE_FILE, createConnector } from '../connector/server.ts'
 import { Table } from '../connector/table.ts'
 import { CODE_MS, keysOf, signRequest } from '../connector/tokens.ts'
 import type { ProfileNow } from '../connector/tools.ts'
+import { inTurnOf } from '../connector/turns.ts'
+import { lockRow, openRow } from '../inside/handoff.ts'
 import {
+  type Connection,
   type Listed,
   MAX_SHARED,
   NotAnswered,
   NotConnected,
+  NotHanded,
   type Reach,
   RequestExpired,
   RequestRefused,
@@ -35,6 +40,8 @@ import {
   endHandedKey,
   keyOf,
   listConnections,
+  shareProfiles,
+  startAgain,
   startFolder,
   writeStarted,
 } from '../inside/index.ts'
@@ -396,6 +403,214 @@ test('two AI apps on one profile hold two different keys, and ending one leaves 
   )
 })
 
+/** `reach`, but the connector's answer to /share is lost: the request reaches it, and the app hears nothing. */
+const losingShare = (reach: Reach): Reach => ({
+  fetch: async (input, init) => {
+    const res = await reach.fetch!(input, init)
+    if (new URL(String(input)).pathname !== '/share') return res
+    await res.body?.cancel()
+    throw new TypeError('the answer was lost')
+  },
+})
+
+/** The profiles the row of `connection` shares, and what it keeps, as the connector's table holds them. */
+async function rowOf(c: Started, connection: Connection) {
+  const table = new Table(join(c.dataDir, TABLE_FILE))
+  try {
+    return await openRow(connection.row, b64u.decode(connection.secret), table.get(connection.row)!.locked)
+  } finally {
+    table.close()
+  }
+}
+
+test('a profile taken off: the record says so first, then the connector takes the list, then its key ends; the AI app’s next call no longer has it, and the other profile is untouched', async () => {
+  const c = await startConnector()
+  const p = await person()
+  const { token, connection } = await signIn(c, await aiApp('Stand-in'), p, p.folders)
+  const [tutor, cook] = connection.profiles
+  const { reach, sent } = reachOf()
+  const changed = await shareProfiles(p.seed, connection.id, [p.folders[1]!], [h1], reach)
+  const now = { ...connection, profiles: [cook!] }
+  assert.deepEqual(changed, { changed: { connector: 'shared', takenOff: [{ label: 'tutoring/tutor', key: 'ended' }], finished: true, connection: now, unread: [] } })
+  assert.deepEqual(
+    sent.filter((r) => r.method === 'POST' && r.path !== '/v1/folder').map((r) => `${r.host}${r.path}`),
+    [`${h1}/v1/entries`, `${c.origin}/share`, `${h2}/v1/entries`, `${h1}/v1/entries`],
+    'the record, marked; the list, to the connector; the key, ended; the record, plain',
+  )
+  const cookFolder = await p.folderOf('cooking/cook')
+  assert.deepEqual(entriesSent(sent).filter((e) => e.fields.folder === cookFolder), [], 'nothing written at the profile that stays')
+  assert.deepEqual(await listMine(c, token), [{ label: 'cooking/cook', started: true, keyCounts: true }])
+  await assert.rejects(endHandedKey(await mainKey(p.seed, 'tutoring/tutor'), tutor!.key, [h2], reachOf().reach), NotHanded, 'its key is ended')
+  assert.deepEqual((await listConnections(p.seed, [h1], reachOf().reach)).connections, [now])
+})
+
+test('a change whose answer from the connector was lost is finished later, once: the same key for the profile added, no spare listed again, and then nothing left to do', async () => {
+  const c = await startConnector()
+  const p = await person()
+  const { token, connection } = await signIn(c, await aiApp('Stand-in'), p, [p.folders[0]!])
+  const cut = await shareProfiles(p.seed, connection.id, p.folders, [h1], losingShare(reachOf().reach))
+  const marked = { ...connection, profiles: [...connection.profiles, { label: 'cooking/cook', key: (await p.handed('cooking/cook', 1)).id, hosts: [h2] }], changing: true }
+  assert.deepEqual(cut, { changed: { connector: 'unanswered', takenOff: [], finished: false, connection: marked, unread: [] } })
+  assert.deepEqual((await listConnections(p.seed, [h1], reachOf().reach)).connections, [marked], 'the record stays marked')
+  assert.deepEqual(await listMine(c, token), both(true, true), 'the connector took the list: the AI app has the profile added already')
+
+  const again = reachOf()
+  const done = await shareProfiles(p.seed, connection.id, p.folders, [h1], again.reach)
+  assert.deepEqual(done, { changed: { connector: 'shared', takenOff: [], finished: true, connection: { ...marked, changing: false }, unread: [] } })
+  assert.deepEqual(
+    entriesSent(again.sent).map((e) => [e.fields.folder, e.fields.path]),
+    [[p.profilesFolder, `connection/${connection.id}`]],
+    'the same keys: nothing written but the record',
+  )
+  assert.deepEqual(await listMine(c, token), both(true, true))
+
+  const third = reachOf()
+  assert.deepEqual(await shareProfiles(p.seed, connection.id, p.folders, [h1], third.reach), {
+    changed: { connector: 'unchanged', takenOff: [], finished: true, connection: { ...marked, changing: false }, unread: [] },
+  })
+  assert.deepEqual(entriesSent(third.sent), [], 'nothing written')
+  assert.deepEqual(third.sent.filter((r) => r.host === c.origin), [], 'and the connector not asked')
+})
+
+test('with the connector silent, a profile taken off loses its key at once: the AI app keeps the old list, that key no longer counting, until the change is finished', async () => {
+  const c = await startConnector()
+  const p = await person()
+  const { token, connection } = await signIn(c, await aiApp('Stand-in'), p, p.folders)
+  const silent = reachOf()
+  silent.down.add(c.origin)
+  const cut = await shareProfiles(p.seed, connection.id, [p.folders[1]!], [h1], silent.reach)
+  const marked = { ...connection, profiles: [connection.profiles[1]!], changing: true }
+  assert.deepEqual(cut, { changed: { connector: 'unanswered', takenOff: [{ label: 'tutoring/tutor', key: 'ended' }], finished: false, connection: marked, unread: [] } })
+  assert.deepEqual(await listMine(c, token), [
+    { label: 'tutoring/tutor', started: true, keyCounts: false },
+    { label: 'cooking/cook', started: true, keyCounts: true },
+  ])
+  const done = await shareProfiles(p.seed, connection.id, [p.folders[1]!], [h1], reachOf().reach)
+  assert.deepEqual(done, { changed: { connector: 'shared', takenOff: [], finished: true, connection: { ...marked, changing: false }, unread: [] } })
+  assert.deepEqual(await listMine(c, token), [{ label: 'cooking/cook', started: true, keyCounts: true }])
+})
+
+test('with the connector silent, swapping every profile the AI app holds ends its keys: its next call finds none counting and the row goes, so the change finds it gone, and the person connects again', async () => {
+  const c = await startConnector()
+  const p = await person()
+  const { token, connection } = await signIn(c, await aiApp('Stand-in'), p, [p.folders[0]!])
+  const silent = reachOf()
+  silent.down.add(c.origin)
+  const cut = await shareProfiles(p.seed, connection.id, [p.folders[1]!], [h1], silent.reach)
+  assert.ok('changed' in cut && cut.changed.connector === 'unanswered' && !cut.changed.finished)
+  await assert.rejects(listMine(c, token))
+  assert.equal(c.rows(), 0)
+  const done = await shareProfiles(p.seed, connection.id, [p.folders[1]!], [h1], reachOf().reach)
+  assert.ok('changed' in done)
+  assert.deepEqual([done.changed.connector, done.changed.finished, done.changed.connection.changing], ['gone', true, false])
+})
+
+test('a profile closed and started again while connected: the same list hands it a new key, and the AI app can use it again', async () => {
+  const c = await startConnector()
+  const p = await person()
+  const { token, connection } = await signIn(c, await aiApp('Stand-in'), p, p.folders)
+  const tutor = await mainKey(p.seed, 'tutoring/tutor')
+  await closeFolder(tutor, [h2], reachOf().reach)
+  await startAgain(tutor, 'tutoring/tutor', [h2], reachOf().reach)
+  assert.deepEqual(await listMine(c, token), [
+    { label: 'tutoring/tutor', started: true, keyCounts: false },
+    { label: 'cooking/cook', started: true, keyCounts: true },
+  ])
+  const changed = await shareProfiles(p.seed, connection.id, p.folders, [h1], reachOf().reach)
+  assert.ok('changed' in changed)
+  assert.deepEqual([changed.changed.connector, changed.changed.finished, changed.changed.takenOff], ['shared', true, [{ label: 'tutoring/tutor', key: 'was ended' }]])
+  const [tutorNow, cookNow] = changed.changed.connection.profiles
+  assert.notEqual(tutorNow!.key, connection.profiles[0]!.key, 'a key of the folder’s new life')
+  assert.equal(cookNow!.key, connection.profiles[1]!.key, 'the other profile keeps its key')
+  assert.deepEqual(await listMine(c, token), both(true, true))
+})
+
+test('/share is refused without the row’s secret, for a row not here, with profiles not locked for that row or named twice, and from another origin; the row stays as it was', async () => {
+  const c = await startConnector()
+  const p = await person()
+  const { token, connection } = await signIn(c, await aiApp('Stand-in'), p, p.folders)
+  const other = await signIn(c, await aiApp('Other'), p, [p.folders[0]!])
+  const { shared } = await rowOf(c, connection)
+  const secret = b64u.decode(connection.secret)
+  const lockedFor = async (list: typeof shared) => b64u.encode(await lockRow(connection.row, secret, list))
+  const one = await lockedFor([shared[1]!])
+  const refusal = async (res: Response) => [res.status, ((await res.json()) as { error: string }).error]
+
+  assert.deepEqual(await refusal(await postJson(c, '/share', { row: connection.row, secret: b64u.encode(randomBytes(32)), locked: one })), [403, 'not_yours'])
+  assert.deepEqual(await refusal(await postJson(c, '/share', { row: randomBytes(16).toString('hex'), secret: connection.secret, locked: one })), [404, 'gone'])
+  const othersLocked = b64u.encode(await lockRow(other.connection.row, b64u.decode(other.connection.secret), [shared[0]!]))
+  assert.deepEqual(await refusal(await postJson(c, '/share', { row: connection.row, secret: connection.secret, locked: othersLocked })), [400, 'bad_row'])
+  assert.deepEqual(await refusal(await postJson(c, '/share', { row: connection.row, secret: connection.secret, locked: await lockedFor([shared[1]!, shared[1]!]) })), [400, 'bad_row'])
+  assert.deepEqual(await refusal(await postJson(c, '/share', { row: connection.row, secret: connection.secret })), [400, 'bad_row'])
+  const elsewhere = await fetch(`${c.origin}/share`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'https://elsewhere.test' },
+    body: JSON.stringify({ row: connection.row, secret: connection.secret, locked: one }),
+  })
+  assert.deepEqual(await refusal(elsewhere), [403, 'not_the_app'])
+  assert.deepEqual(await listMine(c, token), both(true, true), 'the row is as it was')
+
+  const taken = await postJson(c, '/share', { row: connection.row, secret: connection.secret, locked: one })
+  assert.deepEqual([taken.status, await taken.json()], [200, { shared: true }])
+  assert.deepEqual(await listMine(c, token), [{ label: 'cooking/cook', started: true, keyCounts: true }])
+  assert.deepEqual(await listMine(c, other.token), [{ label: 'tutoring/tutor', started: true, keyCounts: true }], 'the other connection is untouched')
+})
+
+test('what the row kept for the profile that stays is still there, and what it kept for the one taken off goes; a call running as the change comes finishes first, and loses nothing', async () => {
+  const c = await startConnector()
+  const p = await person()
+  const { connection } = await signIn(c, await aiApp('Stand-in'), p, p.folders)
+  const [tutor, cook] = await Promise.all(p.folders.map((f) => p.folderOf(f.label)))
+  const secret = b64u.decode(connection.secret)
+  const keptBy = (folder: string, n: number, name: string) => ({
+    cursors: { [folder]: { [h2]: n } },
+    credits: { [folder]: { [h2]: { pieces: [`${name}-piece`] } } },
+    news: { [folder]: [{ knock: `${name}-knock`, host: h2, key: `${name}-key` }] },
+    starts: { [folder]: [{ key: `${name}-start`, host: h2, folder: `${name}-other`, listing: `${name}-listing` }] },
+  })
+  const t = keptBy(tutor!, 3, 'tutor')
+  const k = keptBy(cook!, 5, 'cook')
+  const marks = [
+    ['tutor-knock', 2],
+    ['cook-knock', 4],
+  ]
+  const kept = { cursors: { ...t.cursors, ...k.cursors }, credits: { ...t.credits, ...k.credits }, news: { ...t.news, ...k.news }, marks, starts: { ...t.starts, ...k.starts } }
+  const before = await rowOf(c, connection)
+
+  // A call in its turn on the row: it opened the row before the change came, and writes what it keeps after.
+  let go!: () => void
+  const gate = new Promise<void>((done) => (go = done))
+  const call = inTurnOf(connection.row, async () => {
+    await gate
+    const table = new Table(join(c.dataDir, TABLE_FILE))
+    try {
+      assert.ok(table.rewrite(connection.row, await lockRow(connection.row, secret, before.shared, kept, MOST)))
+    } finally {
+      table.close()
+    }
+  })
+  const { reach, sent } = reachOf()
+  let answered = false
+  const changing = shareProfiles(p.seed, connection.id, [p.folders[1]!], [h1], {
+    fetch: async (input, init) => {
+      const res = await reach.fetch!(input, init)
+      if (new URL(String(input)).pathname === '/share') answered = true
+      return res
+    },
+  })
+  while (!sent.some((r) => r.path === '/share')) await new Promise((done) => setTimeout(done, 5))
+  await new Promise((done) => setTimeout(done, 200))
+  assert.equal(answered, false, '/share waits for the call’s turn')
+  go()
+  await call
+  const changed = await changing
+  assert.ok('changed' in changed && changed.changed.connector === 'shared' && changed.changed.finished)
+
+  const after = await rowOf(c, connection)
+  assert.deepEqual(after.shared, [before.shared[1]], 'the new list, not the old one the call held')
+  assert.deepEqual(after.kept, { ...k, marks }, 'the profile that stays keeps its places, news, pieces and starts; the marks, kept by conversation, stay')
+})
+
 test('the app goes on only for a connector it trusts, and only for a request that connector answers for: nothing is read or written otherwise', async () => {
   const c = await startConnector()
   const ai = await aiApp('Stand-in')
@@ -630,7 +845,7 @@ test('the connector sends no browser anywhere its AI app’s document does not l
   assert.equal(new URL(elsewhere.headers.get('location')!).searchParams.get('error'), 'invalid_target')
 })
 
-test('the API answers each path only its way: /request, /connect and /end from the app’s origin or no browser’s, the two posts in JSON; the MCP address by POST, from no origin it does not know', async () => {
+test('the API answers each path only its way: /request, /connect, /end and /share from the app’s origin or no browser’s, the three posts in JSON; the MCP address by POST, from no origin it does not know', async () => {
   const c = await startConnector()
   const app = new URL(APP_URL).origin
   const send = (path: string, init: RequestInit = {}) => fetch(`${c.origin}${path}`, init)
@@ -638,12 +853,16 @@ test('the API answers each path only its way: /request, /connect and /end from t
   assert.equal((await send('/connect', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' })).status, 415)
   assert.equal((await send('/end', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'row=1' })).status, 415)
   assert.equal((await send('/end', { method: 'POST', headers: { ...json, origin: 'https://elsewhere.test' }, body: '{}' })).status, 403)
+  assert.equal((await send('/share', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' })).status, 415)
+  assert.equal((await send('/share', { method: 'POST', headers: { ...json, origin: 'https://elsewhere.test' }, body: '{}' })).status, 403)
+  assert.equal((await send('/share')).status, 405)
   assert.equal((await send('/request', { headers: { origin: 'https://elsewhere.test' } })).status, 403)
   assert.equal((await send('/end')).status, 405)
   assert.equal((await send('/request', { method: 'POST', headers: json, body: '{}' })).status, 405)
   for (const [path, method] of [
     ['/connect', 'POST'],
     ['/end', 'POST'],
+    ['/share', 'POST'],
     ['/request', 'GET'],
   ] as const) {
     const pre = await send(path, { method: 'OPTIONS', headers: { origin: app, 'access-control-request-method': method, 'access-control-request-headers': 'content-type' } })

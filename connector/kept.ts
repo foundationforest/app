@@ -154,7 +154,25 @@ function fit(id: string, shared: readonly Shared[], kept: Kept): void {
   }
 }
 
-/** A connection's row, as one call reads and changes what it keeps: its id, its secret, from the token, and the profiles it shares, which never change. */
+/**
+ * The profiles a row shares replaced with `shared`, the app's new list (/share), in the row's turn
+ * (turns.ts), so no call writes the old list back: what it keeps for a folder no longer shared goes
+ * (its places, its list of news, its pieces and buys under way, its starts); the marks stay, kept
+ * by conversation and not by profile, the oldest going when room runs out (fit). Written at once.
+ * False where the row is gone or waits for its token; TooLarge where what it keeps does not fit.
+ */
+export async function reshare(table: Table, id: string, secret: Uint8Array, shared: readonly Shared[]): Promise<boolean> {
+  const row = table.get(id)
+  if (!row || row.until !== null) return false
+  const kept = keptOf((await openRow(id, secret, row.locked)).kept)
+  const folders = new Set(shared.map((s) => s.folder))
+  for (const byFolder of [kept.cursors, kept.credits, kept.news, kept.starts]) for (const folder of Object.keys(byFolder)) if (!folders.has(folder)) delete byFolder[folder]
+  tidy(kept)
+  fit(id, shared, kept)
+  return table.rewrite(id, await lockRow(id, secret, shared, kept, MOST))
+}
+
+/** A connection's row, as one call reads and changes what it keeps: its id, its secret, from the token, and the profiles it shares, which change only between calls (reshare). */
 export class RowKept {
   readonly id: string
   readonly #table: Table

@@ -47,7 +47,8 @@ export const INSTRUCTIONS =
   'Only messages from members who hold a check are shown. ' +
   'list_my_profiles says, for each profile, whether its folder is started and whether this connection’s key still counts there. ' +
   'No tool gives a handshake or writes a review or a report: the person does both in the Forest app. ' +
-  'The person ends the connection in the Forest app; then every call asks them to connect again.'
+  'The person changes which profiles this connection shares in the Forest app, with no connecting again: list_my_profiles names them as they are now. ' +
+  'The person ends the connection there too; then every call asks them to connect again.'
 
 /** What list_my_profiles says of one profile: its label; then, where its hosts answered, whether its folder is started and whether this connection's key counts there. */
 export type ProfileNow = { label: string; started: boolean; keyCounts: boolean } | { label: string; reached: false }
