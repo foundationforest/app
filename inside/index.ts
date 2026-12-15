@@ -2,6 +2,7 @@
 // runs in a browser and in Node, on the standards' packages unchanged (STANDARD) and the shapes'
 // check and files, format/ (SHAPES). See README.md.
 
+export * from './appearance.ts'
 export * from './backup.ts'
 export * from './balance.ts'
 export { BodyRefused, type BodyShown, type BodyUnchecked, type MessageBody, type Proof } from './bodies.ts'
