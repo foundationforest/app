@@ -37,14 +37,19 @@ const policy = (source: string) =>
   )
 const csp = policy(EVERY)
 
-test('the CSP: everything from the page itself, WebAssembly but no eval, its own workers and blob: workers, connections to itself, the hosts it reads, the verifier, the notify service, the index and the connectors it lists alone, never framed', () => {
+test('the CSP: everything from the page itself, WebAssembly but no eval, its own workers and blob: workers, its own images and blob: images (a listing\'s photos, shown from memory), connections to itself, the hosts it reads, the verifier, the notify service, the index and the connectors it lists alone, never framed', () => {
   assert.deepEqual(csp.get('default-src'), ["'self'"])
   assert.deepEqual(csp.get('script-src'), ["'self'", "'wasm-unsafe-eval'"])
   assert.deepEqual(csp.get('worker-src'), ["'self'", 'blob:'])
   assert.deepEqual(csp.get('style-src'), ["'self'"])
   assert.deepEqual(csp.get('connect-src'), ["'self'", ...[...HOSTS, VERIFIER, NOTIFY, INDEX, ...CONNECTORS].map((h) => new URL(h).origin)])
   assert.doesNotMatch(header('Content-Security-Policy')!, /'unsafe-eval'|'unsafe-inline'|data:/)
-  assert.equal([...csp].filter(([, values]) => values.includes('blob:')).length, 1, 'blob: in worker-src alone')
+  assert.deepEqual(csp.get('img-src'), ["'self'", 'blob:'])
+  assert.deepEqual(
+    [...csp].filter(([, values]) => values.includes('blob:')).map(([name]) => name),
+    ['worker-src', 'img-src'],
+    'blob: in worker-src and img-src alone',
+  )
   assert.deepEqual(csp.get('frame-ancestors'), ["'none'"])
   assert.deepEqual(csp.get('object-src'), ["'none'"])
   assert.equal(header('Referrer-Policy'), 'no-referrer')

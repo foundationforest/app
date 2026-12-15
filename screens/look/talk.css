@@ -1,0 +1,664 @@
+/* Messages and what opens from them, as the boards draw them: the other person's animal on their
+   market's light disc, the list with its chips, a conversation with its bubbles and its composer,
+   the + sheets, the review and the report, the other person's page; on a laptop the list and the
+   conversation side by side. */
+
+/* The other person: an animal on their market's light disc, the market's mark in its corner. */
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--m-light, var(--on));
+  color: var(--on-light);
+}
+.avatar.plain {
+  color: var(--fg);
+}
+.avatar.small {
+  width: 38px;
+  height: 38px;
+}
+.avatar.card {
+  width: 40px;
+  height: 40px;
+}
+.avatar.big {
+  width: 64px;
+  height: 64px;
+}
+.avatar .corner {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--m, var(--tile-bg));
+  color: var(--on-deep);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.avatar.people .corner {
+  color: var(--tile-fg);
+}
+.avatar.small .corner {
+  width: 15px;
+  height: 15px;
+}
+.avatar.card .corner {
+  width: 16px;
+  height: 16px;
+}
+.avatar.big .corner {
+  width: 22px;
+  height: 22px;
+}
+
+/* Messages: the title, the chips, the conversations. */
+.messages-screen {
+  padding-top: max(26px, env(safe-area-inset-top));
+}
+/* Room above and below the chips, taken back by the margins, so each one's 44px target is not cut. */
+.talk-chips {
+  display: flex;
+  gap: 8px;
+  margin: -4px calc(-1 * var(--pad)) -4px -2px;
+  padding: 6px var(--pad) 6px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.talk-chips::-webkit-scrollbar {
+  display: none;
+}
+.talk-chips .chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: var(--ghost-border);
+  border-width: 1.2px;
+  color: var(--fg);
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+/* The chip is drawn 36px tall, as the board draws it, and is 44px to press. */
+.talk-chips .chip::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+.talk-chips .chip:has(.chip-tile) {
+  padding-left: 5px;
+}
+.talk-chips .chip[aria-current='page'] {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+}
+.chip-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+}
+.talks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.talk-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg);
+  text-decoration: none;
+}
+.talk-row[aria-current='page'] {
+  margin: 0 -10px;
+  padding: 11px 10px;
+  border-radius: 16px;
+  border-bottom-color: transparent;
+  background: var(--on);
+}
+.talk-words {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+.talk-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.talk-top strong {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+}
+.talk-top .small {
+  flex: none;
+  font-size: 12.5px;
+}
+.listing-chip {
+  flex: none;
+  max-width: 130px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--on);
+  color: var(--mute);
+  font-size: 12.5px;
+}
+.talk-last {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  color: var(--mute);
+}
+
+/* A conversation: who, the listing, the messages from the foot up, the composer kept in view. */
+.thread-screen {
+  gap: 10px;
+  padding-bottom: 0;
+}
+.thread-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.thread-head .back {
+  margin-right: -10px;
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  color: var(--fg);
+  text-decoration: none;
+}
+.who strong {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 17px;
+}
+.thread-head .btn.small {
+  gap: 6px;
+}
+.thread-listing .thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+}
+.bubbles {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+}
+.bubbles .day {
+  align-self: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mute);
+}
+.bubble {
+  align-self: flex-start;
+  max-width: 78%;
+  padding: 10px 14px;
+  border-radius: 20px 20px 20px 6px;
+  border: var(--card-border);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+  font-size: 16px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bubble.mine {
+  align-self: flex-end;
+  border: 0;
+  border-radius: 20px 20px 6px 20px;
+  background: var(--btn-bg);
+  box-shadow: none;
+  color: var(--btn-fg);
+}
+.fact-line {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 13.5px;
+  color: var(--mute);
+  text-align: center;
+}
+.proof-card {
+  align-self: flex-start;
+  display: grid;
+  gap: 8px;
+  max-width: 78%;
+  padding: 12px 14px;
+  border-radius: 20px 20px 20px 6px;
+  border: var(--card-border);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+}
+.proof-card > strong {
+  font-size: 16px;
+}
+.proof-card > .mute {
+  font-size: 14px;
+}
+.good-words {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--good);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.bubbles .end {
+  height: 0;
+}
+.composer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 calc(-1 * var(--pad));
+  padding: 10px var(--pad) max(20px, env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+.composer .ring {
+  width: 48px;
+  height: 48px;
+}
+.composer input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: var(--field-border);
+  background: var(--field-bg);
+  color: var(--fg);
+  font: 16px var(--font);
+}
+.send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+}
+.send:disabled {
+  opacity: 0.45;
+}
+
+/* The + sheet's rows, the handshake asked once more, the facts to tick. */
+.sheet-title.stack {
+  display: grid;
+  gap: 4px;
+}
+.sheet-title.stack p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.sheet-rows,
+.fact-picks {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+}
+.row-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--tile-bg);
+  color: var(--tile-fg);
+}
+.sheet-row.off .row-tile {
+  opacity: 0.45;
+}
+.sheet-row.off strong {
+  color: var(--mute);
+}
+/* Full strength: muted on its pill it read 3.95 to 1. */
+.soon {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--on);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sheet-ask {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 8px 6px 4px;
+  text-align: center;
+}
+.sheet-ask h2 {
+  margin-top: 6px;
+}
+.sheet-ask p {
+  margin: 0;
+  font-size: 15.5px;
+}
+.ask-tile {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--tile-bg);
+  color: var(--tile-fg);
+}
+.fact-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.box {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  border-radius: 9px;
+  border: 2px solid var(--mute);
+  background: none;
+  cursor: pointer;
+}
+.box:checked {
+  border-color: var(--fg);
+  background: var(--fg);
+}
+.box:checked::after {
+  content: '';
+  width: 6px;
+  height: 11px;
+  margin-top: -3px;
+  border: solid var(--bg);
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+
+/* The review and the report: who it is about, the score, the words, then the button. */
+.feedback-screen {
+  gap: 16px;
+}
+.about-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.about-who strong {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16.5px;
+}
+.feedback-screen .score {
+  display: grid;
+  gap: 14px;
+  padding: 10px 2px 4px;
+}
+.feedback-screen .score p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+.feedback-screen .score strong {
+  font-size: 60px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.feedback-screen .score .mute {
+  font-size: 18px;
+}
+/* The score's slider: a track filled to the score, and its knob; empty, with no knob, until set. */
+/* 44px to press, the 28px thumb drawn in its middle; the margins take back the room it adds. */
+.slider {
+  --fill: linear-gradient(to right, var(--fg) var(--at, 0%), var(--on) var(--at, 0%));
+  width: 100%;
+  height: 44px;
+  margin: -8px 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--fill);
+}
+.slider::-webkit-slider-thumb {
+  width: 28px;
+  height: 28px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: var(--fg);
+  box-shadow: 0 0 0 4px var(--bg);
+  appearance: none;
+}
+.slider::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--on);
+}
+.slider::-moz-range-progress {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--fg);
+}
+.slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+.slider.unset::-webkit-slider-thumb {
+  opacity: 0;
+}
+.slider.unset::-moz-range-thumb {
+  opacity: 0;
+}
+.slider.unset::-moz-range-progress {
+  background: none;
+}
+.slider:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+.words-box {
+  position: relative;
+  display: block;
+}
+.words-box textarea {
+  display: block;
+  width: 100%;
+  min-height: 150px;
+  padding: 14px 16px 32px;
+  border-radius: var(--radius-card);
+  border: var(--field-border);
+  background: var(--field-bg);
+  color: var(--fg);
+  font: 16px/1.45 var(--font);
+  resize: vertical;
+}
+.words-box .chars {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  font-size: 12.5px;
+  color: var(--mute);
+}
+.report-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  border: var(--card-border);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* The other person: their animal on their market's light head, their checks and rating, their reviews. */
+.person-screen {
+  gap: 16px;
+  padding: 0 0 max(22px, env(safe-area-inset-bottom));
+}
+.person-screen > :not(header) {
+  margin-inline: var(--pad);
+}
+.person-head {
+  display: grid;
+  gap: 16px;
+  padding: max(12px, env(safe-area-inset-top)) var(--pad) 20px;
+  border-radius: 0 0 28px 28px;
+}
+.person-head.plain {
+  background: var(--on);
+  color: var(--fg);
+}
+.person-head .avatar {
+  background: rgba(18, 59, 43, 0.1);
+  color: inherit;
+}
+.person-head.plain .avatar {
+  background: var(--on);
+}
+.person-head h1 {
+  font-size: 24px;
+  letter-spacing: -0.01em;
+}
+.person-head .head-name > span:last-child > span {
+  font-size: 15.5px;
+}
+.person-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.person-chips .chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(18, 59, 43, 0.1);
+  font-size: 14.5px;
+}
+.person-head.plain .person-chips .chip {
+  background: var(--on);
+}
+/* Message and Review side by side, as the board draws them; Message alone takes the row. */
+.person-foot {
+  margin-top: auto;
+  display: flex;
+  gap: 10px;
+}
+.person-foot > * {
+  flex: 1;
+}
+
+/* On a laptop a conversation opens beside the list of them. */
+@media (min-width: 900px) {
+  .talk-split {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  }
+  .talk-split > .screen {
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    overflow-y: auto;
+  }
+  .talk-split > .messages-screen {
+    border-right: 1px solid var(--line);
+  }
+  .talk-none {
+    align-self: center;
+    margin: 0;
+    padding: var(--pad);
+    text-align: center;
+  }
+}
