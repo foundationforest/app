@@ -476,7 +476,7 @@ test('a profile added to the connection: the AI app’s next call lists it and p
   await connect([SELLER])
   assert.deepEqual((await ana.ok('list_my_profiles')).profiles.map((p: { label: string }) => p.label), [SELLER])
   const answersGiven = { title: 'Desk wanted', category: 'home', condition: ['good', 'like-new'], delivery: ['in-person'], area: LONDON }
-  assert.equal(await ana.refused('post_listing', { profile: BUYER, answers: answersGiven }), `No profile shared with this connection is labelled ${JSON.stringify(BUYER)}: list_my_profiles names them, and the person shares more in the Forest app.`)
+  assert.equal(await ana.refused('post_listing', { profile: BUYER, answers: answersGiven }), `No profile shared with this connection is labelled ${JSON.stringify(BUYER)}: list_my_profiles names them.`)
 
   const changed = await shareProfiles(ana.seed, ana.connection.id, ana.listed, [host], reachOf().reach)
   assert.ok('changed' in changed)

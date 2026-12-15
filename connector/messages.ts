@@ -102,7 +102,7 @@ export function sharedOf(shared: readonly Shared[], label: string): Shared {
   const found = shared.filter((s) => s.label === label)
   if (found.length === 1) return found[0]!
   if (found.length) throw new Plain(`Two profiles shared with this connection are labelled ${JSON.stringify(label)}: the person renames one in the Forest app.`)
-  throw new Plain(`No profile shared with this connection is labelled ${JSON.stringify(label)}: list_my_profiles names them, and the person shares more in the Forest app.`)
+  throw new Plain(`No profile shared with this connection is labelled ${JSON.stringify(label)}: list_my_profiles names them.`)
 }
 
 /** The profile as the key the person handed this connection acts in it. */

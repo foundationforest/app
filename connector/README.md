@@ -54,8 +54,9 @@ address as the one connector it hands keys to.
    calls before it on that row have ended, with one MCP server made for it and gone with it. A call
    that finds that no key in its row counts any more, every host having answered, deletes the row
    and answers 401 with the challenge.
-7. **The person changes which profiles it shares** (`shareProfiles` in `../inside/connections.ts`),
-   on any device their passkey unlocks, with no connecting again in the AI app:
+7. **The app changes which profiles it shares** (`shareProfiles` in `../inside/connections.ts`),
+   on any device the person's passkey unlocks, with no connecting again in the AI app. No screen
+   calls it yet: the new screens' Your AI will.
    - The app sets the whole list. A profile it shares already keeps its key, read again from its
      newest profile entry, since the record keeps only the key's id. A profile added gets a key as
      `connect` hands one. Each profile's push address is read again, where morning emails are on.
