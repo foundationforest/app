@@ -359,7 +359,7 @@ the verifier signs for their number at it: a verifier's signature, which the app
 person's Profiles folder. A new signature also brings a gift of credits at a host, which is how a
 new person pays for their first folder, so this runs before the person has any folder. A verifier is
 any that answers the Forest Foundation's verifier's API
-([services](https://github.com/foundationforest/services/blob/30ca079f6f4e32276c8485e04d709b21573da6d1/verifier/README.md#its-api),
+([services](https://github.com/foundationforest/services/blob/19415338d76c198f12cd67e775f8cc4f962b99a1/verifier/README.md#its-api),
 at the commit in `SERVICES`); its address is passed in, and the inside names none.
 
 - **What a verifier offers** is read from `GET /` at its address (`readVerifier`): its name; its
@@ -410,11 +410,14 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   verifier at hand, takes those that check and hold the seed's number at their own name. A verifier
   can never hand over another person's valid signature to be kept as this one's.
 - **What the verifier holds** for the number (`verifierHolds`): its face signature, every ID and
-  strong one, each without its facts list; the free face tries left; and a face deletion waiting.
+  strong one, each without its facts list; the free face tries left; and its face's deletion, done
+  or asked. The checks' state carries that deletion too, for Your checks (`../screens/README.md`).
   On `face_kept` the verifier's provider already keeps the person's face and opens no face check: the
   face signature is fetched this way, not by a new check.
-- **Deleting a face** is asked (`deleteFace`) and undone (`undoDeleteFace`) while it waits its 28
-  days.
+- **Deleting a face** (`deleteFace`) runs at once, and nothing undoes it: the verifier answers it
+  done, with its day; or, where its provider did not answer, asked, with the day it runs, and finishes
+  it by itself within minutes. An answer in neither form is `bad_answer`. The signatures kept keep
+  working.
 - **Every refusal keeps its code,** so a screen can say what happened, never showing the code. Every
   code the app knows is in one list, `CHECK_CODES` (`inside/check-codes.ts`): the verifier's own,
   from its list (`verifier/src/codes.ts` in services, which `./standard.sh` copies to

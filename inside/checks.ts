@@ -106,8 +106,12 @@ export type VerifierHolds = {
   deletion: Deletion | null
 }
 
-/** A face deletion: asked, and the day it runs; done, and the day it ran; or undone. Days are UTC, YYYY-MM-DD. */
-export type Deletion = { state: 'requested'; runsOn: string } | { state: 'done'; doneOn: string } | { state: 'undone' }
+/**
+ * A face deletion: done, and the day it ran; or asked and not yet run, as when the verifier's
+ * provider did not answer, and the day the verifier runs it, which it does by itself within minutes.
+ * Nothing undoes one. Days are UTC, YYYY-MM-DD.
+ */
+export type Deletion = { state: 'done'; doneOn: string } | { state: 'requested'; runsOn: string }
 
 /** What is wrong with an answer, thrown while it is read: `ask` gives it as VerifierSaid `bad_answer`. */
 class Wrong extends Error {}
@@ -382,10 +386,11 @@ export async function cancelIdCheck(offer: Offer, check: IdCheck, reach: Reach =
   await ask(offer.address, '/id/cancel', { payment: check.payment }, reach, () => undefined)
 }
 
-/** A deletion as the verifier answers it. */
+/** A deletion as the verifier answers it: done with its day, or asked with the day it runs. */
 function deletionOf(value: unknown): Deletion {
-  if (!isObject(value) || !isText(value.state)) throw new Wrong('no deletion')
-  return value as Deletion
+  if (isObject(value) && value.state === 'done' && isText(value.doneOn)) return { state: 'done', doneOn: value.doneOn }
+  if (isObject(value) && value.state === 'requested' && isText(value.runsOn)) return { state: 'requested', runsOn: value.runsOn }
+  throw new Wrong('no deletion')
 }
 
 /** What the verifier already holds for the person's number, each signature this person's at this verifier by its key for its kind. */
@@ -403,14 +408,13 @@ export async function verifierHolds(seed: Uint8Array, offer: Offer, reach: Reach
   })
 }
 
-/** The person's face deleted at the verifier's provider, 28 days on, unless undone before: `offer.face.deletion` says what it means. VerifierSaid `nothing_to_delete` when no face is kept. */
+/**
+ * The person's face deleted at the verifier's provider, at once, and nothing undoes it:
+ * `offer.face.deletion` says what it means. Done, as a rule; asked, where the provider did not
+ * answer, and the verifier finishes it by itself. VerifierSaid `nothing_to_delete` when no face is kept.
+ */
 export async function deleteFace(seed: Uint8Array, offer: Offer, reach: Reach = {}): Promise<Deletion> {
   return ask(offer.address, '/delete', { number: await numberAt(seed, offer) }, reach, (said) => deletionOf(said.deletion))
-}
-
-/** A face deletion undone while it waits; VerifierSaid `nothing_to_undo` otherwise. */
-export async function undoDeleteFace(seed: Uint8Array, offer: Offer, reach: Reach = {}): Promise<Deletion> {
-  return ask(offer.address, '/delete/undo', { number: await numberAt(seed, offer) }, reach, (said) => deletionOf(said.deletion))
 }
 
 /**

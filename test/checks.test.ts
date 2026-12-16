@@ -4,7 +4,7 @@
 // redeemed into the Profiles folder's balance before the folder exists, only at a host named as the
 // person's, and the folder then started with it; a check's signatures kept locked there in one
 // write, their standard fields alone, and read back by a second device; face_kept, answered by what
-// the verifier holds; deleting a face and undoing it; the gift's refusals; and every answer the
+// the verifier holds; deleting a face, at once, with no undo; the gift's refusals; and every answer the
 // inside cannot use refused: another name, a page that is not https, a missing field, a valid
 // signature for another number, under another name or by another key, a new signature with no facts
 // list, an offer whose facts or gift have the wrong form, a gift redeemed for no whole number of
@@ -49,7 +49,6 @@ import {
   redeemGift,
   startFolder,
   type Ticket,
-  undoDeleteFace,
   verifierHolds,
   writeEntries,
 } from '../inside/index.ts'
@@ -202,8 +201,10 @@ test('the verifier’s texts by their keys, word for word; free face checks open
   const served = (await (await fetch(`${verifier.address}/`)).json()) as { face: { consent: string; deletion: string; open?: unknown }; consent: string; agree: string; id: { cancelRight: string; price: unknown } }
   assert.deepEqual(checkTexts(offer), { 'face.consent': served.face.consent, 'face.deletion': served.face.deletion, consent: served.consent, agree: served.agree, 'id.cancelRight': served.id.cancelRight })
   assert.deepEqual(Object.keys(checkTexts(offer)), [...TEXTS])
-  assert.equal(served.face.open, undefined, 'the verifier at SERVICES says nothing of it yet')
-  assert.equal(offer.face.open, true, 'open where the verifier says nothing')
+  assert.equal(served.face.open, true, 'the verifier at SERVICES says it')
+  assert.equal(offer.face.open, true)
+  const silent = await readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', (s) => ({ ...s, face: { ...part(s, 'face'), open: undefined } })))
+  assert.equal(silent.face.open, true, 'open where the verifier says nothing')
   for (const open of [true, false]) {
     const read = await readVerifier(verifier.address, { name: VERIFIER_NAME }, lying('/', (s) => ({ ...s, face: { ...part(s, 'face'), open } })))
     assert.equal(read.face.open, open)
@@ -264,7 +265,7 @@ test('the face path: a gift redeemed before the Profiles folder exists starts it
   await assert.rejects(openFaceCheck(seed, offer), said('face_tries_used'))
 })
 
-test('the ID path: paid, opened, finished with a face and an ID signature and its gift; face_kept answered by what the verifier holds; a face deleted and undone; a payment cancelled', async () => {
+test('the ID path: paid, opened, finished with a face and an ID signature and its gift; face_kept answered by what the verifier holds; a face deleted at once, done, and nothing left to delete; a payment cancelled', async () => {
   const seed = newSeed()
   const main = await newMain('', seed)
   const { reach, sent } = reachOf()
@@ -304,11 +305,21 @@ test('the ID path: paid, opened, finished with a face and an ID signature and it
   assert.deepEqual(holds.id, [bare(done.id)])
   assert.deepEqual(await keepSignatures(seed, offer, [holds.face!], [host], reach), [facePath], 'kept already, with its list')
 
+  // Deleted at once: done, the day it ran, and the verifier says so; nothing undoes it, and asked
+  // again, there is nothing to delete. The signatures kept stay.
   const deletion = await deleteFace(seed, offer)
-  assert.equal(deletion.state, 'requested')
+  assert.equal(deletion.state, 'done')
+  assert.ok(deletion.state === 'done' && /^\d{4}-\d{2}-\d{2}$/.test(deletion.doneOn), JSON.stringify(deletion))
   assert.deepEqual((await verifierHolds(seed, offer)).deletion, deletion)
-  assert.deepEqual(await undoDeleteFace(seed, offer), { state: 'undone' })
-  await assert.rejects(undoDeleteFace(seed, offer), said('nothing_to_undo'))
+  await assert.rejects(deleteFace(seed, offer), said('nothing_to_delete'))
+  assert.equal((await keptSignatures(seed, [host], reachOf().reach)).length, 2)
+  // Where the verifier's provider did not answer, the deletion is asked, with the day it runs, and
+  // the verifier finishes it by itself. An answer in no such form is bad_answer.
+  const answering = (deletion: unknown): Reach => ({ fetch: async (input, init) => (new URL(String(input)).pathname === '/delete' ? Response.json({ deletion }) : fetch(input, init)) })
+  const asked = { state: 'requested', runsOn: '2026-12-17' }
+  assert.deepEqual(await deleteFace(seed, offer, answering(asked)), asked)
+  for (const deletion of [{ state: 'undone' }, { state: 'done' }, { state: 'requested', runsOn: '' }, null])
+    await assert.rejects(deleteFace(seed, offer, answering(deletion)), said(BAD_ANSWER), JSON.stringify(deletion))
 
   const other = await payIdCheck(seed, offer, { returnUrl: RETURN_URL })
   verifier.pay(other.check.payment)

@@ -121,8 +121,8 @@
 // 21. After a first run, a check asked for after its time is over, the verifier's clock moved past
 //    it: check_ended, the page saying it ended, its price not taken, and that a new one starts with
 //    a new payment, naming no time; the payment over and the check gone; Cancel releases its hold.
-// 22. known_name, for a person counted before in Node who deleted their face, 28 days on: not
-//    final, the payment held with 2 tries left.
+// 22. known_name, for a person counted before in Node who deleted their face: not final, the
+//    payment held with 2 tries left.
 // 23. Cancel releases a payment's hold and forgets the ID check; one never paid holds nothing,
 //    not_paid, and is forgotten too; Forget this check says what is lost, then, pressed again,
 //    clears it, the hold left to the verifier.
@@ -175,7 +175,11 @@
 //    your check asks the passkey and the check's answer is waited for; the ID check paid on the
 //    verifier's own page in a frame and taken in another; while under way the device keeps the
 //    check locked, and once kept, nothing of it but what its gift came to, locked, which opens with
-//    the seed to that alone; both show Verified, and Continue goes on to the first profiles.
+//    the seed to that alone; both show Verified, with no Delete your face in setup, and Continue
+//    goes on to the first profiles. Out of setup, Delete your face opens a sheet with the verifier's
+//    own text word for word, asking nothing; Delete my face asks the passkey, deletes it at once, one
+//    line says so, and nothing offers an undo; after a reload, drawn from what the device remembers,
+//    the link shows again, and pressed, the verifier tells that it ran, as the same line.
 // 28a. The app's screens with the verifier's GET / saying the ID check is not for sale, as in the
 //    test network: Face + ID dimmed, Not live yet where its price would be, nothing to press; one
 //    person's face check refused as a similar face, another's as too young, each
@@ -189,8 +193,8 @@
 // 28b2. People is no market: with a list kept that names it, Home, the rail and Messages' chips
 //    show the market profile alone, and You no People and no connections.
 // 28b3. A set-up person with no seed held opens Your checks from You: the plain Your checks as the
-//    device remembers it, Face Verified, Face + ID dimmed and not live yet, only Back to press, no
-//    word of credits, one mark and no second brand, nothing asked; a second tab left at the first
+//    device remembers it, Face Verified, Face + ID dimmed and not live yet, only Back and Delete
+//    your face to press, no word of credits, one mark and no second brand, nothing asked; a second tab left at the first
 //    profiles follows the first tab's done, and its Continue writes no older step over it, so the
 //    app opened again is home.
 // 28b4. With no seed held, Home, Messages, You, Your checks and a profile each draw from what the
@@ -502,6 +506,27 @@ async function press(button: string, output: string, { failing = false, page = d
 }
 
 const lineOf = (lines: string[], start: string) => lines.find((l) => l.startsWith(start))?.slice(start.length)
+
+/**
+ * That the region named `region` draws `text` word for word, as the screens draw a verifier's text
+ * (screens/pages/verify/CheckText.tsx): one line, one paragraph; several, a paragraph each, and a
+ * line of several sentences its words up to the first full stop as its label, apart, then the rest.
+ */
+async function drawsWordForWord(page: Page, region: string, text: string): Promise<void> {
+  const drawn = await page
+    .getByRole('region', { name: region })
+    .locator('p')
+    .evaluateAll((ps) => ps.map((p) => {
+      const label = p.querySelector('strong')?.textContent ?? null
+      return [label, (p.textContent ?? '').slice(label?.length ?? 0)]
+    }))
+  const lines = text.split('\n').filter((l) => l.trim())
+  const rows = lines.map((l) => {
+    const at = l.indexOf('. ')
+    return at < 0 || !l.slice(at + 2).trim() ? [null, l] : [l.slice(0, at), l.slice(at + 2)]
+  })
+  assert.deepEqual(drawn, lines.length > 1 ? rows : [[null, text]], `${region}: the verifier's text, word for word`)
+}
 
 /** The test page at `host`, opened afresh at `path`: what it says of the browser. */
 async function open(host: string, page: Page = device.page, path = '/test'): Promise<string[]> {
@@ -1654,7 +1679,6 @@ const TRIES_LOCKED = 'Its tries left show once a step here has asked for its pas
 const ID_OPEN = `3, open the check and go to its page. ${TRIES_LOCKED}`
 const ID_FINISH = `4, finish the check once it is done on its page. ${TRIES_LOCKED}`
 const ID_FINISHED = '5, redeem the gift, and 6, keep the signatures.'
-const DAY_MS = 86_400_000
 /** How many ID checks the page opened at the verifier. */
 const idOpened = () => sent.filter((r) => r === `POST ${VERIFIER}/id/session`).length
 /** Everything in the browser's storage, each key and its value, as one text. */
@@ -1985,7 +2009,7 @@ test('a check asked for after its time is over: check_ended, the page says it en
 test('known_name, the name and birth date of a person counted before whose face is no longer held, is not final: the payment keeps its tries for another document', async () => {
   const s = await services()
   // Ada, counted before on a seed of her own, her ID check taken in Node; then she deleted her face,
-  // and 28 days on the verifier holds none of it.
+  // at once: the verifier holds none of it.
   const offer = await readVerifier(s.verifier.address, { name: new URL(VERIFIER).host })
   const ada = newSeed()
   const returnUrl = at('app.forest.foundation', '/test')
@@ -1994,9 +2018,7 @@ test('known_name, the name and birth date of a person counted before whose face 
   const { check } = await openIdCheck(offer, paid.check, { way: 'photo', country: 'GBR', returnUrl })
   s.verifier.id(check.sessionId!, 'ada', { document: doc('Lovelace') })
   await finishIdCheck(ada, offer, check)
-  await deleteFace(ada, offer)
-  s.verifier.later(29 * DAY_MS)
-  await s.verifier.sweep()
+  assert.equal((await deleteFace(ada, offer)).state, 'done')
 
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
@@ -2463,7 +2485,7 @@ test('Your AI and Connect your AI, one page: none read until Show my AI apps ask
   }
 })
 
-test('the app’s screens through a face check and an ID check, each in a frame of the app’s page once its tick is ticked, the ID check paid in one too; reloaded at the root mid-check, the root takes the person to Get verified, which asks the passkey and waits for the check; what the checks keep locked on the device, and once kept nothing of it but what its gift came to', async () => {
+test('the app’s screens through a face check and an ID check, each in a frame of the app’s page once its tick is ticked, the ID check paid in one too; reloaded at the root mid-check, the root takes the person to Get verified, which asks the passkey and waits for the check; out of setup, the face deleted at once from Your checks, after the verifier’s own text, with no undo; what the checks keep locked on the device, and once kept nothing of it but what its gift came to', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
@@ -2486,7 +2508,7 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     await page.getByText("So people know you're real.", { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Take a selfie' }).click()
     await page.waitForURL(at('app.forest.foundation', '/verify/face'))
-    assert.equal(await page.getByText(s.offer.face.consent, { exact: true }).count(), 1, 'the face consent in full, as the verifier serves it')
+    await drawsWordForWord(page, 'What the face check does', s.offer.face.consent)
     const testNetwork = page.getByText(TEST_NETWORK, { exact: true })
     assert.equal(await testNetwork.count(), 1, 'the test network said before the face check')
     assert.ok((await testNetwork.boundingBox())!.y < (await page.getByRole('region', { name: 'What the face check does' }).boundingBox())!.y, 'above the verifier’s text')
@@ -2518,6 +2540,7 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     // A check kept: Your checks, with no line under it.
     await page.getByRole('heading', { name: 'Your checks' }).waitFor()
     assert.equal(await page.getByText("So people know you're real.", { exact: true }).count(), 0, 'no line once a check is kept')
+    assert.equal(await page.getByRole('button', { name: 'Delete your face' }).count(), 0, 'never in setup')
     // Once kept, only what its gift came to stays, locked: opened below, with the seed.
     const afterFace = (await stored()).filter((e) => e.name.startsWith('forest/checks/'))
     assert.equal(afterFace.length, 1)
@@ -2526,7 +2549,7 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     await page.getByRole('button', { name: 'Verify with your ID' }).click()
     await page.waitForURL(at('app.forest.foundation', '/verify/id'))
     await page.selectOption('select', 'GBR')
-    assert.equal(await page.getByText(s.offer.consent, { exact: true }).count(), 1, 'the ID consent in full')
+    await drawsWordForWord(page, 'What the ID check does', s.offer.consent)
     assert.equal(await page.getByText(s.offer.id.cancelRight, { exact: true }).count(), 1, 'the right to cancel, above Pay')
     const pay = page.getByRole('button', { name: /^Pay/ })
     assert.ok(await pay.isDisabled(), 'nothing is paid before the tick')
@@ -2554,6 +2577,35 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.waitForURL(at('app.forest.foundation', '/start/profiles'))
     await page.getByRole('heading', { name: 'Your first profiles' }).waitFor()
+
+    // Out of setup, the Face card ends with Delete your face: its sheet shows the verifier's own text
+    // word for word, asking nothing; Delete my face asks the passkey, deletes it at once, one line
+    // says so, and nothing anywhere offers to undo it. After a reload, drawn from what the device
+    // remembers, the link shows again; pressed, the verifier says it ran, and the same line shows.
+    await page.evaluate(() => localStorage.setItem('forest/app', JSON.stringify({ ...JSON.parse(localStorage.getItem('forest/app')!), setup: 'done' })))
+    await page.goto(at('app.forest.foundation', '/verify'))
+    await page.getByRole('heading', { name: 'Your checks' }).waitFor()
+    const faceCard = page.getByRole('region', { name: 'Face', exact: true })
+    const deleting = page.getByRole('dialog', { name: 'Delete your face?' })
+    const askedThen = d.asked
+    await faceCard.getByRole('button', { name: 'Delete your face' }).click()
+    await deleting.waitFor()
+    await drawsWordForWord(page, 'What deleting your face means', s.offer.face.deletion)
+    assert.equal(d.asked, askedThen, 'the sheet asks nothing')
+    await deleting.getByRole('button', { name: 'Delete my face' }).click()
+    await faceCard.getByText('Your face is deleted.', { exact: true }).waitFor()
+    assert.equal(d.asked, askedThen + 1, 'the passkey asked on the press')
+    assert.equal(await deleting.count(), 0, 'the sheet closed')
+    assert.equal(await page.getByRole('button', { name: 'Delete your face' }).count(), 0)
+    assert.equal(await page.getByText(/undo/i).count(), 0, 'no undo anywhere')
+    assert.equal(sent.filter((r) => r === `POST ${VERIFIER}/delete`).length, 1)
+    assert.equal(await faceCard.getByText('Verified', { exact: true }).count(), 1, 'the face signature keeps working')
+    assert.equal(await faceCard.getByText(/credits/).count(), 0, 'no word of credits')
+    await page.reload()
+    await faceCard.getByRole('button', { name: 'Delete your face' }).click()
+    await deleting.getByRole('button', { name: 'Delete my face' }).click()
+    await faceCard.getByText('Your face is deleted.', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('alert').count(), 0, 'no error: the verifier said the deletion ran')
 
     // What stays after each check opens to what its gift came to, and nothing else: no session, payment or signature.
     await page.goto(at('app.forest.foundation', '/harness/harness.html'))
@@ -2749,7 +2801,7 @@ test('People is no market: Home, the rail and Messages’ chips show the market 
   }
 })
 
-test('a set-up person, no seed held, opens Your checks from You: the plain Your checks as the device remembers it, Face Verified, Face + ID not live yet, no Continue and nothing asked, in the shell with one mark; a tab left at an older setup step never sends them back into setup', async () => {
+test('a set-up person, no seed held, opens Your checks from You: the plain Your checks as the device remembers it, Face Verified with Delete your face, Face + ID not live yet, no Continue and nothing asked, in the shell with one mark; a tab left at an older setup step never sends them back into setup', async () => {
   const s = await services()
   const d = await remembering({ checks: ['face'], profiles: ['tutoring/tutor'], setup: 'done' })
   const { page } = d
@@ -2764,7 +2816,7 @@ test('a set-up person, no seed held, opens Your checks from You: the plain Your 
     const id = page.getByRole('region', { name: 'Face + ID' })
     assert.equal(await id.getAttribute('aria-disabled'), 'true', 'dimmed')
     assert.equal(await id.getByText('Not live yet', { exact: true }).count(), 1)
-    assert.deepEqual(await page.getByRole('main').getByRole('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') ?? b.textContent)), ['Back'], 'nothing to press but Back')
+    assert.deepEqual(await page.getByRole('main').getByRole('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') ?? b.textContent)), ['Back', 'Delete your face'], 'nothing to press but Back and Delete your face, which asks nothing till its sheet’s press')
     assert.equal(await page.getByRole('button', { name: 'Continue' }).count(), 0, 'no Continue')
     assert.equal(await page.getByText(/credits/i).count(), 0, 'no word of credits')
     assert.equal(await page.locator('svg.mark:visible').count(), 1, 'one mark')

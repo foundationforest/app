@@ -1208,6 +1208,10 @@ dialog.sheet::backdrop {
   line-height: 1.4;
   color: var(--mute);
 }
+/* A link as a card's line (Delete your face): its words where the line's would be, its 44 pixels to press around them. */
+.card-line > .text-link {
+  margin: -12px 0 -12px -8px;
+}
 .back-space {
   display: block;
   height: 44px;
