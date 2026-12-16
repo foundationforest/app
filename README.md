@@ -2,10 +2,10 @@
 
 ## In short
 
-- **What:** One way to use all of Forest: it holds your seed and puts every part in one place. It has two faces on one inside: screens for you, at app.forest.foundation, and a connector (an MCP server), at mcp.forest.foundation, so the AI you already use can search, post and message for you.
+- **What:** One way to use Forest: it holds your seed and puts the layers in one place. Some screens are still being built. It has two faces on one inside: screens for you, at app.forest.foundation, and a connector (an MCP server), at mcp.forest.foundation, so the AI you already use can search, post and message for you.
 - **The part you have to trust:** an app holds your seed, so it could do anything as you. Ours is open source and runs in your browser, so you trust what our server sends each time you open it. Your seed lives behind a passkey on your device, and no server of ours ever sees it unlocked. Your seed, written as 24 words, opens in any other app.
-- **Your choices:** which host and which index it uses are settings. Ours by default, yours to change.
-- **Your AI:** gets its own key for each profile you share with it, limited to what you allow, and you can end it at any time. The connector runs on a server of ours and works only with the keys you gave it, never your seed. It cannot give a handshake, since only your own key can, and it writes no review or report: what you say about another person, you say yourself.
+- **Its services:** our host and our index. Using others is planned: today another index is a build setting, and the app cannot yet move a folder to another host.
+- **Your AI:** gets its own key for each profile you share with it, and you can end it at any time. Which tools it may use is set in your AI app. The connector runs on a server of ours and works only with the keys you gave it, never your seed. It cannot give a handshake, since only your own key can, and it writes no review or report: what you say about another person, you say yourself.
 - **This page** is the manual of the inside: long and exact. Its sections:
   - [Getting in](#getting-in)
   - [The hold](#the-hold)
@@ -833,8 +833,8 @@ one can be before it decodes it, so one bad field never breaks a conversation.
 
 **Handshakes.** A handshake is a profile's signed word that it deals with another
 ([The handshake](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#the-handshake)):
-a review or a report of the giver carries it. Our index will count a review or a report only with
-one: decided, not built, as it counts none yet. `giveHandshake` gives one to the other member of a
+a review or a report of the giver carries it. Our index counts a review or a report only with
+one. `giveHandshake` gives one to the other member of a
 conversation, in a message, with text or without: signed by this profile's main key, behind the
 person's unlock, for the other member's folder, as signed text of `{ v, folder, time, handshake }`,
 which names no key: the main key's public key is the folder id. A main key that is not this
@@ -1227,8 +1227,8 @@ profile it is about cannot erase it. A report says "this profile is fake or a sc
 profile, People too. Both are written from a conversation of two, about its other member, and both
 carry the handshake that member gave
 ([What entries hold](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#what-entries-hold),
-[The handshake](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#the-handshake)). Our index will count
-neither without one: decided, not built yet, so none is written without one (`inside/feedback.ts`).
+[The handshake](https://github.com/foundationforest/shapes/blob/6ba98dee14dd4dbf0562838bcb11ddf834eac859/format/README.md#the-handshake)). Our index counts
+neither without one, so none is written without one (`inside/feedback.ts`).
 
 - **Where:** a review at `review/<id>` in the writer's market profile, a report at `report/<id>` in
   the profile that holds the conversation, market or People. `<id>` is the other member's folder id,
