@@ -154,13 +154,18 @@
 //    browser's storage holds the email or its secret; Turn off, and the service holds that secret no
 //    more.
 // 28. The app's own screens through a face check and an ID check, at setup's first step, the
-//    stand-in for Didit's page at Didit's own origin: each check's consent in full, its tick empty
+//    stand-in for Didit's page at Didit's own origin: each check's consent in full, the face check's
+//    under the app's own line that this is a test network, its tick empty
 //    and its button working only once ticked; the face check in a frame of the app's page, then the
 //    page reloaded at the root mid-check, which takes the person to Get verified, where Continue
 //    asks the passkey and the check's answer is waited for; the ID check paid on the verifier's own
 //    page in a frame and taken in another; while under way the device keeps the check locked, and
 //    once kept, nothing of it but what its gift came to, locked, which opens with the seed to that
 //    alone; both show Verified, and Continue goes on to the first profiles.
+// 28a. The app's screens with the verifier's GET / saying the ID check is not for sale, as in the
+//    test network: one person's face check refused as a similar face, another's as too young, each
+//    sheet saying in its quiet line that the ID check opens at the real launch, with no button for
+//    it, Use my other passkey staying on the first. For sale, the button is back and the line gone.
 // 28b. The app's shell: Home, Messages and You, the one shown marked as the current page; a
 //    market's roles in a sheet that holds the focus while open, closes on Escape, and gives the
 //    focus back to the tile that opened it.
@@ -326,6 +331,8 @@ const sent: string[] = []
 const refused: string[] = []
 const HOST = HOSTS[0]!
 const ABOUT = 'A Forest host: a stand-in for GET / in the browser test.'
+/** The app's own line before the face check. */
+const TEST_NETWORK = 'This is a test network. Your face and its signature are deleted before the real launch.'
 /** Origins a service on loopback stands in for, while a test runs it: each answered from there, so nothing leaves this machine. */
 const standIns = new Map<string, string>()
 /** The test verifier's check page, which the first run and the ID check go to, answered here. */
@@ -2321,6 +2328,9 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     await page.getByRole('button', { name: 'Take a selfie' }).click()
     await page.waitForURL(at('app.forest.foundation', '/verify/face'))
     assert.equal(await page.getByText(s.offer.face.consent, { exact: true }).count(), 1, 'the face consent in full, as the verifier serves it')
+    const testNetwork = page.getByText(TEST_NETWORK, { exact: true })
+    assert.equal(await testNetwork.count(), 1, 'the test network said before the face check')
+    assert.ok((await testNetwork.boundingBox())!.y < (await page.getByRole('region', { name: 'What the face check does' }).boundingBox())!.y, 'above the verifier’s text')
     const start = page.getByRole('button', { name: 'Start', exact: true })
     assert.ok(!(await page.getByRole('checkbox', { name: s.offer.agree }).isChecked()), 'the tick empty by default')
     assert.ok(await start.isDisabled(), 'nothing starts before the tick')
@@ -2393,6 +2403,62 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     }
   } finally {
     await d.context.close()
+    await s.stop()
+  }
+})
+
+test('the app’s screens while the verifier’s ID check is not for sale: a face check refused as a similar face, and one as too young, each sheet saying the ID check opens at the real launch, with no button for it, its other buttons staying; for sale, the button back and the line gone', async () => {
+  const s = await services()
+  const devices: Device[] = []
+  try {
+    /** A person's one free face check, on a device of their own, as Didit says it came out, the ID check for sale or not: the sheet it ends in. */
+    const faceCheck = async (how: { risks?: string[]; age?: number }, title: string, forSale = false) => {
+      const d = await withPasskey('app.forest.foundation')
+      devices.push(d)
+      const { page } = d
+      await pagesAtDidit(page, s.verifier, '/face/session')
+      // What the verifier offers, as in the test network: the ID check not for sale, no price.
+      if (!forSale)
+        await page.route(`${VERIFIER}/`, async (route) => {
+          const response = await route.fetch({ url: `${s.verifier.address}/` })
+          const offer = (await response.json()) as { id: { forSale: boolean; price: unknown } }
+          await route.fulfill({ response, json: { ...offer, id: { ...offer.id, forSale: false, price: null } } })
+        })
+      await page.evaluate(() => {
+        const [passkey] = JSON.parse(localStorage.getItem('forest-test/passkeys')!)
+        localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: [], stands: { face: false, id: 'none' }, profiles: null, setup: 'verify' }))
+      })
+      await page.goto(at('app.forest.foundation', '/verify'))
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await page.getByRole('button', { name: 'Take a selfie' }).click()
+      await page.waitForURL(at('app.forest.foundation', '/verify/face'))
+      await page.getByText(TEST_NETWORK, { exact: true }).waitFor()
+      await page.getByRole('checkbox', { name: s.offer.agree }).check()
+      await page.getByRole('button', { name: 'Start', exact: true }).click()
+      const frame = page.frameLocator('iframe[title="Your face check"]')
+      await frame.locator('#through').waitFor()
+      s.verifier.face(new URL((await page.locator('iframe[title="Your face check"]').getAttribute('src'))!).pathname.split('/').at(-1)!, 'ada', how)
+      await frame.locator('#through').click()
+      const sheet = page.getByRole('dialog', { name: title })
+      await sheet.waitFor()
+      assert.equal(await sheet.getByText('The ID check opens at the real launch.', { exact: true }).count(), forSale ? 0 : 1, `${title}: when the ID check opens`)
+      assert.equal(await sheet.getByRole('button', { name: 'Verify with your ID' }).count(), forSale ? 1 : 0, `${title}: the button for the ID check`)
+      return { page, sheet }
+    }
+
+    const similar = await faceCheck({ risks: ['DUPLICATED_FACE'] }, 'Someone with a similar face is already verified')
+    assert.deepEqual(await similar.sheet.getByRole('button').allTextContents(), ['', 'Use my other passkey'], 'the Close handle and the other passkey, nothing else')
+    const young = await faceCheck({ age: 15 }, "We couldn't confirm you're 18 or older")
+    assert.deepEqual(await young.sheet.getByRole('button').allTextContents(), [''], 'the Close handle alone')
+    await young.page.keyboard.press('Escape')
+    await young.sheet.waitFor({ state: 'detached' })
+    // Closed, the card says the same in its quiet line.
+    await young.page.getByRole('region', { name: 'Face', exact: true }).getByText("Couldn't confirm you're 18 or older").waitFor()
+    // For sale, with nothing in the app changed: the button is back, the line gone.
+    const sold = await faceCheck({ age: 15 }, "We couldn't confirm you're 18 or older", true)
+    assert.deepEqual(await sold.sheet.getByRole('button').allTextContents(), ['', 'Verify with your ID'])
+  } finally {
+    for (const d of devices) await d.context.close()
     await s.stop()
   }
 })
