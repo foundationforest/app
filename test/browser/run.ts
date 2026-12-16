@@ -181,6 +181,11 @@
 //    script), a `payment_done` the app's page posts itself ignored and the verifier's heard, then
 //    the check taken in a frame; and a check's page at an origin the CSP does not frame, which never
 //    answers, so after its time the person goes to it by the door.
+// 30. The notice on top of every screen, the index's answer held by a route: Start draws and its
+//    button works before the index answers; then the words show as text, never markup, full width
+//    at the top, from one read a page load; a reload shows the words kept for the session at once;
+//    in the shell, at 1280 and 390 wide, the shell fills what the strip leaves, the tabs whole, the
+//    page not scrolling; the index setting none takes the strip off, from the session too.
 // Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's,
 // the verified profile's, the listings', People's and the reviews and reports' to the verifier and
 // the host (and a listing's photo, put as a file), 28c's screens' to the host (and its photo),
@@ -2747,6 +2752,79 @@ test("the test page in frames: the face check taken in one, Didit's page saying 
   } finally {
     await d.context.close()
     await s.stop()
+  }
+})
+
+test('the notice on top of every screen: the index’s words as text, read once a page load without holding up Start, kept for the session so a reload shows them at once, gone when the index sets none; on a phone and a laptop the shell still fits the window under it, with no second scroll', async () => {
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  const WORDS = '<b>Test network.</b> Everything made here is deleted before launch, and the offers you find are tests.'
+  // The index's answer at GET /, held until the test lets it go, standing in for https://index.forest.foundation.
+  let answer: { notice: string | null } = { notice: WORDS }
+  let release = () => {}
+  let held = Promise.resolve()
+  const reads: string[] = []
+  await page.route(`${INDEX}/`, async (route) => {
+    reads.push(route.request().headers().accept ?? '')
+    await held
+    await route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, json: { name: 'index', ...answer } })
+  })
+  const hold = () => (held = new Promise<void>((r) => (release = r)))
+  const strip = page.locator('#root > .strip')
+  /** Where the strip, the shell and the page stand in the window. */
+  const fit = () =>
+    page.evaluate(() => {
+      const box = (s: string) => document.querySelector(s)?.getBoundingClientRect() ?? null
+      return { window: innerHeight, width: innerWidth, page: document.documentElement.scrollHeight, strip: box('.strip'), shell: box('.shell'), tabs: box('.tabs') }
+    })
+  try {
+    // Start, the read held: Start draws, and its button works, with no strip yet.
+    hold()
+    await page.goto(at('app.forest.foundation', '/'))
+    await page.getByRole('button', { name: 'Start', exact: true }).waitFor()
+    assert.equal(await strip.count(), 0)
+    release()
+    await strip.waitFor()
+    assert.equal(await strip.textContent(), WORDS, 'the words as text')
+    assert.equal(await strip.locator('b').count(), 0, 'never markup')
+    assert.deepEqual(reads, ['application/json'], 'one read a page load, asked for as JSON')
+    let at0 = await fit()
+    assert.equal(at0.strip!.top, 0)
+    assert.equal(at0.strip!.width, at0.width, 'full width')
+
+    // Reloaded: the words kept for the session show before the index answers.
+    hold()
+    await page.reload()
+    await strip.waitFor()
+    assert.ok(await page.evaluate(() => sessionStorage.getItem('forest-app/notice') !== null))
+    release()
+
+    // Inside the shell, on a laptop and on a phone: the shell fills what the strip leaves, the tabs whole, and the page does not scroll.
+    await page.evaluate(() => {
+      const [passkey] = JSON.parse(localStorage.getItem('forest-test/passkeys')!)
+      localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: ['face'], stands: { face: false, id: 'none' }, profiles: [], setup: 'done' }))
+    })
+    for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size)
+      await page.goto(at('app.forest.foundation', '/'))
+      await strip.waitFor()
+      await page.locator('.shell').waitFor()
+      at0 = await fit()
+      assert.equal(at0.page, at0.window, `no second scroll at ${size.width}`)
+      assert.ok(Math.abs(at0.shell!.top - at0.strip!.bottom) < 1 && Math.abs(at0.shell!.bottom - at0.window) < 1, `the shell under the strip, to the window's foot, at ${size.width}`)
+      if (size.width < 900) assert.ok(at0.tabs!.bottom <= at0.window + 0.5, 'the tabs whole')
+    }
+
+    // The index sets none: the strip goes, from the session too, and the shell takes the whole window.
+    answer = { notice: null }
+    await page.goto(at('app.forest.foundation', '/'))
+    await strip.waitFor({ state: 'detached' })
+    at0 = await fit()
+    assert.equal(at0.shell!.top, 0)
+    assert.equal(at0.shell!.bottom, at0.window)
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('forest-app/notice')), null)
+  } finally {
+    await d.context.close()
   }
 })
 

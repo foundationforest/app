@@ -1617,6 +1617,11 @@ shelf. Neither is a secret or the email:
 | The appearance picked, `night` or `paper` (`readAppearance`, `keepAppearance`, `inside/appearance.ts`) | `forest-app/appearance` | When it is picked | When the device's own is picked; anything else read there is the device's own |
 | That this device asked to join the waitlist (`askedToJoin`, `keepAskedToJoin`, `inside/waitlist.ts`) | `forest-app/waitlist` | Once `joinWaitlist` answers true | Never |
 
+The screens keep one thing more, in the browser's session storage, and nothing else there: the
+notice's last words (The screens, The notice), at `forest-app/notice`, so a reload shows them at once
+and does not push the screen down late. Kept when the index gives them, removed when it gives none,
+and gone with the browser's session. They are the index's, public, and say nothing of the person.
+
 The test page's first run keeps, in the browser's local storage, what must survive the trip to the
 check's page (`test-page/kept.ts`), and nothing else:
 
@@ -2247,7 +2252,8 @@ runs with no worker. The pages themselves register none.
 
 `screens/` is the app a person uses, in React, drawn at the site's root. It calls the inside through
 `inside/index.ts`, and shows what it answers: it talks to no host, verifier or Stripe itself, holds
-no key, and keeps nothing on the device but through the inside, and what it remembers (below).
+no key, and keeps nothing on the device but through the inside, what it remembers and the notice's
+last words (below).
 
 **The look** follows the boards in Forest's design system. Two modes from one set of tokens
 (`screens/look/tokens.css`), which every screen uses alone: Night, cream on green, and Paper, green
@@ -2307,6 +2313,17 @@ passkey and the check's answer is waited for. A reload does the same. What the d
 between visits, none of it secret, is the passkey in use, the checks done and where each stands,
 the profiles' labels and where setup stands (`screens/session.ts`).
 
+**The notice.** While the index the app is set to (`INDEX`) sets a notice, one line shows on top of
+every screen, those outside the shell too: `notice` in the JSON the index answers at `GET /`, its
+words shown as text, never markup (`readNotice`, `inside/notice.ts`). A missing field, a null, an
+empty string, an answer that is not JSON or an index that does not answer is no notice, quietly. So
+its words are set in one place, the index's own setting, and the line goes everywhere once that is
+removed. It is read once a page load, by itself: nothing waits on it, not the app's start, a passkey
+or a screen. It does not close. Its strip is full width, in the button's colours, the inverse of the
+page in either mode, and takes the device's safe area on top; the screens that fill the window take
+its height off theirs, so nothing is cut off under it (`screens/strip.tsx`, `screens/look/strip.css`).
+The last words read are kept for the browser's session (What a device keeps).
+
 Morning emails use our notify service unless `VITE_NOTIFY_URL` names another at build time, whose
 origin must then join vercel.json's connect-src; set empty, there is none, and You shows no Morning
 emails row. A conversation's news comes off once it is opened here, and a profile started carries its
@@ -2350,7 +2367,8 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # stand-in for Resend, the proofs on the index's lists made,
                                # renewed and spaced against the index and the host on loopback,
                                # and the connector with a stand-in AI app, its message tools,
-                               # its listing tools against the index there, and its guard
+                               # its listing tools against the index there, and its guard;
+                               # the index's notice read, and each answer that is none
 npm run build                  # the app at the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
@@ -2381,7 +2399,9 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # written, opened filled in and removed, and both checks and the
                                # payment in frames on the test page, with stand-ins for Didit's
                                # page and Stripe's script, and a frame the CSP refuses going by
-                               # the door
+                               # the door; and the notice's strip on top, Start drawn before it
+                               # comes, kept for a reload, the shell fitting under it on a phone
+                               # and a laptop, and gone when the index sets none
 npm run connector              # the connector, with DATA_DIR and PUBLIC_URL, and VERIFIER_URL
                                # and INDEX_URL where not ours (connector/README.md)
 ```

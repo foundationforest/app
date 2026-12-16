@@ -1,0 +1,28 @@
+/* The notice's strip, on top of every screen while the index sets one (screens/strip.tsx): full
+   width, in the button's colours, the inverse of the page, so it shows in Night and Paper with no
+   colour of its own. On a phone it takes the device's safe area on top, so the screens under it take
+   none (--safe-top), and its height, told as --strip, comes off the screens that fill the window. */
+
+:root {
+  --strip: 0px;
+  --safe-top: env(safe-area-inset-top);
+}
+:root:has(.strip) {
+  --safe-top: 0px;
+}
+
+.strip {
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin: 0;
+  padding: calc(9px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 9px max(20px, env(safe-area-inset-left));
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

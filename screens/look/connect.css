@@ -133,7 +133,7 @@
 /* The profiles an AI app may use, ticked in a card; the AI apps connected, the same way. */
 .open-pick {
   gap: 16px;
-  padding-top: max(26px, env(safe-area-inset-top));
+  padding-top: max(26px, var(--safe-top));
 }
 .pick-list {
   margin: 0;

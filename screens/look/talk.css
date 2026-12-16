@@ -61,7 +61,7 @@
 
 /* Messages: the title, the chips, the conversations. */
 .messages-screen {
-  padding-top: max(26px, env(safe-area-inset-top));
+  padding-top: max(26px, var(--safe-top));
 }
 /* Room above and below the chips, taken back by the margins, so each one's 44px target is not cut. */
 .talk-chips {
@@ -598,7 +598,7 @@
 .person-head {
   display: grid;
   gap: 16px;
-  padding: max(12px, env(safe-area-inset-top)) var(--pad) 20px;
+  padding: max(12px, var(--safe-top)) var(--pad) 20px;
   border-radius: 0 0 28px 28px;
 }
 .person-head.plain {
