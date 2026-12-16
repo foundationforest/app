@@ -2,7 +2,7 @@
 // host sells, a pack bought for it, the stock of pieces bought and shown, and a market profile started
 // under a label typed in, funded from the stock only where the host asks, with its balance after;
 // then funded with FUND pieces more, so a profile shared with an AI app has credits to pay with.
-// What the credits part keeps (README.md, Credits) is one locked text in localStorage, under a name
+// What the credits part keeps (inside/README.md, Credits) is one locked text in localStorage, under a name
 // made from the seed, so a main passkey and its backup share it, and it opens with that seed alone.
 // Each change to it takes its turn under navigator.locks, so tabs open on it take turns; where there
 // are none, in this page's own queue. A pack's page sends the person back here, and Buy the stock

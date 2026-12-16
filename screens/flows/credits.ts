@@ -1,6 +1,6 @@
 // A profile's credits: its own balance at the host, which pays for what it writes, and adding some
 // from the person's credits. The person's credits come in to the Profiles folder (a check's gift or
-// a pack bought) and reach a profile only as pieces from the device's stock (README.md, Credits).
+// a pack bought) and reach a profile only as pieces from the device's stock (inside/README.md, Credits).
 // Each read first redeems any pack paid for and refills the stock when it is due, as each start does.
 
 import { mainKey } from '@foundationforest/keys'

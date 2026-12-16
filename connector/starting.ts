@@ -1,5 +1,5 @@
 // start_conversation: a first message from a shared profile to the profile behind a listing the index
-// lists, naming that listing (README.md, Connecting an AI app). The listing is read from the index,
+// lists, naming that listing (inside/README.md, Connecting an AI app). The listing is read from the index,
 // which must answer for that listing, and the other profile's hosts from the index's answer for its
 // folder. Then the start is kept in the row, its key and host, before anything is sent, as a buy is
 // kept; and the conversation is started on that key (inside/conversations.ts, finishStart) with the

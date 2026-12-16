@@ -1,4 +1,4 @@
-// The notice on top of every screen (README.md, The screens): read from the index the app is set to,
+// The notice on top of every screen (screens/README.md, The notice): read from the index the app is set to,
 // once a page load, by itself, so nothing waits on it: not the app's start, a passkey or a screen.
 // The last words read are kept for the rest of the browser's session, in session storage, so the
 // strip is there from a reload's first frame and does not push the screen down late; the read that

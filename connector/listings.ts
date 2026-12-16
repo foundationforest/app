@@ -1,4 +1,4 @@
-// What the listing tools do (README.md, Connecting an AI app). list_markets, search_listings,
+// What the listing tools do (inside/README.md, Connecting an AI app). list_markets, search_listings,
 // read_listing and find_places ask the index (index-api.ts) and give back what it answers, checked
 // against what was asked (index-answers.ts): other people's listings, with their folder ids, profile
 // ids and photo links, are what the index publishes for anyone. my_listings, post_listing, change_listing and remove_listing act in a shared market

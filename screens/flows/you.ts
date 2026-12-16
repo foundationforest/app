@@ -1,5 +1,5 @@
 // What You shows on its rows, read with the seed and remembered on the device (screens/session.ts):
-// the person's credits as one number (creditsTotal, README.md, Credits), the AI apps connected, and
+// the person's credits as one number (creditsTotal; inside/README.md, Credits), the AI apps connected, and
 // where morning emails stand. Read only while You or a page under it is open and the seed is held, so
 // no host or notify service is asked for them on any other screen. One after another, each on its
 // own: one that fails leaves what was remembered.

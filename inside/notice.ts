@@ -1,5 +1,5 @@
 // The notice the index sets, one line the screens show on top of every screen while it is set
-// (README.md, The screens, The notice): `notice` in the JSON the index answers at `GET /`, a string,
+// (screens/README.md, The notice): `notice` in the JSON the index answers at `GET /`, a string,
 // or null when none is set. Its words live only in the index's own setting, so removing that setting
 // takes the line off everywhere with no change here. Anything but a string with words in it is no
 // notice: a missing field, a null, an empty string, an answer that is not JSON, an index that does

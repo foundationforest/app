@@ -5,7 +5,7 @@ at the commit in `SHAPES`), both fetched by `./standard.sh`. For now the address
 
 ## Before any task
 
-Read `README.md`, then the standards at the commit in `STANDARD`: `README.md`, `keys/README.md` and
+Read `README.md` (the map) and `inside/README.md` (the manual), then the standards at the commit in `STANDARD`: `README.md`, `keys/README.md` and
 `hosts/README.md` whole, and of `conversations/README.md` only "What it is". For a task on message
 bodies, the shapes at the commit in `SHAPES`: of `format/README.md`, "Messages".
 
@@ -20,7 +20,9 @@ bodies, the shapes at the commit in `SHAPES`: of `format/README.md`, "Messages".
 - Change nothing in another repo or on any service. When something there blocks you, stop and say
   what.
 - Small modules, one job each.
-- Keep `README.md` true; each pull request lists the README lines not yet true.
+- Keep the READMEs true: the repo's, a map of its folders, and one in each folder (`inside/`,
+  `screens/`, `test-page/`, `connector/`), each fact in the folder whose code it is about. Each pull
+  request lists the README lines not yet true.
 - Tests, after `./standard.sh`, `./services.sh` and `npm ci`, on Node 24: `npm run check`, `npm test` and `npm run
   test:browser`. CI runs them (`.github/workflows/checks.yml`); a skipped test fails.
 - The app's design lives in Forest's design system in Claude, outside this repo; each task brings

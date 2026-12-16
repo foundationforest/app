@@ -3,7 +3,7 @@
 // it, by its profile id. One profile a call, and only when the person opens that page: the app never
 // asks an index about several of the person's own profiles at once, so Home shows none. The other
 // person's profile id is the one a verification proof in their folder shows under a key trusted here
-// (README.md, About whom); with none, their page shows no rating. Each answer is kept for this page
+// (inside/README.md, About whom); with none, their page shows no rating. Each answer is kept for this page
 // load: opening the page again asks nothing.
 
 import { profileId } from '@foundationforest/keys'
@@ -48,7 +48,7 @@ export type Theirs = { label: string | null; check: 'face' | 'ID' | null; id: st
 
 const theirs = new Map<string, Promise<Theirs>>()
 
-/** `folder`'s verification proofs, read at `hosts` and ours and checked once this page load (README.md, About whom). */
+/** `folder`'s verification proofs, read at `hosts` and ours and checked once this page load (inside/README.md, About whom). */
 export function theirFolder(folder: string, hosts: readonly string[]): Promise<Theirs> {
   let got = theirs.get(folder)
   if (!got) {
