@@ -42,10 +42,17 @@ export function named(label: string): { market: string; role: string; icon: stri
   return { market: words(market), role: words(role), icon: m?.icon ?? 'tag', offers: m?.roles.find((r) => r.role === role)?.offers ?? false }
 }
 
-/** The profiles started, read with the seed and remembered for the next visit. */
+/**
+ * The profiles a person sees, of the labels started: their market profiles. People is no market, so
+ * no screen lists it. What the app does with People underneath, its proof on the index's reports list
+ * made and renewed (flows/trust.ts), reads the list of started folders itself, never this.
+ */
+export const marketLabels = (labels: readonly string[]): string[] => labels.filter((l) => l !== '' && l !== PEOPLE)
+
+/** The market profiles started, read with the seed and remembered for the next visit. */
 export async function readProfiles(seed: Uint8Array): Promise<string[]> {
   const { folders } = await readStarted(seed, HOSTS)
-  const labels = folders.map((f) => f.label).filter((l) => l !== '')
+  const labels = marketLabels(folders.map((f) => f.label))
   change({ profiles: labels })
   return labels
 }
@@ -70,7 +77,7 @@ export async function startProfile(seed: Uint8Array, label: string): Promise<str
     throw err
   }
   const { folders } = await writeStarted(seed, [{ label, hosts: [...HOSTS] }], HOSTS)
-  const labels = folders.map((f) => f.label).filter((l) => l !== '')
+  const labels = marketLabels(folders.map((f) => f.label))
   change({ profiles: labels })
   // With morning emails on, its push address: one that fails now is given when Morning emails opens.
   await giveAddresses(seed, folders).catch(() => undefined)

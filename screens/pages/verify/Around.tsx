@@ -1,11 +1,9 @@
-// What stands around Get verified's steps: on a laptop the brand beside them, in the other mode; the
-// screen where the verifier cannot be reached; and, back from a check's own page with the seed not
-// held, the brand and Continue, which asks the passkey.
+// What stands around Get verified's steps: on a laptop the brand beside them, in the other mode,
+// the one place it shows there; and the screen where the verifier cannot be reached.
 
 import type { ReactNode } from 'react'
 
 import { Mark } from '../../mark.tsx'
-import { Act, Note } from '../../ui.tsx'
 import { Wordmark } from '../../wordmark.tsx'
 import { Brand } from '../Start.tsx'
 
@@ -22,27 +20,14 @@ export function Split({ children }: { children: ReactNode }) {
   )
 }
 
-/** The verifier could not be reached. */
+/** The verifier could not be reached: the brand on a phone, where nothing stands beside it. */
 export function Unreached() {
   return (
     <main className="screen roomy open-top">
-      <Brand />
-      <p className="note">Forest could not be reached. Check your connection and try again.</p>
-    </main>
-  )
-}
-
-/** Back from a check's own page, or a reload: Continue asks the passkey, then the checks are read. */
-export function Resume({ busy, note, onContinue }: { busy: boolean; note: string | null; onContinue: () => void }) {
-  return (
-    <main className="screen roomy open-top">
-      <Brand />
-      <div className="actions">
-        <Note text={note} />
-        <Act busy={busy} onClick={onContinue}>
-          Continue
-        </Act>
+      <div className="phone-brand">
+        <Brand />
       </div>
+      <p className="note">Forest could not be reached. Check your connection and try again.</p>
     </main>
   )
 }

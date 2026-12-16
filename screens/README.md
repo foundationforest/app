@@ -13,8 +13,9 @@ on cream, following the device's own setting unless You's Appearance picks one. 
 text for a profile that offers, light with green text for one that looks; three are darker than the
 boards draw them, so cream on them reads at 4.5 to 1. One main button a screen. A warning is a sheet
 over the screen it is about, which holds the focus and closes on Escape, and once closed leaves one
-quiet line. From about 900 pixels wide the places are a rail on the left, and Get verified stands
-beside the brand, drawn in the other mode.
+quiet line. From about 900 pixels wide the places are a rail on the left, and Get verified, in
+setup, stands beside the brand, drawn in the other mode, the one place the brand shows there. The
+tab icon is the landing page's (`test-page/README.md`).
 
 **The screens in it:**
 - Getting in: Start, which makes a Forest passkey in one tap, and I already use Forest, which asks
@@ -28,17 +29,25 @@ beside the brand, drawn in the other mode.
   the real launch." The check's page, and the payment, open in a frame of the app's page (The
   checks); where a frame cannot carry on, the page itself, which sends the person back to the root.
   A refusal is a sheet over Get verified; an ID under 18 a screen of its own, whose Close goes back
-  to Get verified. Once a check is kept, the screen is Your checks, with no line under its title,
-  as You's row of that name opens it. While the verifier's `GET /` says the ID check is not for
-  sale, none can be started: Face + ID, with none paid for, shows dimmed, "Not live yet" where its
-  price would be, with nothing to press, and a face refusal's sheet says in its quiet line that the
-  ID check opens at the real launch, in place of its button.
+  to Get verified. Once a check is kept, or once setup is behind the person, the screen is Your
+  checks, with no line under its title, as You's row of that name opens it; set up, it is a page
+  under You, in the shell. Its cards say nothing of credits: the face card before a check is its
+  icon, Face, Free and Take a selfie, and after it, Face and Verified. Where the seed is not held, it
+  is drawn from what the device remembers (Coming back), asking nothing; only a press asks the
+  passkey, then reads where the checks stand before it acts. While the verifier's `GET /` says the
+  ID check is not for sale, none can be started: Face + ID, with none paid for, shows dimmed, "Not
+  live yet" where its price would be, with nothing to press, and a face refusal's sheet says in its
+  quiet line that the ID check opens at the real launch, in place of its button.
 - Setup, once a check is kept: Your first profiles, then Connect your AI; after it, Home.
 - The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop. Home lists the
-  profiles started, and New profile shows each market, its roles in a sheet, where Start starts one.
-  Search Forest, beside the mark on Home on a phone and under the mark in the rail on a laptop,
-  opens the index's search for its words (`INDEX`, `/listings?q=`), or its front with none, in a new
-  tab, since leaving the app's tab drops the seed it holds; the app itself asks the index nothing.
+  market profiles started, and New profile shows each market, its roles in a sheet, where Start
+  starts one. People is no market, so no screen shows it: not Home, the rail, Messages' chips nor
+  the profiles an AI app is offered; the app keeps it underneath for its proof on the index's
+  reports list (`inside/README.md`, Trust), read from the list of started folders, and connections
+  have no screen yet. Search Forest, one link on the mark's row, Home's top on a phone and the
+  rail's on a laptop, with nothing to type, opens the index's front (`INDEX`) in a new tab, where
+  the person searches, since leaving the app's tab drops the seed it holds; the app itself asks the
+  index nothing.
 - You: one card of rows, each its icon, its name and a short detail: Your checks; Credits, one
   number for all the person holds (`creditsTotal`; `inside/README.md`, Credits), with no page behind it; Your AI;
   Passkeys, with the backups and the 24 words; Email, morning emails, only where a notify service is
@@ -47,15 +56,16 @@ beside the brand, drawn in the other mode.
 - Your AI, from You: each AI app connected, its name, how many profiles it has and End; then Connect
   an AI. Connect your AI, in setup and from there: one centred group, Add to ChatGPT, Add to Claude
   and Another AI, each with its steps; and the screen an AI app's sign-in lands on, where the person
-  picks the profiles it can use.
+  picks the market profiles it can use; a passkey new to that browser reads where the person stands
+  there as Start does.
 - A profile (`screens/pages/profile/`): its head in its market's colour, its rating, which opens
   its Reviews, and its listings, each its first photo, title and price. New offer, or New request
   where the role asks, has the market's fields as its shape asks (`inside/README.md`, Listings), each label above its
   field, a field showing once it applies, and photos, shown from memory as the hosts give them back.
   A listing pressed opens filled in, as Edit offer, with Save and, tapped twice, Remove offer.
-- Messages (`screens/pages/talk/`): chips for All and each profile, then the conversations, each the
-  other person as one of seven animals, picked from their folder id so a person is always the same
-  one. Only while the seed is held: opened without it, Messages, or a conversation, asks the passkey
+- Messages (`screens/pages/talk/`): chips for All and each market profile, then the conversations,
+  each the other person as one of seven animals, picked from their folder id so a person is always
+  the same one. Only while the seed is held: opened without it, Messages, or a conversation, asks the passkey
   at once, from the press that opened it, and where there was none, or the person cancels, it is one
   cue alone, a lock and Open your messages. In a conversation, the + gives Shake hands, Proof (a fact from the person's ID check, every
   tick empty, Send proof working once one is ticked) and Photo, not there yet. A proof received is
@@ -76,12 +86,16 @@ never asks an index about several of one person's profiles at once, which would 
 person's; a profile's own page, and the other person's, ask about that one profile alone.
 
 **Coming back.** A check under way, or a payment, where its page opened on its own, sends the
-person back to the root, which takes them to Get verified once a page load; Continue there asks the
-passkey and the check's answer is waited for. A reload does the same. What the device remembers
-between visits, none of it secret, is the passkey in use, the checks done and where each stands,
-the profiles' labels, where setup stands, and what You's rows show, as last read: the credits, the
-AI apps connected (each its id, name, how many profiles and whether it is ending), and whether
-morning emails are off, waiting or on, never the email (`screens/session.ts`). You reads them again
+person back to the root, which takes them to Get verified once a page load, as the device remembers
+it; Continue your check there asks the passkey and the check's answer is waited for. A reload does
+the same. What the device remembers between visits, none of it secret, is the passkey in use, the
+checks done and where each stands, the market profiles' labels, where setup stands, and what You's
+rows show, as last read: the credits, the AI apps connected (each its id, name, how many profiles
+and whether it is ending), and whether morning emails are off, waiting or on, never the email
+(`screens/session.ts`). Each change is made on what is kept at that moment, and every tab takes
+another's change at once, so a tab left open at an older setup step never writes it back; while the
+passkey in use stays the same, setup never goes back from done, so a person who reached Home is
+never sent into a setup step again. You reads them again
 while it is open and the seed is held, at most once a minute (`screens/flows/you.ts`); a credits
 total short of a host is not kept.
 

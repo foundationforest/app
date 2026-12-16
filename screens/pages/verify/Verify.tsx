@@ -1,21 +1,26 @@
 // Get verified, as one place with its steps: the hub (/verify), the face check's consent
 // (/verify/face) and the one screen before the ID check (/verify/id); a check's page or the payment
 // in a frame of the app's page; Checking while the verifier answers; a refusal's sheet over the hub,
-// or Under 18. It reads where the checks stand with the seed: where the seed is not held (back from
-// a check's own page, or a reload), Continue asks the passkey first. On a laptop the brand stands
-// beside it in the other mode.
+// or Under 18. It reads where the checks stand with the seed where the seed is held; where it is not
+// (a reload, back from a check's own page, or the hold ended), it draws what the device remembers,
+// and only a press asks the passkey: it reads where the checks stand first, then acts on that,
+// waiting for a check's answer where the person came back from its page. In setup, on a laptop, the
+// brand stands beside it in the other mode, and nowhere else; once set up, it is Your checks, a page
+// under You, in the shell.
 
 import { useEffect, useRef, useState } from 'react'
 
 import { type FrameEnd, NoAnswer, type Offer, addBackup, ask, make } from '../../../inside/index.ts'
 import { HOSTS } from '../../config.ts'
-import { type ChecksState, type IdChoice, type Step, away, cameBack, cancelId, carryOn, markBack, openFace, openId, settle, theOffer } from '../../flows/checks.ts'
+import { type ChecksState, type IdChoice, type Step, away, cameBack, cancelId, carryOn, lastKnown, markBack, openFace, openId, settle, theOffer } from '../../flows/checks.ts'
 import { enter } from '../../flows/enter.ts'
 import { dropPayment, payAway, payHere } from '../../flows/pay.ts'
 import { go, usePath } from '../../router.ts'
+import { sentence } from '../../said.ts'
 import { type Check, change, enterWith, ifHeld, useSession, withSeed } from '../../session.ts'
+import { Shell } from '../../shell.tsx'
 import { Checking, Waiting, useAction } from '../../ui.tsx'
-import { Resume, Split, Unreached } from './Around.tsx'
+import { Split, Unreached } from './Around.tsx'
 import { Consent } from './Consent.tsx'
 import { CheckFrame, PayFrame } from './Frame.tsx'
 import { Hub } from './Hub.tsx'
@@ -27,12 +32,16 @@ type View = { at: 'step' } | { at: 'check'; which: Check; page: string } | { at:
 
 export function Verify() {
   const path = usePath()
-  const { setup } = useSession()
+  const { setup, checks, stands } = useSession()
   const inSetup = setup === 'verify'
   const [offer, setOffer] = useState<Offer | null>(null)
   const [unreached, setUnreached] = useState(false)
-  const [state, setState] = useState<ChecksState | null>(null)
-  const [needSeed, setNeedSeed] = useState(false)
+  // Where the checks stand as read with the seed, the one kept for the presses too; till it is read,
+  // as the device remembers them.
+  const [read, setRead] = useState<ChecksState | null>(null)
+  const readNowRef = useRef<ChecksState | null>(null)
+  const state = read ?? lastKnown(checks, stands)
+  const [failed, setFailed] = useState<string | null>(null)
   const [view, setView] = useState<View>({ at: 'step' })
   const [told, setTold] = useState<Sheeted | null>(null)
   const [under18, setUnder18] = useState(false)
@@ -41,33 +50,42 @@ export function Verify() {
 
   /** A state read: shown, and where `fresh` names the check just run, its refusal told. */
   const show = (s: ChecksState, fresh?: Check) => {
-    setState(s)
+    readNowRef.current = s
+    setRead(s)
+    setFailed(null)
     setView({ at: 'step' })
     const t = fresh ? toldOf(s, fresh) : null
     if (t?.at === 'under-18') setUnder18(true)
     else setTold(t)
   }
 
-  /** Where the checks stand, carried on: back from a check's own page, its answer waited for. */
-  const load = async (seed: Uint8Array) => {
+  /** Where the checks stand, carried on and shown: back from a check's own page, its answer waited for, and said so. */
+  const load = async (seed: Uint8Array): Promise<{ s: ChecksState; waited: boolean }> => {
     const back = cameBack()
     markBack(false)
     const s = await carryOn(seed)
     const waiting = (['face', 'id'] as const).find((c) => s[c].at === 'under_way' && back)
-    if (!waiting) return show(s)
+    if (!waiting) {
+      show(s)
+      return { s, waited: false }
+    }
     setView({ at: 'checking' })
-    show(await settle(seed, waiting), waiting)
+    const settled = await settle(seed, waiting)
+    show(settled, waiting)
+    return { s: settled, waited: true }
   }
+
+  /** The state a press acts on: as read with the seed, or read now where the screen showed what the device remembers. */
+  const readNow = async (seed: Uint8Array): Promise<{ s: ChecksState; now: boolean; waited: boolean }> =>
+    readNowRef.current ? { s: readNowRef.current, now: false, waited: false } : { ...(await load(seed)), now: true }
 
   const first = useRef(true)
   useEffect(() => {
     if (!first.current) return
     first.current = false
     theOffer().then(setOffer, () => setUnreached(true))
-    ifHeld(load).then(
-      (done) => done === undefined && setNeedSeed(true),
-      () => setNeedSeed(true),
-    )
+    // Not held, what the device remembers stays, and nothing asks the passkey.
+    ifHeld(load).catch((err: unknown) => setFailed(sentence(err)))
   }, [])
 
   /** One step at a time: `which` names it for the button that shows it busy. */
@@ -90,24 +108,22 @@ export function Verify() {
     setView({ at: 'check', which, page: s.page })
   }
 
-  const resume = useAction(async () => {
-    await withSeed(load)
-    setNeedSeed(false)
-  })
-
   const startFace = () => step.run('face', async (seed) => follow('face', await openFace(seed)))
   const goOn = (which: Check) =>
     step.run(which, async (seed) => {
-      const s = state?.[which]
+      const { s: all, now, waited } = await readNow(seed)
+      const s = all[which]
+      // Read only now: what it found shows, the answer waited for already, and only a check still open goes on.
+      if (waited || (now && s.at !== 'under_way' && s.at !== 'paid')) return
       // Signed and not kept yet: carried on here, with no page.
-      if (s?.at === 'under_way' && !s.page) {
+      if (s.at === 'under_way' && !s.page) {
         setView({ at: 'checking' })
         return show(await settle(seed, which), which)
       }
       follow(which, which === 'face' ? await openFace(seed) : await openId(seed))
     })
   const tryId = () => {
-    if (state?.id.at === 'refused' && (state.id.refusal.code === 'wrong_country' || state.id.refusal.code === 'strong_tries_used')) {
+    if (state.id.at === 'refused' && (state.id.refusal.code === 'wrong_country' || state.id.refusal.code === 'strong_tries_used')) {
       setTold(null)
       return go('/verify/id')
     }
@@ -122,7 +138,7 @@ export function Verify() {
     })
   const verifyId = () => {
     setTold(null)
-    if (state?.id.at === 'refused' && state.id.triesLeft === 0) return startAgain()
+    if (state.id.at === 'refused' && state.id.triesLeft === 0) return startAgain()
     go('/verify/id')
   }
   const otherPasskey = () =>
@@ -165,10 +181,13 @@ export function Verify() {
 
   const pay = (choice: IdChoice) =>
     step.run('pay', async (seed) => {
-      if (state?.id.at === 'refused') {
+      const { s } = await readNow(seed)
+      if (s.id.at === 'refused') {
         // Another try on the payment kept, on this choice: nothing to pay.
         return follow('id', await openId(seed, choice))
       }
+      // Paid already, as read only now: the hub shows it, and nothing is paid twice.
+      if (s.id.at !== 'none') return go('/verify', true)
       setView({ at: 'pay', url: await payHere(seed, choice), choice })
     })
 
@@ -179,7 +198,6 @@ export function Verify() {
 
   const screen = (() => {
     if (unreached) return <Unreached />
-    if (needSeed) return <Resume busy={resume.busy} note={resume.note} onContinue={() => resume.run()} />
     if (under18)
       return (
         <Under18
@@ -190,7 +208,7 @@ export function Verify() {
         />
       )
     if (view.at === 'checking') return <Checking />
-    if (!offer || !state) return <Waiting />
+    if (!offer) return <Waiting />
     if (view.at === 'check')
       return <CheckFrame key={view.page} page={view.page} bar={view.which === 'face' ? 'Selfie' : 'ID check'} title={view.which === 'face' ? 'Your face check' : 'Your ID check'} onEnd={checkEnded(view.which, view.page)} />
     if (view.at === 'pay') return <PayFrame key={view.url} url={view.url} offer={offer} onEnd={payEnded(view.choice)} />
@@ -206,7 +224,7 @@ export function Verify() {
           state={state}
           inSetup={inSetup}
           busy={busy}
-          note={told ? null : step.note}
+          note={told ? null : (step.note ?? failed)}
           backupAdded={backupAdded}
           acts={{ takeSelfie: () => go('/verify/face'), verifyId, goOn, cancelPaid, tryId, addBackup: addBackupHere, onContinue }}
         />
@@ -232,5 +250,6 @@ export function Verify() {
     )
   })()
 
-  return <Split>{screen}</Split>
+  // Set up, it is Your checks, a page under You: in the shell, with the rail on a laptop. In setup it stands alone, the brand beside it.
+  return setup === 'done' ? <Shell tabs={false}>{screen}</Shell> : <Split>{screen}</Split>
 }

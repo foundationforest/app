@@ -1,7 +1,9 @@
 # The pages at app.forest.foundation
 
 `test-page/` holds four pages. The root, `index.html`, served at app.forest.foundation and at every
-path without a dot, draws the app's screens (`screens/README.md`); the other three are bare, with no design.
+path without a dot, draws the app's screens (`screens/README.md`); the other three are bare, with no design. Every
+page links the tab icon, the landing page's own, `public/icon.svg` and `public/icon-180.png`, which
+are served as files from the page's own address, as the policy's `img-src 'self'` allows.
 
 ## The test page
 

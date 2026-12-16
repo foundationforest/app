@@ -1,9 +1,10 @@
 // Connect an AI app: where the connector sends the browser with its request (?request=), the real
 // screen of the bare /test/connect. The request is asked of its connector, only one Forest lists
 // (CONNECTORS), and the person sees only its answer: the AI app's name. They get in with their
-// passkey if they are not in yet, tick the profiles it may use, and Connect hands it a key of each
-// and goes back to the AI app, which ends setup if it was still open; Not now goes back through the
-// connector, which tells the AI app no.
+// passkey if they are not in yet, where they stand read as Start reads it, tick the market profiles
+// it may use (People, no market, is not offered), and Connect hands it a key of each and goes back to
+// the AI app, which ends setup if it was still open; Not now goes back through the connector, which
+// tells the AI app no.
 
 import { useEffect, useState } from 'react'
 
@@ -11,7 +12,8 @@ import { type Asked, type Listed, NotConnected, RequestExpired, RequestRefused, 
 import { known } from '../../test-page/known.ts'
 import { paintOf } from '../colours.ts'
 import { CONNECTORS, HOSTS } from '../config.ts'
-import { named } from '../flows/profiles.ts'
+import { standing } from '../flows/enter.ts'
+import { marketLabels, named } from '../flows/profiles.ts'
 import { Icon } from '../icons.tsx'
 import { Said } from '../said.ts'
 import { change, enterWith, remembered, useSession, withSeed } from '../session.ts'
@@ -38,12 +40,18 @@ export function Connect({ request }: { request: string }) {
 
   const read = async (seed: Uint8Array) => {
     const { folders } = await readStarted(seed, HOSTS)
-    setStarted(folders.filter((f) => f.label !== ''))
+    // The market profiles: People is no market, so an AI app is never handed it here.
+    const shown = new Set(marketLabels(folders.map((f) => f.label)))
+    setStarted(folders.filter((f) => shown.has(f.label)))
     setPicked(new Set())
   }
   const unlock = useAction(async () => {
     if (passkey) return withSeed(read)
-    await read(await enterWith(await ask({ allow: known() })))
+    const seed = await enterWith(await ask({ allow: known() }))
+    // A passkey new to this browser: where the person stands read and remembered as Start does, so
+    // the app opened here later takes a set-up person home, never back into setup.
+    await standing(seed).catch(() => undefined)
+    await read(seed)
   })
   const go = useAction(async () => {
     const folders = (started ?? []).filter((f) => picked.has(f.label))

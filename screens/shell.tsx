@@ -1,12 +1,13 @@
 // The app around the main screens. On a phone: the screen, and under the ones that are places
 // (Home, Messages, You and what opens from You) the three tabs. From 900px wide: a rail on the left
-// with the mark, Search Forest under it (search.tsx), the three places and the person's profiles with
-// New, and the screen beside it. On a phone the search is on Home.
+// with the mark and Search Forest on its top row (search.tsx), the three places and the person's
+// market profiles with New, and the screen beside it. On a phone the mark and the search are Home's
+// top row. People is no market, so neither shows it (flows/profiles.ts, marketLabels).
 
 import type { ReactNode } from 'react'
 import { useEffect, useRef } from 'react'
 
-import { named } from './flows/profiles.ts'
+import { marketLabels, named } from './flows/profiles.ts'
 import { Icon } from './icons.tsx'
 import { Mark } from './mark.tsx'
 import { paintOf } from './colours.ts'
@@ -20,7 +21,7 @@ import { Link } from './ui.tsx'
 const PLACES = [
   { to: '/', icon: 'house', label: 'Home', has: (p: string) => p === '/' || p.startsWith('/p/') || p === '/new' },
   { to: '/messages', icon: 'chat', label: 'Messages', has: (p: string) => p.startsWith('/messages') },
-  { to: '/you', icon: 'user', label: 'You', has: (p: string) => p.startsWith('/you') || p === '/ai' },
+  { to: '/you', icon: 'user', label: 'You', has: (p: string) => p.startsWith('/you') || p === '/ai' || p.startsWith('/verify') },
 ] as const
 
 /** How many conversations have news not opened here, across the profiles: shown on Messages. */
@@ -72,8 +73,8 @@ function Rail({ path }: { path: string }) {
     <nav className="rail" aria-label="Forest">
       <div className="rail-top">
         <Mark size={28} />
+        <Search />
       </div>
-      <Search />
       {PLACES.map((p) => {
         const here = p.has(path) && !(p.to === '/' && path.startsWith('/p/'))
         return (
@@ -95,7 +96,7 @@ function Rail({ path }: { path: string }) {
           <Icon name="plus" size={13} bold /> New
         </Link>
       </div>
-      {(profiles ?? []).map((label) => {
+      {marketLabels(profiles ?? []).map((label) => {
         const n = named(label)
         const to = `/p/${encodeURIComponent(label)}`
         return (

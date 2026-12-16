@@ -89,6 +89,18 @@ export function remember(s: ChecksState): ChecksState {
   return s
 }
 
+/**
+ * The state as the device remembers it, for a screen drawn before the seed is held: each check kept,
+ * under way, or nothing yet. It knows no refusal, page or payment, so a press reads the state with
+ * the seed before it acts on it.
+ */
+export function lastKnown(checks: readonly Check[], stands: { face: boolean; id: IdStep }): ChecksState {
+  const face: ChecksState['face'] = checks.includes('face') ? { at: 'kept', triesLeft: 0 } : stands.face ? { at: 'under_way', triesLeft: 0 } : { at: 'none', triesLeft: 1 }
+  const open = stands.id === 'open' || stands.id === 'finish' || stands.id === 'keep'
+  const id: ChecksState['id'] = checks.includes('id') ? { at: 'kept' } : open ? { at: 'under_way', triesLeft: 0, cancellable: false } : { at: 'none' }
+  return { face, id }
+}
+
 /** The checks kept, from a state. */
 export const keptIn = (s: ChecksState): Check[] => (['face', 'id'] as const).filter((c) => s[c].at === 'kept')
 

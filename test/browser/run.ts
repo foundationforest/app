@@ -40,7 +40,9 @@
 //    and a stand-in AI app on loopback. A made-up link shows nothing and writes nothing; No goes
 //    back to the AI app with access_denied; unlock, tick, Connect, and back at the AI app with a
 //    code, which it redeems; End, on the page, and the AI app's next call answers 401. The
-//    preflights for /connect and /end reach the connector, each before its POST.
+//    preflights for /connect and /end reach the connector, each before its POST. Then, People
+//    listed among the started folders, the app's own screen for a sign-in offers the market profile
+//    alone, and Not now goes back with access_denied.
 // 8. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
 //    asks the passkey again once 15 minutes pass.
 // 9. With no passkey in use, a step pressed, of the first run or the other checks, shows the line
@@ -156,12 +158,13 @@
 // 28. The app's own screens through a face check and an ID check, at setup's first step, the
 //    stand-in for Didit's page at Didit's own origin: each check's consent in full, the face check's
 //    under the app's own line that this is a test network, its tick empty
-//    and its button working only once ticked; the face check in a frame of the app's page, then the
-//    page reloaded at the root mid-check, which takes the person to Get verified, where Continue
-//    asks the passkey and the check's answer is waited for; the ID check paid on the verifier's own
-//    page in a frame and taken in another; while under way the device keeps the check locked, and
-//    once kept, nothing of it but what its gift came to, locked, which opens with the seed to that
-//    alone; both show Verified, and Continue goes on to the first profiles.
+//    and its button working only once ticked, no passkey asked before Start's press; the face check
+//    in a frame of the app's page, then the page reloaded at the root mid-check, which takes the
+//    person to Get verified as the device remembers it, the face check not finished, where Continue
+//    your check asks the passkey and the check's answer is waited for; the ID check paid on the
+//    verifier's own page in a frame and taken in another; while under way the device keeps the
+//    check locked, and once kept, nothing of it but what its gift came to, locked, which opens with
+//    the seed to that alone; both show Verified, and Continue goes on to the first profiles.
 // 28a. The app's screens with the verifier's GET / saying the ID check is not for sale, as in the
 //    test network: Face + ID dimmed, Not live yet where its price would be, nothing to press; one
 //    person's face check refused as a similar face, another's as too young, each
@@ -169,9 +172,21 @@
 //    it, Use my other passkey staying on the first. For sale, the button is back and the line gone.
 // 28b. The app's shell: Home, Messages and You, the one shown marked as the current page; on You,
 //    Appearance applied at once, kept and set again before the first paint, Auto keeping nothing;
-//    Search Forest sent, the index's search opening in a new tab and the app's tab left as it is; a
-//    market's roles in a sheet that holds the focus while open, closes on Escape, and gives the
-//    focus back to the tile that opened it.
+//    Search Forest one link on the mark's row, nothing to type, the index's front opening in a new
+//    tab and the app's tab left as it is; a market's roles in a sheet that holds the focus while
+//    open, closes on Escape, and gives the focus back to the tile that opened it.
+// 28b2. People is no market: with a list kept that names it, Home, the rail and Messages' chips
+//    show the market profile alone, and You no People and no connections.
+// 28b3. A set-up person with no seed held opens Your checks from You: the plain Your checks as the
+//    device remembers it, Face Verified, Face + ID dimmed and not live yet, only Back to press, no
+//    word of credits, one mark and no second brand, nothing asked; a second tab left at the first
+//    profiles follows the first tab's done, and its Continue writes no older step over it, so the
+//    app opened again is home.
+// 28b4. With no seed held, Home, Messages, You, Your checks and a profile each draw from what the
+//    device remembers, never Start, asking nothing; the face card is its icon, Face, Free and Take a
+//    selfie, no word of credits; Take a selfie and the tick ask nothing, and only Start's press asks
+//    the passkey, once. Someone new at setup's first step gets Get verified the same way, with no
+//    Continue, and on a laptop the mark and the name once, on its left.
 // 28c. The app's screens for a profile, posting and Messages, two people each on a device of their
 //    own, each profile started from the New profile screen: a seller posts an offer with a photo,
 //    shown from memory as a blob: image; Home lists it on a laptop; it opens filled in as Edit
@@ -814,7 +829,7 @@ async function standInAiApp() {
   }
 }
 
-test('connecting in the browser, end to end: a made-up link shows and writes nothing, No goes back, then unlock, tick, Connect, back at the AI app, its preflights really sent; End, and the AI app’s next call answers 401', async () => {
+test('connecting in the browser, end to end: a made-up link shows and writes nothing, No goes back, then unlock, tick, Connect, back at the AI app, its preflights really sent; End, and the AI app’s next call answers 401; the app’s own screen offers the market profiles alone, never People', async () => {
   const CONNECTOR = CONNECTORS[0]!
   const app = at('localhost', '')
   const hosts = await startHosts(1, [], [HOST])
@@ -910,6 +925,18 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
       assert.ok(preflight >= 0 && preflight < seen.indexOf(`POST ${path} ${app}`), seen.join('\n'))
     }
     assert.equal(seen.filter((r) => r.startsWith('POST /connect')).length, 1)
+
+    // The app's own screen for a sign-in, People now listed among the started folders: it offers the market profiles alone.
+    await writeStarted(seed, [{ label: 'people', hosts: [HOST] }], [HOST])
+    await page.goto(ai.authorize(CONNECTOR))
+    await page.waitForURL((u) => u.origin === app && u.pathname === '/test/connect')
+    await page.goto(`${app}/${new URL(page.url()).search}`)
+    await page.getByRole('heading', { name: 'Connect Stand-in AI' }).waitFor()
+    await page.getByRole('button', { name: 'I already use Forest' }).click()
+    await page.locator('.pick-list').waitFor()
+    assert.deepEqual(await page.locator('.pick-list li').allTextContents(), ['Tutoringtutor'], 'People is not offered')
+    await Promise.all([backAtAiApp(), page.getByRole('button', { name: 'Not now' }).click()])
+    assert.equal(new URL(page.url()).searchParams.get('error'), 'access_denied')
   } finally {
     globalThis.fetch = realFetch
     await other.close()
@@ -2332,10 +2359,9 @@ test('the app’s screens through a face check and an ID check, each in a frame 
       const [passkey] = JSON.parse(localStorage.getItem('forest-test/passkeys')!)
       localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: [], stands: { face: false, id: 'none' }, profiles: null, setup: 'verify' }))
     })
-    // A fresh page holds no seed: Continue asks the passkey, then the checks are read.
+    // A fresh page holds no seed: Get verified as the device remembers it, no check kept, with its line, and no passkey asked.
+    const askedBefore = d.asked
     await page.goto(at('app.forest.foundation', '/verify'))
-    await page.getByRole('button', { name: 'Continue' }).click()
-    // No check kept: Get verified, with its line.
     await page.getByRole('heading', { name: 'Get verified' }).waitFor()
     await page.getByText("So people know you're real.", { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Take a selfie' }).click()
@@ -2348,6 +2374,7 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     assert.ok(!(await page.getByRole('checkbox', { name: s.offer.agree }).isChecked()), 'the tick empty by default')
     assert.ok(await start.isDisabled(), 'nothing starts before the tick')
     await page.getByRole('checkbox', { name: s.offer.agree }).check()
+    assert.equal(d.asked, askedBefore, 'no passkey asked before a press that needs it')
     await start.click()
 
     // The face check in a frame of the app's page.
@@ -2360,11 +2387,13 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     assert.match(kept[0]!.value, /^[\w-]+$/, 'kept locked')
     assert.ok(!JSON.stringify(await stored()).includes(faceSession), 'the check’s session is kept in the clear')
 
-    // Reloaded at the root mid-check, the check passed at Didit: Get verified, Continue, and it waits for the answer.
+    // Reloaded at the root mid-check, the check passed at Didit: Get verified, the face check not finished as the device
+    // remembers it; Continue your check asks the passkey and waits for the answer.
     s.verifier.face(faceSession, 'ada')
     await page.goto(at('app.forest.foundation', '/'))
     await page.waitForURL(at('app.forest.foundation', '/verify'))
-    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('region', { name: 'Face', exact: true }).getByText('Not finished yet', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Continue your check' }).click()
     await page.getByText('Verified', { exact: true }).waitFor()
     // A check kept: Your checks, with no line under it.
     await page.getByRole('heading', { name: 'Your checks' }).waitFor()
@@ -2445,7 +2474,6 @@ test('the app’s screens while the verifier’s ID check is not for sale: Face 
         localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: [], stands: { face: false, id: 'none' }, profiles: null, setup: 'verify' }))
       })
       await page.goto(at('app.forest.foundation', '/verify'))
-      await page.getByRole('button', { name: 'Continue' }).click()
       // Face + ID shows either way: not for sale, dimmed, Not live yet where its price would be, nothing to press.
       const idCard = page.getByRole('region', { name: 'Face + ID' })
       await idCard.waitFor()
@@ -2493,15 +2521,27 @@ test('the app’s shell: three places, Home, Messages and You, the one shown mar
       localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: ['face'], stands: { face: false, id: 'none' }, profiles: [], setup: 'done' }))
     })
     await page.goto(at('app.forest.foundation', '/'))
-    // Search Forest, beside the mark on a phone and in the rail on a laptop: sent, the index's search in a new tab, this one left as it is.
-    const searched = d.context.waitForEvent('request', (r) => r.url().startsWith(`${INDEX}/listings`))
-    await page.getByRole('searchbox', { name: 'Search Forest' }).fill('wool coat')
-    await page.getByRole('searchbox', { name: 'Search Forest' }).press('Enter')
-    assert.equal((await searched).url(), `${INDEX}/listings?q=wool%20coat`)
+    // Search Forest: one link on the mark's row, Home's top on a phone and the rail's on a laptop, nothing to type,
+    // opening the index's front in a new tab, this one left as it is.
+    const search = page.getByRole('link', { name: 'Search Forest' })
+    assert.deepEqual([await search.getAttribute('href'), await search.getAttribute('target'), await search.getAttribute('rel')], [`${INDEX}/`, '_blank', 'noopener'])
+    assert.equal(await page.getByRole('searchbox').count(), 0, 'nothing to type')
+    const row = async (l: ReturnType<Page['locator']>) => {
+      const b = (await l.boundingBox())!
+      return b.y + b.height / 2
+    }
+    const mark = page.locator('svg.mark:visible')
+    assert.equal(await mark.count(), 1, 'one mark')
+    assert.ok(Math.abs((await row(mark)) - (await row(search))) < 2, 'the pill on the mark’s row')
+    const opened = d.context.waitForEvent('page')
+    const searched = d.context.waitForEvent('request', (r) => r.url() === `${INDEX}/`)
+    await search.click()
+    await searched
+    await (await opened).close()
     assert.equal(page.url(), at('app.forest.foundation', '/'))
-    // The rail on a laptop, the tabs on a phone: the same three places first.
+    // The rail on a laptop, the tabs on a phone: the same three places.
     const places = page.getByRole('navigation', { name: 'Forest' })
-    assert.deepEqual((await places.getByRole('link').allTextContents()).slice(0, 3), ['Home', 'Messages', 'You'])
+    assert.deepEqual((await places.getByRole('link').allTextContents()).filter((t) => t !== 'Search Forest').slice(0, 3), ['Home', 'Messages', 'You'])
     assert.equal(await places.getByRole('link', { name: 'Home' }).getAttribute('aria-current'), 'page')
     await places.getByRole('link', { name: 'You' }).click()
     await page.waitForURL(at('app.forest.foundation', '/you'))
@@ -2538,6 +2578,165 @@ test('the app’s shell: three places, Home, Messages and You, the one shown mar
     assert.ok(await tile.evaluate((t) => t === document.activeElement), 'back on the tile it opened from')
   } finally {
     await d.context.close()
+  }
+})
+
+/** A device whose app remembers `kept` for the passkey it made, on top of what a person starts with: nothing held, nothing asked yet. */
+async function remembering(kept: Record<string, unknown>) {
+  const d = await withPasskey('app.forest.foundation')
+  await d.page.evaluate((kept) => {
+    const [passkey] = JSON.parse(localStorage.getItem('forest-test/passkeys')!)
+    localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: [], stands: { face: false, id: 'none' }, profiles: null, setup: 'verify', ...kept }))
+  }, kept)
+  return d
+}
+
+/** The verifier's GET / as in the test network: the ID check not for sale, no price. */
+const notForSale = (page: Page, s: Awaited<ReturnType<typeof services>>) =>
+  page.route(`${VERIFIER}/`, async (route) => {
+    const response = await route.fetch({ url: `${s.verifier.address}/` })
+    const offer = (await response.json()) as { id: { forSale: boolean; price: unknown } }
+    await route.fulfill({ response, json: { ...offer, id: { ...offer.id, forSale: false, price: null } } })
+  })
+
+/** The setup step the device remembers. */
+const setupOf = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('forest/app')!) as { setup: string }).setup)
+
+test('People is no market: Home, the rail and Messages’ chips show the market profiles alone, from a list kept with People in it too, and nothing of People or connections anywhere', async () => {
+  const d = await remembering({ checks: ['face'], profiles: ['people', 'tutoring/tutor'], setup: 'done' })
+  const { page } = d
+  try {
+    await page.goto(at('app.forest.foundation', '/'))
+    const main = page.getByRole('main')
+    await main.getByRole('link', { name: /Tutoring/ }).waitFor()
+    assert.deepEqual(await main.locator('.profiles li').allTextContents(), ['Tutoringtutor'], 'Home: the market profile alone')
+    assert.equal(await page.getByText('People', { exact: true }).count(), 0, 'no People anywhere, the rail’s list included')
+    assert.equal(await page.getByText('your people').count(), 0)
+    // On a laptop the rail lists the same one; on a phone it is hidden.
+    if (await page.locator('nav.rail').isVisible()) assert.deepEqual(await page.locator('nav.rail .mine').allTextContents(), ['Tutoringtutor'])
+    // Messages, opened by its button: All and the one market profile's chip.
+    await page.goto(at('app.forest.foundation', '/messages'))
+    await page.getByRole('button', { name: 'Open your messages' }).click()
+    const chips = page.getByRole('navigation', { name: 'Profiles' })
+    await chips.waitFor()
+    assert.deepEqual(await chips.getByRole('link').allTextContents(), ['All', 'tutor, Tutoring'])
+    // No row and no page for connections, on You either.
+    await page.goto(at('app.forest.foundation', '/you'))
+    await page.getByRole('heading', { name: 'You' }).waitFor()
+    assert.equal(await page.getByText(/People|Connection/).count(), 0)
+  } finally {
+    await d.context.close()
+  }
+})
+
+test('a set-up person, no seed held, opens Your checks from You: the plain Your checks as the device remembers it, Face Verified, Face + ID not live yet, no Continue and nothing asked, in the shell with one mark; a tab left at an older setup step never sends them back into setup', async () => {
+  const s = await services()
+  const d = await remembering({ checks: ['face'], profiles: ['tutoring/tutor'], setup: 'done' })
+  const { page } = d
+  try {
+    await notForSale(page, s)
+    const asked = d.asked
+    await page.goto(at('app.forest.foundation', '/you'))
+    await page.getByRole('button', { name: /^Your checks/ }).click()
+    await page.waitForURL(at('app.forest.foundation', '/verify'))
+    await page.getByRole('heading', { name: 'Your checks' }).waitFor()
+    await page.getByRole('region', { name: 'Face', exact: true }).getByText('Verified', { exact: true }).waitFor()
+    const id = page.getByRole('region', { name: 'Face + ID' })
+    assert.equal(await id.getAttribute('aria-disabled'), 'true', 'dimmed')
+    assert.equal(await id.getByText('Not live yet', { exact: true }).count(), 1)
+    assert.deepEqual(await page.getByRole('main').getByRole('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') ?? b.textContent)), ['Back'], 'nothing to press but Back')
+    assert.equal(await page.getByRole('button', { name: 'Continue' }).count(), 0, 'no Continue')
+    assert.equal(await page.getByText(/credits/i).count(), 0, 'no word of credits')
+    assert.equal(await page.locator('svg.mark:visible').count(), 1, 'one mark')
+    assert.equal(await page.locator('.wordmark:visible').count(), 0, 'no second brand')
+    assert.equal(d.asked, asked, 'no passkey asked')
+    assert.equal(await page.getByRole('button', { name: 'I already use Forest' }).count(), 0, 'never Start')
+    // Back goes to You.
+    await page.getByRole('button', { name: 'Back' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/you'))
+
+    // A second tab, left at the first profiles while setup stood there; the first writes done; the second follows it, and its
+    // own Continue writes no older step over it. Opened again, the app is home.
+    await page.evaluate(() => {
+      const kept = JSON.parse(localStorage.getItem('forest/app')!)
+      localStorage.setItem('forest/app', JSON.stringify({ ...kept, setup: 'profiles' }))
+    })
+    const older = await d.context.newPage()
+    await older.goto(at('app.forest.foundation', '/start/profiles'))
+    await older.getByRole('heading', { name: 'Your first profiles' }).waitFor()
+    await page.evaluate(() => {
+      const kept = JSON.parse(localStorage.getItem('forest/app')!)
+      localStorage.setItem('forest/app', JSON.stringify({ ...kept, setup: 'done' }))
+    })
+    await older.getByRole('button', { name: 'Continue' }).click()
+    assert.equal(await setupOf(older), 'done', 'setup never goes back from done')
+    await older.goto(at('app.forest.foundation', '/'))
+    await older.getByRole('heading', { name: 'Profiles' }).waitFor()
+    assert.equal(older.url(), at('app.forest.foundation', '/'), 'home, never a setup step')
+    await older.close()
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('no seed held, nothing a person reaches asks the passkey or falls to Start; only a press does: Take a selfie, then Start, asks it; Get verified and Your checks say nothing of credits, the face card its icon, Face, Free and Take a selfie; on a laptop the brand once', async () => {
+  const s = await services()
+  const devices: Device[] = []
+  try {
+    // Set up, the face deleted since: every place drawn from what the device remembers, nothing asked.
+    const d = await remembering({ checks: [], profiles: ['tutoring/tutor'], setup: 'done' })
+    devices.push(d)
+    const { page } = d
+    await notForSale(page, s)
+    await pagesAtDidit(page, s.verifier, '/face/session')
+    const asked = d.asked
+    for (const [path, shown] of [
+      ['/', 'Profiles'],
+      ['/messages', 'Messages'],
+      ['/you', 'You'],
+      ['/verify', 'Your checks'],
+      [`/p/${encodeURIComponent('tutoring/tutor')}`, 'Tutoring'],
+    ] as const) {
+      await page.goto(at('app.forest.foundation', path))
+      await page.getByRole('heading', { name: shown }).first().waitFor()
+      assert.equal(await page.getByRole('button', { name: 'I already use Forest' }).count(), 0, `${path}: never Start`)
+      assert.equal(new URL(page.url()).pathname, path, `${path}: stays`)
+    }
+    assert.equal(d.asked, asked, 'no passkey asked by opening a screen')
+    // The face card before a check: its icon, Face, Free at its right and Take a selfie, no word of credits.
+    await page.goto(at('app.forest.foundation', '/verify'))
+    const face = page.getByRole('region', { name: 'Face', exact: true })
+    await face.getByRole('button', { name: 'Take a selfie' }).waitFor()
+    assert.equal((await face.innerText()).replace(/\s+/g, ' ').trim(), 'Face Free Take a selfie')
+    assert.equal(await page.getByText(/credits/i).count(), 0, 'no word of credits')
+    await face.getByRole('button', { name: 'Take a selfie' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/verify/face'))
+    await page.getByRole('checkbox', { name: s.offer.agree }).check()
+    assert.equal(d.asked, asked, 'still nothing asked: Take a selfie opens the consent alone')
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await page.frameLocator('iframe[title="Your face check"]').locator('#through').waitFor()
+    assert.equal(d.asked, asked + 1, 'Start’s press asked the passkey, once')
+
+    // Someone new, at setup's first step: Get verified as the device remembers it, nothing asked, no word of credits, and on a
+    // laptop the brand once, on its left.
+    const n = await remembering({})
+    devices.push(n)
+    await notForSale(n.page, s)
+    const newAsked = n.asked
+    await n.page.goto(at('app.forest.foundation', '/'))
+    await n.page.waitForURL(at('app.forest.foundation', '/verify'))
+    await n.page.getByRole('heading', { name: 'Get verified' }).waitFor()
+    await n.page.getByRole('button', { name: 'Take a selfie' }).waitFor()
+    assert.equal(await n.page.getByText(/credits/i).count(), 0, 'no word of credits')
+    assert.equal(await n.page.getByRole('button', { name: 'Continue' }).count(), 0, 'no Continue before a check is kept')
+    const wide = await n.page.locator('.split > aside').isVisible()
+    assert.equal(await n.page.locator('.wordmark:visible').count(), wide ? 1 : 0, 'the name once on a laptop, beside it')
+    assert.equal(await n.page.locator('svg.mark:visible').count(), wide ? 1 : 0, 'the mark once on a laptop, beside it')
+    assert.equal(n.asked, newAsked, 'nothing asked')
+  } finally {
+    for (const d of devices) await d.context.close()
+    await s.stop()
   }
 })
 
