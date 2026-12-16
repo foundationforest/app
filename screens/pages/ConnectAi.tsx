@@ -1,114 +1,89 @@
-// Connect your AI: Forest is used through an AI app. One centred group: the title, "Ask your AI to"
-// with one line at a time rolling through what it can then do (the old app's words kept; still
-// where motion is reduced), Add to ChatGPT and Add to Claude side by side, and Another AI, each
-// opening the connector's address to copy and three plain steps. When the AI app asks, Forest opens
-// to pick the profiles it may use (Connect.tsx). In setup, Skip at the top goes home; from Your AI,
-// Back goes there. The AI apps connected are on Your AI (YourAi.tsx), not here.
-
-import { useEffect, useState } from 'react'
+// The ways to add Forest to an AI app, under Your AI and Connect your AI (YourAi.tsx), and the steps
+// of the two that have them. Add to Claude opens, in a new tab, Claude's own link to its Add custom
+// connector dialog with Forest's name and address filled in, which the person reviews and adds (a
+// person signed out of Claude signs in first). ChatGPT has no such link, so Add to ChatGPT opens its
+// steps with the address to copy, as Another AI does with the general ones. When the AI app asks,
+// Forest opens to pick the profiles it may use (Connect.tsx).
 
 import { CONNECTOR } from '../config.ts'
 import { Icon } from '../icons.tsx'
-import { go } from '../router.ts'
-import { change } from '../session.ts'
-import { Act, Back, useCopy } from '../ui.tsx'
+import { Link, Top, useCopy } from '../ui.tsx'
 
-/** What the middle rolls through, one at a time. */
-export const ASKS = ['find a tennis coach', 'sell my old bike', 'post me as a math tutor', 'find a plumber', 'find a city tour', 'hire a web developer']
-const ROLL_MS = 2200
+/** Claude's link to its Add custom connector dialog, Forest's name and the connector's address filled in. */
+export const CLAUDE_ADD = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Forest&connectorUrl=${encodeURIComponent(CONNECTOR)}`
 
-/** The AI apps with their own steps, by the path they open at. */
-const APPS = {
+/** Where ChatGPT adds a custom MCP server: its Plugins page, on the web only. */
+const CHATGPT_PLUGINS = 'https://chatgpt.com/plugins'
+
+/** The AI apps with steps, by the path they open at: each step a line, a link where one helps. */
+const APPS: Record<string, { title: string; steps: Array<Array<string | { text: string; href: string }>> }> = {
   chatgpt: {
     title: 'Add to ChatGPT',
-    steps: ["In ChatGPT's settings, open Apps and Connectors.", 'Add a custom connector named Forest, with this address.', 'Sign in when it asks, and pick your profiles.'],
-  },
-  claude: {
-    title: 'Add to Claude',
-    steps: ['In Claude, open Customize, then Connectors.', 'Add a custom connector named Forest, with this address.', 'Tap Connect and pick your profiles.'],
+    steps: [
+      ['On chatgpt.com, open ', { text: 'Plugins', href: CHATGPT_PLUGINS }, ', press +, then Add custom MCP server.'],
+      ['Name it Forest, paste this address, and create it.'],
+      ['Install it, sign in when it asks, and pick your profiles.'],
+    ],
   },
   other: {
     title: 'Another AI',
-    steps: ["In your AI app's settings, find Connectors, Plugins or MCP servers.", 'Add a custom one named Forest, with this address.', 'Sign in when it asks, and pick your profiles.'],
+    steps: [["In your AI app's settings, find Connectors, Plugins or MCP servers."], ['Add a custom one named Forest, with this address.'], ['Sign in when it asks, and pick your profiles.']],
   },
-} as const
-
-type App = keyof typeof APPS
-
-function Asks() {
-  const [still] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [at, setAt] = useState(0)
-  useEffect(() => {
-    if (still) return
-    const t = setInterval(() => setAt((n) => (n + 1) % ASKS.length), ROLL_MS)
-    return () => clearInterval(t)
-  }, [still])
-  return (
-    <div className="asks">
-      <span>Ask your AI to</span>
-      <strong key={at}>{ASKS[at]}</strong>
-    </div>
-  )
 }
 
-export function ConnectAi({ setup }: { setup: boolean }) {
-  const base = setup ? '/start/ai' : '/ai'
+/** Where the ways and their steps live: under Your AI, or setup's step. */
+const baseOf = (setup: boolean) => (setup ? '/start/ai' : '/you/ai')
+
+/** The ways to add one, in this order: Claude's link, ChatGPT's steps, and Another AI, quietly. */
+export function Ways({ setup }: { setup: boolean }) {
+  const base = baseOf(setup)
   return (
-    <main className="screen connect-ai">
-      <div className="skip-row">
-        {setup ? (
-          <button
-            type="button"
-            className="text-link"
-            onClick={() => {
-              change({ setup: 'done' })
-              go('/', true)
-            }}
-          >
-            Skip
-          </button>
-        ) : (
-          <Back to="/you/ai" />
-        )}
+    <>
+      <div className="two-up">
+        <a className="btn" href={CLAUDE_ADD} target="_blank" rel="noopener noreferrer">
+          Add to Claude
+          <Icon name="arrow-up-right" size={18} />
+        </a>
+        <Link className="btn" to={`${base}/chatgpt`}>
+          Add to ChatGPT
+        </Link>
       </div>
-      <div className="connect-group">
-        <h1>Connect your AI</h1>
-        <Asks />
-        <div className="two-up">
-          <Act onClick={() => go(`${base}/chatgpt`)}>Add to ChatGPT</Act>
-          <Act onClick={() => go(`${base}/claude`)}>Add to Claude</Act>
-        </div>
-        <Act kind="quiet" onClick={() => go(`${base}/other`)}>
-          Another AI
-        </Act>
-        <p className="small-print">Forest can't see your chats or memory.</p>
-      </div>
-    </main>
+      <Link className="text-link" to={`${base}/other`}>
+        Another AI
+      </Link>
+    </>
   )
 }
 
 /** The connector's address to copy, and the steps to add it in one kind of AI app. */
 export function ConnectSteps({ app, setup }: { app: string; setup: boolean }) {
-  const { title, steps } = APPS[(app in APPS ? app : 'other') as App]
+  const { title, steps } = APPS[app in APPS ? app : 'other']!
   const { copied, copy } = useCopy(CONNECTOR)
   const address = CONNECTOR.replace(/^https:\/\//, '')
   return (
-    <main className="screen">
-      <div className="title-row">
-        <Back to={setup ? '/start/ai' : '/ai'} />
-        <h1>{title}</h1>
-      </div>
-      <div className="address">
+    <main className="page">
+      <Top title={title} back={baseOf(setup)} />
+      <div className="copy-address">
         <strong>{address}</strong>
         <button type="button" className="round" aria-label={copied ? 'Copied' : 'Copy the address'} onClick={() => void copy()}>
           <Icon name={copied ? 'check' : 'copy'} size={18} bold={copied} />
         </button>
       </div>
-      <ol className="steps">
-        {steps.map((s, i) => (
-          <li key={s}>
+      <ol className="connect-steps">
+        {steps.map((line, i) => (
+          <li key={i}>
             <span aria-hidden>{i + 1}</span>
-            <span>{s}</span>
+            <span>
+              {line.map((part, j) =>
+                typeof part === 'string' ? (
+                  part
+                ) : (
+                  <a key={j} href={part.href} target="_blank" rel="noopener noreferrer">
+                    {part.text}
+                  </a>
+                ),
+              )}
+            </span>
           </li>
         ))}
       </ol>

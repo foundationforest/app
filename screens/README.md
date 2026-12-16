@@ -53,11 +53,21 @@ tab icon is the landing page's (`test-page/README.md`).
   Passkeys, with the backups and the 24 words; Email, morning emails, only where a notify service is
   set; About Forest, links to the site, the source and support; and Appearance, Auto, Light (Paper)
   or Dark (Night), applied at once. Forget this device at the foot.
-- Your AI, from You: each AI app connected, its name, how many profiles it has and End; then Connect
-  an AI. Connect your AI, in setup and from there: one centred group, Add to ChatGPT, Add to Claude
-  and Another AI, each with its steps; and the screen an AI app's sign-in lands on, where the person
-  picks the market profiles it can use; a passkey new to that browser reads where the person stands
-  there as Start does.
+- Your AI, from You, and Connect your AI, setup's last step, with Skip: one page in the column of
+  the You pages. With no AI app connected, one line, "Ask your AI to" and what it can then do; with
+  some, each its name, how many profiles it has and End. Then Add to Claude, which opens in a new tab
+  Claude's own link to its Add custom connector dialog, Forest's name and the connector's address
+  filled in for the person to review and add; Add to ChatGPT, three steps and the address to copy,
+  since ChatGPT has no such link; and Another AI, the general steps. And the screen an AI app's
+  sign-in lands on, where the person picks the market profiles it can use; a passkey new to that
+  browser reads where the person stands there as Start does.
+- Passkeys, from You: one card of two rows. Backup passkey, None or the day each was added, with Add
+  or Remove, and Add another under them; read as the page opens when the seed is held, and otherwise
+  by the first press of Add, which adds nothing yet. A host that charges takes nothing for a backup's
+  folder, which holds no credits, so there an add is undone (`inside/README.md`, Limits). 24 words,
+  with Show: the words under the row, one line on what they open, and Hide.
+- Email, from You: one line, the field and Turn on; then, waiting for its link or on, the email and
+  Turn off.
 - A profile (`screens/pages/profile/`): its head in its market's colour, its rating, which opens
   its Reviews, and its listings, each its first photo, title and price. New offer, or New request
   where the role asks, has the market's fields as its shape asks (`inside/README.md`, Listings), each label above its
@@ -81,7 +91,7 @@ tab icon is the landing page's (`test-page/README.md`).
   never on a row: the inside keeps which they are only as hashes.
 
 You and the pages under it are in the old look still (`screens/look/old.css`), inside the new
-shell. Home shows no ratings on purpose: the app
+shell, and so is Connect your AI, outside it. Home shows no ratings on purpose: the app
 never asks an index about several of one person's profiles at once, which would tell it they are one
 person's; a profile's own page, and the other person's, ask about that one profile alone.
 

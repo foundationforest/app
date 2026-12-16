@@ -7,15 +7,15 @@
 
 import { useEffect, useState } from 'react'
 
-import { type Appearance, type Backup, addBackup, exportWords, listBackups, make, readAppearance, removeBackup } from '../../inside/index.ts'
-import { HOSTS, NOTIFY } from '../config.ts'
+import { type Appearance, readAppearance } from '../../inside/index.ts'
+import { NOTIFY } from '../config.ts'
 import { creditWords } from '../flows/credits.ts'
 import { readYouWhenHeld } from '../flows/you.ts'
 import { Icon } from '../icons.tsx'
 import { pickAppearance } from '../mode.ts'
 import { go } from '../router.ts'
-import { forgetDevice, ifHeld, useSession, withSeed } from '../session.ts'
-import { Act, Note, Top, useAction } from '../ui.tsx'
+import { forgetDevice, useSession } from '../session.ts'
+import { Act, Top } from '../ui.tsx'
 
 /** A row's icon on its square. */
 function RowIcon({ name }: { name: string }) {
@@ -137,89 +137,6 @@ export function You() {
           Forget this device
         </Act>
       )}
-    </main>
-  )
-}
-
-/** Passkeys: the backups, each with Remove, Add a backup passkey, and the 24 words, shown on a tap. */
-export function Passkeys() {
-  const [backups, setBackups] = useState<Backup[] | null>(null)
-  const [words, setWords] = useState<string | null>(null)
-  const read = async (seed: Uint8Array) => setBackups(await listBackups(seed, HOSTS))
-  useEffect(() => void ifHeld(read).catch(() => undefined), [])
-  const load = useAction(async () => withSeed(read))
-  const add = useAction(async () =>
-    withSeed(async (seed) => {
-      const passkey = await make({ kind: 'backup' })
-      await addBackup(seed, passkey, { hosts: HOSTS })
-      await read(seed)
-    }),
-  )
-  const remove = useAction(async (id: string) =>
-    withSeed(async (seed) => {
-      await removeBackup(seed, id, HOSTS)
-      await read(seed)
-    }),
-  )
-  const show = useAction(async () => withSeed(async (seed) => setWords(exportWords(seed))))
-
-  return (
-    <main className="page">
-      <Top title="Passkeys" back="/you" />
-      <p className="lead">A backup passkey, in another password manager or device, gets you in if you lose yours.</p>
-      <section className="panel">
-        <h2>Backups</h2>
-        {backups === null ? (
-          <>
-            <Note text={load.note} />
-            <Act kind="outline" busy={load.busy} onClick={() => load.run()}>
-              Show my backups
-            </Act>
-          </>
-        ) : (
-          <ul className="rows">
-            {backups.length === 0 && <li className="soft">No backup yet.</li>}
-            {backups.map((b) => (
-              <li key={b.id} className="row">
-                <span className="two">
-                  <strong>Backup passkey</strong>
-                  <span className="soft small">Added {new Date(b.made).toLocaleDateString()}</span>
-                </span>
-                <Act kind="outline" busy={remove.busy} onClick={() => remove.run(b.id)}>
-                  Remove
-                </Act>
-              </li>
-            ))}
-          </ul>
-        )}
-        <Note text={add.note ?? remove.note} />
-        <Act busy={add.busy} onClick={() => add.run()}>
-          Add a backup passkey
-        </Act>
-      </section>
-      <section className="panel">
-        <h2>Your 24 words</h2>
-        <p className="soft">They open your Forest on any device. Write them down where nobody else can read them.</p>
-        {words ? (
-          <>
-            <ol className="words">
-              {words.split(' ').map((w, i) => (
-                <li key={i}>{w}</li>
-              ))}
-            </ol>
-            <Act kind="outline" onClick={() => setWords(null)}>
-              Hide my 24 words
-            </Act>
-          </>
-        ) : (
-          <>
-            <Note text={show.note} />
-            <Act kind="outline" busy={show.busy} onClick={() => show.run()}>
-              Show my 24 words
-            </Act>
-          </>
-        )}
-      </section>
     </main>
   )
 }

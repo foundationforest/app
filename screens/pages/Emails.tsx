@@ -1,9 +1,9 @@
-// Email, from You: morning emails. Off: the email to send them to and Turn on, which is the yes (there
-// is no box to tick), and asks the passkey where the seed is not held. Waiting: nothing is sent until
-// the link Forest emails is pressed; coming back to the page reads it again. On: the email and Turn
-// off. Where they stand is read with the seed once it is held; until then the page draws what the
-// device remembers of it (screens/session.ts), never the email itself, which is kept only in the
-// Profiles folder.
+// Email, from You: morning emails. Off: the title, one line, the email to send them to, its field
+// named by its placeholder, and Turn on, which is the yes (there is no box to tick), and asks the
+// passkey where the seed is not held. Waiting: nothing is sent until the link Forest emails is
+// pressed; coming back to the page reads it again. On: the email and Turn off. Where they stand is
+// read with the seed once it is held; until then the page draws what the device remembers of it
+// (screens/session.ts), never the email itself, which is kept only in the Profiles folder.
 
 import { useEffect, useState } from 'react'
 
@@ -37,15 +37,23 @@ export function EmailBody(p: {
             p.on.run()
           }}
         >
-          <label className="field">
-            <span className="q">Your email</span>
-            <input id="emails-email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} value={p.typed} onChange={(e) => p.onType(e.target.value)} />
-          </label>
+          <input
+            id="emails-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={254}
+            placeholder="Your email"
+            aria-label="Your email"
+            value={p.typed}
+            onChange={(e) => p.onType(e.target.value)}
+          />
           <Note text={p.on.note} />
           <Act busy={p.on.busy} onClick={p.on.run}>
             Turn on
           </Act>
-          <p className="soft small">We keep your email only to send these. Every email has a link to stop.</p>
         </form>
       ) : (
         <>
