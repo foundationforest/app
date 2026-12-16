@@ -4,7 +4,8 @@
 // writes the record, then the backup's folder with the seed; any device lists the backups, skipping
 // what is no record; a backup opens the person's seed, one step; removing deletes the seed where it
 // is, then the record, then drops the passkey; a failed add is undone, or says what is left; and
-// unlocking only reports, saying "not found", "removed" or "cannot reach" only when it knows. After
+// unlocking only reports, saying "not found", "removed" or "cannot reach" only when it knows; a
+// backup's folder with no credits is funded from the person's stock where a host asks. After
 // each test, every profile entry the inside sent goes through the standard's own checks
 // (test/world.ts, checkEverySent).
 
@@ -20,6 +21,7 @@ import {
   BackupRemoved,
   CannotReach,
   HostsDiffer,
+  NeedsPieces,
   NoHosts,
   NotABackup,
   NotAnswered,
@@ -37,13 +39,15 @@ import {
   listBackups,
   openLocked,
   readFolderAt,
+  refillStock,
   removeBackup,
   startFolder,
+  stockAt,
   unlock,
   writeEntries,
 } from '../inside/index.ts'
 import { type Hosts, startHosts } from './host.ts'
-import { type Log, checkEverySent, checked, newMain, reachOf } from './world.ts'
+import { type Log, checkEverySent, checked, memoryKeeper, newMain, reachOf } from './world.ts'
 
 let hosts: Hosts
 let h1: string, h2: string, h3: string
@@ -242,7 +246,7 @@ test('a backup whose folder was closed says removed', async () => {
   await assert.rejects(unlock(b.passkey(), [h1], reachOf().reach), BackupRemoved)
 })
 
-test('a failed add is undone: its folder has no credits to start, so the record is deleted and the passkey dropped', async () => {
+test('a failed add is undone: its folder has no credits to start and no stock is given to fund it, so the record is deleted and the passkey dropped', async () => {
   const { reach } = reachOf()
   const { seed, main } = await person()
   const b = await backupPasskey({ creditsAt: [] })
@@ -253,6 +257,34 @@ test('a failed add is undone: its folder has no credits to start, so the record 
   assert.equal(records.length, 1)
   assert.ok(isDelete(records[0]![1]), 'the record written first is deleted')
   await assert.rejects(unlock(b.passkey(), [h1], reach), BackupNotFound, 'an unfinished backup opens nothing')
+})
+
+test('a backup’s folder with no credits is funded from the person’s stock where a host refuses its start for lack of them, with the pieces the start costs there, then started; a stock short of them is NeedsPieces, nothing spent, and the add undone', async () => {
+  const { reach } = reachOf()
+  const { seed } = await person()
+  // A stock never bought: short at both hosts, so nothing is spent and the add is undone.
+  const short = await backupPasskey({ creditsAt: [] })
+  await assert.rejects(addBackup(seed, short.made(), { ...short.how, keeper: memoryKeeper() }, reach), NeedsPieces)
+  assert.deepEqual(short.dropped, [short.id])
+  assert.deepEqual(await listBackups(seed, [h1], reach), [])
+
+  // A stock bought at both hosts pays for the start at each, and the backup opens.
+  const b = await backupPasskey({ creditsAt: [] })
+  const keeper = memoryKeeper()
+  for (const h of [h1, h2]) await refillStock(seed, keeper, h)
+  const before = { [h1]: (await stockAt(seed, keeper, h1)).pieces, [h2]: (await stockAt(seed, keeper, h2)).pieces }
+  const added = await addBackup(seed, b.made(), { ...b.how, keeper }, reach)
+  assert.deepEqual(added.hosts, [h1, h2])
+  for (const h of [h1, h2]) assert.equal(before[h]! - (await stockAt(seed, keeper, h)).pieces, 2, `the start, about 0.07 credits, takes 2 pieces of 0.05 at ${h}`)
+  assert.deepEqual(await listBackups(seed, [h1], reach), [added])
+  assert.deepEqual(await unlock(b.passkey(), [h1, h2], reach), seed)
+
+  // Added again, whole: nothing funded twice. Removed: the seed's delete over a live entry is free.
+  const pieces = (await stockAt(seed, keeper, h1)).pieces
+  assert.deepEqual(await addBackup(seed, b.made(), { ...b.how, keeper }, reach), added)
+  assert.equal((await stockAt(seed, keeper, h1)).pieces, pieces)
+  await removeBackup(seed, added.id, [h1, h2], reach, b.how.drop)
+  await assert.rejects(unlock(b.passkey(), [h1], reach), BackupRemoved)
 })
 
 test('an add undone while a host that took the seed stays down: NotUndone names it, and the record and the passkey stay, to remove later', async () => {

@@ -10,8 +10,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-import { type FrameEnd, NoAnswer, type Offer, addBackup, ask, make } from '../../../inside/index.ts'
-import { HOSTS } from '../../config.ts'
+import { type FrameEnd, NoAnswer, type Offer, ask } from '../../../inside/index.ts'
+import { addBackupPasskey } from '../../flows/backup.ts'
 import { type ChecksState, type IdChoice, type Step, away, cameBack, cancelId, carryOn, lastKnown, markBack, openFace, openId, settle, theOffer } from '../../flows/checks.ts'
 import { enter } from '../../flows/enter.ts'
 import { dropPayment, payAway, payHere } from '../../flows/pay.ts'
@@ -151,7 +151,7 @@ export function Verify() {
     })
   const addBackupHere = () =>
     step.run('backup', async (seed) => {
-      await addBackup(seed, await make({ kind: 'backup' }), { hosts: HOSTS })
+      await addBackupPasskey(seed)
       setBackupAdded(true)
     })
 

@@ -7,8 +7,9 @@
 
 import { useEffect, useState } from 'react'
 
-import { type Backup, addBackup, beforeBackup, exportWords, make, removeBackup } from '../../inside/index.ts'
+import { type Backup, beforeBackup, exportWords, removeBackup } from '../../inside/index.ts'
 import { HOSTS } from '../config.ts'
+import { addBackupPasskey } from '../flows/backup.ts'
 import { ifHeld, withSeed } from '../session.ts'
 import { Act, Note, Top, useAction, useTwoTap } from '../ui.tsx'
 
@@ -98,8 +99,7 @@ export function Passkeys() {
   const load = useAction(async () => withSeed(read))
   const add = useAction(async () =>
     withSeed(async (seed) => {
-      const passkey = await make({ kind: 'backup' })
-      await addBackup(seed, passkey, { hosts: HOSTS })
+      await addBackupPasskey(seed)
       await read(seed)
     }),
   )

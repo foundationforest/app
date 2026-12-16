@@ -63,9 +63,13 @@ tab icon is the landing page's (`test-page/README.md`).
   browser reads where the person stands there as Start does.
 - Passkeys, from You: one card of two rows. Backup passkey, None or the day each was added, with Add
   or Remove, and Add another under them; read as the page opens when the seed is held, and otherwise
-  by the first press of Add, which adds nothing yet. A host that charges takes nothing for a backup's
-  folder, which holds no credits, so there an add is undone (`inside/README.md`, Limits). 24 words,
-  with Show: the words under the row, one line on what they open, and Hide.
+  by the first press of Add, which adds nothing yet. 24 words, with Show: the words under the row,
+  one line on what they open, and Hide.
+- A backup passkey, wherever a screen offers one (Passkeys, Get verified once a check is kept, and
+  the 24 words on Start): the passkey made in the press, the stock refilled where it is due, then
+  the backup added, its folder funded from the stock where the host asks (`screens/flows/backup.ts`;
+  `inside/README.md`, The backup). A stock too short says so: "You need more credits to add a backup
+  passkey."
 - Email, from You: one line, the field and Turn on; then, waiting for its link or on, the email and
   Turn off.
 - A profile (`screens/pages/profile/`): its head in its market's colour, its rating, which opens
