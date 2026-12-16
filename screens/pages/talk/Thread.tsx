@@ -3,6 +3,8 @@
 // its own line; a proof the other person sent, checked by itself as the conversation opens, one after
 // another, shown once its check says it holds, and only then (flows/facts.ts). Under it, + (Shake
 // hands, Photo soon, Proof), the message, and Send. Opening it here takes it off the count of news.
+// Opened while the seed is not held, it asks the passkey as Messages does, and shows nothing of the
+// conversation until it is held: the lock's cue alone (Locked.tsx).
 
 import { useEffect, useRef, useState } from 'react'
 
@@ -12,9 +14,11 @@ import { type Talks, labelOf, listingAtOf, listingOf, otherOf, readTalks, say, s
 import { openedNow } from '../../flows/unread.ts'
 import { Icon } from '../../icons.tsx'
 import { ifHeld, useSession, withSeed } from '../../session.ts'
-import { Act, Back, Link, Note, TellForest, useAction } from '../../ui.tsx'
+import { sentence } from '../../said.ts'
+import { Act, Back, Link, Note, TellForest, Waiting, useAction } from '../../ui.tsx'
 import { dayWords } from '../profile/Reviews.tsx'
 import { Avatar } from './Avatar.tsx'
+import { Locked, useOpened } from './Locked.tsx'
 import { HandsSheet, type Opened as Shown, PlusSheet, ProofSheet } from './Sheets.tsx'
 
 /** The listing a conversation is about, as a card: its title and price, once read; Tell Forest when it is the other person's, not in `me`'s folder. */
@@ -93,23 +97,27 @@ function useProofs(c: Opened | undefined, me: string | undefined): ReadonlyMap<n
 export function Thread({ label, knock }: { label: string; knock: string }) {
   const { checks } = useSession()
   const [t, setT] = useState(() => talkOf(label, knock))
+  const { held, open } = useOpened()
+  // Read with each holding of the seed: whether it is still being read, or why it could not be.
+  const [reading, setReading] = useState<'yes' | 'done' | string>('yes')
   const reread = async (seed: Uint8Array) => {
     await readTalks(seed, label)
     setT(talkOf(label, knock))
   }
-  useEffect(() => {
-    setT(talkOf(label, knock))
+  const readNow = () => {
+    setReading('yes')
     void ifHeld(async (seed) => {
       await reread(seed)
-      await openedNow(seed, label, knock)
-    }).catch(() => undefined)
-  }, [label, knock])
-  const open = useAction(async () =>
-    withSeed(async (seed) => {
-      await reread(seed)
       await openedNow(seed, label, knock).catch(() => undefined)
-    }),
-  )
+    }).then(
+      () => setReading('done'),
+      (err: unknown) => setReading(sentence(err)),
+    )
+  }
+  useEffect(() => {
+    setT(talkOf(label, knock))
+    if (held) readNow()
+  }, [label, knock, held])
   const proofs = useProofs(t?.c, t?.talks.me.folder)
   const [text, setText] = useState('')
   const [sheet, setSheet] = useState<Shown>(null)
@@ -128,17 +136,24 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
   }, [t?.c.messages.length])
 
   const at = `/messages/${encodeURIComponent(label)}/${encodeURIComponent(knock)}`
-  if (!t) {
+  if (!held || !t) {
     return (
       <main className="screen thread-screen">
         <div className="title-row">
           <Back to="/messages" />
         </div>
-        <p className="sub">This conversation shows here once Forest opens.</p>
-        <Note text={open.note} />
-        <Act kind="outline" busy={open.busy} onClick={() => open.run()}>
-          Show this conversation
-        </Act>
+        {!held ? (
+          <Locked busy={open.busy} note={open.note} onOpen={() => open.run()} />
+        ) : reading === 'yes' ? (
+          <Waiting />
+        ) : (
+          <>
+            <Note text={reading === 'done' ? 'This conversation is not in your messages.' : reading} />
+            <Act kind="outline" onClick={readNow}>
+              Try again
+            </Act>
+          </>
+        )}
       </main>
     )
   }

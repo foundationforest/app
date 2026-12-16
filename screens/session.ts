@@ -47,6 +47,7 @@ export function change(patch: Partial<Remembered>): void {
   state = { ...state, ...patch }
   localStorage.setItem(AT, JSON.stringify(state))
   for (const l of listeners) l()
+  if (patch.passkey !== undefined) recount()
 }
 
 export const remembered = (): Remembered => state
@@ -82,10 +83,36 @@ export function forgetDevice(): void {
   localStorage.removeItem(AT)
   state = EMPTY
   for (const l of listeners) l()
+  recount()
 }
 
 /** `listener` told whenever a seed is held or dropped. Gives back how to stop telling it. */
 export const onHeld = (listener: () => void): (() => void) => hold.onHeld(listener)
+
+/** Whether the seed of the passkey in use is held now, kept as last counted, so a render reads it and changes nothing. */
+let heldNow = false
+const heldListeners = new Set<() => void>()
+
+/** Counted again whenever a seed is held or dropped, or the passkey in use changes. */
+function recount(): void {
+  const k = state.passkey
+  const now = k ? hold.isHeldFor(k.id) : false
+  if (now === heldNow) return
+  heldNow = now
+  for (const l of heldListeners) l()
+}
+onHeld(recount)
+
+/** Whether the seed of the passkey in use is held: a screen drawn from it changes as the seed is held or dropped. */
+export function useHeld(): boolean {
+  return useSyncExternalStore(
+    (l) => (heldListeners.add(l), () => heldListeners.delete(l)),
+    () => heldNow,
+  )
+}
+
+/** Whether the press that led here still counts, so a passkey asked now is not refused for want of one. A browser that cannot say is let try. */
+export const pressedNow = (): boolean => (globalThis.navigator as { userActivation?: { isActive: boolean } } | undefined)?.userActivation?.isActive !== false
 
 /** `action` with the seed of the passkey in use if it is held now, else nothing: never asks. */
 export function ifHeld<T>(action: (seed: Uint8Array) => Promise<T>): Promise<T | undefined> {

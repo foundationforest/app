@@ -1,9 +1,12 @@
-// Get verified: its title, "So people know you're real.", and two cards, Face and Face + ID, each
-// as its check stands: offered, with its price, what it gives and its button; not finished yet, with
+// Get verified, its title and "So people know you're real." while no check is kept; once one is, Your
+// checks, with no line under it, since You's row of that name opens it. Then two cards, Face and
+// Face + ID, each as its check stands: offered, with its price, what it gives and its button; not finished yet, with
 // Continue your check (and, for a payment that can still be released, Cancel, you won't be charged);
 // refused, with a quiet line, and for an ID check whose payment has tries left, Continue your check
 // still; or Verified, with the credits it added. In setup there is no going
-// back, and once a check is kept, Add a backup passkey and Continue show under the cards.
+// back, and once a check is kept, Add a backup passkey and Continue show under the cards. While the
+// verifier sells no ID check, Face + ID with nothing under way shows dimmed, Not live yet where its
+// price would be, with nothing to press; on sale again, it comes back whole by itself.
 
 import type { ReactNode } from 'react'
 
@@ -57,13 +60,13 @@ function Quiet({ text }: { text: string }) {
   )
 }
 
-function Head({ icon, name, sub, end }: { icon: 'face' | 'id'; name: string; sub: ReactNode; end?: ReactNode }) {
+function Head({ icon, name, sub, end }: { icon: 'face' | 'id'; name: string; sub?: ReactNode; end?: ReactNode }) {
   return (
     <div className="card-head">
       <span className="tile">{icon === 'face' ? <Icon name="scan-smiley" size={26} fill /> : <Icon name="identification-card" size={26} fill />}</span>
       <span className="named">
         <strong>{name}</strong>
-        <span>{sub}</span>
+        {sub && <span>{sub}</span>}
       </span>
       {end}
     </div>
@@ -153,9 +156,21 @@ export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Pr
               )}
             </>
           ) : (
-            !idEnded && <Act onClick={acts.verifyId}>Verify with your ID</Act>
+            !idEnded && offer.id.forSale && <Act onClick={acts.verifyId}>Verify with your ID</Act>
           )}
         </>
+      )
+    if (!offer.id.forSale)
+      return (
+        <Head
+          icon="id"
+          name="Face + ID"
+          end={
+            <span className="price">
+              <span>Not live yet</span>
+            </span>
+          }
+        />
       )
     return (
       <>
@@ -182,17 +197,19 @@ export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Pr
     <main className="screen">
       {inSetup ? <span className="back-space" /> : <Back to="/you" />}
       <div className="heading">
-        <h1>Get verified</h1>
-        <span className="sub">So people know you're real.</span>
+        <h1>{kept ? 'Your checks' : 'Get verified'}</h1>
+        {!kept && <span className="sub">So people know you're real.</span>}
       </div>
       <section className={face.at === 'refused' ? 'card used' : 'card'} aria-label="Face">
         {faceCard}
       </section>
-      {(offer.id.forSale || id.at !== 'none') && (
-        <section className={id.at === 'refused' && !idTries ? 'card used' : 'card'} aria-label="Face + ID">
-          {idCard}
-        </section>
-      )}
+      <section
+        className={!offer.id.forSale && id.at === 'none' ? 'card off' : id.at === 'refused' && !idTries ? 'card used' : 'card'}
+        aria-label="Face + ID"
+        aria-disabled={!offer.id.forSale && id.at === 'none' ? true : undefined}
+      >
+        {idCard}
+      </section>
       <Note text={note} />
       {inSetup && kept && (
         <div className="foot">

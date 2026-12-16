@@ -4,6 +4,7 @@
 
 import {
   ArrowLeftIcon,
+  ArrowRightIcon,
   ArrowSquareOutIcon,
   ArrowUpIcon,
   BarnIcon,
@@ -34,6 +35,8 @@ import {
   IdentificationCardIcon,
   ImageIcon,
   KeyIcon,
+  LockIcon,
+  MagnifyingGlassIcon,
   MapPinIcon,
   MapTrifoldIcon,
   PaperPlaneRightIcon,
@@ -56,6 +59,7 @@ import {
 
 const ICONS = {
   'arrow-left': ArrowLeftIcon,
+  'arrow-right': ArrowRightIcon,
   'arrow-square-out': ArrowSquareOutIcon,
   'arrow-up': ArrowUpIcon,
   barn: BarnIcon,
@@ -85,6 +89,8 @@ const ICONS = {
   'identification-card': IdentificationCardIcon,
   image: ImageIcon,
   key: KeyIcon,
+  lock: LockIcon,
+  'magnifying-glass': MagnifyingGlassIcon,
   'map-pin': MapPinIcon,
   'map-trifold': MapTrifoldIcon,
   people: UsersThreeIcon,
