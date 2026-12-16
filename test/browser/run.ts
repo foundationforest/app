@@ -164,6 +164,15 @@
 // 28b. The app's shell: Home, Messages and You, the one shown marked as the current page; a
 //    market's roles in a sheet that holds the focus while open, closes on Escape, and gives the
 //    focus back to the tile that opened it.
+// 28c. The app's screens for a profile, posting and Messages, two people each on a device of their
+//    own, each profile started from the New profile screen: a seller posts an offer with a photo,
+//    shown from memory as a blob: image; Home lists it on a laptop; it opens filled in as Edit
+//    offer, is saved and removed. A buyer writes; Messages counts it, then not once it is read; the
+//    seller answers, then sends a proof of their first name, every tick empty till one is picked;
+//    the buyer's side checks it by itself and shows the name only once it holds, and shakes hands.
+//    The seller's review starts with no score and cannot be posted till one is set, then opens
+//    filled in and is removed; a report is sent, listed as written by them and removed; the
+//    buyer's page shows the check they hold.
 // 29. The test page in frames, as the screens can take a check and a payment without leaving the
 //    app's page: the face check in a frame, a stand-in for Didit's page at Didit's own origin saying
 //    it is ready and then that the person is through, which closes the frame; the ID check paid on
@@ -173,7 +182,8 @@
 //    answers, so after its time the person goes to it by the door.
 // Throughout, the pages send no request but GETs, but the first run's, its credits', the ID check's,
 // the verified profile's, the listings', People's and the reviews and reports' to the verifier and
-// the host (and a listing's photo, put as a file), morning emails' to the host and the notify
+// the host (and a listing's photo, put as a file), 28c's screens' to the host (and its photo),
+// morning emails' to the host and the notify
 // service, and the screens' checks' to the verifier and the host, nothing leaves this machine (the
 // index the screens ask stands in on loopback too), and the CSP refuses
 // nothing but 29's frame it is meant to refuse, in the workers either; the client's own context, 12, posts to the test host on loopback
@@ -2416,6 +2426,208 @@ test('the app’s shell: three places, Home, Messages and You, the one shown mar
     assert.ok(await tile.evaluate((t) => t === document.activeElement), 'back on the tile it opened from')
   } finally {
     await d.context.close()
+  }
+})
+
+test('the app’s screens for a profile, posting and Messages: an offer posted with a photo, shown on Home, opened filled in, saved and removed; a conversation’s news counted until it is opened; a message, a proof of a first name sent by one and checked by itself for the other, who sees the fact only once it holds; a handshake, then the Review it opens, its score empty until set, posted, opened filled in and removed; a report sent and removed; the other person’s page with their check', async () => {
+  const s = await services()
+  const ada = await withPasskey('app.forest.foundation')
+  const bea = await withPasskey('app.forest.foundation')
+  const SELLER = 'goods-selling/seller'
+  const BUYER = 'goods-selling/buyer'
+  /** The app's screens on `page`, with its passkey in use, setup done and `profiles` remembered. */
+  const inApp = (page: Page, checks: string[], profiles: string[]) =>
+    page.evaluate(
+      ([checks, profiles]) => {
+        const [passkey] = JSON.parse(localStorage.getItem('forest-test/passkeys')!)
+        localStorage.setItem('forest/app', JSON.stringify({ passkey, checks, profiles, setup: 'done' }))
+      },
+      [checks, profiles] as const,
+    )
+  /** `label` started from the app's New profile screen on `page`, as a person starts one: in its market's sheet, Start. */
+  const startIn = async (page: Page, label: string) => {
+    const [market, role] = label.split('/') as [string, string]
+    await page.goto(at('app.forest.foundation', '/new'))
+    await page.getByRole('button', { name: market.replace('-', ' ').replace(/^./, (c) => c.toUpperCase()) }).click()
+    const row = page.getByRole('dialog').getByRole('listitem').filter({ hasText: role.replace(/^./, (c) => c.toUpperCase()) })
+    await row.getByRole('button', { name: 'Start' }).click()
+    await row.getByLabel('Started').waitFor({ timeout: 60_000 })
+  }
+  try {
+    // Ada: an ID check, its signatures kept with their facts, the stock bought; a seller started in the app.
+    await readAndPick(ada.page)
+    await payOnStripe(ada.page, s.verifier)
+    await open('app.forest.foundation', ada.page)
+    await takeCheck(ada.page, s.verifier, 'ada')
+    for (const step of ['id-finish', 'id-redeem', 'run-start', 'id-keep', 'credits-stock']) await runStep(ada.page, step)
+    await inApp(ada.page, ['face', 'id'], [])
+    await startIn(ada.page, SELLER)
+    await open('app.forest.foundation', ada.page)
+    await press('in-use', 'passkey', { page: ada.page })
+    await ada.page.selectOption('#feedback-label', SELLER)
+    const sellerRead = await runStep(ada.page, 'feedback-read')
+    const seller = lineOf(sellerRead, "this profile's folder: ")!
+    assert.ok(seller, sellerRead.join('\n'))
+
+    // Bea: a face check, the stock bought; a buyer started in the app.
+    await firstRunThrough(bea.page, s.verifier, 'bea')
+    await runStep(bea.page, 'credits-stock')
+    await inApp(bea.page, ['face'], [])
+    await startIn(bea.page, BUYER)
+    await open('app.forest.foundation', bea.page)
+    await press('in-use', 'passkey', { page: bea.page })
+
+    // Ada's profile: nothing read before the passkey; then no offer yet.
+    const page = ada.page
+    const profile = at('app.forest.foundation', `/p/${encodeURIComponent(SELLER)}`)
+    await page.goto(profile)
+    await page.getByRole('button', { name: 'Show my offers' }).click()
+    await page.getByText('No offers yet.').waitFor()
+    const places = page.getByRole('navigation', { name: 'Forest' })
+
+    // A new offer: the fields as the market asks, each label above its field; a field shows once it applies.
+    await page.getByRole('link', { name: 'New offer' }).click()
+    await page.getByRole('heading', { name: 'New offer' }).waitFor()
+    assert.equal(await page.getByLabel('Kind').count(), 0, 'Kind waits for Clothing')
+    await page.getByLabel('Title').fill('Wool coat')
+    await page.getByLabel('Description').fill('Worn twice.')
+    await page.getByLabel('Category').selectOption('clothing')
+    await page.getByLabel('Kind').selectOption('accessories')
+    await page.getByLabel('Condition').selectOption('like-new')
+    await page.getByLabel('Price', { exact: true }).fill('40')
+    await page.getByLabel('Currency').selectOption('EUR')
+    // A real picture: a part of this page, as a JPEG.
+    const picture = await page.screenshot({ type: 'jpeg', clip: { x: 0, y: 0, width: 120, height: 90 } })
+    await page.locator('.add-photo input').setInputFiles({ name: 'coat.jpg', mimeType: 'image/jpeg', buffer: picture })
+    await page.getByRole('img', { name: 'Photo 1' }).waitFor()
+    const files = sent.filter((r) => r.startsWith(`PUT ${HOST}/v1/files/`)).length
+    await page.getByRole('button', { name: 'Post', exact: true }).click()
+    await page.waitForURL(profile)
+    const coat = page.getByRole('link', { name: /^Wool coat/ })
+    await coat.waitFor()
+    assert.match((await coat.textContent())!, /40/)
+    assert.equal(sent.filter((r) => r.startsWith(`PUT ${HOST}/v1/files/`)).length, files + 1, 'its photo sent as a file')
+    await coat.locator('img').waitFor()
+    assert.match((await coat.locator('img').getAttribute('src'))!, /^blob:/, 'its photo, read back, shown from memory')
+
+    // Home on a laptop: the card's first offers under its head.
+    await places.getByRole('link', { name: 'Home' }).click()
+    await page.getByRole('main').getByRole('link', { name: /^Wool coat/ }).waitFor()
+
+    // Pressed, it opens filled in, as Edit offer: saved under its own id.
+    await page.getByRole('main').getByRole('link', { name: /^Wool coat/ }).click()
+    await page.getByRole('heading', { name: 'Edit offer' }).waitFor()
+    assert.equal(await page.getByLabel('Title').inputValue(), 'Wool coat')
+    assert.equal(await page.getByLabel('Condition').inputValue(), 'like-new')
+    assert.equal(await page.getByRole('img', { name: 'Photo 1' }).count(), 1, 'its photo kept')
+    await page.getByLabel('Title').fill('Wool coat, warm')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await page.waitForURL(profile)
+    await page.getByRole('link', { name: /^Wool coat, warm/ }).waitFor()
+    assert.equal(await page.getByRole('link', { name: /^Wool coat/ }).count(), 1, 'one offer, changed')
+
+    // Removed on a second tap.
+    await page.getByRole('link', { name: /^Wool coat, warm/ }).click()
+    const remove = page.getByRole('button', { name: 'Remove offer' })
+    await remove.click()
+    await page.getByRole('button', { name: 'Tap again to remove' }).click()
+    await page.waitForURL(profile)
+    await page.getByText('No offers yet.').waitFor()
+
+    // Bea writes to Ada's seller. Ada's Messages counts it as news, on the rail, until it is opened.
+    await bea.page.selectOption('#feedback-label', BUYER)
+    await bea.page.fill('#feedback-folder', seller)
+    await runStep(bea.page, 'feedback-start')
+    await places.getByRole('link', { name: /^Messages/ }).click()
+    await places.getByRole('link', { name: /^Messages\s*, 1 with news$/ }).waitFor()
+    const row = page.getByRole('main').getByRole('link', { name: /Hello\./ }).first()
+    await row.click()
+    await page.waitForURL(/\/messages\/goods-selling%2Fseller\/[^/]+$/)
+    const thread = page.url()
+    await places.getByRole('link', { name: 'Messages', exact: true }).waitFor()
+    assert.equal(await page.getByRole('link', { name: 'Review', exact: true }).count(), 0, 'no Review before their handshake')
+    await page.getByRole('textbox', { name: 'Message' }).fill('Hi Bea, it is still here.')
+    await page.getByRole('button', { name: 'Send' }).click()
+    await page.locator('.bubble.mine', { hasText: 'Hi Bea, it is still here.' }).waitFor()
+
+    // A proof: the + sheet, then the facts of the ID check, none ticked; Send proof off until one is.
+    await page.getByRole('button', { name: 'Add' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Proof/ }).click()
+    const facts = page.getByRole('dialog', { name: 'Show a fact from your ID' })
+    const first = facts.getByRole('checkbox', { name: /First name/ })
+    await first.waitFor()
+    assert.ok(await facts.getByRole('checkbox').evaluateAll((boxes) => boxes.every((b) => !(b as HTMLInputElement).checked)), 'every tick empty')
+    const send = facts.getByRole('button', { name: 'Send proof' })
+    assert.ok(await send.isDisabled())
+    const name = (await facts.locator('.fact-pick').filter({ hasText: 'First name' }).locator('strong').textContent())!
+    await first.check()
+    await send.click()
+    await page.getByText('You sent a proof', { exact: true }).waitFor({ timeout: 120_000 })
+
+    // Bea: the conversation opened, its proof checked by itself; the fact shows once it holds, from Ada's ID check.
+    await inApp(bea.page, ['face'], [BUYER])
+    await bea.page.goto(at('app.forest.foundation', '/messages'))
+    await bea.page.getByRole('button', { name: 'Show messages' }).click()
+    await bea.page.locator('.talk-row').first().click()
+    await bea.page.getByText('From their ID check').waitFor({ timeout: 60_000 })
+    const card = bea.page.locator('.proof-card', { hasText: 'From their ID check' })
+    assert.deepEqual([await card.locator('strong').textContent(), await card.locator('.mute').textContent()], [name, 'First name'])
+
+    // Bea shakes hands, asked once more.
+    await bea.page.getByRole('button', { name: 'Add' }).click()
+    await bea.page.getByRole('dialog').getByRole('button', { name: /^Shake hands/ }).click()
+    await bea.page.getByRole('dialog').getByRole('button', { name: 'Shake hands', exact: true }).click()
+    await bea.page.getByText(/You shook hands with /).waitFor()
+
+    // Ada: their handshake holds, so Review shows. The score starts empty and Post review waits for it.
+    await page.goto(thread)
+    await page.getByRole('button', { name: 'Show this conversation' }).click()
+    await page.getByText(/ shook hands with you$/).waitFor()
+    await page.getByRole('link', { name: 'Review', exact: true }).click()
+    await page.getByRole('heading', { name: 'Your review' }).waitFor()
+    const post = page.getByRole('button', { name: 'Post review' })
+    assert.ok(await post.isDisabled(), 'nothing posted before a score')
+    assert.equal(await page.getByRole('slider', { name: 'Score out of 10' }).getAttribute('aria-valuetext'), 'Not set')
+    await page.getByRole('slider', { name: 'Score out of 10' }).fill('9')
+    await page.getByRole('textbox', { name: 'Say more, if you want' }).fill('Kind and quick.')
+    await post.click()
+    await page.waitForURL(thread)
+
+    // Opened again: filled in, Save, and Remove my review on a second tap.
+    await page.getByRole('link', { name: 'Review', exact: true }).click()
+    await page.getByRole('button', { name: 'Save' }).waitFor()
+    assert.equal(await page.getByRole('slider', { name: 'Score out of 10' }).getAttribute('aria-valuetext'), '9 out of 10')
+    assert.equal(await page.getByRole('textbox', { name: 'Say more, if you want' }).inputValue(), 'Kind and quick.')
+    await page.getByRole('button', { name: 'Remove my review' }).click()
+    await page.getByRole('button', { name: 'Tap again to remove' }).click()
+    await page.waitForURL(thread)
+    await page.getByRole('link', { name: 'Review', exact: true }).click()
+    await page.getByRole('button', { name: 'Post review' }).waitFor()
+
+    // A report, from the review: sent, listed as written by this profile, then removed.
+    await page.getByRole('link', { name: 'Report this profile' }).click()
+    await page.getByRole('heading', { name: 'Report' }).waitFor()
+    await page.getByText('This profile is fake or a scam').waitFor()
+    await page.getByRole('button', { name: 'Send report' }).click()
+    await page.waitForURL(thread)
+    await page.goto(`${profile}/reviews?by=me`)
+    await page.getByRole('button', { name: 'Show the reviews' }).click()
+    await page.getByText('Your report').waitFor()
+    await page.goto(`${thread}/report`)
+    await page.getByRole('button', { name: 'Open' }).click()
+    await page.getByRole('button', { name: 'Remove my report' }).click()
+    await page.getByRole('button', { name: 'Tap again to remove' }).click()
+    await page.waitForURL(thread)
+
+    // The other person's page: their face check, as their folder shows it.
+    await page.locator('.who').click()
+    await page.waitForURL(`${thread}/person`)
+    await page.locator('.person-chips').getByText('Face', { exact: true }).waitFor()
+    await page.getByRole('link', { name: 'Message', exact: true }).waitFor()
+  } finally {
+    await ada.context.close()
+    await bea.context.close()
+    await s.stop()
   }
 })
 

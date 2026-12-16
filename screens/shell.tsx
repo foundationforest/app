@@ -10,6 +10,7 @@ import { named } from './flows/profiles.ts'
 import { Icon } from './icons.tsx'
 import { Mark } from './mark.tsx'
 import { paintOf } from './colours.ts'
+import { useUnread } from './flows/unread.ts'
 import { usePath } from './router.ts'
 import { useSession } from './session.ts'
 import { Link } from './ui.tsx'
@@ -21,8 +22,28 @@ const PLACES = [
   { to: '/you', icon: 'user', label: 'You', has: (p: string) => p.startsWith('/you') || p === '/ai' },
 ] as const
 
+/** How many conversations have news not opened here, across the profiles: shown on Messages. */
+function useNews(): number {
+  return Object.values(useUnread()).reduce((a, b) => a + b, 0)
+}
+
+/** A place's count, drawn. */
+function Count({ n }: { n: number }) {
+  return n ? (
+    <span className="count" aria-hidden="true">
+      {n}
+    </span>
+  ) : null
+}
+
+/** The count's words, for a screen reader, after the place's name. */
+function NewsWords({ n }: { n: number }) {
+  return n ? <span className="unseen">, {n === 1 ? '1 with news' : `${n} with news`}</span> : null
+}
+
 /** The tabs at the foot of a phone's screen. */
 function Tabs({ path }: { path: string }) {
+  const news = useNews()
   return (
     <nav className="tabs" aria-label="Forest">
       {PLACES.map((p) => {
@@ -31,8 +52,10 @@ function Tabs({ path }: { path: string }) {
           <Link key={p.to} to={p.to} current={here}>
             <span>
               <Icon name={p.icon} weight={here ? 'fill' : 'regular'} />
+              {p.to === '/messages' && <Count n={news} />}
             </span>
             {p.label}
+            {p.to === '/messages' && <NewsWords n={news} />}
           </Link>
         )
       })}
@@ -43,6 +66,7 @@ function Tabs({ path }: { path: string }) {
 /** The rail beside the screen on a laptop. */
 function Rail({ path }: { path: string }) {
   const { profiles } = useSession()
+  const news = useNews()
   return (
     <nav className="rail" aria-label="Forest">
       <div className="rail-top">
@@ -54,6 +78,12 @@ function Rail({ path }: { path: string }) {
           <Link key={p.to} className="place" to={p.to} current={here}>
             <Icon name={p.icon} size={21} weight={here ? 'fill' : 'regular'} />
             <span>{p.label}</span>
+            {p.to === '/messages' && (
+              <>
+                <Count n={news} />
+                <NewsWords n={news} />
+              </>
+            )}
           </Link>
         )
       })}

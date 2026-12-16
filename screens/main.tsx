@@ -5,6 +5,8 @@ import './look/tokens.css'
 import './look/base.css'
 import './look/pieces.css'
 import './look/connect.css'
+import './look/profile.css'
+import './look/talk.css'
 import './look/old.css'
 
 import { StrictMode } from 'react'

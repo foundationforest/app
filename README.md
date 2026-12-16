@@ -2276,11 +2276,27 @@ beside the brand, drawn in the other mode.
   profiles started, and New profile shows each market, its roles in a sheet, where Start starts one.
 - Connect your AI, in setup and from You, with each app's steps; and the screen an AI app's sign-in
   lands on, where the person picks the profiles it can use.
+- A profile (`screens/pages/profile/`): its head in its market's colour, its rating, which opens
+  its Reviews, and its listings, each its first photo, title and price. New offer, or New request
+  where the role asks, has the market's fields as its shape asks (Listings), each label above its
+  field, a field showing once it applies, and photos, shown from memory as the hosts give them back.
+  A listing pressed opens filled in, as Edit offer, with Save and, tapped twice, Remove offer.
+- Messages (`screens/pages/talk/`): chips for All and each profile, then the conversations, each the
+  other person as one of seven animals, picked from their folder id so a person is always the same
+  one. In a conversation, the + gives Shake hands, Proof (a fact from the person's ID check, every
+  tick empty, Send proof working once one is ticked) and Photo, not there yet. A proof received is
+  checked by itself when the conversation opens, and a fact shows only once its check holds. Once
+  their handshake holds, Review: its score empty till set; a review or report already written opens
+  filled in, with Save and a Remove. The other person's page shows the strongest check their folder
+  holds and their rating, with Report.
+- On a laptop, Home shows each profile's first two listings, and Messages the list beside the
+  conversation. How many conversations have news shows on the Messages tab and on each profile,
+  never on a row: the inside keeps which they are only as hashes.
 
-Messages, a profile with its listings and posting, and You (the checks, the passkeys with their
-backups and the 24 words, and morning emails) are in the old look still (`screens/look/old.css`),
-inside the new shell. Home shows no ratings on purpose: the app never asks an index about several of
-one person's profiles at once, which would tell it they are one person's.
+You (the checks, the passkeys with their backups and the 24 words, and morning emails) is in the old
+look still (`screens/look/old.css`), inside the new shell. Home shows no ratings on purpose: the app
+never asks an index about several of one person's profiles at once, which would tell it they are one
+person's; a profile's own page, and the other person's, ask about that one profile alone.
 
 **Coming back.** A check under way, or a payment, where its page opened on its own, sends the
 person back to the root, which takes them to Get verified once a page load; Continue there asks the
@@ -2290,7 +2306,7 @@ the profiles' labels and where setup stands (`screens/session.ts`).
 
 Morning emails use our notify service unless `VITE_NOTIFY_URL` names another at build time, whose
 origin must then join vercel.json's connect-src; set empty, there is none, and You shows no Morning
-emails row. Messages clears a profile's news once it reads it, and a profile started carries its
+emails row. A conversation's news comes off once it is opened here, and a profile started carries its
 verification proofs (Proofs) and gets its push address (Morning emails). Post makes each photo ready
 before it goes (`readyPhoto`, Listings), and where the listing waits for the stock it says by when
 it goes up by itself. Once the seed is held, the first time a page load holds it, the screens settle
@@ -2356,7 +2372,10 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # check and an ID check through the app's screens, each in a
                                # frame after its tick, the ID check paid in one, a reload at the
                                # root mid-check back at Get verified, the shell's three places
-                               # and a sheet that holds the focus, and both checks and the
+                               # and a sheet that holds the focus, two people in the app's
+                               # screens posting an offer with a photo, writing, a proof sent
+                               # and checked by itself, a handshake, a review and a report
+                               # written, opened filled in and removed, and both checks and the
                                # payment in frames on the test page, with stand-ins for Didit's
                                # page and Stripe's script, and a frame the CSP refuses going by
                                # the door

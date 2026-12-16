@@ -7,8 +7,10 @@ import {
   BackupRemoved,
   CannotReach,
   EmailsOn,
+  FeedbackRefused,
   HostSaid,
   InAppBrowser,
+  ListingRefused,
   MadeBeforeRebuild,
   MadeNotOpened,
   NoAnswer,
@@ -55,6 +57,8 @@ export function sentence(err: unknown): string {
   if (err instanceof CannotReach || err instanceof NotAnswered || err instanceof NotTaken) return 'Forest could not be reached. Check your connection and try again.'
   if (err instanceof VerifierSaid) return refusalWords(err.code)
   if (err instanceof NotAsked || err instanceof EmailsOn || err instanceof UnknownEmails) return err.message
+  // A listing, a photo or a review refused before anything was sent: the inside's own words say why.
+  if (err instanceof ListingRefused || err instanceof FeedbackRefused) return err.message
   if (err instanceof NotifySaid) return err.status >= 500 ? 'Forest could not be reached. Try again.' : 'Forest could not do that. Try again later.'
   if (err instanceof HostSaid) return err.status >= 500 ? 'Forest could not be reached. Try again.' : 'Forest could not do that. Try again later.'
   console.error(err)
