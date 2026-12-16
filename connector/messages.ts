@@ -1,4 +1,4 @@
-// What the three message tools do, for the profiles a row shares (README.md, Connecting an AI app):
+// What the three message tools do, for the profiles a row shares (inside/README.md, Connecting an AI app):
 // check_messages, read_conversation and send_message. Each acts with the access key the person
 // handed this connection for that profile, as the app acts with its own (inside/conversations.ts).
 //

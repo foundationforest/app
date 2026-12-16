@@ -2,7 +2,7 @@
 // shapes the app holds; the fields its market asks of that role, drawn as plain inputs in the order
 // the format's ask gives them and with its own words, each with when it applies where the format's
 // when says; and a listing posted, changed, listed and
-// removed in that profile's folder, paid as the inside pays it (README.md, Listings). Bare: a choice
+// removed in that profile's folder, paid as the inside pays it (inside/README.md, Listings). Bare: a choice
 // is a select, a photo a file input, posted as picked, so one that carries more than its picture is
 // the listing write's to refuse (PhotoRefused), a text, a link and a number what is typed, and a
 // price, a place, a date or a list of texts typed as JSON; an input left empty leaves its field out.

@@ -1,5 +1,5 @@
 // What the ID check keeps on this device between its steps, in localStorage, since the person leaves
-// for Stripe's page and then the check's page, and comes back to a fresh page each time. As README.md
+// for Stripe's page and then the check's page, and comes back to a fresh page each time. As inside/README.md
 // says (What a device keeps): the step to take next, in the clear, and the passkey that opens the
 // rest, its id and kind, not secret, as the first run keeps its own (kept.ts); everything else
 // locked with the seed (inside/finished.ts): the check under way, from before Stripe's page opens

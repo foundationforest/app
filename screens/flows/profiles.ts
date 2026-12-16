@@ -63,7 +63,7 @@ export async function startProfile(seed: Uint8Array, label: string): Promise<str
   }
   try {
     // Its verification proofs go in its start; any it could not make come with its first proof on
-    // the index's lists (README.md, Proofs).
+    // the index's lists (inside/README.md, Proofs).
     await startMarketProfile(seed, k, label, HOSTS, { setup: SETUPS.verification, mark, profiles: HOSTS })
   } catch (err) {
     if (err instanceof NeedsPieces) throw new Said('You need more credits to start this profile.')

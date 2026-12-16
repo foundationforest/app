@@ -1,0 +1,107 @@
+# The screens
+
+`screens/` is the app a person uses, in React, drawn at the site's root. It calls the inside through
+`inside/index.ts`, and shows what it answers: it talks to no host, verifier or Stripe itself, holds
+no key, and keeps nothing on the device but through the inside, what it remembers and the notice's
+last words (below).
+
+**The look** follows the boards in Forest's design system. Two modes from one set of tokens
+(`screens/look/tokens.css`), which every screen uses alone: Night, cream on green, and Paper, green
+on cream, following the device's own setting unless You's Appearance picks one. Figtree throughout; the name Forest drawn from Fraunces
+(`screens/wordmark.tsx`) and the mark from the old app (`screens/mark.tsx`); Phosphor's icons
+(`screens/icons.tsx`). Each market has a colour of its own (`screens/colours.ts`): deep with cream
+text for a profile that offers, light with green text for one that looks; three are darker than the
+boards draw them, so cream on them reads at 4.5 to 1. One main button a screen. A warning is a sheet
+over the screen it is about, which holds the focus and closes on Escape, and once closed leaves one
+quiet line. From about 900 pixels wide the places are a rail on the left, and Get verified stands
+beside the brand, drawn in the other mode.
+
+**The screens in it:**
+- Getting in: Start, which makes a Forest passkey in one tap, and I already use Forest, which asks
+  for one, then offers it again or the 24 words; the words make a backup passkey and open Forest
+  with it, starting the Profiles folder where the hosts hold none (`inside/README.md`, The backup).
+- Get verified (`screens/pages/verify/`): the face check and the ID check, each after the verifier's
+  own text, word for word and in full, and the one tick, labelled with its `agree`, empty, the
+  button working only once it is ticked; the ID check's country, the way that also confirms it where
+  the verifier has one, its price and the right to cancel above Pay. Above the face check's text,
+  one line of the app's own: "This is a test network. Your face and its signature are deleted before
+  the real launch." The check's page, and the payment, open in a frame of the app's page (The
+  checks); where a frame cannot carry on, the page itself, which sends the person back to the root.
+  A refusal is a sheet over Get verified; an ID under 18 a screen of its own, whose Close goes back
+  to Get verified. Once a check is kept, the screen is Your checks, with no line under its title,
+  as You's row of that name opens it. While the verifier's `GET /` says the ID check is not for
+  sale, none can be started: Face + ID, with none paid for, shows dimmed, "Not live yet" where its
+  price would be, with nothing to press, and a face refusal's sheet says in its quiet line that the
+  ID check opens at the real launch, in place of its button.
+- Setup, once a check is kept: Your first profiles, then Connect your AI; after it, Home.
+- The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop. Home lists the
+  profiles started, and New profile shows each market, its roles in a sheet, where Start starts one.
+  Search Forest, beside the mark on Home on a phone and under the mark in the rail on a laptop,
+  opens the index's search for its words (`INDEX`, `/listings?q=`), or its front with none, in a new
+  tab, since leaving the app's tab drops the seed it holds; the app itself asks the index nothing.
+- You: one card of rows, each its icon, its name and a short detail: Your checks; Credits, one
+  number for all the person holds (`creditsTotal`; `inside/README.md`, Credits), with no page behind it; Your AI;
+  Passkeys, with the backups and the 24 words; Email, morning emails, only where a notify service is
+  set; About Forest, links to the site, the source and support; and Appearance, Auto, Light (Paper)
+  or Dark (Night), applied at once. Forget this device at the foot.
+- Your AI, from You: each AI app connected, its name, how many profiles it has and End; then Connect
+  an AI. Connect your AI, in setup and from there: one centred group, Add to ChatGPT, Add to Claude
+  and Another AI, each with its steps; and the screen an AI app's sign-in lands on, where the person
+  picks the profiles it can use.
+- A profile (`screens/pages/profile/`): its head in its market's colour, its rating, which opens
+  its Reviews, and its listings, each its first photo, title and price. New offer, or New request
+  where the role asks, has the market's fields as its shape asks (`inside/README.md`, Listings), each label above its
+  field, a field showing once it applies, and photos, shown from memory as the hosts give them back.
+  A listing pressed opens filled in, as Edit offer, with Save and, tapped twice, Remove offer.
+- Messages (`screens/pages/talk/`): chips for All and each profile, then the conversations, each the
+  other person as one of seven animals, picked from their folder id so a person is always the same
+  one. Only while the seed is held: opened without it, Messages, or a conversation, asks the passkey
+  at once, from the press that opened it, and where there was none, or the person cancels, it is one
+  cue alone, a lock and Open your messages. In a conversation, the + gives Shake hands, Proof (a fact from the person's ID check, every
+  tick empty, Send proof working once one is ticked) and Photo, not there yet. A proof received is
+  checked by itself when the conversation opens, and a fact shows only once its check holds; the
+  sender's own says what it showed ("You showed your first name"). Once their handshake holds,
+  Review: its score empty till set; a review or report already written opens filled in, with Save
+  and a Remove. The other person's page shows the strongest check their folder holds and their
+  rating, with Report. Tell Forest, a mail to support naming what it is about, the way to report that
+  Forest's online safety record lists, is at the foot of that page, on each review and report shown,
+  and on the other person's listing in a conversation.
+- On a laptop, Home shows each profile's first two listings, and Messages the list beside the
+  conversation. How many conversations have news shows on the Messages tab and on each profile,
+  never on a row: the inside keeps which they are only as hashes.
+
+You and the pages under it are in the old look still (`screens/look/old.css`), inside the new
+shell. Home shows no ratings on purpose: the app
+never asks an index about several of one person's profiles at once, which would tell it they are one
+person's; a profile's own page, and the other person's, ask about that one profile alone.
+
+**Coming back.** A check under way, or a payment, where its page opened on its own, sends the
+person back to the root, which takes them to Get verified once a page load; Continue there asks the
+passkey and the check's answer is waited for. A reload does the same. What the device remembers
+between visits, none of it secret, is the passkey in use, the checks done and where each stands,
+the profiles' labels, where setup stands, and what You's rows show, as last read: the credits, the
+AI apps connected (each its id, name, how many profiles and whether it is ending), and whether
+morning emails are off, waiting or on, never the email (`screens/session.ts`). You reads them again
+while it is open and the seed is held, at most once a minute (`screens/flows/you.ts`); a credits
+total short of a host is not kept.
+
+**The notice.** While the index the app is set to (`INDEX`) sets a notice, one line shows on top of
+every screen, those outside the shell too: `notice` in the JSON the index answers at `GET /`, its
+words shown as text, never markup (`readNotice`, `inside/notice.ts`). A missing field, a null, an
+empty string, an answer that is not JSON or an index that does not answer is no notice, quietly. So
+its words are set in one place, the index's own setting, and the line goes everywhere once that is
+removed. It is read once a page load, by itself: nothing waits on it, not the app's start, a passkey
+or a screen. It does not close. Its strip is full width, in the button's colours, the inverse of the
+page in either mode, and takes the device's safe area on top; the screens that fill the window take
+its height off theirs, so nothing is cut off under it (`screens/strip.tsx`, `screens/look/strip.css`).
+The last words read are kept for the browser's session (`inside/README.md`, What a device keeps).
+
+Morning emails use our notify service unless `VITE_NOTIFY_URL` names another at build time, whose
+origin must then join vercel.json's connect-src; set empty, there is none, and You shows no Email
+row. A conversation's news comes off once it is opened here, and a profile started carries its
+verification proofs (`inside/README.md`, Proofs) and gets its push address (`inside/README.md`, Morning emails). Post makes each photo ready
+before it goes (`readyPhoto`; `inside/README.md`, Listings), and where the listing waits for the stock it says by when
+it goes up by itself. Once the seed is held, the first time a page load holds it, the screens settle
+the credits, send the listings whose time came and top up one shared profile that is low
+(`inside/README.md`, Credits), then make the proofs on the index's lists that are due, ours unless `VITE_INDEX_URL`
+names another (`inside/README.md`, Trust).
