@@ -5,35 +5,38 @@
 // whose gift tickets the host takes: both are checked before anything is written. The proofs' setup
 // files are served on loopback from the standards' checkout, as the story serves them. Each test
 // person's seed comes from the secret and their id, and their stock is kept in a file of their own
-// under .cast/ (not committed): a lost file loses only its pieces.
+// under .cast/ (not committed), or the directory CAST_STATE names: a lost file loses only its pieces.
+// The verifier's code is loaded only where it is asked for: the greeter's image installs none of its
+// packages (test/cast/Dockerfile).
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { type Server, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { pathToFileURL } from 'node:url'
 import { hkdf } from '@foundationforest/keys'
 import { hex } from '@scure/base'
 
 import { type Keeper, type Offer, readVerifier, takingTurns } from '../../inside/index.ts'
 import type { Proving } from '../../inside/proofs.ts'
 import type { SetupUrls } from '../../inside/setups.ts'
-import { type Verifier, startVerifier } from '../verifier.ts'
+import type { Verifier } from '../verifier.ts'
 
 export const HOST = 'https://host.forest.foundation'
 export const INDEX = 'https://index.forest.foundation'
 /** The name the index gives the cast's face key: the test verifier signs under exactly it. */
 export const VERIFIER_NAME = 'Forest test people, not real'
 /** The face key the index lists under that name, and the sponsor key the host takes gift tickets from: what CAST_SECRET must give. */
-const FACE_KEY = 'a6a7b8ae4cf08b5fcc080bca411a8a641d8794268ca1e29cd67efb4360e6442d'
-const SPONSOR = 'BoZ5PCF2FQWDFpiiQbqGLz5uEVcU4tZCUqDrqh7kNVuw'
+export const FACE_KEY = 'a6a7b8ae4cf08b5fcc080bca411a8a641d8794268ca1e29cd67efb4360e6442d'
+export const SPONSOR = 'BoZ5PCF2FQWDFpiiQbqGLz5uEVcU4tZCUqDrqh7kNVuw'
 
-/** Where the cast keeps what it keeps: each person's stock, the places it looked up, its log. */
-export const STATE = new URL('../../.cast/', import.meta.url)
+/** Where the cast keeps what it keeps: each person's stock, the places it looked up, its log, the greeter's memory. */
+export const STATE = process.env.CAST_STATE ? pathToFileURL(`${process.env.CAST_STATE.replace(/\/$/, '')}/`) : new URL('../../.cast/', import.meta.url)
 
 const STANDARD = new URL('../../standard/', import.meta.url)
 const SETUPS = { verification: 'verifiers/proof/verification/setup/verification', reports: 'indexes/proof/reports/setup/reports', trust: 'indexes/proof/trust/setup/trust' }
 
 /** The cast's secret, from the environment: 32 bytes as hex. */
-function castSecret(): Uint8Array {
+export function castSecret(): Uint8Array {
   const text = process.env.CAST_SECRET ?? ''
   if (!/^[0-9a-f]{64}$/.test(text)) throw new Error('CAST_SECRET is not set: the cast secret, 64 hex characters, in the environment.')
   return hex.decode(text)
@@ -72,6 +75,7 @@ export async function startLive({ verifier: withVerifier }: { verifier: boolean 
   let verifier: Verifier | null = null
   let offer: Offer | null = null
   if (withVerifier) {
+    const { startVerifier } = await import('../verifier.ts')
     verifier = await startVerifier({ json: JSON.stringify({ secret: hex.encode(secret) }) }, HOST, { VERIFIER_NAME })
     offer = await readVerifier(verifier.address, { name: VERIFIER_NAME })
     if (offer.face.key !== FACE_KEY) throw new Error('CAST_SECRET gives another face key than the one the index lists for the cast.')

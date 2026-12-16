@@ -7,6 +7,7 @@
 //   node test/cast/run.ts prove <first|back|rest> [size] [--workers n]
 //   node test/cast/run.ts close <id,id,…> [--workers n]
 //   node test/cast/run.ts status
+//   node test/cast/run.ts greet [size]                     # the greeter, until stopped (greet.ts)
 //
 // `prove` makes the proofs a review needs to count, for one group: `first` the people that review
 // (locals, clients, students), `back` the offers that review a local back, `rest` everyone else. In
@@ -15,10 +16,13 @@
 // on the index is tried again after its next signing, three times at most.
 
 import { spawn } from 'node:child_process'
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
-import { CITIES } from './cities.ts'
-import { INDEX, STATE } from './live.ts'
+import { CITIES, cityKey } from './cities.ts'
+import { startGreeter } from './greet.ts'
+import { sponsorOf } from './greet-credits.ts'
+import { FACE_KEY, INDEX, SPONSOR, STATE, castSecret, startLive } from './live.ts'
 import { lookUpPlaces, placeOf } from './places.ts'
 import { MARKETS, castOf, provingOrder } from './recipe.ts'
 
@@ -153,6 +157,55 @@ async function prove(group: string, size: number): Promise<void> {
   if (waiting.length) console.log(`  still waiting: ${waiting.join(' ')}`)
 }
 
+/** Seconds between the greeter's rounds, and the longest a round may take before the process stops, for its service to start it again. */
+const ROUND = 30_000
+const HUNG = 20 * 60_000
+
+/** The greeter, round after round, until stopped: GREET=off sends nothing. */
+async function greet(size: number): Promise<void> {
+  const send = process.env.GREET !== 'off'
+  const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`)
+  const secret = castSecret()
+  const sponsor = await sponsorOf(secret)
+  if (sponsor.publicKey !== SPONSOR) throw new Error('CAST_SECRET gives another sponsor key than the one the host takes the cast’s gifts from.')
+  await lookUpPlaces(INDEX, CITIES.slice(0, size))
+  const cities = new Map(CITIES.map((c) => [cityKey(c), c]))
+  const live = await startLive({ verifier: false })
+  const people = castOf(size, placeOf, today).people
+  const greeter = await startGreeter({
+    host: live.host,
+    index: live.index,
+    testKey: FACE_KEY,
+    sponsor,
+    people,
+    placeOf: (key) => placeOf(cities.get(key)!),
+    seedOf: live.seedOf,
+    keeperOf: live.keeperOf,
+    file: fileURLToPath(new URL('greeter.json', STATE)),
+    send,
+    log,
+  })
+  log(`greeter on: ${send ? 'sending' : 'GREET=off, sending nothing'}; ${people.length} test people; ${Object.keys(greeter.memory.greeted).length} greeted before`)
+  for (;;) {
+    // A request that never ends would stop every greeting: the process stops instead, and its
+    // service starts it again, to go on from its memory.
+    const hung = setTimeout(() => {
+      log(`a round took over ${HUNG / 60_000} minutes: stopping, to be started again`)
+      process.exit(1)
+    }, HUNG)
+    try {
+      await greeter.round()
+    } catch (err) {
+      log(`fail round: ${(err as Error).message}`)
+    }
+    clearTimeout(hung)
+    await new Promise((resolve) => setTimeout(resolve, ROUND))
+  }
+}
+
+// With CAST_STATE, a volume is mounted there: without it, the greeter's memory would be lost at the
+// next start, and everyone greeted again.
+if (process.env.CAST_STATE && !existsSync(STATE)) throw new Error(`CAST_STATE names ${process.env.CAST_STATE}, which does not exist: mount the volume there.`)
 mkdirSync(STATE, { recursive: true })
 switch (step) {
   case 'people': {
@@ -181,8 +234,11 @@ switch (step) {
   }
   case 'status':
     break
+  case 'greet':
+    await greet(sizeOf(rest[0]))
+    break
   default:
-    console.error('usage: ./cast.sh <people|reviews|prove first|back|rest|close ids|status> [size] [--workers n]')
+    console.error('usage: ./cast.sh <people|reviews|prove first|back|rest|close ids|status|greet> [size] [--workers n]')
     process.exit(2)
 }
 await status()

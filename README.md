@@ -2466,6 +2466,9 @@ Two more, by hand, not in CI:
                                # its search (test/story/). ./story.sh pins runs it on the pins
 ./cast.sh people|reviews|prove|close|status   # made-up test people on the live host, in every
                                # market, from a recipe and CAST_SECRET (test/cast/README.md)
+./cast.sh greet                # the greeter: a test person writes once to each new market profile
+                               # of a real person, and answers once (test/cast/README.md); a
+                               # service of its own, from test/cast/Dockerfile
 FOREST_SCREEN=phone npm run test:browser   # every context on a phone's screen
 FOREST_BROWSER=webkit npm run test:browser # in WebKit, which has no virtual passkey: each step
                                            # that needs one fails, saying so. The fallback's

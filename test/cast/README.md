@@ -45,6 +45,34 @@ Each step runs 6 workers, proofs 3 as they share the cores (`--workers n`), and 
 what a stop left undone. Each person's stock is kept in `.cast/keepers/` (not committed); a
 lost file loses only those pieces. The log is `.cast/log.txt`.
 
+## The greeter
+
+A new person finds Forest full of test people and their own conversations empty. The greeter writes
+to them, so they can try a whole deal alone: a message, a reply, a handshake, a review.
+
+- Who: each market profile that counts at the index under a verifier key other than the cast's, once
+  per profile id, ever, about three minutes after it first counts. Never a test person, People or
+  the Profiles folder.
+- The first message, one line ending " (test)": with a listing, from a test person on the other side
+  of that market, the nearest city where the listing has a place, else online, naming the listing;
+  with none, a welcome. A test person greets 3 before a farther one takes over.
+- On their first reply, one answer: "Automatic reply: here's my handshake, so you can try a review.
+  I won't write again. (test)", carrying the test person's handshake.
+- On their handshake, one review of them, scored 8 to 10, "Good to deal with. (test)", naming their
+  listing, else the test person's own.
+- Nothing else: no report, no connection, and only in conversations it started. A connect cannot be
+  accepted: it goes from one People profile to another, and these are market conversations.
+
+A test person whose stock runs short buys pieces from their Profiles folder, topped up first with
+10 credits of the cast's own gift where its balance is too low. Its memory is `greeter.json` beside
+the stock: each step is written there before it is sent, and sent so that sending it again adds
+nothing, so a restart greets and answers nobody twice. `GREET=off` reads and logs what it would do,
+and writes nothing. The log never holds the secret or a word a real person wrote.
+
+It runs as a service of its own, from `test/cast/Dockerfile`, with `CAST_SECRET`, and a volume at
+`/data` (`CAST_STATE`), without which it will not start: one that forgets would greet everyone again.
+`test/greet.test.ts` plays it on loopback.
+
 ## Taking it down
 
 Any of these:
@@ -53,3 +81,5 @@ Any of these:
   counts, and nothing they wrote shows.
 - The wipe at launch.
 - `./cast.sh close <id,id,…>` closes those people's folders, the Profiles folder last.
+
+Stop the greeter before any of these: its test people would greet with folders that no longer count.
