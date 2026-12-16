@@ -175,15 +175,23 @@ export function ByHand() {
 }
 
 /**
- * Tell Forest: on every listing, review, report and profile, a link that writes to Forest about it,
- * as the UK's Online Safety Act asks of a place where people post. It opens the person's own mail
- * app, the thing named in its subject.
+ * Tell Forest: on every listing, review, report and profile someone else wrote, a link that writes to
+ * Forest about it, as the UK's Online Safety Act asks of a place where people post, and the way to
+ * report that Forest's online safety record lists. It opens the person's own mail app, the thing named
+ * in its subject by its ids, so Forest can find it. In full at the foot of a page; on a card, short
+ * at its lower right, its name saying which card.
  */
-export function TellForest({ about }: { about: string }) {
+export function TellForest({ about, short }: { about: string; short?: 'review' | 'report' | 'listing' }) {
   const href = `mailto:${SUPPORT}?subject=${encodeURIComponent(`About ${about}`)}`
+  if (short)
+    return (
+      <a className="tell" href={href} aria-label={`Tell Forest about this ${short}`}>
+        Tell Forest
+      </a>
+    )
   return (
-    <a className="tell" href={href}>
-      <Icon name="flag" size={16} /> Tell Forest about this
+    <a className="text-link plain" href={href}>
+      <Icon name="envelope" size={16} /> Tell Forest about this
     </a>
   )
 }

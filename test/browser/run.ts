@@ -171,8 +171,9 @@
 //    seller answers, then sends a proof of their first name, every tick empty till one is picked;
 //    the buyer's side checks it by itself and shows the name only once it holds, and shakes hands.
 //    The seller's review starts with no score and cannot be posted till one is set, then opens
-//    filled in and is removed; a report is sent, listed as written by them and removed; the
-//    buyer's page shows the check they hold.
+//    filled in and is removed; a report is sent, listed as written by them with Tell Forest, and
+//    removed; the buyer's page shows the check they hold, and Tell Forest. On a phone from the
+//    start, New offer's Post stays in view at its foot, scrolled or not.
 // 29. The test page in frames, as the screens can take a check and a payment without leaving the
 //    app's page: the face check in a frame, a stand-in for Didit's page at Didit's own origin saying
 //    it is ready and then that the person is through, which closes the frame; the ID check paid on
@@ -2429,7 +2430,7 @@ test('the app’s shell: three places, Home, Messages and You, the one shown mar
   }
 })
 
-test('the app’s screens for a profile, posting and Messages: an offer posted with a photo, shown on Home, opened filled in, saved and removed; a conversation’s news counted until it is opened; a message, a proof of a first name sent by one and checked by itself for the other, who sees the fact only once it holds; a handshake, then the Review it opens, its score empty until set, posted, opened filled in and removed; a report sent and removed; the other person’s page with their check', async () => {
+test('the app’s screens for a profile, posting and Messages: an offer posted with a photo, shown on Home, opened filled in, saved and removed; a conversation’s news counted until it is opened; a message, a proof of a first name sent by one and checked by itself for the other, who sees the fact only once it holds; a handshake, then the Review it opens, its score empty until set, posted, opened filled in and removed; a report sent, Tell Forest on it, and removed; the other person’s page with their check and Tell Forest; and on a phone from the start, New offer’s Post in view at its foot', async () => {
   const s = await services()
   const ada = await withPasskey('app.forest.foundation')
   const bea = await withPasskey('app.forest.foundation')
@@ -2454,6 +2455,25 @@ test('the app’s screens for a profile, posting and Messages: an offer posted w
     await row.getByLabel('Started').waitFor({ timeout: 60_000 })
   }
   try {
+    // On a phone from the start, New offer's Post stays in view at its foot, scrolled or not, and the page itself does not scroll.
+    const phone = await newDevice(browser, true, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+    try {
+      await phone.page.addInitScript((label) => localStorage.setItem('forest/app', JSON.stringify({ passkey: { id: 'x', kind: 'main' }, checks: ['face'], profiles: [label], setup: 'done' })), SELLER)
+      await phone.page.goto(at('app.forest.foundation', `/p/${encodeURIComponent(SELLER)}/post`))
+      const postIt = phone.page.getByRole('button', { name: 'Post', exact: true })
+      await postIt.waitFor()
+      const inView = async () => {
+        const box = (await postIt.boundingBox())!
+        return box.y >= 0 && box.y + box.height <= 844
+      }
+      assert.ok(await inView(), 'Post in view at the top')
+      await phone.page.locator('.shell-main').evaluate((main) => main.scrollTo(0, main.scrollHeight))
+      assert.ok(await inView(), 'Post in view at the end')
+      assert.equal(await phone.page.evaluate(() => document.scrollingElement!.scrollHeight), 844, 'the page itself the screen high')
+    } finally {
+      await phone.context.close()
+    }
+
     // Ada: an ID check, its signatures kept with their facts, the stock bought; a seller started in the app.
     await readAndPick(ada.page)
     await payOnStripe(ada.page, s.verifier)
@@ -2562,7 +2582,7 @@ test('the app’s screens for a profile, posting and Messages: an offer posted w
     const name = (await facts.locator('.fact-pick').filter({ hasText: 'First name' }).locator('strong').textContent())!
     await first.check()
     await send.click()
-    await page.getByText('You sent a proof', { exact: true }).waitFor({ timeout: 120_000 })
+    await page.getByText('You showed your first name', { exact: true }).waitFor({ timeout: 120_000 })
 
     // Bea: the conversation opened, its proof checked by itself; the fact shows once it holds, from Ada's ID check.
     await inApp(bea.page, ['face'], [BUYER])
@@ -2613,6 +2633,8 @@ test('the app’s screens for a profile, posting and Messages: an offer posted w
     await page.goto(`${profile}/reviews?by=me`)
     await page.getByRole('button', { name: 'Show the reviews' }).click()
     await page.getByText('Your report').waitFor()
+    const tellReport = await page.getByRole('link', { name: 'Tell Forest about this report' }).getAttribute('href')
+    assert.match(decodeURIComponent(tellReport!), /^mailto:[^?]+\?subject=About my report about the profile \S+, written \d{4}-\d{2}-\d{2}$/)
     await page.goto(`${thread}/report`)
     await page.getByRole('button', { name: 'Open' }).click()
     await page.getByRole('button', { name: 'Remove my report' }).click()
@@ -2623,6 +2645,8 @@ test('the app’s screens for a profile, posting and Messages: an offer posted w
     await page.locator('.who').click()
     await page.waitForURL(`${thread}/person`)
     await page.locator('.person-chips').getByText('Face', { exact: true }).waitFor()
+    const tellPerson = await page.getByRole('link', { name: 'Tell Forest about this' }).getAttribute('href')
+    assert.match(decodeURIComponent(tellPerson!), /^mailto:[^?]+\?subject=About the profile \S+ in Goods selling$/)
     await page.getByRole('link', { name: 'Message', exact: true }).waitFor()
   } finally {
     await ada.context.close()

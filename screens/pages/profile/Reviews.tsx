@@ -12,7 +12,7 @@ import { myId, myStanding, ratingWords, reviewsOf, reviewsWords } from '../../fl
 import { Icon } from '../../icons.tsx'
 import { useQuery } from '../../router.ts'
 import { ifHeld, withSeed } from '../../session.ts'
-import { Act, Back, Link, Note, useAction } from '../../ui.tsx'
+import { Act, Back, Link, Note, TellForest, useAction } from '../../ui.tsx'
 import { Avatar } from '../talk/Avatar.tsx'
 
 /** When, as the boards write it: today, yesterday, or the day. */
@@ -23,8 +23,8 @@ export function dayWords(t: number, now = Date.now()): string {
   return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(new Date(t).getFullYear() !== new Date(now).getFullYear() && { year: 'numeric' }) })
 }
 
-/** One review as a card: who, when, its score, its words. */
-export function ReviewCard({ who, id, label, time, score, text }: { who: string; id: string; label: string | null; time: number; score: string | null; text: string | null }) {
+/** One review or report as a card: who, when, its score, its words, and Tell Forest about it (`tell` names it; the day it was written is added). */
+export function ReviewCard({ who, id, label, time, score, text, tell }: { who: string; id: string; label: string | null; time: number; score: string | null; text: string | null; tell: { about: string; kind: 'review' | 'report' } }) {
   return (
     <li className="card review-card">
       <div className="review-top">
@@ -40,11 +40,12 @@ export function ReviewCard({ who, id, label, time, score, text }: { who: string;
         )}
       </div>
       {text && <p>{text}</p>}
+      <TellForest about={`${tell.about}, written ${new Date(time).toISOString().slice(0, 10)}`} short={tell.kind} />
     </li>
   )
 }
 
-type Read = { standing: IndexProfile | null; page: ReviewsPage } | { written: { reviews: FeedbackRead[]; reports: FeedbackRead[] } }
+type Read = { standing: IndexProfile | null; page: ReviewsPage; id: string } | { written: { reviews: FeedbackRead[]; reports: FeedbackRead[] } }
 
 export function Reviews({ label }: { label: string }) {
   const at = `/p/${encodeURIComponent(label)}`
@@ -55,8 +56,9 @@ export function Reviews({ label }: { label: string }) {
       const { reviews, reports } = await readFeedback(seed, label, HOSTS)
       return setRead({ written: { reviews, reports } })
     }
-    const [standing, page] = await Promise.all([myStanding(seed, label), reviewsOf(await myId(seed, label))])
-    setRead({ standing, page })
+    const id = await myId(seed, label)
+    const [standing, page] = await Promise.all([myStanding(seed, label), reviewsOf(id)])
+    setRead({ standing, page, id })
   }
   useEffect(() => {
     setRead(null)
@@ -84,11 +86,11 @@ export function Reviews({ label }: { label: string }) {
         </>
       ) : 'written' in read ? (
         <ul className="cards">
-          {[...read.written.reviews.map((r) => ({ r, kind: 'review' })), ...read.written.reports.map((r) => ({ r, kind: 'report' }))]
+          {[...read.written.reviews.map((r) => ({ r, kind: 'review' as const })), ...read.written.reports.map((r) => ({ r, kind: 'report' as const }))]
             .sort((a, b) => b.r.time - a.r.time)
             .map(({ r, kind }) => {
               const body = (r.body ?? {}) as { score?: string; text?: string }
-              return <ReviewCard key={`${kind}/${r.id}`} who={kind === 'review' ? 'Your review' : 'Your report'} id={r.folder ?? r.id} label={kind === 'review' ? label : null} time={r.time} score={kind === 'review' ? (body.score ?? null) : null} text={body.text ?? null} />
+              return <ReviewCard key={`${kind}/${r.id}`} who={kind === 'review' ? 'Your review' : 'Your report'} id={r.folder ?? r.id} label={kind === 'review' ? label : null} time={r.time} score={kind === 'review' ? (body.score ?? null) : null} text={body.text ?? null} tell={{ about: `my ${kind} about the profile ${r.folder ?? 'it names'}`, kind }} />
             })}
           {read.written.reviews.length + read.written.reports.length === 0 && <li className="sub">You have written no reviews or reports from this profile.</li>}
         </ul>
@@ -104,7 +106,16 @@ export function Reviews({ label }: { label: string }) {
             {read.page.reviews
               .filter((r) => r.counts)
               .map((r, i) => (
-                <ReviewCard key={`${r.writer}-${i}`} who={r.writer ? shortId(r.writer) : 'Someone'} id={r.writer ?? String(i)} label={label} time={r.time} score={r.score} text={r.text} />
+                <ReviewCard
+                  key={`${r.writer}-${i}`}
+                  who={r.writer ? shortId(r.writer) : 'Someone'}
+                  id={r.writer ?? String(i)}
+                  label={label}
+                  time={r.time}
+                  score={r.score}
+                  text={r.text}
+                  tell={{ about: `a review by ${r.writer ?? 'someone'} of my profile ${read.id}`, kind: 'review' }}
+                />
               ))}
             {!read.page.reviews.some((r) => r.counts) && <li className="sub">No reviews yet.</li>}
           </ul>

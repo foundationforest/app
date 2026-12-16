@@ -213,6 +213,15 @@
 .thread-head .btn.small {
   gap: 6px;
 }
+/* Its thumb, title and price in a row; Tell Forest, when it is theirs, under them at the right. */
+.card.listing.thread-listing {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  row-gap: 0;
+}
+.thread-listing > .tell {
+  grid-column: 1 / -1;
+}
 .thread-listing .thumb {
   width: 40px;
   height: 40px;
@@ -628,13 +637,17 @@
 .person-head.plain .person-chips .chip {
   background: var(--on);
 }
-/* Message and Review side by side, as the board draws them; Message alone takes the row. */
+/* Message and Review side by side, as the board draws them, Message alone taking the row; Tell Forest under them. */
 .person-foot {
   margin-top: auto;
+  display: grid;
+  gap: 6px;
+}
+.person-acts {
   display: flex;
   gap: 10px;
 }
-.person-foot > * {
+.person-acts > * {
   flex: 1;
 }
 

@@ -2285,10 +2285,13 @@ beside the brand, drawn in the other mode.
   other person as one of seven animals, picked from their folder id so a person is always the same
   one. In a conversation, the + gives Shake hands, Proof (a fact from the person's ID check, every
   tick empty, Send proof working once one is ticked) and Photo, not there yet. A proof received is
-  checked by itself when the conversation opens, and a fact shows only once its check holds. Once
-  their handshake holds, Review: its score empty till set; a review or report already written opens
-  filled in, with Save and a Remove. The other person's page shows the strongest check their folder
-  holds and their rating, with Report.
+  checked by itself when the conversation opens, and a fact shows only once its check holds; the
+  sender's own says what it showed ("You showed your first name"). Once their handshake holds,
+  Review: its score empty till set; a review or report already written opens filled in, with Save
+  and a Remove. The other person's page shows the strongest check their folder holds and their
+  rating, with Report. Tell Forest, a mail to support naming what it is about, the way to report that
+  Forest's online safety record lists, is at the foot of that page, on each review and report shown,
+  and on the other person's listing in a conversation.
 - On a laptop, Home shows each profile's first two listings, and Messages the list beside the
   conversation. How many conversations have news shows on the Messages tab and on each profile,
   never on a row: the inside keeps which they are only as hashes.

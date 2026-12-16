@@ -652,6 +652,21 @@ dialog.sheet::backdrop {
   font-weight: 600;
 }
 
+/* Tell Forest on a card: small, quiet, at its lower right, and 44px to press. */
+.tell {
+  position: relative;
+  justify-self: end;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mute);
+  text-decoration: none;
+}
+.tell::after {
+  content: '';
+  position: absolute;
+  inset: -14px -10px;
+}
+
 /* The markets' colours: deep for a profile that offers, light for one that looks. */
 .m-lavender {
   --m: var(--lavender);
@@ -834,8 +849,11 @@ dialog.sheet::backdrop {
 }
 
 /* The app around the main screens: on a phone, the screen and the tabs under it; from 900px, the rail beside it. */
+/* The screen's height and no more, so its main part scrolls and what sticks there stays in view:
+   with flex: 1 in the root's column, which has a minimum height alone, it grew to its content and
+   the page scrolled instead. */
 .shell {
-  flex: 1;
+  flex: none;
   display: flex;
   flex-direction: column;
   height: 100dvh;
