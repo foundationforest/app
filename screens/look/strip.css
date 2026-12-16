@@ -17,12 +17,20 @@
   top: 0;
   z-index: 10;
   margin: 0;
-  padding: calc(9px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 9px max(20px, env(safe-area-inset-left));
+  padding: calc(9px + env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 9px max(14px, env(safe-area-inset-left));
   background: var(--btn-bg);
   color: var(--btn-fg);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
   text-align: center;
   overflow-wrap: anywhere;
+}
+/* From 900px wide: more room, so a little larger. On a phone, smaller, so the words fit one line. */
+@media (min-width: 900px) {
+  .strip {
+    padding-left: max(20px, env(safe-area-inset-left));
+    padding-right: max(20px, env(safe-area-inset-right));
+    font-size: 13.5px;
+  }
 }

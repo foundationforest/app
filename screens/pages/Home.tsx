@@ -1,11 +1,11 @@
-// Home: the mark, then Profiles with New, and each profile as a row in its market's colour, its icon,
-// the market in bold and the role under it, and how many of its conversations have news not opened
-// here. On a laptop the rail has the mark, the profiles stand in two columns, and each card shows its
-// first listings under its head, read from its folder one profile after another. Nothing on Home asks
-// the passkey: the device remembers which profiles are the person's, and reads them again quietly
-// while the seed is held. No ratings here, on purpose: asking an index about several of the person's
-// profiles at once would tell it they are one person's.
-
+// Home: the mark and Search Forest (search.tsx), then Profiles with New, and each profile as a row in
+// its market's colour, its icon, the market in bold and the role under it, and how many of its
+// conversations have news not opened here. On a laptop the rail has the mark and the search, the
+// profiles stand in two columns, and each card shows its first listings under its head, read from its
+// folder one profile after another. Nothing on Home asks the passkey: the device remembers which
+// profiles are the person's, and reads them again quietly while the seed is held. No ratings here, on
+// purpose: asking an index about several of the person's profiles at once would tell it they are one
+// person's.
 import { useEffect, useState } from 'react'
 
 import { paintOf } from '../colours.ts'
@@ -14,6 +14,7 @@ import { named, readProfiles } from '../flows/profiles.ts'
 import { useUnread } from '../flows/unread.ts'
 import { Icon } from '../icons.tsx'
 import { Mark } from '../mark.tsx'
+import { Search } from '../search.tsx'
 import { ifHeld, useSession, withSeed } from '../session.ts'
 import { Act, Link, Note, useAction } from '../ui.tsx'
 import { useWide } from '../wide.ts'
@@ -74,6 +75,7 @@ export function Home() {
     <main className="screen home">
       <div className="home-top">
         <Mark size={30} />
+        <Search />
       </div>
       <div className="row-head">
         <h1>Profiles</h1>

@@ -1,7 +1,7 @@
 // The app around the main screens. On a phone: the screen, and under the ones that are places
 // (Home, Messages, You and what opens from You) the three tabs. From 900px wide: a rail on the left
-// with the mark, the three places and the person's profiles with New, and the screen beside it. The
-// search is not here: the inside has no search across Forest yet.
+// with the mark, Search Forest under it (search.tsx), the three places and the person's profiles with
+// New, and the screen beside it. On a phone the search is on Home.
 
 import type { ReactNode } from 'react'
 import { useEffect, useRef } from 'react'
@@ -12,6 +12,7 @@ import { Mark } from './mark.tsx'
 import { paintOf } from './colours.ts'
 import { useUnread } from './flows/unread.ts'
 import { usePath } from './router.ts'
+import { Search } from './search.tsx'
 import { useSession } from './session.ts'
 import { Link } from './ui.tsx'
 
@@ -72,6 +73,7 @@ function Rail({ path }: { path: string }) {
       <div className="rail-top">
         <Mark size={28} />
       </div>
+      <Search />
       {PLACES.map((p) => {
         const here = p.has(path) && !(p.to === '/' && path.startsWith('/p/'))
         return (

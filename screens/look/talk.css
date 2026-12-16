@@ -675,3 +675,25 @@
     text-align: center;
   }
 }
+
+/* Messages while the seed is not held: a lock and one button, in the middle of the space left. */
+.locked {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 22px;
+  min-height: 280px;
+}
+.locked-icon {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: var(--on);
+}
+.locked .note {
+  max-width: 300px;
+  text-align: center;
+}

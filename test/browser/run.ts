@@ -163,10 +163,12 @@
 //    once kept, nothing of it but what its gift came to, locked, which opens with the seed to that
 //    alone; both show Verified, and Continue goes on to the first profiles.
 // 28a. The app's screens with the verifier's GET / saying the ID check is not for sale, as in the
-//    test network: one person's face check refused as a similar face, another's as too young, each
+//    test network: Face + ID dimmed, Not live yet where its price would be, nothing to press; one
+//    person's face check refused as a similar face, another's as too young, each
 //    sheet saying in its quiet line that the ID check opens at the real launch, with no button for
 //    it, Use my other passkey staying on the first. For sale, the button is back and the line gone.
-// 28b. The app's shell: Home, Messages and You, the one shown marked as the current page; a
+// 28b. The app's shell: Home, Messages and You, the one shown marked as the current page; Search
+//    Forest sent, the index's search opening in a new tab and the app's tab left as it is; a
 //    market's roles in a sheet that holds the focus while open, closes on Escape, and gives the
 //    focus back to the tile that opened it.
 // 28c. The app's screens for a profile, posting and Messages, two people each on a device of their
@@ -174,7 +176,9 @@
 //    shown from memory as a blob: image; Home lists it on a laptop; it opens filled in as Edit
 //    offer, is saved and removed. A buyer writes; Messages counts it, then not once it is read; the
 //    seller answers, then sends a proof of their first name, every tick empty till one is picked;
-//    the buyer's side checks it by itself and shows the name only once it holds, and shakes hands.
+//    the buyer's Messages, reloaded, is the lock's cue alone, and opened from Home by a press on
+//    Messages asks the passkey at once; their side checks the proof by itself and shows the name
+//    only once it holds, and shakes hands. The seller's conversation, reloaded, is the same cue.
 //    The seller's review starts with no score and cannot be posted till one is set, then opens
 //    filled in and is removed; a report is sent, listed as written by them with Tell Forest, and
 //    removed; the buyer's page shows the check they hold, and Tell Forest. On a phone from the
@@ -2325,6 +2329,9 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     // A fresh page holds no seed: Continue asks the passkey, then the checks are read.
     await page.goto(at('app.forest.foundation', '/verify'))
     await page.getByRole('button', { name: 'Continue' }).click()
+    // No check kept: Get verified, with its line.
+    await page.getByRole('heading', { name: 'Get verified' }).waitFor()
+    await page.getByText("So people know you're real.", { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Take a selfie' }).click()
     await page.waitForURL(at('app.forest.foundation', '/verify/face'))
     assert.equal(await page.getByText(s.offer.face.consent, { exact: true }).count(), 1, 'the face consent in full, as the verifier serves it')
@@ -2353,6 +2360,9 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     await page.waitForURL(at('app.forest.foundation', '/verify'))
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByText('Verified', { exact: true }).waitFor()
+    // A check kept: Your checks, with no line under it.
+    await page.getByRole('heading', { name: 'Your checks' }).waitFor()
+    assert.equal(await page.getByText("So people know you're real.", { exact: true }).count(), 0, 'no line once a check is kept')
     // Once kept, only what its gift came to stays, locked: opened below, with the seed.
     const afterFace = (await stored()).filter((e) => e.name.startsWith('forest/checks/'))
     assert.equal(afterFace.length, 1)
@@ -2407,7 +2417,7 @@ test('the app’s screens through a face check and an ID check, each in a frame 
   }
 })
 
-test('the app’s screens while the verifier’s ID check is not for sale: a face check refused as a similar face, and one as too young, each sheet saying the ID check opens at the real launch, with no button for it, its other buttons staying; for sale, the button back and the line gone', async () => {
+test('the app’s screens while the verifier’s ID check is not for sale: Face + ID dimmed, Not live yet, nothing to press; a face check refused as a similar face, and one as too young, each sheet saying the ID check opens at the real launch, with no button for it, its other buttons staying; for sale, the button back and the line gone', async () => {
   const s = await services()
   const devices: Device[] = []
   try {
@@ -2430,6 +2440,11 @@ test('the app’s screens while the verifier’s ID check is not for sale: a fac
       })
       await page.goto(at('app.forest.foundation', '/verify'))
       await page.getByRole('button', { name: 'Continue' }).click()
+      // Face + ID shows either way: not for sale, dimmed, Not live yet where its price would be, nothing to press.
+      const idCard = page.getByRole('region', { name: 'Face + ID' })
+      await idCard.waitFor()
+      assert.equal(await idCard.getByText('Not live yet', { exact: true }).count(), forSale ? 0 : 1, 'Not live yet, only while not for sale')
+      assert.equal(await idCard.getByRole('button').count(), forSale ? 1 : 0, 'its button, only for sale')
       await page.getByRole('button', { name: 'Take a selfie' }).click()
       await page.waitForURL(at('app.forest.foundation', '/verify/face'))
       await page.getByText(TEST_NETWORK, { exact: true }).waitFor()
@@ -2463,7 +2478,7 @@ test('the app’s screens while the verifier’s ID check is not for sale: a fac
   }
 })
 
-test('the app’s shell: three places, Home, Messages and You, the one shown marked; a market’s roles in a sheet that holds the focus and closes on Escape, its market’s tile focused again', async () => {
+test('the app’s shell: three places, Home, Messages and You, the one shown marked; Search Forest opening the index in a new tab; a market’s roles in a sheet that holds the focus and closes on Escape, its market’s tile focused again', async () => {
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
   try {
@@ -2472,6 +2487,12 @@ test('the app’s shell: three places, Home, Messages and You, the one shown mar
       localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: ['face'], stands: { face: false, id: 'none' }, profiles: [], setup: 'done' }))
     })
     await page.goto(at('app.forest.foundation', '/'))
+    // Search Forest, beside the mark on a phone and in the rail on a laptop: sent, the index's search in a new tab, this one left as it is.
+    const searched = d.context.waitForEvent('request', (r) => r.url().startsWith(`${INDEX}/listings`))
+    await page.getByRole('searchbox', { name: 'Search Forest' }).fill('wool coat')
+    await page.getByRole('searchbox', { name: 'Search Forest' }).press('Enter')
+    assert.equal((await searched).url(), `${INDEX}/listings?q=wool%20coat`)
+    assert.equal(page.url(), at('app.forest.foundation', '/'))
     // The rail on a laptop, the tabs on a phone: the same three places first.
     const places = page.getByRole('navigation', { name: 'Forest' })
     assert.deepEqual((await places.getByRole('link').allTextContents()).slice(0, 3), ['Home', 'Messages', 'You'])
@@ -2657,8 +2678,13 @@ test('the app’s screens for a profile, posting and Messages: an offer posted w
 
     // Bea: the conversation opened, its proof checked by itself; the fact shows once it holds, from Ada's ID check.
     await inApp(bea.page, ['face'], [BUYER])
+    // Reloaded at Messages, with no press to ask the passkey from: the lock's cue alone, nothing behind it.
     await bea.page.goto(at('app.forest.foundation', '/messages'))
-    await bea.page.getByRole('button', { name: 'Show messages' }).click()
+    await bea.page.getByRole('button', { name: 'Open your messages' }).waitFor()
+    assert.equal(await bea.page.locator('.talk-chips, .talk-row').count(), 0, 'no chips and no list while locked')
+    // Opened from Home by a press on Messages: the passkey asked at once, then the conversations.
+    await bea.page.goto(at('app.forest.foundation', '/'))
+    await bea.page.getByRole('navigation', { name: 'Forest' }).getByRole('link', { name: /^Messages/ }).click()
     await bea.page.locator('.talk-row').first().click()
     await bea.page.getByText('From their ID check').waitFor({ timeout: 60_000 })
     const card = bea.page.locator('.proof-card', { hasText: 'From their ID check' })
@@ -2671,8 +2697,9 @@ test('the app’s screens for a profile, posting and Messages: an offer posted w
     await bea.page.getByText(/You shook hands with /).waitFor()
 
     // Ada: their handshake holds, so Review shows. The score starts empty and Post review waits for it.
+    // A conversation reloaded while locked: the same cue, then the conversation.
     await page.goto(thread)
-    await page.getByRole('button', { name: 'Show this conversation' }).click()
+    await page.getByRole('button', { name: 'Open your messages' }).click()
     await page.getByText(/ shook hands with you$/).waitFor()
     await page.getByRole('link', { name: 'Review', exact: true }).click()
     await page.getByRole('heading', { name: 'Your review' }).waitFor()

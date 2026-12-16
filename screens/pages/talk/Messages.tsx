@@ -1,7 +1,8 @@
 // Messages: chips for All and each profile (its market's tile and its role), then the conversations,
 // the newest first, each the other person (their animal on their market's disc), the listing it is
 // about, when, and its last message. Read with each profile's own key, one profile after another; a
-// screen draws the last read at once. How many have news not opened here shows on the tab, never on a
+// screen draws the last read at once, only while the seed is held. Not held, it is the lock's cue
+// alone, after asking the passkey at once where the press that opened it still counts (Locked.tsx). How many have news not opened here shows on the tab, never on a
 // row: the inside keeps which they are only as hashes (flows/unread.ts).
 
 import { useEffect, useState } from 'react'
@@ -14,9 +15,11 @@ import { type Talks, labelOf, lastAt, lastTalks, listingAtOf, listingOf, otherOf
 import { countUnread } from '../../flows/unread.ts'
 import { Icon } from '../../icons.tsx'
 import { go, useQuery } from '../../router.ts'
-import { ifHeld, useSession, withSeed } from '../../session.ts'
-import { Act, Link, Note, useAction } from '../../ui.tsx'
+import { sentence } from '../../said.ts'
+import { ifHeld, useSession } from '../../session.ts'
+import { Act, Link, Note, Waiting } from '../../ui.tsx'
 import { Avatar } from './Avatar.tsx'
+import { Locked, useOpened } from './Locked.tsx'
 
 /** When, in a list: the time today, else the day. */
 export const listTime = (t: number): string =>
@@ -124,39 +127,51 @@ export function Messages({ current }: { current?: string }) {
   const picked = p && labels.includes(p) ? p : null
   const shown = picked ? [picked] : labels
   const [, redraw] = useState(0)
+  const [failed, setFailed] = useState<string | null>(null)
   const read = async (seed: Uint8Array) => {
+    setFailed(null)
     await readAllTalks(seed, labels)
     redraw((n) => n + 1)
   }
-  useEffect(() => void ifHeld(read).catch(() => undefined), [labels.join()])
-  const open = useAction(async () => void (await withSeed(read)))
+  const { held, open } = useOpened()
+  // Read again whenever the seed is held: on opening, and once the person opens it here.
+  useEffect(() => {
+    if (held) void ifHeld(read).catch((err: unknown) => setFailed(sentence(err)))
+  }, [held, labels.join()])
   const anyRead = shown.some((l) => lastTalks(l))
 
+  if (labels.length === 0)
+    return (
+      <main className="screen messages-screen">
+        <h1>Messages</h1>
+        <p className="sub">Start a profile first. Its messages show here.</p>
+        <Act kind="outline" onClick={() => go('/new')}>
+          Start a profile
+        </Act>
+      </main>
+    )
+  if (!held)
+    return (
+      <main className="screen messages-screen">
+        <h1>Messages</h1>
+        <Locked busy={open.busy} note={open.note} onOpen={() => open.run()} />
+      </main>
+    )
   return (
     <main className="screen messages-screen">
       <h1>Messages</h1>
-      {labels.length === 0 ? (
+      <Chips labels={labels} picked={picked} />
+      {anyRead ? (
+        <TalkList labels={shown} current={current} />
+      ) : failed ? (
         <>
-          <p className="sub">Start a profile first. Its messages show here.</p>
-          <Act kind="outline" onClick={() => go('/new')}>
-            Start a profile
+          <Note text={failed} />
+          <Act kind="outline" onClick={() => void ifHeld(read).catch((err: unknown) => setFailed(sentence(err)))}>
+            Try again
           </Act>
         </>
       ) : (
-        <>
-          <Chips labels={labels} picked={picked} />
-          {anyRead ? (
-            <TalkList labels={shown} current={current} />
-          ) : (
-            <>
-              <p className="sub">Your messages show here once Forest opens.</p>
-              <Note text={open.note} />
-              <Act kind="outline" busy={open.busy} onClick={() => open.run()}>
-                Show messages
-              </Act>
-            </>
-          )}
-        </>
+        <Waiting />
       )}
     </main>
   )

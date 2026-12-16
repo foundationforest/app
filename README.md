@@ -2313,12 +2313,17 @@ beside the brand, drawn in the other mode.
   the real launch." The check's page, and the payment, open in a frame of the app's page (The
   checks); where a frame cannot carry on, the page itself, which sends the person back to the root.
   A refusal is a sheet over Get verified; an ID under 18 a screen of its own, whose Close goes back
-  to Get verified. While the verifier's `GET /` says the ID check is not for sale, none can be
-  started: Get verified shows no ID check but one already paid for, and a face refusal's sheet says
-  in its quiet line that the ID check opens at the real launch, in place of its button.
+  to Get verified. Once a check is kept, the screen is Your checks, with no line under its title,
+  as You's row of that name opens it. While the verifier's `GET /` says the ID check is not for
+  sale, none can be started: Face + ID, with none paid for, shows dimmed, "Not live yet" where its
+  price would be, with nothing to press, and a face refusal's sheet says in its quiet line that the
+  ID check opens at the real launch, in place of its button.
 - Setup, once a check is kept: Your first profiles, then Connect your AI; after it, Home.
 - The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop. Home lists the
   profiles started, and New profile shows each market, its roles in a sheet, where Start starts one.
+  Search Forest, beside the mark on Home on a phone and under the mark in the rail on a laptop,
+  opens the index's search for its words (`INDEX`, `/listings?q=`), or its front with none, in a new
+  tab, since leaving the app's tab drops the seed it holds; the app itself asks the index nothing.
 - Connect your AI, in setup and from You, with each app's steps; and the screen an AI app's sign-in
   lands on, where the person picks the profiles it can use.
 - A profile (`screens/pages/profile/`): its head in its market's colour, its rating, which opens
@@ -2328,7 +2333,9 @@ beside the brand, drawn in the other mode.
   A listing pressed opens filled in, as Edit offer, with Save and, tapped twice, Remove offer.
 - Messages (`screens/pages/talk/`): chips for All and each profile, then the conversations, each the
   other person as one of seven animals, picked from their folder id so a person is always the same
-  one. In a conversation, the + gives Shake hands, Proof (a fact from the person's ID check, every
+  one. Only while the seed is held: opened without it, Messages, or a conversation, asks the passkey
+  at once, from the press that opened it, and where there was none, or the person cancels, it is one
+  cue alone, a lock and Open your messages. In a conversation, the + gives Shake hands, Proof (a fact from the person's ID check, every
   tick empty, Send proof working once one is ticked) and Photo, not there yet. A proof received is
   checked by itself when the conversation opens, and a fact shows only once its check holds; the
   sender's own says what it showed ("You showed your first name"). Once their handshake holds,

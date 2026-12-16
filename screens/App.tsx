@@ -26,7 +26,7 @@ import { Thread } from './pages/talk/Thread.tsx'
 import { Verify } from './pages/verify/Verify.tsx'
 import { Passkeys, You } from './pages/You.tsx'
 import { go, usePath, useQuery } from './router.ts'
-import { useSession } from './session.ts'
+import { useHeld, useSession } from './session.ts'
 import { Shell } from './shell.tsx'
 import { useWide } from './wide.ts'
 
@@ -82,6 +82,7 @@ const tabbed = (parts: string[]) => parts[0] === undefined || parts[0] === 'you'
 /** The screen in the shell, by its path. On a laptop a conversation opens beside the list of them. */
 function Page({ parts }: { parts: string[] }) {
   const wide = useWide()
+  const held = useHeld()
   const [first, label = '', knock = '', sub] = parts
   switch (first) {
     case 'new':
@@ -94,6 +95,8 @@ function Page({ parts }: { parts: string[] }) {
     case 'ai':
       return label ? <ConnectSteps app={label} setup={false} /> : <ConnectAi setup={false} />
     case 'messages':
+      // Not held, on a laptop, Messages alone: one lock's cue, never two side by side.
+      if (wide && !held && !sub) return <Messages />
       // None is opened by itself on a laptop: opening one would take its news off before it is chosen.
       if (!label || !knock)
         return wide ? (
