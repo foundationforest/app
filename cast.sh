@@ -9,7 +9,7 @@
 #   ./cast.sh close <id,id,…>
 #   ./cast.sh status
 #
-# Each takes --workers n (default 6). Every step skips what is already there, so a step can be run
+# Each takes --workers n (default 6, 3 for prove). Every step skips what is already there, so a step can be run
 # again to finish what a stop left undone.
 set -euo pipefail
 cd "$(dirname "$0")"

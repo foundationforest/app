@@ -24,8 +24,10 @@ import { MARKETS, castOf, provingOrder } from './recipe.ts'
 
 const args = process.argv.slice(2)
 const flag = args.indexOf('--workers')
-const workers = flag >= 0 ? Number(args.splice(flag, 2)[1]) : 6
+const given = flag >= 0 ? Number(args.splice(flag, 2)[1]) : null
 const [step = '', ...rest] = args
+// Proofs share the cores: on 4, three workers made more People proofs an hour than six did.
+const workers = given ?? (step === 'prove' ? 3 : 6)
 const today = new Date()
 const LOG = new URL('log.txt', STATE)
 const started = Date.now()

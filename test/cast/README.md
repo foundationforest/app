@@ -41,7 +41,7 @@ Node 24, `./standard.sh` and `npm ci` first. Then, with `CAST_SECRET` in the env
 ./cast.sh status           # the index: counted, listings, offers with a rating
 ```
 
-Each step runs 6 workers (`--workers n`) and skips what is already there: run it again to finish
+Each step runs 6 workers, proofs 3 as they share the cores (`--workers n`), and skips what is already there: run it again to finish
 what a stop left undone. Each person's stock is kept in `.cast/keepers/` (not committed); a
 lost file loses only those pieces. The log is `.cast/log.txt`.
 
