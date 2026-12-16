@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react'
 import { markBack, resumeAt } from './flows/checks.ts'
 import { openWhenHeld } from './flows/opening.ts'
 import { countWhenHeld } from './flows/unread.ts'
+import { About } from './pages/About.tsx'
 import { Connect } from './pages/Connect.tsx'
 import { ConnectAi, ConnectSteps } from './pages/ConnectAi.tsx'
 import { Emails } from './pages/Emails.tsx'
@@ -25,6 +26,7 @@ import { Person } from './pages/talk/Person.tsx'
 import { Thread } from './pages/talk/Thread.tsx'
 import { Verify } from './pages/verify/Verify.tsx'
 import { Passkeys, You } from './pages/You.tsx'
+import { YourAi } from './pages/YourAi.tsx'
 import { go, usePath, useQuery } from './router.ts'
 import { useHeld, useSession } from './session.ts'
 import { Shell } from './shell.tsx'
@@ -118,7 +120,7 @@ function Page({ parts }: { parts: string[] }) {
         </div>
       )
     case 'you':
-      return label === 'passkeys' ? <Passkeys /> : label === 'emails' ? <Emails /> : <You />
+      return label === 'passkeys' ? <Passkeys /> : label === 'email' ? <Emails /> : label === 'ai' ? <YourAi /> : label === 'about' ? <About /> : <You />
     default:
       return <Home />
   }

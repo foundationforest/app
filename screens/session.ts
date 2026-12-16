@@ -1,8 +1,9 @@
 // The session: the passkey in use, its seed held for 15 minutes since the last action
 // (inside/hold.ts), and what the device remembers between visits, none of it secret: the passkey's
 // id and kind, the checks done and where a check under way stands, and the profiles started, as last
-// read with the seed. Screens read it through useSession and act through withSeed, which asks the
-// passkey again once the hold ends.
+// read with the seed, and what You shows, as last read with it: the credits, the AI apps connected,
+// and whether morning emails are on, never the email itself. Screens read it through useSession and
+// act through withSeed, which asks the passkey again once the hold ends.
 
 import { useSyncExternalStore } from 'react'
 
@@ -16,6 +17,9 @@ export type Check = 'face' | 'id'
 /** The ID check's step on this device, as the ID check's screen draws it: none, a check to open, one to finish, one to keep, or its payment spent. */
 export type IdStep = 'none' | 'open' | 'finish' | 'keep' | 'spent'
 
+/** An AI app connected, as Your AI lists it: its connection's id, its name, how many profiles it has, and whether it is ending. */
+export type AiApp = { id: string; name: string; profiles: number; ending: boolean }
+
 /** What the device remembers. */
 export type Remembered = {
   passkey: Known | null
@@ -26,10 +30,16 @@ export type Remembered = {
   profiles: string[] | null
   /** Where setup stands: verified once a check is kept, then first profiles, then done. */
   setup: 'verify' | 'profiles' | 'ai' | 'done'
+  /** The person's credits in millionths, as last read whole; null before. */
+  credits: number | null
+  /** The AI apps connected, as last read; null before. */
+  ai: AiApp[] | null
+  /** Where morning emails stood when last read: off, waiting for their link, or on; null before. */
+  emails: 'off' | 'waiting' | 'on' | null
 }
 
 const AT = 'forest/app'
-const EMPTY: Remembered = { passkey: null, checks: [], stands: { face: false, id: 'none' }, profiles: null, setup: 'verify' }
+const EMPTY: Remembered = { passkey: null, checks: [], stands: { face: false, id: 'none' }, profiles: null, setup: 'verify', credits: null, ai: null, emails: null }
 
 function load(): Remembered {
   try {
@@ -67,7 +77,7 @@ export async function enterWith(answer: Passkey): Promise<Uint8Array> {
   remember(k)
   const seed = await unlock(answer, HOSTS)
   hold.hold(k.id, seed)
-  if (state.passkey?.id !== k.id) change({ passkey: k, checks: [], stands: EMPTY.stands, profiles: null, setup: 'verify' })
+  if (state.passkey?.id !== k.id) change({ ...EMPTY, passkey: k })
   return seed
 }
 

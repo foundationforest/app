@@ -1,19 +1,17 @@
-// Connect your AI: Forest is used through an AI app. In the middle, "Ask your AI to", and one line at
-// a time rolling through what it can then do (the old app's words kept); still where motion is
-// reduced. Then Add to ChatGPT, Add to Claude and Add manually, each opening the connector's address
-// to copy and three plain steps. When the AI app asks, Forest opens to pick the profiles it may use
-// (Connect.tsx). In setup, Skip at the top goes home. From You, the AI apps already connected are
-// listed under it, each with End, until Your AI has its own screen.
+// Connect your AI: Forest is used through an AI app. One centred group: the title, "Ask your AI to"
+// with one line at a time rolling through what it can then do (the old app's words kept; still
+// where motion is reduced), Add to ChatGPT and Add to Claude side by side, and Another AI, each
+// opening the connector's address to copy and three plain steps. When the AI app asks, Forest opens
+// to pick the profiles it may use (Connect.tsx). In setup, Skip at the top goes home; from Your AI,
+// Back goes there. The AI apps connected are on Your AI (YourAi.tsx), not here.
 
 import { useEffect, useState } from 'react'
 
-import { type Connection, cleanName, endConnection, listConnections } from '../../inside/index.ts'
-import { CONNECTOR, HOSTS } from '../config.ts'
-import { named } from '../flows/profiles.ts'
+import { CONNECTOR } from '../config.ts'
 import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
-import { change, ifHeld, withSeed } from '../session.ts'
-import { Act, Back, Note, useAction, useCopy, useTwoTap } from '../ui.tsx'
+import { change } from '../session.ts'
+import { Act, Back, useCopy } from '../ui.tsx'
 
 /** What the middle rolls through, one at a time. */
 export const ASKS = ['find a tennis coach', 'sell my old bike', 'post me as a math tutor', 'find a plumber', 'find a city tour', 'hire a web developer']
@@ -30,7 +28,7 @@ const APPS = {
     steps: ['In Claude, open Customize, then Connectors.', 'Add a custom connector named Forest, with this address.', 'Tap Connect and pick your profiles.'],
   },
   other: {
-    title: 'Add manually',
+    title: 'Another AI',
     steps: ["In your AI app's settings, find Connectors, Plugins or MCP servers.", 'Add a custom one named Forest, with this address.', 'Sign in when it asks, and pick your profiles.'],
   },
 } as const
@@ -57,8 +55,8 @@ export function ConnectAi({ setup }: { setup: boolean }) {
   const base = setup ? '/start/ai' : '/ai'
   return (
     <main className="screen connect-ai">
-      {setup && (
-        <div className="skip-row">
+      <div className="skip-row">
+        {setup ? (
           <button
             type="button"
             className="text-link"
@@ -69,21 +67,22 @@ export function ConnectAi({ setup }: { setup: boolean }) {
           >
             Skip
           </button>
-        </div>
-      )}
-      <h1>Connect your AI</h1>
-      <Asks />
-      <div className="actions">
+        ) : (
+          <Back to="/you/ai" />
+        )}
+      </div>
+      <div className="connect-group">
+        <h1>Connect your AI</h1>
+        <Asks />
         <div className="two-up">
           <Act onClick={() => go(`${base}/chatgpt`)}>Add to ChatGPT</Act>
           <Act onClick={() => go(`${base}/claude`)}>Add to Claude</Act>
         </div>
-        <Act kind="outline" onClick={() => go(`${base}/other`)}>
-          Add manually
+        <Act kind="quiet" onClick={() => go(`${base}/other`)}>
+          Another AI
         </Act>
         <p className="small-print">Forest can't see your chats or memory.</p>
       </div>
-      {!setup && <Connected />}
     </main>
   )
 }
@@ -114,50 +113,5 @@ export function ConnectSteps({ app, setup }: { app: string; setup: boolean }) {
         ))}
       </ol>
     </main>
-  )
-}
-
-/** The AI apps connected, read with the seed, each with the profiles it may use and End. */
-function Connected() {
-  const [list, setList] = useState<Connection[] | null>(null)
-  const read = async (seed: Uint8Array) => setList((await listConnections(seed, HOSTS)).connections)
-  useEffect(() => void ifHeld(read).catch(() => undefined), [])
-  const load = useAction(async () => withSeed(read))
-  const sure = useTwoTap()
-  const end = useAction(async (id: string) =>
-    withSeed(async (seed) => {
-      await endConnection(seed, id, HOSTS)
-      await read(seed)
-    }),
-  )
-  return (
-    <section className="connected">
-      <h2>Connected</h2>
-      {list === null ? (
-        <>
-          <Note text={load.note} />
-          <Act kind="outline" busy={load.busy} onClick={() => load.run()}>
-            Show connected AI apps
-          </Act>
-        </>
-      ) : list.length === 0 ? (
-        <p className="sub">No AI app is connected yet.</p>
-      ) : (
-        <ul className="pick-list">
-          {list.map((c) => (
-            <li key={c.id}>
-              <span className="named">
-                <strong>{cleanName(c.name) ?? 'An AI app'}</strong>
-                <span>{c.ended ? 'Ending' : c.profiles.map((p) => `${named(p.label).market} ${named(p.label).role.toLowerCase()}`).join(', ')}</span>
-              </span>
-              <Act kind="small" busy={end.busy} onClick={() => sure.tap(c.id) && void end.run(c.id)}>
-                {sure.armed === c.id ? 'Tap to end' : 'End'}
-              </Act>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Note text={end.note} />
-    </section>
   )
 }

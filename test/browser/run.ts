@@ -146,11 +146,11 @@
 //    the other told nothing, and the first's old ask writes nothing back.
 // 27. Morning emails, in the app's own screens, on a device through the first run, against the test
 //    host and notify (test/notify.ts) standing in for https://host.forest.foundation and
-//    https://notify.forest.foundation: You shows the row, ours being the service by default; the
-//    screen shows nothing till the seed is held, then off, and the app, holding it, asks the index
-//    (test/index.ts, standing in for https://index.forest.foundation, its lists not signed yet) what
-//    it signed, its proofs on them due; Turn on, and it waits for the link;
-//    the link's button pressed, and it is on; read again on a fresh page, still on; nothing in the
+//    https://notify.forest.foundation: You shows the Email row, ours being the service by default;
+//    Turn on asks the passkey, and the app, holding the seed, asks the index (test/index.ts, standing
+//    in for https://index.forest.foundation, its lists not signed yet) what it signed, its proofs on
+//    them due; it waits for the link; the link's button pressed and the page back in view, it is on;
+//    on a fresh page, You and Email show it on from what the device remembers; nothing in the
 //    browser's storage holds the email or its secret; Turn off, and the service holds that secret no
 //    more.
 // 28. The app's own screens through a face check and an ID check, at setup's first step, the
@@ -167,8 +167,9 @@
 //    person's face check refused as a similar face, another's as too young, each
 //    sheet saying in its quiet line that the ID check opens at the real launch, with no button for
 //    it, Use my other passkey staying on the first. For sale, the button is back and the line gone.
-// 28b. The app's shell: Home, Messages and You, the one shown marked as the current page; Search
-//    Forest sent, the index's search opening in a new tab and the app's tab left as it is; a
+// 28b. The app's shell: Home, Messages and You, the one shown marked as the current page; on You,
+//    Appearance applied at once, kept and set again before the first paint, Auto keeping nothing;
+//    Search Forest sent, the index's search opening in a new tab and the app's tab left as it is; a
 //    market's roles in a sheet that holds the focus while open, closes on Escape, and gives the
 //    focus back to the tile that opened it.
 // 28c. The app's screens for a profile, posting and Messages, two people each on a device of their
@@ -2255,7 +2256,7 @@ test('People, two people each on a device of their own: each starts People; one 
   }
 })
 
-test('morning emails in the app’s screens: shown once the seed is held, the index asked then, turned on, waiting for the link, on once it is pressed and on a fresh page too; nothing of them in the browser’s storage; turned off, and the service holds the secret no more', async () => {
+test('morning emails in the app’s screens: turned on, the passkey asked and the index then, waiting for the link, on once it is pressed and back on the page, and on a fresh page from what the device remembers; nothing of them in the browser’s storage but whether they are on; turned off, and the service holds the secret no more', async () => {
   const notify = await startNotify()
   const s = await services(undefined, notify.pushes)
   standIns.set(NOTIFY, notify.url)
@@ -2275,33 +2276,38 @@ test('morning emails in the app’s screens: shown once the seed is held, the in
       localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: ['face'], profiles: [], setup: 'done' }))
     })
     await d.page.goto(at('app.forest.foundation', '/you'))
-    await d.page.getByRole('button', { name: 'Morning emails' }).click()
-    await d.page.waitForURL(at('app.forest.foundation', '/you/emails'))
-    // The seed held, the app asks the index what it signed, for this verified person's proofs on its lists.
-    const asked = d.page.waitForRequest(`${INDEX}/`)
-    await d.page.getByRole('button', { name: 'Show morning emails' }).click()
-    await d.page.getByRole('button', { name: 'Turn on' }).waitFor()
-    await asked
+    await d.page.getByRole('button', { name: /^Email/ }).click()
+    await d.page.waitForURL(at('app.forest.foundation', '/you/email'))
+    // Off, with nothing held: Turn on asks the passkey, and the seed held, the app asks the index what it signed, for this verified person's proofs on its lists.
     await d.page.fill('#emails-email', email)
+    const asked = d.page.waitForRequest(`${INDEX}/`)
     await d.page.getByRole('button', { name: 'Turn on' }).click()
-    await d.page.getByText('Check your email and confirm by the link we sent. Nothing is sent until you do.').waitFor()
+    await asked
+    await d.page.getByText('Check your email to confirm.').waitFor()
     assert.equal(await notify.press(email), 200)
-    await d.page.getByRole('button', { name: 'I confirmed it' }).click()
-    await d.page.getByText('On. You get an email on mornings with news.').waitFor()
+    // Back on the page after pressing the link: read again.
+    await d.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await d.page.locator('#emails-state', { hasText: /^On$/ }).waitFor()
+    await d.page.getByText(email).waitFor()
 
-    // A fresh page: nothing held, read again from the Profiles folder and the service.
-    await d.page.goto(at('app.forest.foundation', '/you/emails'))
-    await d.page.getByRole('button', { name: 'Show morning emails' }).click()
-    await d.page.getByText('On. You get an email on mornings with news.').waitFor()
-    assert.equal(secrets.size, 1, 'one secret, read from the Profiles folder each time')
-    const [secret] = [...secrets] as [string]
+    // A fresh page: nothing held, You and Email draw what the device remembers, and never the email.
+    await d.page.goto(at('app.forest.foundation', '/you'))
+    await d.page.getByRole('button', { name: 'Email Every morning' }).waitFor()
+    await d.page.goto(at('app.forest.foundation', '/you/email'))
+    await d.page.locator('#emails-state', { hasText: /^On$/ }).waitFor()
     const stored = await storedOn(d.page)
-    for (const [what, value] of [['the email', email], ['its secret', secret], ['the service', NOTIFY]]) assert.ok(!stored.includes(value!), `${what} is kept on the device`)
+    for (const [what, value] of [['the email', email], ['the service', NOTIFY]]) assert.ok(!stored.includes(value!), `${what} is kept on the device`)
 
+    // Turn off asks the passkey, and reads the secret from the Profiles folder again.
     await d.page.getByRole('button', { name: 'Turn off' }).click()
     await d.page.getByRole('button', { name: 'Turn on' }).waitFor()
+    assert.equal(secrets.size, 1, 'one secret, read from the Profiles folder each time')
+    const [secret] = [...secrets] as [string]
+    assert.ok(!(await storedOn(d.page)).includes(secret), 'its secret is kept on the device')
     assert.equal(await readEmail(notify.url, secret), null, 'the service holds that secret no more')
     assert.ok(!(await storedOn(d.page)).includes(email))
+    // What the app does by itself once the seed is held finishes before the device goes: a route cut off mid-answer would throw.
+    await d.page.waitForLoadState('networkidle')
   } finally {
     standIns.delete(NOTIFY)
     await d.context.close()
@@ -2478,7 +2484,7 @@ test('the app’s screens while the verifier’s ID check is not for sale: Face 
   }
 })
 
-test('the app’s shell: three places, Home, Messages and You, the one shown marked; Search Forest opening the index in a new tab; a market’s roles in a sheet that holds the focus and closes on Escape, its market’s tile focused again', async () => {
+test('the app’s shell: three places, Home, Messages and You, the one shown marked; Appearance on You, at once and before the first paint; Search Forest opening the index in a new tab; a market’s roles in a sheet that holds the focus and closes on Escape, its market’s tile focused again', async () => {
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
   try {
@@ -2501,6 +2507,19 @@ test('the app’s shell: three places, Home, Messages and You, the one shown mar
     await page.waitForURL(at('app.forest.foundation', '/you'))
     assert.equal(await places.getByRole('link', { name: 'You' }).getAttribute('aria-current'), 'page')
     assert.equal(await places.getByRole('link', { name: 'Home' }).getAttribute('aria-current'), null)
+    // Appearance: Light is Paper at once, kept on the device and set again before the first paint; Auto keeps nothing.
+    const mode = () => page.evaluate(() => document.documentElement.dataset.mode ?? null)
+    const looks = page.getByRole('group', { name: 'Appearance' })
+    assert.equal(await looks.getByRole('button', { name: 'Auto' }).getAttribute('aria-pressed'), 'true')
+    await looks.getByRole('button', { name: 'Light' }).click()
+    assert.equal(await mode(), 'paper')
+    await page.reload({ waitUntil: 'commit' })
+    await page.waitForFunction(() => document.body !== null)
+    assert.equal(await mode(), 'paper', 'set before the app draws')
+    await looks.getByRole('button', { name: 'Dark' }).click()
+    assert.equal(await mode(), 'night')
+    await looks.getByRole('button', { name: 'Auto' }).click()
+    assert.deepEqual([await mode(), await page.evaluate(() => localStorage.getItem('forest-app/appearance'))], [null, null])
     await places.getByRole('link', { name: 'Home' }).click()
 
     await page.getByRole('main').getByRole('link', { name: /^New/ }).click()
