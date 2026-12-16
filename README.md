@@ -1,5 +1,40 @@
 # The Forest app
 
+## In short
+
+- **What:** One way to use all of Forest: it holds your seed and puts every part in one place. It has two faces on one inside: screens for you, at app.forest.foundation, and a connector (an MCP server), at mcp.forest.foundation, so the AI you already use can search, post and message for you.
+- **The part you have to trust:** an app holds your seed, so it could do anything as you. Ours is open source and runs in your browser, so you trust what our server sends each time you open it. Your seed lives behind a passkey on your device, and no server of ours ever sees it unlocked. Your seed, written as 24 words, opens in any other app.
+- **Your choices:** which host and which index it uses are settings. Ours by default, yours to change.
+- **Your AI:** gets its own key for each profile you share with it, limited to what you allow, and you can end it at any time. The connector runs on a server of ours and works only with the keys you gave it, never your seed. It cannot give a handshake, since only your own key can, and it writes no review or report: what you say about another person, you say yourself.
+- **This page** is the manual of the inside: long and exact. Its sections:
+  - [Getting in](#getting-in)
+  - [The hold](#the-hold)
+  - [The keys of a profile](#the-keys-of-a-profile)
+  - [The folders](#the-folders)
+  - [Writing rules](#writing-rules)
+  - [The list of started folders](#the-list-of-started-folders)
+  - [The backup](#the-backup)
+  - [The checks](#the-checks)
+  - [Proofs](#proofs)
+  - [Proofs for one reader](#proofs-for-one-reader)
+  - [Conversations](#conversations)
+  - [Credits](#credits)
+  - [Listings](#listings)
+  - [People](#people)
+  - [Reviews and reports](#reviews-and-reports)
+  - [Trust](#trust)
+  - [Connecting an AI app](#connecting-an-ai-app)
+  - [Morning emails](#morning-emails)
+  - [What a device keeps](#what-a-device-keeps)
+  - [Limits](#limits)
+  - [The test page](#the-test-page)
+  - [The screens](#the-screens)
+  - [Run it](#run-it)
+- **Try it:** open [app.forest.foundation](https://app.forest.foundation). The free face check is the way in.
+- **Found a hole, or something unclear?** [Open an issue](https://github.com/foundationforest/app/issues/new/choose), or write to support@forest.foundation.
+
+## What it is
+
 The Forest app and its connector, being rebuilt as one product on one inside. The connector is the
 MCP server through which an AI app acts in a person's profiles, with an access key the person handed
 it. The inside is a TypeScript library that runs in a browser and in Node, on the standards'
