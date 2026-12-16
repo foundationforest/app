@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { CAP, type Found, WORDS, chooseSender, scoreFor } from './cast/greet-choose.ts'
+import { CAP, DROPPED, type Found, WORDS, chooseSender, notGreeted, scoreFor } from './cast/greet-choose.ts'
+import { MARKETS } from './cast/recipe.ts'
 import type { Person, Place } from './cast/recipe.ts'
 
 const PLACES: { [city: string]: Place } = { 'mexico-city': { lat: '19.4326', lon: '-99.1332' }, guadalajara: { lat: '20.6597', lon: '-103.3496' } }
@@ -58,6 +59,15 @@ test('what the first message says: a request is offered help, a market of one ro
 test('no choice for a label of no market, or a market with no test person on the other side', () => {
   assert.equal(chooseSender(PEOPLE, placeOf, none, 'p6', 'people', null), null)
   assert.equal(chooseSender(PEOPLE, placeOf, none, 'p6', 'tours/guide', null), null)
+})
+
+test('a profile in a market the test network drops is not greeted; one in any other market may be', () => {
+  assert.deepEqual([...DROPPED].sort(), ['home-cleaning', 'home-gardening', 'stays-free', 'volunteering'])
+  for (const market of DROPPED) assert.ok(MARKETS.includes(market), market)
+  assert.equal(notGreeted('stays-free/host'), 'the test network drops stays-free')
+  assert.equal(notGreeted('volunteering/volunteer'), 'the test network drops volunteering')
+  assert.equal(notGreeted('tutoring/tutor'), null)
+  assert.equal(notGreeted('home-repair/client'), null)
 })
 
 test('every word is one short line ending " (test)", and a score is 8, 9 or 10, the same each time', () => {

@@ -1,15 +1,16 @@
 // The greeter (test/cast/README.md, The greeter): while Forest is a test network, each new market
-// profile of a real person gets one message from a test person, and on their first reply one answer
-// with the test person's handshake, so they can try a whole deal alone. If they shake hands back, the
-// test person writes them one review. It runs in rounds: each reads the index's new links, greets the
-// profiles due, then reads the news of each test person who greeted someone, and reacts once.
+// profile of a real person gets one message from a test person, carrying the test person's
+// handshake, so they can try a whole deal alone. On their first reply, one short answer, and one
+// review of them once their handshake holds. Nothing else. It runs in rounds: each reads the index's
+// new links, greets the profiles due, then reads the news of each test person who greeted someone.
 //
 // - Who: a market profile that counts at the index under a key that is not the test key, once per
 //   profile id, ever. Never a test person (their folders are worked out from the cast's secret first),
-//   never People or the Profiles folder, never a profile whose folder is not at the greeter's host.
+//   never People or the Profiles folder, never a profile whose folder is not at the greeter's host,
+//   never a market the test network drops.
 // - Only in conversations the greeter started: a knock it did not start is never read.
 // - Each step is written down before it is sent, and sent so that sending it again adds nothing
-//   (finishStart, a handshake looked for first, a review looked for first), so a restart goes on.
+//   (finishStart, the answer looked for first, the review looked for first), so a restart goes on.
 // - With `send` off it reads, says what it would do, once each, and writes nothing at all.
 // - The log says who and what, never the secret, and never a word a real person wrote.
 
@@ -28,17 +29,17 @@ import {
   type Trusted,
   feedbackId,
   finishStart,
-  giveHandshake,
   news,
   readConversation,
   readFeedback,
-  readHandshakes,
   startHostFor,
   withStock,
+  writeMessage,
   writeReview,
   writerAt,
 } from '../../inside/index.ts'
-import { type Found, WORDS, chooseSender, scoreFor } from './greet-choose.ts'
+import { handshakeFrom } from '../../inside/handshakes.ts'
+import { type Found, WORDS, chooseSender, notGreeted, scoreFor } from './greet-choose.ts'
 import { type Sponsor, enoughPieces } from './greet-credits.ts'
 import { type Greeted, type Memory, loadMemory, saveMemory } from './greet-memory.ts'
 import type { Person, Place } from './recipe.ts'
@@ -47,7 +48,7 @@ import type { Person, Place } from './recipe.ts'
 export const WAIT = 3 * 60_000
 /** Failures in a row after which a step is given up. */
 const TRIES = 10
-/** Pieces in the stock before each send: a start and its knocks, or a handshake's long message, or a review. */
+/** Pieces in the stock before each send: a start with its handshake and its knocks, an answer, or a review. */
 const NEED = 8
 
 export type Setup = {
@@ -197,6 +198,8 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
   // A profile due: looked at once more, and greeted, or skipped for good.
   async function consider(profileId: string): Promise<void> {
     const seen = memory.seen[profileId]!
+    const dropped = notGreeted(seen.label)
+    if (dropped) return skip(profileId, dropped)
     const folder = await atIndex<FolderAnswer>(index, `/v1/folders/${seen.folder}`)
     if (!folder?.profile || !folder.counts) return skip(profileId, 'it does not count now')
     if (!folder.proofs.some((p) => p.why === null && p.key !== setup.testKey)) return skip(profileId, 'it counts only under the test key')
@@ -207,12 +210,12 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
     for (const g of Object.values(memory.greeted)) sent.set(g.sender, (sent.get(g.sender) ?? 0) + 1)
     // A test person whose profile the host does not hold (a step of the cast that failed for them) is passed over.
     let choice: ReturnType<typeof chooseSender>
-    let me: Speaker | null = null
+    let speaking: Speaking | null = null
     for (;;) {
       choice = chooseSender(setup.people.filter((p) => !unstarted.has(p.id)), setup.placeOf, sent, profileId, seen.label, listing)
       if (!choice || !setup.send) break
       try {
-        me = (await speakerOf(choice.sender.id, choice.label)).me
+        speaking = await speakerOf(choice.sender.id, choice.label)
         break
       } catch (err) {
         if (!(err instanceof NotStarted)) throw err
@@ -222,9 +225,9 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
     }
     if (!choice) return skip(profileId, `no test person deals in ${seen.label}`)
     const greeting = `greet ${short(profileId)} ${seen.label} from ${choice.sender.id} (${choice.label})${listing ? ' about their listing' : ''}`
-    if (!setup.send || !me) return would(greeting)
+    if (!setup.send || !speaking) return would(greeting)
 
-    const at = await startHostFor(me, { folder: seen.folder, hosts: folder.profile.hosts })
+    const at = await startHostFor(speaking.me, { folder: seen.folder, hosts: folder.profile.hosts })
     memory.greeted[profileId] = {
       folder: seen.folder,
       label: seen.label,
@@ -234,7 +237,8 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
       host: at,
       key: b64u.encode(randomBytes(32)),
       knock: null,
-      body: choice.body,
+      // Signed once, now by the hosts' clock, and kept: the first message carries it however often it is sent.
+      body: { ...choice.body, handshake: handshakeFrom(speaking.main, seen.folder, Date.now()) },
       start: 'sending',
     }
     delete memory.seen[profileId]
@@ -257,11 +261,12 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
     }
   }
 
-  // A conversation the greeter started, read, and each reaction due made once.
-  async function react(profileId: string, me: Speaker, main: Awaited<ReturnType<typeof mainKey>>, seed: Uint8Array): Promise<void> {
+  // A conversation the greeter started, read, and each reaction due made once: on their first
+  // reply, the answer; once a handshake of theirs holds, the review, looked for again each time news
+  // names the conversation, until one does.
+  async function react(profileId: string, me: Speaker, seed: Uint8Array): Promise<void> {
     const record = memory.greeted[profileId]!
-    const at = { host: record.host, key: b64u.decode(record.key) }
-    const opened = await readConversation(me, at)
+    const opened = await readConversation(me, { host: record.host, key: b64u.decode(record.key) })
     const replied = opened.messages.some((m) => m.folder === record.folder)
     const shook = opened.handshakes.length > 0
 
@@ -274,9 +279,9 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
     }
     if (record.answer === 'sending') {
       try {
-        // A handshake the test person gave already, whose outcome was lost: not given again.
-        const given = await readHandshakes({ folder: record.folder }, at)
-        if (!given.handshakes.length) await paying(record.sender, (pieces, reach) => giveHandshake(me, main, opened, { text: WORDS.answer }, pieces, reach))
+        // An answer sent already, whose outcome was lost: not sent again.
+        const sent = opened.messages.some((m) => m.folder === me.folder && m.shown.text === WORDS.answer)
+        if (!sent) await paying(record.sender, (pieces, reach) => writeMessage(me, opened, { text: WORDS.answer }, pieces, reach))
         succeeded(record, 'answer')
         log(`answered ${short(profileId)} from ${record.sender}`)
       } catch (err) {
@@ -323,7 +328,7 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
 
   // Each sender's news: the conversations it started that have something new, or a step to go on with.
   async function follow(sender: string, senderLabel: string, ids: string[]): Promise<void> {
-    const { me, main, seed } = await speakerOf(sender, senderLabel)
+    const { me, seed } = await speakerOf(sender, senderLabel)
     const name = `${sender} ${senderLabel}`
     const fresh = await news(me, memory.news[name] ?? {})
     const due = ids.filter((id) => {
@@ -333,7 +338,7 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
     let read = true
     for (const id of due) {
       try {
-        await react(id, me, main, seed)
+        await react(id, me, seed)
       } catch (err) {
         // Not read: the news is kept, to read it again next round.
         read = false

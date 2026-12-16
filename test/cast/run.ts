@@ -6,6 +6,7 @@
 //   node test/cast/run.ts reviews [size] [--workers n]     # the reviews, handshakes signed by hand
 //   node test/cast/run.ts prove <first|back|rest> [size] [--workers n]
 //   node test/cast/run.ts close <id,id,…> [--workers n]
+//   node test/cast/run.ts unlist <market…> [--workers n]   # the cast's listings there removed
 //   node test/cast/run.ts status
 //   node test/cast/run.ts greet [size]                     # the greeter, until stopped (greet.ts)
 //
@@ -232,13 +233,28 @@ switch (step) {
     await play('close', 1, ids)
     break
   }
+  case 'unlist': {
+    const markets = rest
+    const unknown = markets.filter((m) => !MARKETS.includes(m))
+    if (!markets.length || unknown.length) throw new Error(`unlist takes markets of the cast: ${unknown.join(', ') || 'none given'} is not one (${MARKETS.join(', ')}).`)
+    const size = CITIES.length
+    await lookUpPlaces(INDEX, CITIES)
+    const ids = castOf(size, placeOf, today).people.filter((p) => p.listings.some((l) => markets.includes(l.label.split('/')[0]!))).map((p) => p.id)
+    console.log(`unlist ${markets.join(' ')}: ${ids.length} people`)
+    // Read by each worker (play.ts).
+    process.env.CAST_UNLIST = markets.join(',')
+    const lines = await play('unlist', size, ids)
+    const removed = lines.filter((l) => l.startsWith('ok ')).reduce((sum, l) => sum + Number(/removed (\d+)/.exec(l)?.[1] ?? 0), 0)
+    console.log(`unlist: ${removed} listings removed`)
+    break
+  }
   case 'status':
     break
   case 'greet':
     await greet(sizeOf(rest[0]))
     break
   default:
-    console.error('usage: ./cast.sh <people|reviews|prove first|back|rest|close ids|status|greet> [size] [--workers n]')
+    console.error('usage: ./cast.sh <people|reviews|prove first|back|rest|close ids|unlist markets|status|greet> [size] [--workers n]')
     process.exit(2)
 }
 await status()

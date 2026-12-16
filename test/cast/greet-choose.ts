@@ -1,7 +1,7 @@
-// The greeter's choices, with no network (test/cast/README.md, The greeter): which test person
-// greets a new market profile and what its first message says, the words of its answer and of its
-// review. Every choice comes from the cast's recipe, the places of its cities, and how many each test
-// person has greeted so far, so the same state gives the same choice.
+// The greeter's choices, with no network (test/cast/README.md, The greeter): which profiles it
+// greets, which test person greets one and what its first message says, the words of its answer and
+// of its review. Every choice comes from the cast's recipe, the places of its cities, and how many
+// each test person has greeted so far, so the same state gives the same choice.
 //
 // - The sender holds the other side of the profile's market, as someone they could deal with: a tutor
 //   is greeted by a student. A market with one role (language-exchange) gives the same role.
@@ -20,6 +20,15 @@ import type { Person, Place } from './recipe.ts'
 /** How many greetings a test person sends while a farther one in the same market has sent fewer. */
 export const CAP = 3
 
+/** Markets the test network drops: their profiles are not greeted, and the cast's listings there are taken down (./cast.sh unlist). */
+export const DROPPED: readonly string[] = ['home-cleaning', 'home-gardening', 'stays-free', 'volunteering']
+
+/** Why a profile labelled `label` is not greeted whoever holds it, or null where it may be. */
+export function notGreeted(label: string): string | null {
+  const market = label.split('/')[0]!
+  return DROPPED.includes(market) ? `the test network drops ${market}` : null
+}
+
 /** The words the greeter writes: each one short line, in English, ending " (test)". */
 export const WORDS = {
   /** The first message, about a listing that offers: the sender asks. */
@@ -30,9 +39,9 @@ export const WORDS = {
   aboutPartner: 'Hi, I saw your listing. Want to practise together? (test)',
   /** The first message to a profile with no listing. */
   welcome: 'Hi, welcome to Forest! Reply to try a deal with me. (test)',
-  /** The one answer, on the person's first message, with the test person's handshake. */
-  answer: "Automatic reply: here's my handshake, so you can try a review. I won't write again. (test)",
-  /** The one review, on the person's handshake. */
+  /** The one answer, on the person's first reply. */
+  answer: "Thanks! I'm an automatic test person and won't write again. (test)",
+  /** The one review, once the person's handshake holds. */
   review: 'Good to deal with. (test)',
 } as const
 

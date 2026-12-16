@@ -24,12 +24,12 @@ export type Greeted = {
   host: string
   key: string
   knock: string | null
-  /** The first message's body, the greeter's own words and the listing it is about. */
-  body: { text: string; listing?: { folder: string; id: string } }
+  /** The first message's body, the greeter's own words, the listing it is about, and the test person's handshake, signed once. */
+  body: { text: string; listing?: { folder: string; id: string }; handshake: string }
   start: Step
-  /** On the person's first message: the sender's handshake. */
+  /** On the person's first reply: the test person's short answer. */
   answer?: Step
-  /** On the person's handshake: the sender's review of them. */
+  /** Once the person's handshake holds: the test person's review of them. */
   review?: Step
   /** Failures in a row of the step under way, and the last one's words. */
   fails?: number
