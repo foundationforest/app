@@ -216,7 +216,8 @@ export function Verify() {
             busy={busy !== null}
             onClose={() => setTold(null)}
             next={{
-              verifyId,
+              // Not for sale, the ID check's screen never shows (above): the sheet says when it opens instead.
+              verifyId: offer.id.forSale ? verifyId : null,
               otherPasskey,
               tryFace: state.face.at === 'refused' && state.face.triesLeft > 0 && offer.face.open ? () => (setTold(null), go('/verify/face')) : null,
               tryId,

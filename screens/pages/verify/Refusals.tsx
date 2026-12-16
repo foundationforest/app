@@ -2,7 +2,9 @@
 // next; closing it leaves the card saying the same in one quiet line. An ID that shows under 18 is a
 // screen of its own. The only age the app's words name is 18. A refused face check never says nothing
 // was charged; an ID check's refusal always does, since its price is taken only once a check passes.
-// No sheet counts tries. Under each: nobody at Forest changes a result by hand.
+// Where a face check's sheet offers the ID check and the verifier says it is not for sale, the sheet
+// says the ID check opens at the real launch, with no button for it; once it is for sale, the button
+// is back. No sheet counts tries. Under each: nobody at Forest changes a result by hand.
 
 import type { ChecksState } from '../../../inside/index.ts'
 import { Act, ByHand, Sheet, Warn } from '../../ui.tsx'
@@ -70,7 +72,11 @@ export function quietOf(s: ChecksState, which: 'face' | 'id'): string | null {
   }
 }
 
-export type Next = { verifyId: () => void; otherPasskey: () => void; tryFace: (() => void) | null; tryId: () => void; startAgain: () => void }
+/** What a sheet's buttons do. `verifyId` is null while the verifier's ID check is not for sale. */
+export type Next = { verifyId: (() => void) | null; otherPasskey: () => void; tryFace: (() => void) | null; tryId: () => void; startAgain: () => void }
+
+/** Said where a face check's sheet would offer the ID check and it is not for sale. */
+const ID_LATER = 'The ID check opens at the real launch.'
 
 /** A warning drawn as a sheet: every one but under 18, which is a screen. */
 export type Sheeted = Exclude<Told, { at: 'under-18' }>
@@ -80,26 +86,24 @@ export function Refused({ told, next, busy, onClose }: { told: Sheeted; next: Ne
   let title: string
   let detail: string | null = null
   let acts: { label: string; run: () => void }[]
+  // The ID check, offered after a face check's refusal: its button, or, not for sale, the line instead.
+  const id = next.verifyId ? [{ label: 'Verify with your ID', run: next.verifyId }] : []
+  const idLater = next.verifyId ? null : ID_LATER
   switch (told.at) {
     case 'face-young':
       title = "We couldn't confirm you're 18 or older"
-      acts = [{ label: 'Verify with your ID', run: next.verifyId }]
+      detail = idLater
+      acts = id
       break
     case 'similar':
       title = 'Someone with a similar face is already verified'
-      acts = [
-        { label: 'Use my other passkey', run: next.otherPasskey },
-        { label: 'Verify with your ID', run: next.verifyId },
-      ]
+      detail = idLater
+      acts = [{ label: 'Use my other passkey', run: next.otherPasskey }, ...id]
       break
     case 'face-unclear':
       title = "We couldn't verify your face"
-      acts = next.tryFace
-        ? [
-            { label: 'Try again', run: next.tryFace },
-            { label: 'Verify with your ID', run: next.verifyId },
-          ]
-        : [{ label: 'Verify with your ID', run: next.verifyId }]
+      detail = idLater
+      acts = [...(next.tryFace ? [{ label: 'Try again', run: next.tryFace }] : []), ...id]
       break
     case 'id-known':
       title = idTitle(told.code)

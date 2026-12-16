@@ -2308,10 +2308,14 @@ beside the brand, drawn in the other mode.
 - Get verified (`screens/pages/verify/`): the face check and the ID check, each after the verifier's
   own text, word for word and in full, and the one tick, labelled with its `agree`, empty, the
   button working only once it is ticked; the ID check's country, the way that also confirms it where
-  the verifier has one, its price and the right to cancel above Pay. The check's page, and the
-  payment, open in a frame of the app's page (The checks); where a frame cannot carry on, the page
-  itself, which sends the person back to the root. A refusal is a sheet over Get verified; an ID
-  under 18 a screen of its own, whose Close goes back to Get verified.
+  the verifier has one, its price and the right to cancel above Pay. Above the face check's text,
+  one line of the app's own: "This is a test network. Your face and its signature are deleted before
+  the real launch." The check's page, and the payment, open in a frame of the app's page (The
+  checks); where a frame cannot carry on, the page itself, which sends the person back to the root.
+  A refusal is a sheet over Get verified; an ID under 18 a screen of its own, whose Close goes back
+  to Get verified. While the verifier's `GET /` says the ID check is not for sale, none can be
+  started: Get verified shows no ID check but one already paid for, and a face refusal's sheet says
+  in its quiet line that the ID check opens at the real launch, in place of its button.
 - Setup, once a check is kept: Your first profiles, then Connect your AI; after it, Home.
 - The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop. Home lists the
   profiles started, and New profile shows each market, its roles in a sheet, where Start starts one.
@@ -2427,7 +2431,9 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # asked there once the seed is held, a face
                                # check and an ID check through the app's screens, each in a
                                # frame after its tick, the ID check paid in one, a reload at the
-                               # root mid-check back at Get verified, the shell's three places
+                               # root mid-check back at Get verified, face checks refused there
+                               # while the ID check is not for sale, each sheet saying when it
+                               # opens and, for sale, its button back, the shell's three places
                                # and a sheet that holds the focus, two people in the app's
                                # screens posting an offer with a photo, writing, a proof sent
                                # and checked by itself, a handshake, a review and a report
