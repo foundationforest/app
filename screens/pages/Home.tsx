@@ -1,16 +1,17 @@
-// Home: the mark and Search Forest (search.tsx), then Profiles with New, and each profile as a row in
-// its market's colour, its icon, the market in bold and the role under it, and how many of its
-// conversations have news not opened here. On a laptop the rail has the mark and the search, the
-// profiles stand in two columns, and each card shows its first listings under its head, read from its
-// folder one profile after another. Nothing on Home asks the passkey: the device remembers which
-// profiles are the person's, and reads them again quietly while the seed is held. No ratings here, on
+// Home: the mark and Search Forest on one row (search.tsx), then Profiles with New, and each market
+// profile as a row in its market's colour, its icon, the market in bold and the role under it, and
+// how many of its conversations have news not opened here. People is no market, and shows nowhere
+// (flows/profiles.ts, marketLabels). On a laptop the rail has the mark and the search, the profiles
+// stand in two columns, and each card shows its first listings under its head, read from its folder
+// one profile after another. Nothing on Home asks the passkey: the device remembers which profiles
+// are the person's, and reads them again quietly while the seed is held. No ratings here, on
 // purpose: asking an index about several of the person's profiles at once would tell it they are one
 // person's.
 import { useEffect, useState } from 'react'
 
 import { paintOf } from '../colours.ts'
 import { type Mine, lastMine, listingWord, readMine, shownOf } from '../flows/listings.ts'
-import { named, readProfiles } from '../flows/profiles.ts'
+import { marketLabels, named, readProfiles } from '../flows/profiles.ts'
 import { useUnread } from '../flows/unread.ts'
 import { Icon } from '../icons.tsx'
 import { Mark } from '../mark.tsx'
@@ -53,7 +54,9 @@ function Listed({ label, mine }: { label: string; mine: Mine | undefined }) {
 }
 
 export function Home() {
-  const { profiles } = useSession()
+  const kept = useSession().profiles
+  // As last read: a list kept before People was left out of it still shows none.
+  const profiles = kept && marketLabels(kept)
   const unread = useUnread()
   const wide = useWide()
   const [, redraw] = useState(0)
@@ -63,7 +66,6 @@ export function Home() {
     if (!wide || !profiles?.length) return
     void ifHeld(async (seed) => {
       for (const l of profiles) {
-        if (l === 'people') continue
         await readMine(seed, l).catch(() => undefined)
         redraw((n) => n + 1)
       }
@@ -121,7 +123,7 @@ export function Home() {
                     </>
                   )}
                 </Link>
-                {wide && label !== 'people' && <Listed label={label} mine={lastMine(label)} />}
+                {wide && <Listed label={label} mine={lastMine(label)} />}
               </li>
             )
           })}

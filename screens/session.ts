@@ -41,24 +41,45 @@ export type Remembered = {
 const AT = 'forest/app'
 const EMPTY: Remembered = { passkey: null, checks: [], stands: { face: false, id: 'none' }, profiles: null, setup: 'verify', credits: null, ai: null, emails: null }
 
-function load(): Remembered {
+/** What is kept on the device, as another tab may have written it; null where nothing is, or it cannot be read. */
+function kept(): Remembered | null {
   try {
-    const kept = JSON.parse(localStorage.getItem(AT) ?? 'null') as Partial<Remembered> | null
-    return { ...EMPTY, ...(kept ?? {}) }
+    const k = JSON.parse(localStorage.getItem(AT) ?? 'null') as Partial<Remembered> | null
+    return k && { ...EMPTY, ...k }
   } catch {
-    return EMPTY
+    return null
   }
 }
 
-let state = load()
+let state = kept() ?? EMPTY
 const listeners = new Set<() => void>()
 
-export function change(patch: Partial<Remembered>): void {
-  state = { ...state, ...patch }
-  localStorage.setItem(AT, JSON.stringify(state))
+/** The screens drawn again, and the hold counted again where the passkey in use may have changed. */
+function told(): void {
   for (const l of listeners) l()
-  if (patch.passkey !== undefined) recount()
+  recount()
 }
+
+/**
+ * A change, built on what is kept now, so a tab open at an older step never writes it back over
+ * another tab's newer one. Setup never goes back from done while the passkey in use stays the same:
+ * a person who reached home is never sent into a setup step again.
+ */
+export function change(patch: Partial<Remembered>): void {
+  const base = kept() ?? state
+  const next = { ...base, ...patch }
+  if (base.setup === 'done' && next.passkey?.id === base.passkey?.id) next.setup = 'done'
+  state = next
+  localStorage.setItem(AT, JSON.stringify(state))
+  told()
+}
+
+// Another tab's change, or its Forget this device, shows here too.
+globalThis.addEventListener?.('storage', (e: StorageEvent) => {
+  if (e.key !== AT && e.key !== null) return
+  state = kept() ?? EMPTY
+  told()
+})
 
 export const remembered = (): Remembered => state
 
@@ -92,8 +113,7 @@ export function withSeed<T>(action: (seed: Uint8Array) => Promise<T>): Promise<T
 export function forgetDevice(): void {
   localStorage.removeItem(AT)
   state = EMPTY
-  for (const l of listeners) l()
-  recount()
+  told()
 }
 
 /** `listener` told whenever a seed is held or dropped. Gives back how to stop telling it. */

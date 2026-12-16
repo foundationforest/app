@@ -6,9 +6,9 @@
 // workers, and blob: workers, which snarkjs starts to prove on more than one thread. No other site's
 // window keeps a handle on them. The build they name is the one npm run build makes; /test serves
 // the test page, /test/connect the connect page, /test/proofs the proofs page, and every other path
-// without a dot the app; the proofs' setup files are kept a year, and sw.js is never
-// kept stale. The browser test serves the pages with these same settings and checks the CSP refused
-// nothing.
+// without a dot the app, and the tab icon its own files; the proofs' setup files are kept a year, and
+// sw.js is never kept stale. The browser test serves the pages with these same settings and checks
+// the CSP refused nothing.
 
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
@@ -85,6 +85,19 @@ test('/test serves the test page, /test/connect the connect page, /test/proofs t
   for (const path of ['/', '/message', '/id', '/you', '/ai-apps/connect', '/test/more', '/test/proofs/more', '/test/connect/more', '/tests']) assert.equal(served(path), '/index.html', path)
   for (const path of ['/sw.js', '/assets/index-0a1b2c3d.js', '/style.css', '/setups/reports-C1fElMqK.zkey']) assert.equal(served(path), undefined, path)
   assert.equal(header('Cache-Control', '/sw.js'), 'no-cache')
+})
+
+test('the tab icon is the landing page\'s: icon.svg and icon-180.png served as files, from the page itself as the CSP allows, and every page links both', () => {
+  for (const file of ['icon.svg', 'icon-180.png']) {
+    assert.ok(statSync(new URL(`../test-page/public/${file}`, import.meta.url)).size > 0, file)
+    assert.equal(served(`/${file}`), undefined, `${file} is a file, not the app`)
+  }
+  assert.ok(csp.get('img-src')!.includes("'self'"))
+  for (const page of ['index.html', 'test/index.html', 'test/connect/index.html', 'test/proofs/index.html']) {
+    const html = readFileSync(new URL(`../test-page/${page}`, import.meta.url), 'utf8')
+    assert.match(html, /<link rel="icon" href="\/icon\.svg" type="image\/svg\+xml" \/>/, page)
+    assert.match(html, /<link rel="apple-touch-icon" href="\/icon-180\.png" \/>/, page)
+  }
 })
 
 /** The proofs' setup files, the standards' own (./standard.sh), each proof's two. */

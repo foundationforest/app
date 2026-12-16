@@ -14,7 +14,7 @@
 
 ## What it is
 
-The Forest app and its connector, being rebuilt as one product on one inside. The connector is the
+The Forest app and its connector, one product on one inside. The connector is the
 MCP server through which an AI app acts in a person's profiles, with an access key the person handed
 it. app.forest.foundation shows the app's screens, a test page at `/test`, a bare page that connects
 an AI app, at `/test/connect`, and a page that makes and times every proof on the device, at
@@ -92,7 +92,12 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # root mid-check back at Get verified, face checks refused there
                                # while the ID check is not for sale, each sheet saying when it
                                # opens and, for sale, its button back, the shell's three places
-                               # and a sheet that holds the focus, two people in the app's
+                               # and a sheet that holds the focus, Search Forest one link on
+                               # the mark's row, People in no screen and in no AI app's pick,
+                               # Your checks and Get verified drawn from what the device
+                               # remembers with only a press asking the passkey, a tab at an
+                               # older setup step never sending a set-up person back into it,
+                               # two people in the app's
                                # screens posting an offer with a photo, writing, a proof sent
                                # and checked by itself, a handshake, a review and a report
                                # written, opened filled in and removed, and both checks and the
