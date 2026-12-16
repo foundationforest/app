@@ -1,12 +1,13 @@
 // The person someone is talking with: their animal on their market's light head, the name the
 // conversation knows them by (no private name of the person's own), their market and role as their
-// folder states it, one chip for the strongest check their folder shows, and what an index says of
+// folder states it, one chip for the strongest check their folder shows (for a test person, until the
+// real launch, the test people's name, "Forest test people, not real"), and what an index says of
 // them by the profile id that check shows, this one profile alone: their rating and the reviews about
 // them. Message goes back to the conversation; Review shows once their handshake holds.
 
 import { useEffect, useState } from 'react'
 
-import type { IndexProfile, ReviewsPage } from '../../../inside/index.ts'
+import { type IndexProfile, type ReviewsPage, TEST_PEOPLE } from '../../../inside/index.ts'
 import { paintOf } from '../../colours.ts'
 import { shortId } from '../../flows/names.ts'
 import { named } from '../../flows/profiles.ts'
@@ -94,7 +95,7 @@ export function Person({ label, knock }: { label: string; knock: string }) {
           <div className="person-chips">
             {theirs?.check && (
               <span className="chip">
-                <Icon name={theirs.check === 'face' ? 'scan-smiley' : 'identification-card'} size={16} /> <strong>{theirs.check === 'face' ? 'Face' : 'ID'}</strong>
+                <Icon name={theirs.check === 'ID' ? 'identification-card' : 'scan-smiley'} size={16} /> <strong>{theirs.check === 'test' ? TEST_PEOPLE.name : theirs.check === 'face' ? 'Face' : 'ID'}</strong>
               </span>
             )}
             {rating && (

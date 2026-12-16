@@ -34,6 +34,7 @@ import { inTurn, withProver } from './proving.ts'
 import { type Failed, NotAnswered, type Read, readFolderAt } from './read.ts'
 import type { Reach, Sent } from './send.ts'
 import { type SetupUrls, fetchSetup } from './setups.ts'
+import { TEST_PEOPLE } from './test-people.ts'
 import { type Mark, provingThreads } from './threads.ts'
 
 /**
@@ -70,14 +71,15 @@ export const NAME_FACTS: readonly string[] = ['full_name', 'first_name', 'last_n
 /**
  * The keys trusted by default, ours: each key our verifier offers, as readVerifier reads its `GET /`,
  * known by the verifier's name and the key's kind, with our verifier's name facts beside it, those
- * the key signs.
+ * the key signs. Last, until the real launch, the test people's key (test-people.ts).
  */
 export function trustedOf(offer: Offer): Trusted[] {
-  return (['face', 'id', 'strong'] as const).map((kind) => ({
+  const ours = (['face', 'id', 'strong'] as const).map((kind) => ({
     key: offer[kind].key,
     name: `${offer.name}'s ${kind} key`,
     nameFacts: NAME_FACTS.filter((fact) => offer[kind].facts.includes(fact)),
   }))
+  return [...ours, { key: TEST_PEOPLE.key, name: TEST_PEOPLE.name, nameFacts: TEST_PEOPLE.nameFacts }]
 }
 
 /**

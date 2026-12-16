@@ -95,5 +95,6 @@ export async function checkProof(c: Opened, me: string, m: Message): Promise<Pro
   const p = proofs.find((x) => x.field === 'factsProof') ?? proofs[0]
   if (!p) return { state: 'not', why: WHY['does not hold']! }
   if (!p.holds) return { state: 'not', why: WHY[p.why] ?? 'It cannot be checked in this conversation.' }
-  return { state: 'holds', check: p.key === offer.face.key ? 'face' : 'ID', facts: p.shown }
+  // Our ID and strong keys are an ID check; our face key and the test people's (test-people.ts) a face check.
+  return { state: 'holds', check: p.key === offer.id.key || p.key === offer.strong.key ? 'ID' : 'face', facts: p.shown }
 }
