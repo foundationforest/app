@@ -56,6 +56,22 @@ export async function sendFacts(seed: Uint8Array, label: string, me: Speaker, c:
   await say(seed, me, c, proof)
 }
 
+/**
+ * The line under a proof in the person's own message, saying what it showed: "You showed your first
+ * name and nationality". Their own message, written with their own keys, so its facts are read as
+ * sent, with nothing to check. One that names no facts (a verification proof) was a proof sent.
+ */
+export function ownProofLine(m: Message): string {
+  const shown = m.unchecked.factsProof?.['shown']
+  if (!Array.isArray(shown)) return 'You sent a proof'
+  const names = shown.flatMap((f: unknown) => {
+    const name = typeof f === 'object' && f !== null ? (f as { name?: unknown }).name : undefined
+    return typeof name === 'string' ? [factLabel(name).toLowerCase()] : []
+  })
+  if (!names.length) return 'You sent a proof'
+  return `You showed your ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`}`
+}
+
 /** Whether a message carries a proof to check. */
 export const hasProof = (m: Message): boolean => m.unchecked.factsProof !== undefined || m.unchecked.verificationProof !== undefined
 

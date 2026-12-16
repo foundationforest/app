@@ -7,18 +7,18 @@
 import { useEffect, useRef, useState } from 'react'
 
 import type { Opened } from '../../../inside/index.ts'
-import { type ProofSeen, checkProof, factLabel, factValue, hasProof, sendFacts } from '../../flows/facts.ts'
+import { type ProofSeen, checkProof, factLabel, factValue, hasProof, ownProofLine, sendFacts } from '../../flows/facts.ts'
 import { type Talks, labelOf, listingAtOf, listingOf, otherOf, readTalks, say, shakeHands, talkOf, theyShookHands } from '../../flows/talk.ts'
 import { openedNow } from '../../flows/unread.ts'
 import { Icon } from '../../icons.tsx'
 import { ifHeld, useSession, withSeed } from '../../session.ts'
-import { Act, Back, Link, Note, useAction } from '../../ui.tsx'
+import { Act, Back, Link, Note, TellForest, useAction } from '../../ui.tsx'
 import { dayWords } from '../profile/Reviews.tsx'
 import { Avatar } from './Avatar.tsx'
 import { HandsSheet, type Opened as Shown, PlusSheet, ProofSheet } from './Sheets.tsx'
 
-/** The listing a conversation is about, as a card: its title and price, once read. */
-function ListingCard({ c }: { c: Opened }) {
+/** The listing a conversation is about, as a card: its title and price, once read; Tell Forest when it is the other person's, not in `me`'s folder. */
+function ListingCard({ c, me }: { c: Opened; me: string }) {
   const at = listingAtOf(c)
   const [l, setL] = useState<{ title: string; price: string } | null>(null)
   useEffect(() => {
@@ -32,6 +32,7 @@ function ListingCard({ c }: { c: Opened }) {
       <span className="thumb" />
       <strong className="title">{l.title}</strong>
       {l.price && <strong className="price-tag">{l.price}</strong>}
+      {at && at.folder !== me && <TellForest about={`the listing "${l.title}" at ${at.folder}/${at.id}`} short="listing" />}
     </section>
   )
 }
@@ -161,7 +162,7 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
           </Link>
         )}
       </div>
-      <ListingCard c={c} />
+      <ListingCard c={c} me={talks.me.folder} />
       <Bubbles talks={talks} c={c} name={name} proofs={proofs} end={end} />
       <Note text={send.note} />
       <form
@@ -244,7 +245,7 @@ function Bubbles({ talks, c, name, proofs, end }: { talks: Talks; c: Opened; nam
           items.push(
             mine ? (
               <li key={`${m.number}-proof`} className="fact-line">
-                <Icon name="shield-check" size={16} /> You sent a proof
+                <Icon name="shield-check" size={16} /> {ownProofLine(m)}
               </li>
             ) : (
               <ProofCard key={`${m.number}-proof`} seen={proofs.get(m.number) ?? { state: 'checking' }} />

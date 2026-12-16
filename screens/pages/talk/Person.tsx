@@ -15,7 +15,7 @@ import { labelOf, otherOf, readTalks, talkOf, theyShookHands } from '../../flows
 import { Icon } from '../../icons.tsx'
 import { go } from '../../router.ts'
 import { ifHeld, withSeed } from '../../session.ts'
-import { Act, Link, Note, useAction } from '../../ui.tsx'
+import { Act, Link, Note, TellForest, useAction } from '../../ui.tsx'
 import { ReviewCard } from '../profile/Reviews.tsx'
 import { Avatar } from './Avatar.tsx'
 
@@ -110,19 +110,31 @@ export function Person({ label, knock }: { label: string; knock: string }) {
           {index.reviews.reviews
             .filter((r) => r.counts)
             .map((r, i) => (
-              <ReviewCard key={`${r.writer}-${i}`} who={r.writer ? shortId(r.writer) : 'Someone'} id={r.writer ?? String(i)} label={theirLabel} time={r.time} score={r.score} text={r.text} />
+              <ReviewCard
+                key={`${r.writer}-${i}`}
+                who={r.writer ? shortId(r.writer) : 'Someone'}
+                id={r.writer ?? String(i)}
+                label={theirLabel}
+                time={r.time}
+                score={r.score}
+                text={r.text}
+                tell={{ about: `a review by ${r.writer ?? 'someone'} of the profile ${theirs?.id ?? other}`, kind: 'review' }}
+              />
             ))}
         </ul>
       )}
       <div className="person-foot">
-        <Link className="btn" to={thread}>
-          Message
-        </Link>
-        {theyShookHands(t.c) && (
-          <Link className="btn ghost" to={`${thread}/review`}>
-            Review
+        <div className="person-acts">
+          <Link className="btn" to={thread}>
+            Message
           </Link>
-        )}
+          {theyShookHands(t.c) && (
+            <Link className="btn ghost" to={`${thread}/review`}>
+              Review
+            </Link>
+          )}
+        </div>
+        <TellForest about={`the profile ${other}${n ? ` in ${n.market}` : ''}`} />
       </div>
     </main>
   )
