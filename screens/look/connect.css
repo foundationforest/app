@@ -14,15 +14,35 @@
 .skip-row .text-link {
   margin-right: -8px;
 }
+.skip-row:has(.back) {
+  justify-content: flex-start;
+}
+
+/* Everything else in one group, centred in the space left, the title centred too. */
+.connect-group {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding-bottom: 44px;
+}
+.connect-group h1 {
+  text-align: center;
+}
 
 /* "Ask your AI to", and the line that rolls under it. */
+/* Room for a line of two rows, so a longer one moves nothing around it. */
 .asks {
-  flex: 1;
   display: grid;
-  place-content: center;
+  align-content: center;
   justify-items: center;
   gap: 6px;
-  min-height: 200px;
+  min-height: 132px;
+  margin-bottom: 12px;
   text-align: center;
 }
 .asks > span {
@@ -43,10 +63,6 @@
     transform: translateY(10px);
   }
 }
-.connect-ai .actions {
-  display: grid;
-  gap: 12px;
-}
 .two-up {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -57,6 +73,7 @@
 }
 .connect-ai .small-print {
   font-size: 13.5px;
+  text-align: center;
 }
 
 /* The connector's address, with a round button that copies it. */
@@ -130,7 +147,7 @@
   padding-top: 2px;
 }
 
-/* The profiles an AI app may use, ticked in a card; the AI apps connected, the same way. */
+/* The profiles an AI app may use, ticked in a card. */
 .open-pick {
   gap: 16px;
   padding-top: max(26px, var(--safe-top));
@@ -191,9 +208,4 @@ input.pick:checked::after {
   border: solid var(--bg);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
-}
-.connected {
-  display: grid;
-  gap: 12px;
-  margin-top: 28px;
 }

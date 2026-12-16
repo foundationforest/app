@@ -39,3 +39,20 @@ test('keeping something that is no choice, or with no storage, throws and keeps 
   assert.equal(s.kept.size, 0)
   assert.throws(() => keepAppearance('night', undefined))
 })
+
+test('the page’s first script sets the kept choice before the first paint, by the same name, and nothing else', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { runInNewContext } = await import('node:vm')
+  const script = await readFile(new URL('../test-page/public/appearance.js', import.meta.url), 'utf8')
+  const run = (kept: string | null, broken = false) => {
+    const root = { dataset: {} as Record<string, string> }
+    const localStorage = { getItem: (k: string) => (broken ? (() => { throw new Error('blocked') })() : k === APPEARANCE_AT ? kept : null) }
+    runInNewContext(script, { localStorage, document: { documentElement: root } })
+    return root.dataset.mode
+  }
+  assert.equal(run('night'), 'night')
+  assert.equal(run('paper'), 'paper')
+  assert.equal(run(null), undefined)
+  assert.equal(run('dark'), undefined)
+  assert.equal(run('night', true), undefined)
+})

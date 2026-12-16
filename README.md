@@ -1503,7 +1503,7 @@ The inside's side is `inside/emails.ts`, on the service's API in `inside/notify.
   folder's present life. The host then pings it when a knock for that folder is taken or a flag on
   one of its knocks rises. One a profile, never one for several: one endpoint for several folders
   tells a host they belong together. A profile started later gets one as it starts
-  (`givePushAddresses`), and one that lacks it gets it when Morning emails opens. New addresses are
+  (`givePushAddresses`), and one that lacks it gets it when Email opens. New addresses are
   kept in the entry after they are registered. Where every host refused that write, they are
   deleted at the service, as no entry will name them; where its answer was lost, they stay, since
   a host may hold the entry that names them, and the profile keeps its email (Limits). A closed
@@ -1520,8 +1520,8 @@ The inside's side is `inside/emails.ts`, on the service's API in `inside/notify.
   since its secret is the only way to remove the email there.
 - **Where they stand** (`emailsState`), for the screens: off, where nothing is kept or the service
   holds no such secret (stopped by its link, or never asked); waiting for the link; or on. The
-  service is asked only when Morning emails opens, at a turn on or off, when a profile gets its push
-  address, and at a seen.
+  service is asked only when You or Email opens with the seed held, at a turn on or off, when a
+  profile gets its push address, and at a seen.
 
 They are kept in the Profiles folder, one locked entry at `emails`, as the list of started folders
 is, so a new device finds them with the seed and no device keeps them:
@@ -1557,7 +1557,7 @@ The inside keeps nothing of its own but two facts in the clear (below): what a c
 and after a finish, is in The checks, and the checks' state and continue keep one locked text
 through the caller's keeper (below). An AI app's connections are kept in the Profiles folder, morning emails too, and two
 people's in each one's People folder, not on a device; the screens hold what they read of morning
-emails in memory, for the page's life; what the connector keeps for an AI app's, the conversations with
+emails in memory, for the page's life, and remember only whether they are on (The screens); what the connector keeps for an AI app's, the conversations with
 news its AI app has not read, where it has read up to, and each profile's pieces, is in its row,
 locked (`connector/README.md`, What it has seen). The test page and the
 connect page keep each passkey used on them, its id and its kind, neither secret: asking names
@@ -1649,7 +1649,7 @@ shelf. Neither is a secret or the email:
 
 | Kept | At | From | Removed |
 |---|---|---|---|
-| The appearance picked, `night` or `paper` (`readAppearance`, `keepAppearance`, `inside/appearance.ts`) | `forest-app/appearance` | When it is picked | When the device's own is picked; anything else read there is the device's own |
+| The appearance picked, `night` or `paper` (`readAppearance`, `keepAppearance`, `inside/appearance.ts`), set on the page before its first paint by `test-page/public/appearance.js` | `forest-app/appearance` | When it is picked under You | When the device's own is picked; anything else read there is the device's own |
 | That this device asked to join the waitlist (`askedToJoin`, `keepAskedToJoin`, `inside/waitlist.ts`) | `forest-app/waitlist` | Once `joinWaitlist` answers true | Never |
 
 The screens keep one thing more, in the browser's session storage, and nothing else there: the
@@ -2292,7 +2292,7 @@ last words (below).
 
 **The look** follows the boards in Forest's design system. Two modes from one set of tokens
 (`screens/look/tokens.css`), which every screen uses alone: Night, cream on green, and Paper, green
-on cream, following the device's own setting. Figtree throughout; the name Forest drawn from Fraunces
+on cream, following the device's own setting unless You's Appearance picks one. Figtree throughout; the name Forest drawn from Fraunces
 (`screens/wordmark.tsx`) and the mark from the old app (`screens/mark.tsx`); Phosphor's icons
 (`screens/icons.tsx`). Each market has a colour of its own (`screens/colours.ts`): deep with cream
 text for a profile that offers, light with green text for one that looks; three are darker than the
@@ -2324,8 +2324,15 @@ beside the brand, drawn in the other mode.
   Search Forest, beside the mark on Home on a phone and under the mark in the rail on a laptop,
   opens the index's search for its words (`INDEX`, `/listings?q=`), or its front with none, in a new
   tab, since leaving the app's tab drops the seed it holds; the app itself asks the index nothing.
-- Connect your AI, in setup and from You, with each app's steps; and the screen an AI app's sign-in
-  lands on, where the person picks the profiles it can use.
+- You: one card of rows, each its icon, its name and a short detail: Your checks; Credits, one
+  number for all the person holds (`creditsTotal`, Credits), with no page behind it; Your AI;
+  Passkeys, with the backups and the 24 words; Email, morning emails, only where a notify service is
+  set; About Forest, links to the site, the source and support; and Appearance, Auto, Light (Paper)
+  or Dark (Night), applied at once. Forget this device at the foot.
+- Your AI, from You: each AI app connected, its name, how many profiles it has and End; then Connect
+  an AI. Connect your AI, in setup and from there: one centred group, Add to ChatGPT, Add to Claude
+  and Another AI, each with its steps; and the screen an AI app's sign-in lands on, where the person
+  picks the profiles it can use.
 - A profile (`screens/pages/profile/`): its head in its market's colour, its rating, which opens
   its Reviews, and its listings, each its first photo, title and price. New offer, or New request
   where the role asks, has the market's fields as its shape asks (Listings), each label above its
@@ -2348,8 +2355,8 @@ beside the brand, drawn in the other mode.
   conversation. How many conversations have news shows on the Messages tab and on each profile,
   never on a row: the inside keeps which they are only as hashes.
 
-You (the checks, the passkeys with their backups and the 24 words, and morning emails) is in the old
-look still (`screens/look/old.css`), inside the new shell. Home shows no ratings on purpose: the app
+You and the pages under it are in the old look still (`screens/look/old.css`), inside the new
+shell. Home shows no ratings on purpose: the app
 never asks an index about several of one person's profiles at once, which would tell it they are one
 person's; a profile's own page, and the other person's, ask about that one profile alone.
 
@@ -2357,7 +2364,11 @@ person's; a profile's own page, and the other person's, ask about that one profi
 person back to the root, which takes them to Get verified once a page load; Continue there asks the
 passkey and the check's answer is waited for. A reload does the same. What the device remembers
 between visits, none of it secret, is the passkey in use, the checks done and where each stands,
-the profiles' labels and where setup stands (`screens/session.ts`).
+the profiles' labels, where setup stands, and what You's rows show, as last read: the credits, the
+AI apps connected (each its id, name, how many profiles and whether it is ending), and whether
+morning emails are off, waiting or on, never the email (`screens/session.ts`). You reads them again
+while it is open and the seed is held, at most once a minute (`screens/flows/you.ts`); a credits
+total short of a host is not kept.
 
 **The notice.** While the index the app is set to (`INDEX`) sets a notice, one line shows on top of
 every screen, those outside the shell too: `notice` in the JSON the index answers at `GET /`, its
@@ -2371,8 +2382,8 @@ its height off theirs, so nothing is cut off under it (`screens/strip.tsx`, `scr
 The last words read are kept for the browser's session (What a device keeps).
 
 Morning emails use our notify service unless `VITE_NOTIFY_URL` names another at build time, whose
-origin must then join vercel.json's connect-src; set empty, there is none, and You shows no Morning
-emails row. A conversation's news comes off once it is opened here, and a profile started carries its
+origin must then join vercel.json's connect-src; set empty, there is none, and You shows no Email
+row. A conversation's news comes off once it is opened here, and a profile started carries its
 verification proofs (Proofs) and gets its push address (Morning emails). Post makes each photo ready
 before it goes (`readyPhoto`, Listings), and where the listing waits for the stock it says by when
 it goes up by itself. Once the seed is held, the first time a page load holds it, the screens settle

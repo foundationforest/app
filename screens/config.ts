@@ -3,7 +3,7 @@
 // (test-page/hosts.ts, connectors.ts), so vercel.json's connect-src keeps naming one set. Which notify
 // service sends morning emails is a setting: the Forest Foundation's unless VITE_NOTIFY_URL names
 // another at build time, whose origin must then be added to vercel.json's connect-src; set empty,
-// there is none, and You shows no Morning emails row. Which index the app proves to is a setting too:
+// there is none, and You shows no Email row. Which index the app proves to is a setting too:
 // ours unless VITE_INDEX_URL names another, whose origin must then be added there as well.
 
 import { CONNECTORS } from '../test-page/connectors.ts'
@@ -32,4 +32,5 @@ export const PAGES = {
   about: 'https://forest.foundation',
   privacy: 'https://forest.foundation/privacy',
   terms: 'https://forest.foundation/terms',
+  source: 'https://github.com/foundationforest',
 }

@@ -1,6 +1,6 @@
 /* The two modes, from the design system's tokens (Forest's screens pack, tokens.css), and the
    market colours. Night is cream on green, Paper is green on cream; every screen uses these
-   variables only, so no screen names a mode. With no choice made (the app offers none yet), the
+   variables only, so no screen names a mode. With no choice made under You's Appearance, the
    device decides. Three deep market colours are a shade darker than the tokens' (coral bc4c2a,
    lime 95660f, teal 167c7a), the least that puts cream text on them at 4.5:1. Where the boards
    draw a size other than the tokens' (a title's line, a sheet's corners), the boards' is used. */
