@@ -1,0 +1,186 @@
+// The cast's player: one step at a time, as workers side by side (play.ts), each on its share of
+// the people. What each worker prints goes to .cast/log.txt; here, a line now and then, every
+// failure, and at the end how the index stands. See test/cast/README.md.
+//
+//   node test/cast/run.ts people  [size] [--workers n]     # face checks, profiles, listings
+//   node test/cast/run.ts reviews [size] [--workers n]     # the reviews, handshakes signed by hand
+//   node test/cast/run.ts prove <first|back|rest> [size] [--workers n]
+//   node test/cast/run.ts close <id,id,…> [--workers n]
+//   node test/cast/run.ts status
+//
+// `prove` makes the proofs a review needs to count, for one group: `first` the people that review
+// (locals, clients, students), `back` the offers that review a local back, `rest` everyone else. In
+// two passes with a wait between (prove.ts says why): People for the whole group, then, once the
+// index has signed a trust list after the last of them, each market profile. Whoever still waits
+// on the index is tried again after its next signing, three times at most.
+
+import { spawn } from 'node:child_process'
+import { appendFileSync, mkdirSync } from 'node:fs'
+
+import { CITIES } from './cities.ts'
+import { INDEX, STATE } from './live.ts'
+import { lookUpPlaces, placeOf } from './places.ts'
+import { MARKETS, castOf, provingOrder } from './recipe.ts'
+
+const args = process.argv.slice(2)
+const flag = args.indexOf('--workers')
+const workers = flag >= 0 ? Number(args.splice(flag, 2)[1]) : 6
+const [step = '', ...rest] = args
+const today = new Date()
+const LOG = new URL('log.txt', STATE)
+const started = Date.now()
+const minutes = () => `${((Date.now() - started) / 60_000).toFixed(1)} min`
+
+function sizeOf(text: string | undefined): number {
+  const size = Number(text ?? CITIES.length)
+  if (!Number.isInteger(size) || size < 1 || size > CITIES.length) throw new Error(`The size is a number of cities, 1 to ${CITIES.length}.`)
+  return size
+}
+
+/** One step played by `workers` side by side over `ids` (or everyone in the cast of `size`): each worker's lines. */
+async function play(name: string, size: number, ids: string[] | null): Promise<string[]> {
+  const n = Math.max(1, Math.min(workers, ids?.length ?? workers))
+  const lines: string[] = []
+  const total = ids?.length ?? null
+  let [ok, failed] = [0, 0]
+  const tick = setInterval(() => console.log(`  ${name}: ${ok} done${total === null ? '' : ` of ${total}`}, ${failed} failed, ${minutes()}`), 60_000)
+  const one = (k: number) =>
+    new Promise<void>((resolve, reject) => {
+      const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', new URL('play.ts', import.meta.url).pathname, name, String(size), String(k), String(n), ...(ids ? [ids.join(',')] : [])], {
+        env: { ...process.env, CAST_TODAY: today.toISOString() },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      let left = ''
+      const take = (chunk: Buffer) => {
+        const text = left + chunk.toString()
+        const parts = text.split('\n')
+        left = parts.pop()!
+        for (const line of parts) {
+          appendFileSync(LOG, `${new Date().toISOString()} ${name} w${k} ${line}\n`)
+          lines.push(line)
+          if (line.startsWith('ok ')) ok++
+          if (line.startsWith('fail ')) {
+            failed++
+            console.log(`  ${line}`)
+          }
+        }
+      }
+      child.stdout.on('data', take)
+      child.stderr.on('data', (chunk: Buffer) => appendFileSync(LOG, `${new Date().toISOString()} ${name} w${k} stderr ${chunk.toString().trimEnd()}\n`))
+      child.on('error', reject)
+      child.on('close', (code) => {
+        if (left) take(Buffer.from('\n'))
+        if (code !== 0) {
+          failed++
+          console.log(`  worker ${k} of ${name} ended with ${code}: see .cast/log.txt`)
+        }
+        resolve()
+      })
+    })
+  await Promise.all(Array.from({ length: n }, (_, k) => one(k)))
+  clearInterval(tick)
+  console.log(`${name}: ${ok} done, ${failed} failed, ${minutes()}`)
+  return lines
+}
+
+const idsOf = (lines: string[], word: string) => lines.filter((l) => l.startsWith(`${word} `)).map((l) => l.split(' ')[1]!)
+
+type About = { counted: number; listings: number; signings: { trust: { time: number; lines: number } | null } }
+const about = async (): Promise<About> => (await fetch(`${INDEX}/`)).json() as Promise<About>
+
+/** Waits until the index has signed a trust list after `time`: its signing time, or null after `limit`. */
+async function signedAfter(time: number, limit = 15 * 60_000): Promise<number | null> {
+  const until = Date.now() + limit
+  while (Date.now() < until) {
+    const trust = (await about()).signings.trust
+    if (trust && trust.time > time) return trust.time
+    await new Promise((resolve) => setTimeout(resolve, 15_000))
+  }
+  return null
+}
+
+/** How many offers in each market show a rating, and how many there are: every page of each. */
+async function ratings(): Promise<{ [market: string]: { offers: number; rated: number } }> {
+  const out: { [market: string]: { offers: number; rated: number } } = {}
+  for (const market of MARKETS) {
+    const counts = { offers: 0, rated: 0 }
+    let after: string | null = ''
+    while (after !== null) {
+      const res = await fetch(`${INDEX}/v1/listings?market=${market}&side=offers${after ? `&after=${after}` : ''}`)
+      const page = (await res.json()) as { listings: { by: { rating: unknown } }[]; cursor: string | null }
+      counts.offers += page.listings.length
+      counts.rated += page.listings.filter((l) => l.by.rating).length
+      after = page.cursor
+    }
+    out[market] = counts
+  }
+  return out
+}
+
+async function status(): Promise<void> {
+  const [a, r] = await Promise.all([about(), ratings()])
+  const rated = Object.values(r).reduce((s, m) => s + m.rated, 0)
+  const offers = Object.values(r).reduce((s, m) => s + m.offers, 0)
+  console.log(`status: counted ${a.counted}, listings ${a.listings}, offers ${offers}, rated ${rated}, trust list ${a.signings.trust?.lines ?? 0} lines, ${new Date().toISOString()}`)
+}
+
+async function prove(group: string, size: number): Promise<void> {
+  const cast = castOf(size, placeOf, today)
+  const order = provingOrder(cast)
+  const ids = order[group as keyof typeof order]
+  if (!ids) throw new Error('prove takes first, back or rest.')
+  console.log(`prove ${group}: ${ids.length} people`)
+  const before = (await about()).signings.trust?.time ?? 0
+  const people = await play('prove-people', size, ids)
+  const times = people.filter((l) => l.startsWith('people ')).map((l) => Number(l.split(' ')[2]))
+  if (times.length) {
+    console.log(`  waiting for a trust list signed after ${times.length} People proofs`)
+    if ((await signedAfter(Math.max(...times))) === null) console.log('  no new trust list after 15 minutes: proving markets anyway')
+  }
+  let waiting = ids
+  let since = Math.max(before, ...times)
+  for (let round = 0; round < 4 && waiting.length; round++) {
+    if (round) {
+      console.log(`  ${waiting.length} still waiting: next trust list`)
+      if ((await signedAfter(since)) === null) break
+    }
+    since = (await about()).signings.trust?.time ?? since
+    const lines = await play('prove-markets', size, waiting)
+    waiting = [...idsOf(lines, 'waiting'), ...idsOf(lines, 'fail')]
+  }
+  if (waiting.length) console.log(`  still waiting: ${waiting.join(' ')}`)
+}
+
+mkdirSync(STATE, { recursive: true })
+switch (step) {
+  case 'people': {
+    const size = sizeOf(rest[0])
+    await lookUpPlaces(INDEX, CITIES.slice(0, size))
+    await play('people', size, null)
+    break
+  }
+  case 'reviews': {
+    const size = sizeOf(rest[0])
+    await lookUpPlaces(INDEX, CITIES.slice(0, size))
+    await play('reviews', size, null)
+    break
+  }
+  case 'prove': {
+    const size = sizeOf(rest[1])
+    await lookUpPlaces(INDEX, CITIES.slice(0, size))
+    await prove(rest[0] ?? '', size)
+    break
+  }
+  case 'close': {
+    const ids = (rest[0] ?? '').split(',').filter(Boolean)
+    if (!ids.length) throw new Error('close takes the ids to close, comma-separated.')
+    await play('close', 1, ids)
+    break
+  }
+  case 'status':
+    break
+  default:
+    console.error('usage: ./cast.sh <people|reviews|prove first|back|rest|close ids|status> [size] [--workers n]')
+    process.exit(2)
+}
+await status()
