@@ -88,7 +88,7 @@ main.page {
   width: 100%;
   max-width: 560px;
   margin: 0 auto;
-  padding: max(16px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  padding: max(16px, var(--safe-top)) 20px max(24px, env(safe-area-inset-bottom));
 }
 
 main.page.with-tabs {

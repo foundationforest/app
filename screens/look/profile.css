@@ -10,7 +10,7 @@
 .profile-head {
   display: grid;
   gap: 16px;
-  padding: max(12px, env(safe-area-inset-top)) var(--pad) 20px;
+  padding: max(12px, var(--safe-top)) var(--pad) 20px;
   border-radius: 0 0 28px 28px;
 }
 .head-bar {
