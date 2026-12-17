@@ -6,7 +6,10 @@
 // text does, and no title repeats among a market's offers, or among its requests, where a place
 // names its city and goods-selling a different item each time; every review fits as the writer's market profile writes it, but for the handshake only
 // the live run signs; every market it plays has listings; no pair reviews twice; each photo is a PNG
-// under 20 KB that carries nothing but its picture; and the same size gives the same cast.
+// under 20 KB that carries nothing but its picture; and the same size gives the same cast. The order
+// ./cast.sh refresh --mix writes it in (test/cast/mix.ts) ends in rounds that take every market and
+// side in turn, from cities far apart, so the first page of the index's Newest, last written first,
+// holds every market on each side.
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -16,6 +19,7 @@ import { base64urlnopad as b64u } from '@scure/base'
 import { shapes } from '../inside/markets.ts'
 import { photoWrong } from '../inside/photo-details.ts'
 import { CITIES, cityKey } from './cast/cities.ts'
+import { mixed } from './cast/mix.ts'
 import { DROPPED, EVERY, MARKETS, type Place, castOf, provingOrder, written } from './cast/recipe.ts'
 import { WORDS } from './cast/words.ts'
 
@@ -153,4 +157,23 @@ test('each photo is a PNG under 20 KB that carries nothing but its picture', () 
     assert.ok(file && file.bytes.length < 20_000, String(file?.bytes.length))
     assert.equal(photoWrong(file.bytes, file.type), null)
   }
+})
+
+test('refresh --mix writes everyone with a listing once, so that the first page of Newest on each side holds every market, from cities far apart', () => {
+  const order = mixed(cast.people)
+  const listing = cast.people.filter((p) => p.listings.length)
+  assert.deepEqual([...order].map((p) => p.id).sort(), listing.map((p) => p.id).sort(), 'each person with a listing, once')
+  const sideOf = (label: string) => shapes.directory.markets.find((m) => m.name === marketOf(label))!.roles.find((r) => label.endsWith(`/${r.role}`))!.listings
+  // Newest shows the last written first, a person's listings written one after the other: each
+  // side's first page, 20 listings, as the index would show it.
+  const newest = [...order].reverse().flatMap((p) => [...p.listings].reverse())
+  for (const side of ['offers', 'requests']) {
+    const markets = MARKETS.filter((m) => shapes.directory.markets.find((d) => d.name === m)!.roles.some((r) => r.listings === side))
+    const page = newest.filter((l) => sideOf(l.label) === side).slice(0, 20).map((l) => marketOf(l.label))
+    assert.deepEqual([...new Set(page)].sort(), [...markets].sort(), `${side}: every market on the first page`)
+    for (const market of markets) assert.ok(page.filter((m) => m === market).length <= 4, `${side}: ${market} at most 4 times in ${page.join(' ')}`)
+  }
+  const cities = (n: number) => new Set([...order].reverse().slice(0, n).map((p) => p.id.split('/')[0]))
+  assert.ok(cities(15).size >= 10, `the newest round comes from cities far apart: ${[...cities(15)].join(' ')}`)
+  assert.deepEqual(mixed(cast.people), order, 'the same every time')
 })

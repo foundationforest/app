@@ -20,6 +20,8 @@ export type Greeted = {
   /** The test person who greets, and their profile in that market. */
   sender: string
   senderLabel: string
+  /** When the profile was started, by its entry's time at the index: the log says how long the greeting took from then. */
+  started?: number
   /** The conversation: its host and key (base64url), and the sender's knock id for it once started. */
   host: string
   key: string

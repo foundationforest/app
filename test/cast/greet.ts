@@ -1,8 +1,10 @@
 // The greeter (test/cast/README.md, The greeter): while Forest is a test network, each new market
 // profile of a real person gets one message from a test person, carrying the test person's
-// handshake, so they can try a whole deal alone. On their first reply, one short answer, and one
-// review of them once their handshake holds. Nothing else. It runs in rounds: each reads the index's
-// new links, greets the profiles due, then reads the news of each test person who greeted someone.
+// handshake, so they can try a whole deal alone: a request or an offer from the other side of the
+// market, about their listing, else about the test person's own. On their first reply, one short
+// answer, and one review of them once their handshake holds. Nothing else. It runs in rounds: each
+// reads the index's new links, greets each profile it finds there at once, then reads the news of
+// each test person who greeted someone.
 //
 // - Who: a market profile that counts at the index under a key that is not the test key, once per
 //   profile id, ever. Never a test person (their folders are worked out from the cast's secret first),
@@ -39,13 +41,12 @@ import {
   writerAt,
 } from '../../inside/index.ts'
 import { handshakeFrom } from '../../inside/handshakes.ts'
-import { type Found, WORDS, chooseSender, notGreeted, scoreFor } from './greet-choose.ts'
+import { type Found, chooseSender, notGreeted, scoreFor } from './greet-choose.ts'
 import { type Sponsor, enoughPieces } from './greet-credits.ts'
 import { type Greeted, type Memory, loadMemory, saveMemory } from './greet-memory.ts'
+import { ANSWER, reviewText } from './greet-words.ts'
 import type { Person, Place } from './recipe.ts'
 
-/** How long after a profile first counts it is greeted: time to finish starting it, and a listing. */
-export const WAIT = 3 * 60_000
 /** Failures in a row after which a step is given up. */
 const TRIES = 10
 /** Pieces in the stock before each send: a start with its handshake and its knocks, an answer, or a review. */
@@ -66,13 +67,12 @@ export type Setup = {
   file: string
   /** Whether it sends: GREET=off reads and logs only. */
   send: boolean
-  wait?: number
   now?: () => number
   log(line: string): void
 }
 
 export type Greeter = {
-  /** One round: new links read, the profiles due greeted, the news of each sender read and reacted to. */
+  /** One round: new links read, each profile seen greeted, the news of each sender read and reacted to. */
   round(): Promise<void>
   memory: Memory
 }
@@ -91,7 +91,8 @@ async function atIndex<T>(index: string, path: string): Promise<T | null> {
 type Link = { folder: string; profileId: string; label: string; ended: number | null }
 type FolderAnswer = {
   counts: boolean
-  profile: { label: string | null; hosts: string[] } | null
+  /** Its profile entry: its label, its hosts, and its time, when it was started. */
+  profile: { label: string | null; hosts: string[]; time: number } | null
   proofs: { key: string; why: string | null }[]
 }
 type ListingAnswer = Found & { listed: boolean }
@@ -101,18 +102,24 @@ const isMarket = (label: string) => /^[a-z0-9-]+\/[a-z0-9-]+$/.test(label)
 
 export async function startGreeter(setup: Setup): Promise<Greeter> {
   const { host, index, log } = setup
-  const wait = setup.wait ?? WAIT
   const now = setup.now ?? Date.now
   const memory = loadMemory(setup.file)
   const save = () => setup.send && saveMemory(setup.file, memory)
   const byId = new Map(setup.people.map((p) => [p.id, p]))
 
-  // Every folder of the test people, worked out from their seeds: a link of one is never looked at.
+  // Every folder of the test people, worked out from their seeds: a link of one is never looked at,
+  // and a first message about the sender's own listing names it in the folder of that profile.
   const castFolders = new Set<string>()
+  const folders = new Map<string, string>()
   for (const person of setup.people) {
     const seed = await setup.seedOf(person.id)
-    for (const label of ['', 'people', ...person.labels]) castFolders.add(folderIdOf((await mainKey(seed, label)).publicKey))
+    for (const label of ['', 'people', ...person.labels]) {
+      const folder = folderIdOf((await mainKey(seed, label)).publicKey)
+      castFolders.add(folder)
+      folders.set(`${person.id} ${label}`, folder)
+    }
   }
+  const folderOf = (person: Person, label: string) => folders.get(`${person.id} ${label}`)!
 
   // With send off, what it would have done, said once each.
   const said = new Set<string>()
@@ -211,7 +218,7 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
     let choice: ReturnType<typeof chooseSender>
     let speaking: Speaking | null = null
     for (;;) {
-      choice = chooseSender(setup.people.filter((p) => !unstarted.has(p.id)), setup.placeOf, sent, profileId, seen.label, listing)
+      choice = chooseSender(setup.people.filter((p) => !unstarted.has(p.id)), setup.placeOf, sent, profileId, seen.label, listing, folderOf)
       if (!choice || !setup.send) break
       try {
         speaking = await speakerOf(choice.sender.id, choice.label)
@@ -223,7 +230,7 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
       }
     }
     if (!choice) return skip(profileId, `no test person deals in ${seen.label}`)
-    const greeting = `greet ${short(profileId)} ${seen.label} from ${choice.sender.id} (${choice.label})${listing ? ' about their listing' : ''}`
+    const greeting = `greet ${short(profileId)} ${seen.label} from ${choice.sender.id} (${choice.label}) about ${listing ? 'their listing' : "the sender's listing"}`
     if (!setup.send || !speaking) return would(greeting)
 
     const at = await startHostFor(speaking.me, { folder: seen.folder, hosts: folder.profile.hosts })
@@ -233,6 +240,7 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
       seen: seen.at,
       sender: choice.sender.id,
       senderLabel: choice.label,
+      started: folder.profile.time,
       host: at,
       key: b64u.encode(randomBytes(32)),
       knock: null,
@@ -254,7 +262,9 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
       const done = await paying(record.sender, (pieces, reach) => finishStart(me, { key: b64u.decode(record.key), host: record.host, other: record.folder }, record.body, pieces, reach))
       record.knock = done.conversation.knock
       succeeded(record, 'start')
-      log(`greeted ${short(profileId)}`)
+      // How long from the profile's start, by the host's clock, to the message held there.
+      const after = record.started === undefined ? '' : `, ${Math.round((Date.now() - record.started) / 1000)} s after its start`
+      log(`greeted ${short(profileId)}${after}`)
     } catch (err) {
       failed(record, 'start', profileId, err)
     }
@@ -279,8 +289,8 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
     if (record.answer === 'sending') {
       try {
         // An answer sent already, whose outcome was lost: not sent again.
-        const sent = opened.messages.some((m) => m.folder === me.folder && m.shown.text === WORDS.answer)
-        if (!sent) await paying(record.sender, (pieces, reach) => writeMessage(me, opened, { text: WORDS.answer }, pieces, reach))
+        const sent = opened.messages.some((m) => m.folder === me.folder && m.shown.text === ANSWER)
+        if (!sent) await paying(record.sender, (pieces, reach) => writeMessage(me, opened, { text: ANSWER }, pieces, reach))
         succeeded(record, 'answer')
         log(`answered ${short(profileId)} from ${record.sender}`)
       } catch (err) {
@@ -303,7 +313,7 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
           const listing = await reviewListing(record, me.folder)
           // A review pays for itself from the stock (writePaid): only the stock is filled first.
           await topped(record.sender)
-          const written = await writeReview({ seed, label: record.senderLabel, me, credits: setup.keeperOf(record.sender), trusted }, opened, { score: scoreFor(profileId), text: WORDS.review, ...(listing && { listing }) })
+          const written = await writeReview({ seed, label: record.senderLabel, me, credits: setup.keeperOf(record.sender), trusted }, opened, { score: scoreFor(profileId), text: reviewText(record.senderLabel, profileId), ...(listing && { listing }) })
           if (!written.sent.took.includes(host)) throw new Error(`${host} did not take the review: ${JSON.stringify(written.sent.refused)}`)
         }
         succeeded(record, 'review')
@@ -314,7 +324,8 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
     }
   }
 
-  // What the review names: the person's listing in that market, or else the test person's own.
+  // What the review names: the person's listing in that market, or else the test person's own, the
+  // one the first message named where the person had none.
   async function reviewListing(record: Greeted, mine: string): Promise<{ folder: string; id: string } | null> {
     const theirs = await atIndex<{ listings: ListingAnswer[] }>(index, `/v1/listings?folder=${record.folder}`)
     const listed = theirs?.listings.find((l) => l.listed && l.label === record.label)
@@ -353,7 +364,6 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
   async function round(): Promise<void> {
     await readLinks()
     for (const profileId of Object.keys(memory.seen)) {
-      if (now() - memory.seen[profileId]!.at < wait) continue
       try {
         await consider(profileId)
       } catch (err) {

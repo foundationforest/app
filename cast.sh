@@ -6,6 +6,7 @@
 #   ./cast.sh people [size]            # size: cities, 1 to 100 (default 100)
 #   ./cast.sh reviews [size]
 #   ./cast.sh refresh [size]          # the listings written again where the recipe's words changed
+#   ./cast.sh refresh [size] --mix    # every listing written again, markets and cities in turn
 #   ./cast.sh prove first|back|rest [size]
 #   ./cast.sh close <id,id,…>
 #   ./cast.sh unlist <market…>        # the cast's listings in those markets removed, no folder closed

@@ -1,11 +1,13 @@
 // The greeter (test/cast/greet.ts), the cast's unlist (test/cast/unlist.ts) and its refresh
 // (test/cast/refresh.ts) on loopback, as the
 // story runs: one host that takes gifts from two sponsors, two verifiers with keys of their own, the
-// cast's ("Forest test people, not real") and a real one, and an index that counts both. One test
-// person, brought in as the cast brings people in, and two "real" people, checked by the real
-// verifier, who each start a tutoring profile: Rosa posts a listing and replies with no handshake,
-// as the app does today; Ben posts none and replies with one, as the app is about to. Each step is a
-// test, in order, on what the one before left.
+// cast's ("Forest test people, not real") and a real one, and an index that counts both. Two test
+// people, a student and a tutor, brought in as the cast brings people in, and three "real" people,
+// checked by the real verifier, who each start a tutoring profile: Rosa a tutor's, posts a listing and
+// replies with no handshake, as the app does today; Ben a tutor's, posts none and replies with one,
+// as the app is about to. Each step is a
+// test, in order, on what the one before left. Cleo starts a student's profile with no listing: an
+// online tutor writes to her, offering, as a student writes to Ben, asking.
 
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -46,10 +48,11 @@ import {
   writeReview,
   writeStarted,
 } from '../inside/index.ts'
-import { WORDS, chooseSender } from './cast/greet-choose.ts'
+import { chooseSender } from './cast/greet-choose.ts'
 import { type Sponsor, sponsorOf } from './cast/greet-credits.ts'
 import type { Memory } from './cast/greet-memory.ts'
-import { type Greeter, WAIT, startGreeter } from './cast/greet.ts'
+import { ANSWER, FIRST, REVIEWS } from './cast/greet-words.ts'
+import { type Greeter, startGreeter } from './cast/greet.ts'
 import type { Live } from './cast/live.ts'
 import { VERIFIER_NAME as CAST_NAME } from './cast/live.ts'
 import { bringIn } from './cast/person.ts'
@@ -85,6 +88,7 @@ let live: Live
 let sponsor: Sponsor
 let cast: Person[]
 let student: Person
+let tutor: Person
 let dir: string
 let file: string
 /** The greeter's clock: moved on by the test, never back. */
@@ -92,7 +96,7 @@ let clock = Date.now()
 const lines: string[] = []
 
 /** What the steps leave for the next. */
-const s: { rosa?: Real; ben?: Real; studentFolder?: string; chats?: Map<Real, Opened>; local?: Person } = {}
+const s: { rosa?: Real; ben?: Real; cleo?: Real; studentFolder?: string; tutorFolder?: string; chats?: Map<Real, Opened>; local?: Person } = {}
 
 before(async () => {
   const castSecret = crypto.getRandomValues(new Uint8Array(32))
@@ -132,6 +136,7 @@ before(async () => {
   }
   cast = castOf(1, () => PLACE, new Date()).people
   student = cast.find((p) => p.id === 'online/student-01')!
+  tutor = cast.find((p) => p.id === 'online/tutor-01')!
   dir = mkdtempSync(join(tmpdir(), 'forest-greeter-'))
   file = join(dir, 'greeter.json')
 })
@@ -145,9 +150,9 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-/** A greeter on the test's clock, with the one test person, a keeper of its own for them (the service's, not the cast's), and `send`. */
+/** A greeter on the test's clock, with the two test people, a keeper of their own for each (the service's, not the cast's), and `send`. */
 const greeterKeepers = new Map<string, Keeper>()
-function greeter(send: boolean, people: readonly Person[] = [student], at = file): Promise<Greeter> {
+function greeter(send: boolean, people: readonly Person[] = [student, tutor], at = file): Promise<Greeter> {
   return startGreeter({
     host,
     index: index.url,
@@ -167,8 +172,8 @@ function greeter(send: boolean, people: readonly Person[] = [student], at = file
   })
 }
 
-/** A real person: a face check at the real verifier, a tutoring profile with its proof, and a listing where `listing`. */
-async function realPerson(face: string, listing: boolean): Promise<Real> {
+/** A real person: a face check at the real verifier, a tutoring profile `label` with its proof, and a listing where `listing`. */
+async function realPerson(face: string, listing: boolean, label = 'tutoring/tutor'): Promise<Real> {
   const seed = keys.newSeed()
   const keeper = memoryKeeper()
   const { check } = await openFaceCheck(seed, realOffer)
@@ -178,7 +183,6 @@ async function realPerson(face: string, listing: boolean): Promise<Real> {
   await startFolder(await keys.mainKey(seed, ''), '', { hosts: [host] })
   await keepSignatures(seed, realOffer, [done.signature], [host])
   await refillStock(seed, keeper, host)
-  const label = 'tutoring/tutor'
   const started = await startMarketProfile(seed, keeper, label, [host], live.proving)
   assert.deepEqual([started.proofs, started.owed], [[realOffer.face.key], null])
   await writeStarted(seed, [{ label, hosts: [host] }], [host])
@@ -207,45 +211,50 @@ const shake = async (real: Real, text?: string) => {
 const fails = () => lines.filter((l) => l.startsWith('fail'))
 const short = (real: Real) => real.profileId.slice(0, 12)
 
-test('1. a test person is brought in; two real people, checked by another verifier, start tutoring profiles, one with a listing', async () => {
+test('1. two test people are brought in; three real people, checked by another verifier, start tutoring profiles, one with a listing', async () => {
   await bringIn(live, student)
+  await bringIn(live, tutor)
   s.studentFolder = folderIdOf((await keys.mainKey(await live.seedOf(student.id), student.labels[0]!)).publicKey)
+  s.tutorFolder = folderIdOf((await keys.mainKey(await live.seedOf(tutor.id), tutor.labels[0]!)).publicKey)
   s.rosa = await realPerson('rosa', true)
   s.ben = await realPerson('ben', false)
+  s.cleo = await realPerson('cleo', false, 'tutoring/student')
   await index.pass()
 })
 
 test('2. a test person is never greeted: one the greeter does not know is skipped by its key alone', async () => {
   const blind = await greeter(false, [], join(dir, 'blind.json'))
   await blind.round()
-  clock += WAIT
-  await blind.round()
   assert.deepEqual(blind.memory.skipped, {
     [await keys.profileId(await live.seedOf(student.id), student.labels[0]!)]: 'it counts only under the test key',
+    [await keys.profileId(await live.seedOf(tutor.id), tutor.labels[0]!)]: 'it counts only under the test key',
     [s.rosa!.profileId]: 'no test person deals in tutoring/tutor',
     [s.ben!.profileId]: 'no test person deals in tutoring/tutor',
+    [s.cleo!.profileId]: 'no test person deals in tutoring/student',
   })
   assert.ok(!existsSync(join(dir, 'blind.json')), 'with send off, no file is written')
 })
 
 test('3. with GREET=off the greeter says whom it would greet, once, and sends and writes nothing', async () => {
-  const { rosa, ben } = s as Required<typeof s>
+  const { rosa, ben, cleo } = s as Required<typeof s>
   const off = await greeter(false)
   await off.round()
-  assert.deepEqual(Object.keys(off.memory.seen).sort(), [rosa.profileId, ben.profileId].sort(), 'only the real profiles are seen: the test person is known by their folder')
-  clock += WAIT
-  await off.round()
+  assert.deepEqual(Object.keys(off.memory.seen).sort(), [rosa.profileId, ben.profileId, cleo.profileId].sort(), 'only the real profiles are seen: the test people are known by their folders')
   await off.round()
   assert.deepEqual(lines.filter((l) => l.startsWith('would greet')).sort(), [
-    `would greet ${short(ben)} tutoring/tutor from online/student-01 (tutoring/student)`,
+    `would greet ${short(ben)} tutoring/tutor from online/student-01 (tutoring/student) about the sender's listing`,
+    `would greet ${short(cleo)} tutoring/student from online/tutor-01 (tutoring/tutor) about the sender's listing`,
     `would greet ${short(rosa)} tutoring/tutor from online/student-01 (tutoring/student) about their listing`,
   ].sort())
   assert.ok(!existsSync(file), 'no memory written')
-  for (const real of [rosa, ben]) assert.equal((await readConversations(real.me)).conversations.length, 0, 'nothing sent')
+  for (const real of [rosa, ben, cleo]) assert.equal((await readConversations(real.me)).conversations.length, 0, 'nothing sent')
 })
 
-test('4. about three minutes after a profile first counts, one greeting carrying the test person’s handshake, from a test person topped up first', async () => {
-  const { rosa, ben } = s as Required<typeof s>
+/** A sender's line about a listing that teaches or asks for maths alone: the one test person's listing, and Rosa's, are maths. */
+const maths = (label: string) => FIRST[label]!.own.find(([, when]) => when?.subjects === 'maths' && Object.keys(when).length === 1)![0]
+
+test('4. on the first round after a profile counts, one message carrying the test person’s handshake, from a test person topped up first: a request to a tutor, an offer to a student, each naming a listing, never a welcome', async () => {
+  const { rosa, ben, cleo } = s as Required<typeof s>
   const profiles = folderIdOf((await keys.mainKey(await live.seedOf(student.id), '')).publicKey)
   // The service's stock is its own, and the Profiles folder's balance is spent: only a top-up pays.
   hosts.empty(profiles)
@@ -256,33 +265,36 @@ test('4. about three minutes after a profile first counts, one greeting carrying
   let ghost: Person | undefined
   for (let n = 80; !ghost && n < 1_000_080; n++) {
     const p: Person = { id: `online/student-${n}`, kind: 'asker', labels: ['tutoring/student'], listings: [] }
-    if (chooseSender([p, student], () => PLACE, new Map(), rosa.profileId, rosa.label, found)?.sender.id === p.id) ghost = p
+    if (chooseSender([p, student], () => PLACE, new Map(), rosa.profileId, rosa.label, found, () => '')?.sender.id === p.id) ghost = p
   }
   assert.ok(ghost, 'a test person the choice takes before the one brought in')
-  const on = await greeter(true, [ghost, student])
+  const on = await greeter(true, [ghost, student, tutor])
   await on.round()
-  clock += WAIT - 60_000
-  await on.round()
-  assert.deepEqual(on.memory.greeted, {}, 'not yet')
-  clock += 60_000
-  await on.round()
-  assert.deepEqual(Object.keys(on.memory.greeted).sort(), [rosa.profileId, ben.profileId].sort())
-  for (const real of [rosa, ben]) assert.deepEqual([on.memory.greeted[real.profileId]!.sender, on.memory.greeted[real.profileId]!.start], [student.id, 'done'])
+  assert.deepEqual(Object.keys(on.memory.greeted).sort(), [rosa.profileId, ben.profileId, cleo.profileId].sort(), 'all three on the first round')
+  for (const [real, sender] of [[rosa, student], [ben, student], [cleo, tutor]] as const) assert.deepEqual([on.memory.greeted[real.profileId]!.sender, on.memory.greeted[real.profileId]!.start], [sender.id, 'done'])
   assert.deepEqual(lines.filter((l) => l.startsWith('pass over')), [`pass over ${ghost.id}: ${host} holds no tutoring/student of theirs`])
-  assert.deepEqual(lines.filter((l) => l.startsWith('top up')), ['top up online/student-01: 10 credits into their Profiles folder'])
+  assert.ok(lines.includes('top up online/student-01: 10 credits into their Profiles folder'), lines.filter((l) => l.startsWith('top up')).join('; '))
   assert.ok(hosts.holds(profiles) > 0, 'the top-up is in their Profiles folder')
+  const greeted = lines.filter((l) => l.startsWith('greeted '))
+  assert.equal(greeted.length, 3)
+  for (const line of greeted) assert.match(line, /^greeted \S+, \d+ s after its start$/)
   await on.round()
   assert.deepEqual(fails(), [])
 
   s.chats = new Map()
-  for (const [real, text, listing] of [[rosa, WORDS.aboutOffer, { folder: rosa.folder, id: rosa.listing }], [ben, WORDS.welcome, undefined]] as const) {
+  for (const [real, from, text, listing] of [
+    [rosa, s.studentFolder, maths('tutoring/student'), { folder: rosa.folder, id: rosa.listing }],
+    [ben, s.studentFolder, maths('tutoring/student'), { folder: s.studentFolder, id: student.listings[0]!.id }],
+    [cleo, s.tutorFolder, maths('tutoring/tutor'), { folder: s.tutorFolder, id: tutor.listings[0]!.id }],
+  ] as const) {
     const { conversations } = await readConversations(real.me)
     assert.equal(conversations.length, 1)
     const [c] = conversations
     s.chats.set(real, c!)
-    assert.equal(c!.starter, s.studentFolder)
-    assert.deepEqual(c!.messages.map((m) => [m.folder, m.shown.text, m.shown.listing]), [[s.studentFolder, text, listing]])
-    assert.equal(c!.messages[0]!.handshake?.holds, true, 'the greeting carries the test person’s handshake, and it holds')
+    assert.equal(c!.starter, from)
+    assert.deepEqual(c!.messages.map((m) => [m.folder, m.shown.text, m.shown.listing]), [[from, text, listing]])
+    assert.ok(text.endsWith(' (test)') && !/welcome/i.test(text), text)
+    assert.equal(c!.messages[0]!.handshake?.holds, true, 'the first message carries the test person’s handshake, and it holds')
     assert.deepEqual(c!.handshakes.map((h) => h.number), [c!.messages[0]!.number])
   }
 })
@@ -292,13 +304,13 @@ test('5. a reply with no handshake gets one answer and no review, until one hold
   await reply(rosa, 'Hi! Yes, it is open.')
   const on = await greeter(true)
   await on.round()
-  assert.deepEqual(await seen(rosa), { texts: [WORDS.aboutOffer, WORDS.answer], handshakes: 1 })
+  assert.deepEqual(await seen(rosa), { texts: [maths('tutoring/student'), ANSWER], handshakes: 1 })
   assert.deepEqual(await reviewsOf(rosa), [], 'no handshake of hers holds: no review')
   await reply(rosa, 'When would you like to start?')
-  clock += WAIT
+  clock += 60_000
   await on.round()
   await on.round()
-  assert.deepEqual(await seen(rosa), { texts: [WORDS.aboutOffer, WORDS.answer], handshakes: 1 })
+  assert.deepEqual(await seen(rosa), { texts: [maths('tutoring/student'), ANSWER], handshakes: 1 })
   assert.deepEqual(await reviewsOf(rosa), [])
   const record = on.memory.greeted[rosa.profileId]!
   assert.deepEqual([record.answer, record.review], ['done', undefined])
@@ -326,7 +338,7 @@ test('7. once her handshake holds, one review of her, about her listing, carryin
   const theirs = await readHandshakes({ folder: s.studentFolder! }, s.chats!.get(rosa)!)
   const body = review!.body as { score: string; text: string; listing: unknown; handshake: string }
   assert.ok(['8', '9', '10'].includes(body.score), body.score)
-  assert.equal(body.text, WORDS.review)
+  assert.ok(REVIEWS['tutoring/student']!.includes(body.text), body.text)
   assert.deepEqual(body.listing, { folder: rosa.folder, id: rosa.listing })
   assert.equal(body.handshake, theirs.handshakes.at(-1)!.handshake.handshake)
   assert.equal(review!.why, null, 'it fits the format')
@@ -334,22 +346,23 @@ test('7. once her handshake holds, one review of her, about her listing, carryin
   await shake(rosa, 'Thanks')
   await on.round()
   assert.deepEqual((await reviewsOf(rosa)).map((r) => r.time), [review!.time])
-  assert.deepEqual(await seen(rosa), { texts: [WORDS.aboutOffer, WORDS.answer], handshakes: 1 }, 'no second answer')
+  assert.deepEqual(await seen(rosa), { texts: [maths('tutoring/student'), ANSWER], handshakes: 1 }, 'no second answer')
   assert.equal(on.memory.greeted[rosa.profileId]!.review, 'done')
   assert.deepEqual(fails(), [])
 })
 
-test('8. a first reply that carries a handshake gets one answer and one review at once, about the test person’s own listing where they have none', async () => {
+test('8. a first reply that carries a handshake gets one answer and one review at once, about the test person’s own listing, the one the first message named, where they have none', async () => {
   const ben = s.ben!
   await shake(ben, 'Hi, how does this work?')
   const on = await greeter(true)
   await on.round()
-  assert.deepEqual(await seen(ben), { texts: [WORDS.welcome, WORDS.answer], handshakes: 1 })
+  assert.deepEqual(await seen(ben), { texts: [maths('tutoring/student'), ANSWER], handshakes: 1 })
   const [review, ...more] = await reviewsOf(ben)
   assert.equal(more.length, 0)
   const theirs = await readHandshakes({ folder: s.studentFolder! }, s.chats!.get(ben)!)
   const body = review!.body as { text: string; listing: unknown; handshake: string }
-  assert.deepEqual([body.text, body.listing, body.handshake], [WORDS.review, { folder: s.studentFolder, id: student.listings[0]!.id }, theirs.handshakes[0]!.handshake.handshake])
+  assert.ok(REVIEWS['tutoring/student']!.includes(body.text), body.text)
+  assert.deepEqual([body.listing, body.handshake], [{ folder: s.studentFolder, id: student.listings[0]!.id }, theirs.handshakes[0]!.handshake.handshake])
   assert.deepEqual(fails(), [])
 })
 
@@ -359,7 +372,7 @@ test('9. a restart greets, answers and reviews nobody again, also where it stopp
   const before = await state()
   const again = await greeter(true)
   await again.round()
-  clock += WAIT
+  clock += 60_000
   await again.round()
   assert.deepEqual(await state(), before)
 
@@ -376,7 +389,7 @@ test('9. a restart greets, answers and reviews nobody again, also where it stopp
     assert.deepEqual([record.start, record.answer, record.review], ['done', 'done', 'done'])
   }
   assert.deepEqual(fails(), [])
-  assert.equal(lines.filter((l) => l.startsWith('top up')).length, 1, 'one top-up in the whole story')
+  assert.equal(lines.filter((l) => l.startsWith('top up online/student-01')).length, 1, 'one top-up of the student in the whole story')
   for (const words of ['Yes, it is open', 'When would you like', 'Quick to answer', 'Thanks', 'how does this work']) assert.ok(!lines.some((l) => l.includes(words)), `the log holds no word a real person wrote: ${words}`)
 })
 
@@ -411,7 +424,7 @@ test('10. unlist removes only the cast’s listings in the markets named, and no
   assert.deepEqual([await unlist(live, unlisting, [named]), await unlist(live, student, ['tutoring'])], [0, 0])
 })
 
-test('11. refresh writes a listing again at its own id where its words changed, and nothing where they did not, nor where the folder lacks it', async () => {
+test('11. refresh writes a listing again at its own id where its words changed, and nothing where they did not, nor where the folder lacks it; with all, as --mix does, it writes it again anyway, first on Newest', async () => {
   // The local of the step before still lists in the market not named, as the recipe first wrote it;
   // its listing in the market named was removed there.
   const local = s.local!
@@ -435,4 +448,12 @@ test('11. refresh writes a listing again at its own id where its words changed, 
   assert.deepEqual(after.files, first.files, 'its photo is the same file')
   assert.deepEqual(await refresh(live, renamed), { written: 0, same: 1, missing: 1 }, 'a second time writes nothing')
   assert.equal((await read()).time, after.time)
+
+  assert.deepEqual(await refresh(live, renamed, true), { written: 1, same: 0, missing: 1 })
+  const again = await read()
+  assert.deepEqual([again.id, again.body, again.files], [listing.id, after.body, first.files], 'the same words, id and photo')
+  assert.ok(again.time > after.time)
+  await index.pass()
+  const newest = (await (await fetch(`${index.url}/v1/listings?side=requests`)).json()) as { listings: { id: string }[] }
+  assert.equal(newest.listings[0]?.id, listing.id, 'first on Newest')
 })

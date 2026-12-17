@@ -4,7 +4,7 @@
 //
 //   node test/cast/run.ts people  [size] [--workers n]     # face checks, profiles, listings
 //   node test/cast/run.ts reviews [size] [--workers n]     # the reviews, handshakes signed by hand
-//   node test/cast/run.ts refresh [size] [--workers n]     # the listings written again with the recipe's words
+//   node test/cast/run.ts refresh [size] [--mix] [--workers n]  # the listings written again with the recipe's words
 //   node test/cast/run.ts prove <first|back|rest> [size] [--workers n]
 //   node test/cast/run.ts close <id,id,…> [--workers n]
 //   node test/cast/run.ts unlist <market…> [--workers n]   # the cast's listings there removed
@@ -16,6 +16,10 @@
 // two passes with a wait between (prove.ts says why): People for the whole group, then, once the
 // index has signed a trust list after the last of them, each market profile. Whoever still waits
 // on the index is tried again after its next signing, three times at most.
+//
+// `refresh --mix` writes every listing again, in the order mix.ts gives, so the index's Newest mixes
+// the markets and the cities: all but the last TAIL people side by side, then those one at a time,
+// as workers side by side drift apart and the last written are the ones Newest shows.
 
 import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
@@ -26,11 +30,14 @@ import { startGreeter } from './greet.ts'
 import { sponsorOf } from './greet-credits.ts'
 import { FACE_KEY, INDEX, SPONSOR, STATE, castSecret, startLive } from './live.ts'
 import { lookUpPlaces, placeOf } from './places.ts'
+import { mixed } from './mix.ts'
 import { EVERY, MARKETS, castOf, provingOrder } from './recipe.ts'
 
 const args = process.argv.slice(2)
 const flag = args.indexOf('--workers')
 const given = flag >= 0 ? Number(args.splice(flag, 2)[1]) : null
+const mixing = args.includes('--mix')
+if (mixing) args.splice(args.indexOf('--mix'), 1)
 const [step = '', ...rest] = args
 // Proofs share the cores: on 4, three workers made more People proofs an hour than six did.
 const workers = given ?? (step === 'prove' ? 3 : 6)
@@ -45,9 +52,12 @@ function sizeOf(text: string | undefined): number {
   return size
 }
 
-/** One step played by `workers` side by side over `ids` (or everyone in the cast of `size`): each worker's lines. */
-async function play(name: string, size: number, ids: string[] | null): Promise<string[]> {
-  const n = Math.max(1, Math.min(workers, ids?.length ?? workers))
+/** How many people `refresh --mix` writes last, one at a time: ten rounds of its groups, more than Newest's first pages. */
+const TAIL = 150
+
+/** One step played by `side` workers side by side over `ids` (or everyone in the cast of `size`): each worker's lines. */
+async function play(name: string, size: number, ids: string[] | null, side = workers): Promise<string[]> {
+  const n = Math.max(1, Math.min(side, ids?.length ?? side))
   const lines: string[] = []
   const total = ids?.length ?? null
   let [ok, failed] = [0, 0]
@@ -160,7 +170,7 @@ async function prove(group: string, size: number): Promise<void> {
 }
 
 /** Seconds between the greeter's rounds, and the longest a round may take before the process stops, for its service to start it again. */
-const ROUND = 30_000
+const ROUND = 15_000
 const HUNG = 20 * 60_000
 
 /** The greeter, round after round, until stopped: GREET=off sends nothing. */
@@ -225,7 +235,14 @@ switch (step) {
   case 'refresh': {
     const size = sizeOf(rest[0])
     await lookUpPlaces(INDEX, CITIES.slice(0, size))
-    const lines = await play('refresh', size, null)
+    let lines: string[]
+    if (mixing) {
+      // Read by each worker (play.ts).
+      process.env.CAST_MIX = '1'
+      const ids = mixed(castOf(size, placeOf, today).people).map((p) => p.id)
+      console.log(`refresh --mix: ${ids.length} people, the last ${Math.min(TAIL, ids.length)} one at a time`)
+      lines = [...(await play('refresh', size, ids.slice(0, -TAIL))), ...(await play('refresh', size, ids.slice(-TAIL), 1))]
+    } else lines = await play('refresh', size, null)
     const sum = (word: string) => lines.filter((l) => l.startsWith('ok ')).reduce((total, l) => total + Number(new RegExp(`${word} (\\d+)`).exec(l)?.[1] ?? 0), 0)
     console.log(`refresh: ${sum('refreshed')} listings written again, ${sum('same')} already as the recipe has them, ${sum('missing')} missing`)
     break
@@ -264,7 +281,7 @@ switch (step) {
     await greet(sizeOf(rest[0]))
     break
   default:
-    console.error('usage: ./cast.sh <people|reviews|refresh|prove first|back|rest|close ids|unlist markets|status|greet> [size] [--workers n]')
+    console.error('usage: ./cast.sh <people|reviews|refresh [--mix]|prove first|back|rest|close ids|unlist markets|status|greet> [size] [--workers n]')
     process.exit(2)
 }
 await status()
