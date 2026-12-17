@@ -139,7 +139,7 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--gold);
+  background: var(--caution);
   color: var(--on-light);
   font-size: 13px;
   font-weight: 700;
@@ -423,57 +423,4 @@ textarea.input {
   font-size: 15.5px;
   line-height: 1.45;
   overflow-wrap: anywhere;
-}
-
-/* Home on a laptop: a profile's card, its head in its market's colour, its first listings under it. */
-.card-listings {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.card-listings > li {
-  border-top: 1px solid var(--line);
-}
-.card-listing {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 16px;
-  color: var(--fg);
-  font-size: 15px;
-  text-decoration: none;
-}
-.card-listing .title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-weight: 600;
-}
-.card-listing strong {
-  flex: none;
-}
-.card-more {
-  display: block;
-  padding: 10px 16px;
-  color: var(--fg);
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: none;
-}
-.card-none {
-  padding: 12px 16px;
-  font-size: 14.5px;
-  color: var(--mute);
-}
-.home .profile-card:has(> .card-listings) {
-  overflow: hidden;
-  border-radius: var(--radius-card);
-  border: var(--card-border);
-  background: var(--card-bg);
-  box-shadow: var(--card-shadow);
-}
-.home .profile-card:has(> .card-listings) > .profile-row {
-  border-radius: 0;
 }

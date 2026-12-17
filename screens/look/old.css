@@ -451,6 +451,14 @@ main.page.with-tabs {
   background: var(--ground);
 }
 
+/* A plain row's value at its right: Credits' number. */
+.page .row-end {
+  flex: none;
+  padding-right: 8px;
+  font-size: 16.5px;
+  font-weight: 700;
+}
+
 /* Appearance's three buttons at its row's right, the one in use filled. */
 .page .looks {
   display: flex;

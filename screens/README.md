@@ -10,9 +10,10 @@ last words (below).
 on cream, following the device's own setting unless You's Appearance picks one. Figtree throughout; the name Forest drawn from Fraunces
 (`screens/wordmark.tsx`) and the mark from the old app (`screens/mark.tsx`), which is also what
 loads: the whole mark breathing as one, only once a wait passes 0.6 s; Phosphor's icons
-(`screens/icons.tsx`). Each market has a colour of its own (`screens/colours.ts`): deep with cream
-text for a profile that offers, light with green text for one that looks; three are darker than the
-boards draw them, so cream on them reads at 4.5 to 1. One main button a screen. A warning is a sheet
+(`screens/icons.tsx`). Each market has a colour of its own, one of eight from the design system's
+palette (`screens/colours.ts`): deep with cream text for a profile that offers, light with green
+text for one that looks; cream reads on each deep one at 4.6 to 1 or more, green on each light one
+at 7 to 1 or more. One main button a screen. A warning is a sheet
 over the screen it is about, which holds the focus and closes on Escape, and once closed leaves one
 quiet line. From about 900 pixels wide the places are a rail on the left, and Get verified, in
 setup, stands beside the brand, drawn in the other mode, the one place the brand shows there. The
@@ -36,45 +37,50 @@ tab icon is the landing page's (`test-page/README.md`).
   icon, Face, Free and Take a selfie, and after it, Face and Verified. Where the seed is not held, it
   is drawn from what the device remembers (Coming back), asking nothing; only a press asks the
   passkey, then reads where the checks stand before it acts. While the verifier's `GET /` says the
-  ID check is not for sale, none can be started: Face + ID, with none paid for, shows dimmed, "Not
-  live yet" where its price would be, with nothing to press, and a face refusal's sheet says in its
-  quiet line that the ID check opens at the real launch, in place of its button. Out of setup, the
-  Face card, once kept, ends with Delete your face: a sheet with the verifier's `face.deletion` word
-  for word, asking nothing, and Delete my face, which asks the passkey only where the seed is not
-  held. The face is deleted at once, and nothing offers to undo it: one line then says "Your face is
-  deleted.", or, where the verifier's provider did not answer at once, "Your face is being
-  deleted.", which asks nothing of the person. Read with the seed, Your checks shows that line from
-  what the verifier holds; drawn from what the device remembers, it shows the link, and a press on a
-  face deleted before gets the same line from what the verifier says.
-- Setup, once a check is kept: Your first profiles, then Connect your AI; after it, Home.
-- The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop. Home lists the
-  market profiles started, and New profile shows each market, its roles in a sheet, where Start
-  starts one. People is no market, so no screen shows it: not Home, the rail, Messages' chips nor
-  the profiles an AI app is offered; the app keeps it underneath for its proof on the index's
+  ID check is not for sale, none can be started: setup shows the face card alone, and Your checks
+  shows Face + ID, with none paid for, dimmed, "Not live yet" where its price would be, with nothing
+  to press; a face refusal's sheet says in its quiet line that the ID check opens at the real
+  launch, in place of its button. Out of setup, the Face card, once kept, ends with Delete your
+  face: a sheet with the verifier's `face.deletion` word for word, asking nothing, and Delete my
+  face, which asks the passkey only where the seed is not held. The face is deleted at once, and
+  nothing offers to undo it: one line then says "Your face is deleted.", or, where the verifier's
+  provider did not answer at once, "Your face is being deleted.", which asks nothing of the person.
+  Read with the seed, Your checks shows that line from what the verifier holds; drawn from what the
+  device remembers, it shows the link, and a press on a face deleted before gets the same line from
+  what the verifier says.
+- Setup, once a check is kept: Your first profiles, then Connect your AI; after it, Home. Nothing
+  else is offered on the way: the backup passkey waits in Passkeys.
+- The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop, the rail listing no
+  profiles. Home lists the market profiles started, and New profile, as Your first profiles, shows
+  each market a person can start a profile in, the 8 of `SHOWN_MARKETS` (`flows/profiles.ts`) of
+  the shapes' 12, its roles in a sheet, where Start starts one. People is no market, so no screen
+  shows it: not Home, Messages' chips nor the profiles an AI app is offered; the app keeps it underneath for its proof on the index's
   reports list (`inside/README.md`, Trust), read from the list of started folders, and connections
   have no screen yet. Search Forest, one link on the mark's row, Home's top on a phone and the
   rail's on a laptop, with nothing to type, opens the index's front (`INDEX`) in a new tab, where
   the person searches, since leaving the app's tab drops the seed it holds; the app itself asks the
   index nothing.
-- You: one card of rows, each its icon, its name and a short detail: Your checks; Credits, one
-  number for all the person holds (`creditsTotal`; `inside/README.md`, Credits), with no page behind it; Your AI;
+- You: one card of rows, each its icon, its name and a short detail: Your checks; Credits, a plain
+  row, one number at its right for all the person holds (`creditsTotal`; `inside/README.md`, Credits),
+  with no page behind it, as nothing is bought on the screens; Your AI;
   Passkeys, with the backups and the 24 words; Email, morning emails, only where a notify service is
-  set; About Forest, links to the site, the source and support; and Appearance, Auto, Light (Paper)
+  set; About Forest, links to the site and the source, and Write to us, the support address, which a
+  press copies; and Appearance, Auto, Light (Paper)
   or Dark (Night), applied at once. Forget this device at the foot.
 - Your AI, from You, and Connect your AI, setup's last step, with Skip: one page in the column of
-  the You pages. With no AI app connected, one line, "Ask your AI to" and what it can then do; with
-  some, each its name, how many profiles it has and End. Then Add to Claude, which opens in a new tab
+  the You pages. In setup, one line, "Ask your AI to" and what it can then do; from You, each AI app
+  connected, its name, how many profiles it has and End. Then Add to Claude, which opens in a new tab
   Claude's own link to its Add custom connector dialog, Forest's name and the connector's address
   filled in for the person to review and add; Add to ChatGPT, three steps and the address to copy,
-  since ChatGPT has no such link; and Another AI, the general steps. And the screen an AI app's
+  since ChatGPT has no such link; and Another AI, the address to copy, one line, and Claude Code's
+  command to copy, the one other app named (`pages/ConnectAi.tsx` says why). And the screen an AI app's
   sign-in lands on, where the person picks the market profiles it can use; a passkey new to that
   browser reads where the person stands there as Start does.
 - Passkeys, from You: one card of two rows. Backup passkey, None or the day each was added, with Add
   or Remove, and Add another under them; read as the page opens when the seed is held, and otherwise
   by the first press of Add, which adds nothing yet. 24 words, with Show: the words under the row,
   one line on what they open, and Hide.
-- A backup passkey, wherever a screen offers one (Passkeys, Get verified once a check is kept, and
-  the 24 words on Start): the passkey made in the press, the stock refilled where it is due, then
+- A backup passkey, wherever a screen offers one (Passkeys, and the 24 words on Start): the passkey made in the press, the stock refilled where it is due, then
   the backup added, its folder funded from the stock where the host asks (`screens/flows/backup.ts`;
   `inside/README.md`, The backup). A stock too short says so: "You need more credits to add a backup
   passkey."
@@ -97,9 +103,9 @@ tab icon is the landing page's (`test-page/README.md`).
   carries, Review: its score empty till set; a review already written opens filled in, with Save and
   a Remove. The other person's page shows the strongest check their folder holds, a test person's
   as "Forest test people, not real", and their rating.
-  Tell Forest, a mail to support naming what it is about, the way to report that Forest's online
-  safety record lists, is at the foot of that page, on each review shown, and on the other person's
-  listing in a conversation.
+  Tell Forest, a sheet with the support address and a line naming what it is about, each to copy,
+  the way to report that Forest's online safety record lists, is at the foot of that page, on each
+  review shown, and on the other person's listing in a conversation.
 - Hidden on the test network (`screens/hidden.ts`, one list, emptied at the real launch): proofs, so
   no + in a conversation, which gives Proof (a fact from the person's ID check, every tick empty, Send
   proof working once one is ticked) and Photo, not there yet, and no proof received, which is
@@ -107,8 +113,10 @@ tab icon is the landing page's (`test-page/README.md`).
   reports, so no Report on the other person's page or under a review, and none in Written by you;
   payments in a conversation and connections, which no screen draws yet. The app still makes the
   proofs on the index's lists by itself (below).
-- On a laptop, Home shows each profile's first two listings, and Messages the list beside the
-  conversation. How many conversations have news shows on the Messages tab and on each profile,
+- On a laptop, Home's profiles are cards in a grid, two to four across as the window widens, and
+  Messages the list beside the conversation. No screen opens a mail app: where support is named, its
+  address shows with a button that copies it (`ui.tsx`). How many conversations have news shows on
+  the Messages tab and on each profile,
   never on a row: the inside keeps which they are only as hashes.
 
 You and the pages under it are in the old look still (`screens/look/old.css`), inside the new

@@ -665,6 +665,9 @@ dialog.sheet::backdrop {
 .tell {
   position: relative;
   justify-self: end;
+  padding: 0;
+  border: 0;
+  background: none;
   font-size: 13px;
   font-weight: 600;
   color: var(--mute);
@@ -676,34 +679,111 @@ dialog.sheet::backdrop {
   inset: -14px -10px;
 }
 
+/* A text to copy, in a box, with a round button that copies it: an address on one line, a command
+   over several, a line cut short where it runs long. */
+.copy-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 8px 0 20px;
+  border-radius: 999px;
+  border: var(--field-border);
+  background: var(--field-bg);
+  color: var(--fg);
+}
+.copy-box > strong,
+.copy-box > code {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.copy-box.code {
+  padding-left: 18px;
+  border-radius: var(--radius-field);
+}
+.copy-box > code {
+  padding: 12px 0;
+  font: 500 14.5px/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+.copy-box.clip > strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 600;
+}
+.copy-box .copy-it {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+}
+.copy-box .copy-it::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+}
+
+/* Copy after the support address in small print: a word, underlined, 44px to press. */
+.copy-word {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.copy-word::after {
+  content: '';
+  position: absolute;
+  inset: -14px -8px;
+}
+
 /* The markets' colours: deep for a profile that offers, light for one that looks. */
-.m-lavender {
-  --m: var(--lavender);
-  --m-light: var(--lavender-light);
+.m-red {
+  --m: var(--red);
+  --m-light: var(--red-light);
 }
-.m-coral {
-  --m: var(--coral);
-  --m-light: var(--coral-light);
+.m-orange {
+  --m: var(--orange);
+  --m-light: var(--orange-light);
 }
-.m-lime {
-  --m: var(--lime);
-  --m-light: var(--lime-light);
-}
-.m-sky {
-  --m: var(--sky);
-  --m-light: var(--sky-light);
-}
-.m-pink {
-  --m: var(--pink);
-  --m-light: var(--pink-light);
-}
-.m-orchid {
-  --m: var(--orchid);
-  --m-light: var(--orchid-light);
+.m-gold {
+  --m: var(--gold);
+  --m-light: var(--gold-light);
 }
 .m-teal {
   --m: var(--teal);
   --m-light: var(--teal-light);
+}
+.m-blue {
+  --m: var(--blue);
+  --m-light: var(--blue-light);
+}
+.m-indigo {
+  --m: var(--indigo);
+  --m-light: var(--indigo-light);
+}
+.m-purple {
+  --m: var(--purple);
+  --m-light: var(--purple-light);
+}
+.m-pink {
+  --m: var(--pink);
+  --m-light: var(--pink-light);
 }
 .deep {
   background: var(--m);
@@ -956,49 +1036,7 @@ dialog.sheet::backdrop {
   .rail .place[aria-current='page'] > svg {
     color: var(--fg);
   }
-  .rail-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 22px 6px 8px 10px;
-  }
-  .rail-head > span {
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--mute);
-  }
-  .rail .mine {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    padding: 0 8px;
-    color: var(--fg);
-    font-size: 15px;
-    text-decoration: none;
-  }
-  .rail .mine > span:first-child {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
-  }
-  .rail .mine > span:last-child {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .rail .mine strong {
-    font-weight: 700;
-  }
-  .rail .mine .mute {
-    margin-left: 4px;
-  }
-
-  /* Home on a laptop: no mark over the list (the rail has it), the profiles in two columns. */
+  /* Home on a laptop: no mark over the list (the rail has it), the profiles as cards in a grid. */
   .home .home-top {
     display: none;
   }
@@ -1014,9 +1052,8 @@ dialog.sheet::backdrop {
     font-size: 30px;
   }
   .home .profiles {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
-    align-items: start;
   }
 
   /* Get verified on a laptop: the brand in the other mode on the left, the screen in a column on the right. */
@@ -1265,34 +1302,43 @@ dialog.sheet::backdrop {
   .lap-only {
     display: inline;
   }
-  /* On a laptop a profile is a card's head: a small icon, the market and the role on one line. */
+  /* On a laptop a profile is a card: its icon at the top, the market and the role at the foot, how
+     many conversations have news at its top right. */
   .home .profile-row {
-    padding: 13px 16px;
-    gap: 10px;
-    border-radius: var(--radius-card);
-  }
-  .home .profile-row .icon {
-    width: auto;
-    height: auto;
-    background: none;
-  }
-  .home .profile-row .icon svg {
-    width: 20px;
-    height: 20px;
-  }
-  .home .profile-row .named {
-    display: block;
-    font-size: 16px;
+    position: relative;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    min-height: 148px;
+    height: 100%;
+    padding: 18px 18px 18px 20px;
   }
   .home .profile-row .named strong {
-    font-size: 16px;
+    font-size: 18px;
   }
   .home .profile-row .named > span {
-    margin-left: 4px;
-    font-size: 16px;
+    font-size: 15.5px;
+  }
+  .home .profile-row .count {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+  }
+  .home .profile-row:hover {
+    filter: brightness(1.06);
   }
 }
-
+@media (min-width: 1200px) {
+  .home .profiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1440px) {
+  .home .profiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 
 /* A round button with a line around it: Back on a coloured head, Messages, the composer's +. */
 .ring {

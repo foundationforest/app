@@ -1,10 +1,11 @@
 // Your AI, from You, and Connect your AI, setup's last step: one page, in the column every You page
-// has. From You, the back arrow and "Your AI"; in setup, "Connect your AI" with Skip at its right,
-// which goes home. With no AI app connected, one line, "Ask your AI to" and what it can then do,
-// rolling one at a time (still where motion is reduced); with some, a row for each, its name, how
-// many profiles it has and End, pressed twice. Then the ways to add one (ConnectAi.tsx). The list is
-// what the device remembers, read again as Your AI opens once the seed is held; never read and not
-// held, one quiet link reads it. Setup reads nothing.
+// has, the ways to add an AI app in the same place in both. From You, the back arrow and "Your AI",
+// then a row for each AI app connected, its name, how many profiles it has and End, pressed twice.
+// In setup, "Connect your AI" with Skip at its right, which goes home, then one line, "Ask your AI
+// to" and what it can then do, rolling one at a time (still where motion is reduced): the examples
+// are setup's alone. Then the ways to add one (ConnectAi.tsx). The list is what the device
+// remembers, read again as Your AI opens once the seed is held; never read and not held, one quiet
+// link reads it. Setup reads nothing.
 
 import { useEffect, useState } from 'react'
 
@@ -62,7 +63,9 @@ export function YourAiBody({ setup, ai, load, end }: { setup: boolean; ai: AiApp
   return (
     <main className="page your-ai">
       {setup ? <Top title="Connect your AI" end={<Skip />} /> : <Top title="Your AI" back="/you" />}
-      {ai?.length ? (
+      {setup ? (
+        <Asks />
+      ) : ai?.length ? (
         <ul className="rows card">
           {ai.map((a) => (
             <li key={a.id} className="row">
@@ -76,15 +79,15 @@ export function YourAiBody({ setup, ai, load, end }: { setup: boolean; ai: AiApp
             </li>
           ))}
         </ul>
-      ) : ai === null && !setup ? (
-        <>
-          <Note text={load.note} />
-          <Act kind="quiet" busy={load.busy} onClick={load.run}>
-            Show my AI apps
-          </Act>
-        </>
       ) : (
-        <Asks />
+        ai === null && (
+          <>
+            <Note text={load.note} />
+            <Act kind="quiet" busy={load.busy} onClick={load.run}>
+              Show my AI apps
+            </Act>
+          </>
+        )
       )}
       <Note text={end.note} />
       <Ways setup={setup} />

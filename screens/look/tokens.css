@@ -1,9 +1,10 @@
 /* The two modes, from the design system's tokens (Forest's screens pack, tokens.css), and the
    market colours. Night is cream on green, Paper is green on cream; every screen uses these
    variables only, so no screen names a mode. With no choice made under You's Appearance, the
-   device decides. Three deep market colours are a shade darker than the tokens' (coral bc4c2a,
-   lime 95660f, teal 167c7a), the least that puts cream text on them at 4.5:1. Where the boards
-   draw a size other than the tokens' (a title's line, a sheet's corners), the boards' is used. */
+   device decides. The market colours are eight, one a market (colours.ts), from the design
+   system's palette: cream text reads on each deep one at 4.6:1 or more, green text on each light
+   one at 7:1 or more. Where the boards draw a size other than the tokens' (a title's line, a
+   sheet's corners), the boards' is used. */
 
 :root,
 [data-mode='night'] {
@@ -94,21 +95,24 @@
 
 :root {
   /* Markets. Deep: a profile that offers, cream text on it. Light: a profile that looks, green text on it. */
-  --lavender: #6d54c8;
-  --lavender-light: #cdbde9;
-  --coral: #bc4c2a;
-  --coral-light: #f0a48e;
-  --lime: #95660f;
-  --lime-light: #d3e49a;
-  --sky: #2c6cbd;
-  --sky-light: #aacaf0;
-  --pink: #c33c69;
-  --pink-light: #f4b6c8;
-  --orchid: #a5459a;
-  --orchid-light: #dc9dcd;
-  --teal: #167c7a;
-  --teal-light: #9fd5d1;
-  --gold: #e4c47e;
+  --red: #af2833;
+  --red-light: #ffb0a9;
+  --orange: #a55b00;
+  --orange-light: #fac9a3;
+  --gold: #826c00;
+  --gold-light: #e3d49c;
+  --teal: #097a7a;
+  --teal-light: #98e4e3;
+  --blue: #0174ac;
+  --blue-light: #a9e0fe;
+  --indigo: #504fc6;
+  --indigo-light: #c5c8fe;
+  --purple: #994faf;
+  --purple-light: #e9c5f5;
+  --pink: #b84379;
+  --pink-light: #ffc9e1;
+  /* A listing's caution mark. */
+  --caution: #e4c47e;
   --on-deep: #f7f3e8;
   --on-light: #123b2b;
 

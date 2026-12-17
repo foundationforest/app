@@ -1,5 +1,6 @@
-// You: one card of rows, each its icon, its name and a short detail: Your checks, Credits (one number
-// for all the person holds, no page behind it while nothing can be bought), Your AI, Passkeys, Email
+// You: one card of rows, each its icon, its name and a short detail: Your checks, Credits (a plain
+// row, one number at its right for all the person holds: nothing is bought on the screens, so
+// nothing opens from it), Your AI, Passkeys, Email
 // (only where the notify service is set), About Forest, and Appearance, whose three buttons apply at
 // once. The details are what the device remembers, read again while You is open and the seed is held
 // (flows/you.ts); one never read shows none. At the foot, Forget this device, which asks again in its
@@ -9,7 +10,7 @@ import { useEffect, useState } from 'react'
 
 import { type Appearance, readAppearance } from '../../inside/index.ts'
 import { NOTIFY } from '../config.ts'
-import { creditWords } from '../flows/credits.ts'
+import { creditNumber } from '../flows/credits.ts'
 import { readYouWhenHeld } from '../flows/you.ts'
 import { Icon } from '../icons.tsx'
 import { pickAppearance } from '../mode.ts'
@@ -26,8 +27,8 @@ function RowIcon({ name }: { name: string }) {
   )
 }
 
-/** A row that opens a page, or does something, when pressed. */
-export function RowLink({ icon, name, detail, onClick }: { icon: string; name: string; detail?: string | null; onClick?: () => void }) {
+/** A row that opens a page, or does something, when pressed; without onClick, a plain row, what stands at its right after its name. */
+export function RowLink({ icon, name, detail, end, onClick }: { icon: string; name: string; detail?: string | null; end?: string | null; onClick?: () => void }) {
   const inner = (
     <>
       <RowIcon name={icon} />
@@ -35,6 +36,7 @@ export function RowLink({ icon, name, detail, onClick }: { icon: string; name: s
         <strong>{name}</strong>
         {detail && <span className="soft small">{detail}</span>}
       </span>
+      {end && <strong className="row-end">{end}</strong>}
     </>
   )
   return (
@@ -107,7 +109,7 @@ export function You() {
       <Top title="You" />
       <ul className="rows card">
         <RowLink icon="seal-check" name="Your checks" detail={checksWords(checks)} onClick={() => go('/verify')} />
-        <RowLink icon="coins" name="Credits" detail={credits === null ? null : creditWords(credits)} />
+        <RowLink icon="coins" name="Credits" end={credits === null ? null : creditNumber(credits)} />
         <RowLink icon="sparkle" name="Your AI" detail={ai === null ? null : ai.length ? ai.map((a) => a.name).join(', ') : 'None yet'} onClick={() => go('/you/ai')} />
         <RowLink icon="key" name="Passkeys" detail="Backups and your 24 words" onClick={() => go('/you/passkeys')} />
         {NOTIFY && <RowLink icon="envelope" name="Email" detail={emails && EMAILS[emails]} onClick={() => go('/you/email')} />}

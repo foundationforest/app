@@ -42,12 +42,12 @@ export async function buyPack(seed: Uint8Array, credits: number, back: string): 
   location.assign(await payForPack(seed, await keeper(seed), HOST, credits, back))
 }
 
-/** Millionths of a credit as people read them: up to two decimals, at least one significant. */
-export function creditWords(millionths: number): string {
+/** Millionths of a credit as a number people read: up to two decimals, at least one significant. */
+export function creditNumber(millionths: number): string {
   const n = millionths / 1_000_000
-  const text = n === 0 ? '0' : n >= 0.01 ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : n.toLocaleString(undefined, { maximumSignificantDigits: 2 })
-  return `${text} ${n === 1 ? 'credit' : 'credits'}`
+  return n === 0 ? '0' : n >= 0.01 ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : n.toLocaleString(undefined, { maximumSignificantDigits: 2 })
 }
+
 
 /** A pack's price as people read it, or null where the host gave none. */
 export function packPrice(price: { amount: number; currency: string } | null): string | null {

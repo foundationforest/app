@@ -1,6 +1,6 @@
-// A backup passkey added for the seed, from any screen that offers one (Passkeys, Get verified, the
-// 24 words): the passkey made first, in the person's press, before anything is read, so the browser
-// still counts the press; then the stock refilled where it is due, as a profile's start refills it
+// A backup passkey added for the seed, from any screen that offers one (Passkeys, the 24 words):
+// the passkey made first, in the person's press, before anything is read, so the browser still
+// counts the press; then the stock refilled where it is due, as a profile's start refills it
 // (profiles.ts); then the backup added, its folder funded from that stock where the host refuses its
 // start for lack of credits (inside/README.md, The backup).
 

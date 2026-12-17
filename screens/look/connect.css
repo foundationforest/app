@@ -1,6 +1,6 @@
 /* Your AI and Connect your AI (YourAi.tsx), in the column of the You pages (old.css's .page): the
-   line that rolls, the rows of the AI apps connected, and the ways to add one; the steps of two of
-   them (ConnectAi.tsx); Passkeys' card (Passkeys.tsx); and the profiles an AI app is given, as the
+   line that rolls, the rows of the AI apps connected, and the ways to add one; ChatGPT's steps and
+   Another AI (ConnectAi.tsx); Passkeys' card (Passkeys.tsx); and the profiles an AI app is given, as the
    board ConnectPick draws them. */
 
 /* What stands at a title's right: Skip, in setup. */
@@ -13,7 +13,6 @@
 
 /* "Ask your AI to", and what it can then do in bold, at reading size, rising in as it rolls. */
 .page .ask-roll {
-  margin-bottom: 6px;
   font-size: 17px;
   line-height: 1.4;
   color: var(--mute);
@@ -46,35 +45,13 @@
   padding: 0 10px;
 }
 
-/* The connector's address, with a round button that copies it. */
-.page .copy-address {
-  display: flex;
-  align-items: center;
+/* Another AI: Claude Code under the line, its name over its command. */
+.page .another-ai section {
   gap: 10px;
-  min-height: 56px;
-  padding: 0 8px 0 20px;
-  border-radius: 999px;
-  border: var(--field-border);
-  background: var(--field-bg);
+  margin-top: 10px;
 }
-.page .copy-address strong {
-  flex: 1;
-  min-width: 0;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.page .copy-address .round {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  background: var(--btn-bg);
-  color: var(--btn-fg);
-}
-.page .copy-address .round::after {
-  content: '';
-  position: absolute;
-  inset: -2px;
+.page .another-ai h2 {
+  font-size: 16.5px;
 }
 
 /* Three numbered steps in a card. */
