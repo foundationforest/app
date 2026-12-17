@@ -1,5 +1,5 @@
 // Your first profiles, in setup, or New profile, from Home: each market a person can start a profile
-// in (flows/profiles.ts, SHOWN_MARKETS) as a tile in its colour, two to a row on a phone. In setup a market where a profile is started is ringed, with a tick in its
+// in, every one the shapes hold (flows/profiles.ts), as a tile in its colour, two to a row on a phone. In setup a market where a profile is started is ringed, with a tick in its
 // corner; the others show a plus; its back arrow leads to Start (LeaveSetup.tsx). A tile opens its roles in a sheet, where Start starts that profile
 // and the sheet stays. In setup, Continue at the foot, always, since profiles are optional: on to
 // Connect your AI. "Your AI can use it" is not here: no call adds a profile to an AI app already
@@ -8,7 +8,7 @@
 import { useState } from 'react'
 
 import { colourOf, paintOf } from '../colours.ts'
-import { type Market, pickable, startProfile } from '../flows/profiles.ts'
+import { type Market, markets, startProfile } from '../flows/profiles.ts'
 import { proveSoon } from '../flows/trust.ts'
 import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
@@ -34,7 +34,7 @@ export function NewProfile({ setup }: { setup: boolean }) {
         </div>
       )}
       <div className={setup ? 'markets' : 'markets plain'}>
-        {pickable.map((m) => {
+        {markets.map((m) => {
           const has = setup && m.roles.some((r) => mine.has(r.label))
           return (
             <button key={m.name} type="button" className={`market deep ${colourOf(m.name)}${has ? ' has' : ''}`} onClick={() => setOpen(m)}>

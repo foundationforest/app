@@ -3143,7 +3143,7 @@ test('the app’s shell: three places, Home, Messages and You, the one shown mar
 
     await page.getByRole('main').getByRole('link', { name: /^New/ }).click()
     await page.waitForURL(at('app.forest.foundation', '/new'))
-    // The eight markets the test network shows, of the shapes' twelve.
+    // Every market the shapes hold.
     assert.deepEqual(await page.locator('.market strong').allTextContents(), ['Goods selling', 'Home repair', 'Language exchange', 'Software development', 'Sports coaching', 'Stays work', 'Tours', 'Tutoring'])
     const tile = page.getByRole('button', { name: 'Sports coaching' })
     await tile.click()

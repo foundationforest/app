@@ -41,7 +41,7 @@ import {
   writerAt,
 } from '../../inside/index.ts'
 import { handshakeFrom } from '../../inside/handshakes.ts'
-import { type Found, chooseSender, notGreeted, scoreFor } from './greet-choose.ts'
+import { type Found, chooseSender, scoreFor } from './greet-choose.ts'
 import { type Sponsor, enoughPieces } from './greet-credits.ts'
 import { type Greeted, type Memory, loadMemory, saveMemory } from './greet-memory.ts'
 import { ANSWER, reviewText } from './greet-words.ts'
@@ -187,8 +187,7 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
       if (!page?.links.length) return
       for (const link of page.links) {
         const known = memory.seen[link.profileId] ?? memory.greeted[link.profileId] ?? memory.skipped[link.profileId]
-        // A market the test network drops is passed over here, the cast's old profiles there among them.
-        if (known || link.ended !== null || !isMarket(link.label) || notGreeted(link.label) || castFolders.has(link.folder)) continue
+        if (known || link.ended !== null || !isMarket(link.label) || castFolders.has(link.folder)) continue
         memory.seen[link.profileId] = { folder: link.folder, label: link.label, at: now() }
       }
       memory.links = page.cursor

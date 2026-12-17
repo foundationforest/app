@@ -1,8 +1,7 @@
 // The cast's recipe (test/cast/recipe.ts), with no network: places stand in for the index's picker.
-// The full cast of 100 cities is 1,000 people, in every market but the four the test network drops;
-// as first played, with those four, it was 1,400, and all it keeps is as it was then, so the cast of
-// the four alone is just what it listed there; every listing fits its market by the shapes' own
-// check, its photo named; every title is at most 60 characters and ends " (test)", as every review
+// The full cast of 100 cities is 1,000 people with 1,047 listings, in every market the shapes hold,
+// the listings as first played; every listing fits its market by the shapes' own check, its photo
+// named; every title is at most 60 characters and ends " (test)", as every review
 // text does, and no title repeats among a market's offers, or among its requests, where a place
 // names its city and goods-selling a different item each time; every review fits as the writer's market profile writes it, but for the handshake only
 // the live run signs; every market it plays has listings; no pair reviews twice; each photo is a PNG
@@ -20,7 +19,7 @@ import { shapes } from '../inside/markets.ts'
 import { photoWrong } from '../inside/photo-details.ts'
 import { CITIES, cityKey } from './cast/cities.ts'
 import { mixed } from './cast/mix.ts'
-import { DROPPED, EVERY, MARKETS, type Place, castOf, provingOrder, written } from './cast/recipe.ts'
+import { MARKETS, type Place, castOf, provingOrder, written } from './cast/recipe.ts'
 import { WORDS } from './cast/words.ts'
 
 const today = new Date('2026-12-16T12:00:00Z')
@@ -29,33 +28,16 @@ const cast = castOf(CITIES.length, place, today)
 
 const marketOf = (label: string) => label.split('/')[0]!
 
-test('the full cast is 1,000 people, in every market but the four dropped, and the same every time', () => {
+test('the full cast is 1,000 people with 1,047 listings, in every market the shapes hold, and the same every time', () => {
   assert.equal(cast.people.length, 1000)
-  assert.deepEqual([...DROPPED].sort(), ['home-cleaning', 'home-gardening', 'stays-free', 'volunteering'])
-  assert.deepEqual(MARKETS, EVERY.filter((m) => !DROPPED.includes(m)))
+  // As first played: a local draws from the markets of then (recipe.ts, DRAWN), else 1,200.
+  assert.equal(cast.people.flatMap((p) => p.listings).length, 1047)
   const markets = new Set(cast.people.flatMap((p) => [...p.labels, ...p.listings.map((l) => l.label)].map(marketOf)))
   assert.deepEqual([...markets].sort(), [...MARKETS].sort())
   assert.deepEqual(castOf(CITIES.length, place, today), cast)
   assert.equal(new Set(cast.people.map((p) => p.id)).size, cast.people.length)
   const order = provingOrder(cast)
   assert.equal(order.first.length + order.back.length + order.rest.length, cast.people.length)
-})
-
-test('as first played, with the four since dropped, it was 1,400; all it keeps is as it was, and the four alone are the rest', () => {
-  const whole = castOf(CITIES.length, place, today, EVERY)
-  const dropped = castOf(CITIES.length, place, today, DROPPED)
-  assert.equal(whole.people.length, 1400)
-  const key = (id: string, l: { id: string; label: string }) => `${id} ${l.label} ${l.id}`
-  const listings = (c: typeof cast) => new Map(c.people.flatMap((p) => p.listings.map((l) => [key(p.id, l), l] as const)))
-  const [was, kept, gone] = [listings(whole), listings(cast), listings(dropped)]
-  for (const [k, listing] of kept) assert.deepEqual(was.get(k), listing, `${k} keeps its id, path and body`)
-  for (const [k, listing] of gone) {
-    assert.deepEqual(was.get(k), listing, `${k} is found as it was listed`)
-    assert.ok(DROPPED.includes(marketOf(listing.label)) && !kept.has(k), k)
-  }
-  assert.equal(kept.size + gone.size, was.size)
-  const reviews = new Set(whole.reviews.map((r) => JSON.stringify(r)))
-  for (const review of cast.reviews) assert.ok(reviews.has(JSON.stringify(review)), `${review.by} on ${review.about}`)
 })
 
 test('every listing fits its market, its title marked and short', () => {
@@ -99,8 +81,6 @@ test('a listing with a place names its city, except goods-selling’s, which is 
 test('every pool of words is long enough, fits the longest city and names what its listing answers', () => {
   const longest = CITIES.reduce((a, c) => (c.name.length > a.length ? c.name : a), '')
   for (const [name, words] of Object.entries(WORDS)) {
-    // The four dropped keep the few titles they had: nothing plays them.
-    if (DROPPED.includes(name)) continue
     for (const side of ['offers', 'requests'] as const) {
       const titles = words[side].map(([title]) => title)
       assert.equal(new Set(titles).size, titles.length, `${name} ${side} repeats a title`)

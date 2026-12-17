@@ -7,7 +7,6 @@
 //   node test/cast/run.ts refresh [size] [--mix] [--workers n]  # the listings written again with the recipe's words
 //   node test/cast/run.ts prove <first|back|rest> [size] [--workers n]
 //   node test/cast/run.ts close <id,id,…> [--workers n]
-//   node test/cast/run.ts unlist <market…> [--workers n]   # the cast's listings there removed
 //   node test/cast/run.ts status
 //   node test/cast/run.ts greet [size]                     # the greeter, until stopped (greet.ts)
 //
@@ -31,7 +30,7 @@ import { sponsorOf } from './greet-credits.ts'
 import { FACE_KEY, INDEX, SPONSOR, STATE, castSecret, startLive } from './live.ts'
 import { lookUpPlaces, placeOf } from './places.ts'
 import { mixed } from './mix.ts'
-import { EVERY, MARKETS, castOf, provingOrder } from './recipe.ts'
+import { MARKETS, castOf, provingOrder } from './recipe.ts'
 
 const args = process.argv.slice(2)
 const flag = args.indexOf('--workers')
@@ -259,29 +258,13 @@ switch (step) {
     await play('close', 1, ids)
     break
   }
-  case 'unlist': {
-    const markets = rest
-    const unknown = markets.filter((m) => !EVERY.includes(m))
-    if (!markets.length || unknown.length) throw new Error(`unlist takes markets the shapes hold: ${unknown.join(', ') || 'none given'} is not one (${EVERY.join(', ')}).`)
-    const size = CITIES.length
-    await lookUpPlaces(INDEX, CITIES)
-    // The cast of those markets alone, the dropped ones too: everyone in it with a listing there.
-    const ids = castOf(size, placeOf, today, markets).people.filter((p) => p.listings.length).map((p) => p.id)
-    console.log(`unlist ${markets.join(' ')}: ${ids.length} people`)
-    // Read by each worker (play.ts).
-    process.env.CAST_UNLIST = markets.join(',')
-    const lines = await play('unlist', size, ids)
-    const removed = lines.filter((l) => l.startsWith('ok ')).reduce((sum, l) => sum + Number(/removed (\d+)/.exec(l)?.[1] ?? 0), 0)
-    console.log(`unlist: ${removed} listings removed`)
-    break
-  }
   case 'status':
     break
   case 'greet':
     await greet(sizeOf(rest[0]))
     break
   default:
-    console.error('usage: ./cast.sh <people|reviews|refresh [--mix]|prove first|back|rest|close ids|unlist markets|status|greet> [size] [--workers n]')
+    console.error('usage: ./cast.sh <people|reviews|refresh [--mix]|prove first|back|rest|close ids|status|greet> [size] [--workers n]')
     process.exit(2)
 }
 await status()

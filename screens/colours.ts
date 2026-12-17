@@ -1,6 +1,6 @@
 // Each market's colour, and which side of it a profile shows. The shapes name no colours, so the app
 // keeps the map: eight colours, one a market, from the design system's palette (look/tokens.css),
-// for the eight markets the test network shows (flows/profiles.ts, SHOWN_MARKETS). A profile that
+// for the eight markets the shapes hold. A profile that
 // offers is drawn deep with cream text, one that looks is drawn light with green text; a market whose
 // roles all look (Language exchange's partner) is drawn deep, as the boards draw it.
 
