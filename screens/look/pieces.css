@@ -1263,6 +1263,21 @@ dialog.sheet::backdrop {
 .card-line > .text-link {
   margin: -12px 0 -12px -8px;
 }
+/* The Face card's waitlist (verify/Waitlist.tsx): its line, the field and the button; once asked, one line with a check. */
+.waitlist {
+  display: grid;
+  gap: 14px;
+}
+.waitlist > p,
+.waitlist-done {
+  font-size: 15.5px;
+  line-height: 1.45;
+}
+.waitlist-done {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 .back-space {
   display: block;
   height: 44px;

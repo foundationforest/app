@@ -9,7 +9,8 @@
 // shows under the cards; the backup passkey waits in Passkeys, under You. While the
 // verifier sells no ID check, setup and Your checks show Face + ID, with nothing under way, dimmed,
 // Not live yet where its price would be, with nothing to press; on sale again, it comes back whole
-// by itself.
+// by itself. While free face checks are not open, the Face card, before a check, is its icon and Face
+// alone, with the waitlist in place of its button (Waitlist.tsx).
 // Out of setup, a Face card kept ends with Delete your face (DeleteFace.tsx).
 
 import type { ReactNode } from 'react'
@@ -21,6 +22,7 @@ import { Act, Back, Note, Warn } from '../../ui.tsx'
 import { LeaveSetup } from '../LeaveSetup.tsx'
 import { DeleteFace } from './DeleteFace.tsx'
 import { quietOf } from './Refusals.tsx'
+import { Waitlist } from './Waitlist.tsx'
 
 export type HubActs = {
   takeSelfie: () => void
@@ -117,14 +119,17 @@ export function Hub({ offer, state, inSetup, acts, busy, note }: Props) {
         </>
       )
     }
+    if (!offer.face.open)
+      return (
+        <>
+          <Head icon="face" name="Face" />
+          <Waitlist />
+        </>
+      )
     return (
       <>
         <Head icon="face" name="Face" end={<span className="price"><strong>Free</strong></span>} />
-        {offer.face.open ? (
-          <Act onClick={acts.takeSelfie}>Take a selfie</Act>
-        ) : (
-          <p className="card-line">We can't afford free checks right now.</p>
-        )}
+        <Act onClick={acts.takeSelfie}>Take a selfie</Act>
       </>
     )
   })()

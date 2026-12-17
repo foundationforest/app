@@ -110,7 +110,10 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # on a phone under the notice, Start again where the
                                # passkey in use is gone, face checks refused there
                                # while the ID check is not for sale, each sheet saying when it
-                               # opens and, for sale, its button back, the shell's three places
+                               # opens and, for sale, its button back, free face checks not
+                               # open and the face card's waitlist, against a stand-in for
+                               # notify's, with no waitlist, a bad address and a good one, its
+                               # thanks kept after a reload, the shell's three places
                                # and a sheet that holds the focus, Search Forest one link on
                                # the mark's row, People in no screen and in no AI app's pick,
                                # Your checks and Get verified drawn from what the device
