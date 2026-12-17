@@ -49,6 +49,8 @@
 //    the AI app with a code in a new tab, this tab going home. Your AI, on a device that remembered none and holds no seed, asks
 //    the passkey as it opens and lists it from the Profiles folder, with End, then one row, Connect
 //    another AI, which opens the three ways as rows, Stand-in AI being neither Claude nor ChatGPT.
+//    A browser that remembers a passkey that is gone, as an AI app's sign-in window may after an
+//    earlier try: the screen asks any Forest passkey, never that one alone, and the profiles show.
 //    Someone with no market profile sees "No profiles yet.";
 //    Make your first profile starts one and comes back to the same sign-in, it ticked, and connects.
 // 8. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
@@ -1095,6 +1097,22 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
     assert.deepEqual(await page.locator('main.your-ai .ways .row').allInnerTexts(), ['Add to Claude', 'Add to ChatGPT', 'Another AI'], 'Stand-in AI is neither Claude nor ChatGPT')
     await another.click()
     assert.equal(await page.locator('main.your-ai .ways').count(), 0, 'closed again')
+
+    // A browser that remembers a passkey that is gone, as an AI app's sign-in window does after an earlier try: the
+    // screen asks for any Forest passkey, never that one alone, so the person's own answers and the profiles show.
+    await page.evaluate(() => {
+      const gone = { id: 'Z29uZQ', kind: 'main' }
+      const kept = JSON.parse(localStorage.getItem('forest/app')!) as Record<string, unknown>
+      localStorage.setItem('forest/app', JSON.stringify({ ...kept, passkey: gone }))
+      localStorage.setItem('forest-test/passkeys', JSON.stringify([gone]))
+    })
+    await page.goto(ai.authorize(CONNECTOR))
+    await page.waitForURL((u) => u.origin === app && u.pathname === '/test/connect')
+    await page.goto(`${app}/${new URL(page.url()).search}`)
+    await page.getByRole('heading', { name: 'Connect Stand-in AI' }).waitFor()
+    await page.locator('.pick-list').waitFor()
+    assert.deepEqual(await page.locator('.pick-list li').allTextContents(), ['Tutoringtutor'], 'in with the passkey this device keeps')
+    assert.notEqual(await page.evaluate(() => (JSON.parse(localStorage.getItem('forest/app')!) as { passkey: { id: string } }).passkey.id), 'Z29uZQ', 'the one that answered is in use')
 
     // Someone with no market profile yet: "No profiles yet." and Make your first profile, which starts one and comes
     // back to the same sign-in with it ticked; Connect, and done.

@@ -20,8 +20,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 
-import { type Asked, type Listed, NotConnected, RequestExpired, RequestRefused, askConnector, ask, cleanName, connect, readStarted } from '../../inside/index.ts'
-import { known } from '../../test-page/known.ts'
+import { type Asked, type Listed, NotConnected, RequestExpired, RequestRefused, askConnector, cleanName, connect, look, readStarted } from '../../inside/index.ts'
 import { useAskOnOpen } from '../asking.ts'
 import { paintOf } from '../colours.ts'
 import { CONNECTORS, HOSTS } from '../config.ts'
@@ -73,11 +72,17 @@ export function Connect({ request }: { request: string }) {
   }
   const unlock = useAskOnOpen(
     async () => {
-      if (passkey) return withSeed((seed) => read(seed))
-      const seed = await enterWith(await ask({ allow: known() }))
+      // Held: read with it, asking nothing.
+      if (await ifHeld(async (seed) => (await read(seed), true))) return
+      // Not held: any Forest passkey, never only the one this browser remembers. An AI app opens its
+      // sign-in in a window of its own, whose storage may remember a passkey from an earlier try that
+      // is gone; asked for that one alone, the phone says it keeps none and never offers the person's.
+      const answer = await look()
+      const fresh = answer.id !== remembered().passkey?.id
+      const seed = await enterWith(answer)
       // A passkey new to this browser: where the person stands read and remembered as Start does, so
       // the app opened here later takes a set-up person home, never back into setup.
-      await standing(seed).catch(() => undefined)
+      if (fresh) await standing(seed).catch(() => undefined)
       await read(seed)
     },
     asked !== null && started === null,

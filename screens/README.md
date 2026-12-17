@@ -124,7 +124,8 @@ tab icon is the landing page's (`test-page/README.md`).
   says why no other app is named). And the screen an AI app's sign-in lands on: one compact column,
   centred on a laptop and from the top on a phone, the title naming the AI app, one line, the
   market profiles to tick, and Connect with a quiet Not now right under them. It asks the passkey
-  as it opens; where the browser refuses a window no press started, or the person closes it, Show
+  as it opens, any Forest passkey and never only the one that browser remembers, since an AI app's
+  sign-in window may remember one from an earlier try that is gone; where the browser refuses a window no press started, or the person closes it, Show
   my profiles asks again. A passkey new to that browser reads where the person stands there as
   Start does. With no market profile yet, "No profiles yet." and Make your first profile, which
   starts one on the same screen and comes back with it ticked, the sign-in asked again of its
