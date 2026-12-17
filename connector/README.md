@@ -211,6 +211,30 @@ numbers says they are its opinion, to weigh, not facts.
   they write in the conversation in the Forest app. No tool writes a review or a report either: what
   a person says about another, they say themselves in the Forest app. The tools' descriptions and the
   server's instructions say so, so the AI tells the person where to do it.
+- **On the test network** (`test-network.ts`), the connector's one switch is the screens' list of
+  what they hide (`../screens/hidden.ts`): while it lists anything, Forest is a test network, and
+  when it empties at the real launch, all below comes off. The server's instructions start with a
+  part of their own (`ON_THE_TEST_NETWORK`), whose first 512 characters, all ChatGPT reads, hold all
+  but its last two sentences:
+  - this is Forest's test network, and everything in it is deleted before the real launch;
+  - anything marked (test), and the person behind it, is made up;
+  - a test person may already have written to the person's new market profile, and test people
+    answer only where they wrote first, once;
+  - when the person asks for help: check their messages and help them answer, search offers near
+    them, asking where they are, then suggest something they could post;
+  - the connection cannot do the face check or give the person's handshake, so for a review of them
+    to count, they write once in that conversation in the Forest app: said to the person only where
+    it helps.
+
+  The tools leave out what the screens hide, and handshakes, which no screen names; reviews stay:
+
+  | Left out | Where |
+  |---|---|
+  | handshakes | `theirHandshake` in `check_messages` and `read_conversation`; a handshake named in a message's `also`; the descriptions' and instructions' words on handshakes, but the part above |
+  | reports | `reports`, the count of reports about a profile, in `read_reviews` and `read_profile`, and the descriptions' words on reports |
+  | connections | `connections` and `judgment` in `read_profile`; a connect named in `also`; the words that say trust comes from connections and reports |
+  | proofs | a proof named in `also` |
+  | payments | nothing: no tool pays another person or reads a payment. Credits stay, as the screens keep them |
 - **Listings** (`listings.ts`) are written with the inside's own code, as the app writes them, with
   the key the person handed this connection as the writer (`writeListingAs`, `removeListingAs`,
   `../inside/listings.ts`). Before anything is sent, each answer is checked with the format's
@@ -546,8 +570,9 @@ DATA_DIR=./data PUBLIC_URL=https://mcp.example APP_URL=https://app.example/test/
 
 Or its image, built from the repo's root (`Dockerfile`), on the mirrored Node images our services
 use: the full one to build, which holds git, the slim one to run. It holds only what the connector
-runs: its own files, the inside, the host's client, the verifier's list of codes, the shapes' check
-and files, the four standard packages it imports, built, and the production dependencies. The build
+runs: its own files, the inside, the screens' list of what the test network hides, the host's
+client, the verifier's list of codes, the shapes' check and files, the four standard packages it
+imports, built, and the production dependencies. The build
 loads every file the connector imports, and the verifiers package and snarkjs, which load only when a
 proof is first checked, so one left out fails the build, not a call. The checks build the image on
 every pull request, so one left out shows before a merge.
@@ -572,7 +597,8 @@ loopback: markets as the index gives them, with what each role is asked; a searc
 untouched, and one the index refuses in its words; a listing read whole, listed or not; `by` and
 captions in a search and a listing, and an absent `by` read as every number null; the best rated
 first in one market; a search by a place's name, and by the circle `find_places` gives; reviews
-about a profile and naming a listing, a page at a time, and a profile's numbers; an index answer
+about a profile and naming a listing, a page at a time, and a profile's numbers, with no reports
+and no People's numbers on the test network; an index answer
 naming another profile, listing, folder, market or place than asked, or a number out of its range,
 refused; a listing
 posted, read back from the folder, found by the index, changed and removed; answers that do not
@@ -587,13 +613,15 @@ conversation, that piece spent once; a first message of 16,000 characters; a pho
 that no answer holds a key, or a folder id or host of the person's own; the host and the index
 behind a proxy, `test/proxy.ts`), `test/connector.test.ts` and
 `test/guard.test.ts` (the sign-in by hand and by the MCP SDK's own client, with a stand-in AI app
-against the host on loopback; the table's file; the sweep; the caps; every expiry; the guard),
+against the host on loopback; the instructions and the tools' descriptions on the test network and
+at the real launch; the table's file; the sweep; the caps; every expiry; the guard),
 `test/messages.test.ts` (the message tools against the host and the verifier on loopback: a list
 that keeps news until it is read, reading 50 at a time and further back, with `before` moving no
 mark, a read that failed, at most 20 opened a call and one that fails going to the back, a listing
 from the start that fails keeping the news, a full list that still answers, a conversation removed
 in the app leaving the list, sending, paying, a write or a buy whose answer was lost, a message sent
 though writing the row after it failed, two collectors of one buy, two calls at once, short names,
-the row's room, the handshake held once the other member gives one, a row kept before the handshake
+the row's room, the handshake held once the other member gives one, and never said on the test
+network, nor a handshake, connect or proof named in a message, a row kept before the handshake
 was, and that no answer holds a folder id, a host or a key), and the browser test's
 connect, end to end, with its preflights.

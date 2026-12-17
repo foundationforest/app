@@ -180,9 +180,13 @@ async function atIndex(path: string): Promise<{ status: number; body: any }> {
   return { status: res.status, body: await res.json() }
 }
 
-/** Ana: her buyer's profile, verified, and her seller's, both shared with an AI app unless `shared` names fewer; what it calls with. With `email`, morning emails on to it, its link pressed, before she connects. */
+/**
+ * Ana: her buyer's profile, verified, and her seller's, both shared with an AI app unless `shared`
+ * names fewer; what it calls with. With `email`, morning emails on to it, its link pressed, before she
+ * connects. The connector as at the real launch, unless `testNetwork` (connector/test-network.ts).
+ */
 let ana: Awaited<ReturnType<typeof connected>>
-async function connected({ email, shared = [BUYER, SELLER] }: { email?: string; shared?: string[] } = {}) {
+async function connected({ email, shared = [BUYER, SELLER], testNetwork = false }: { email?: string; shared?: string[]; testNetwork?: boolean } = {}) {
   const p = await someone([BUYER, SELLER], true)
   const folders = p.folders.map((f) => ({ label: f.label, hosts: [host] }))
   await writeStarted(p.seed, folders, [host], reachOf().reach)
@@ -190,7 +194,7 @@ async function connected({ email, shared = [BUYER, SELLER] }: { email?: string; 
     await turnOnEmails(p.seed, { service: notify.url, email, zone: ZONE, lang: 'en', folders }, [host], reachOf().reach)
     assert.equal(await notify.press(email), 200)
   }
-  const c = await startConnector(undefined, { verifierUrl: verifier.address, verifierName: VERIFIER_NAME, indexUrl: indexProxy.origin })
+  const c = await startConnector(undefined, { verifierUrl: verifier.address, verifierName: VERIFIER_NAME, indexUrl: indexProxy.origin, testNetwork })
   const { token, connection } = await signIn(c, await aiApp('Stand-in'), p.seed, folders.filter((f) => shared.includes(f.label)), [host])
   secrets.push(p.profiles, ...p.folders.flatMap((f) => [f.folder, f.me.id]), ...connection.profiles.map((s) => s.key))
 
@@ -457,6 +461,31 @@ test('an index answer naming another profile or listing than asked is refused', 
   assert.equal(await ana.refused('read_listing', { folder, id: beas[0] }), wrong, 'a number out of its range')
   indexProxy.tamper.now = null
   assert.equal((await ana.ok('read_profile', { profileId: beaId })).profileId, beaId, 'as it should, it answers')
+})
+
+test('on the test network read_reviews gives no count of reports, and read_profile no connected voices, reports or Judgment; at the real launch both do', async () => {
+  assert.ok(reviewed, 'the reviews test ran first')
+  const { bea: beaId } = reviewed
+  // As the index gives a People profile's: Bea's answer with them added.
+  const people = { connections: 12.5, reports: 1, judgment: 80 }
+  const asPeople = () => {
+    indexProxy.tamper.now = {
+      match: (method, url) => method === 'GET' && url === `/v1/profiles/${beaId}`,
+      how: ({ status, body }) => ({ status, body: JSON.stringify({ ...JSON.parse(body), ...people }) }),
+    }
+  }
+  for (const testNetwork of [true, false]) {
+    ana = await connected({ testNetwork })
+    const page = await ana.ok('read_reviews', { profileId: beaId })
+    assert.equal(page.profileId, beaId)
+    assert.equal(page.reports, testNetwork ? undefined : 0, 'the count of reports only at the real launch')
+    assert.ok(page.reviews.length > 0, 'the reviews either way')
+    asPeople()
+    const profile = await ana.ok('read_profile', { profileId: beaId })
+    indexProxy.tamper.now = null
+    assert.deepEqual(profile, { profileId: beaId, counts: true, ...FACE_ONLY, ...(testNetwork ? {} : people) }, testNetwork ? 'the numbers alone' : 'the numbers, and People’s')
+    await stopAll()
+  }
 })
 
 test('a listing posted by the AI is read back from the folder and found by the index; changed, the rest stays; removed, it goes', async () => {
