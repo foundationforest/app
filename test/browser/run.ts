@@ -42,8 +42,12 @@
 //    code, which it redeems; End, on the page, and the AI app's next call answers 401. The
 //    preflights for /connect and /end reach the connector, each before its POST. Then, People
 //    listed among the started folders, the app's own screen for a sign-in offers the market profile
-//    alone, and Not now goes back with access_denied; connected there, its done state shows the one
-//    prompt to copy, Copy copies it, and Back goes to the AI app with a code.
+//    alone, the passkey asked as the screen opens, Not now right under them, and Not now goes back
+//    with access_denied; connected there, the device remembers the AI app at once, its done state
+//    shows the one prompt to copy, Copy copies it, and Back goes to the AI app with a code. Your AI,
+//    on a device that remembered none and holds no seed, asks the passkey as it opens and lists it
+//    from the Profiles folder, with End. Someone with no market profile sees "No profiles yet.";
+//    Make your first profile starts one and comes back to the same sign-in, it ticked, and connects.
 // 8. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
 //    asks the passkey again once 15 minutes pass.
 // 9. With no passkey in use, a step pressed, of the first run or the other checks, shows the line
@@ -157,8 +161,8 @@
 //    browser's storage holds the email or its secret; Turn off, and the service holds that secret no
 //    more.
 // 27a. Your AI, Connect your AI and Passkeys, in the app's own screens, on a device through the
-//    first run: Your AI never read and the seed not held, Show my AI apps asks the passkey and shows
-//    none, and no examples; Add to Claude opens Claude's own Add custom connector link,
+//    first run: Your AI never read and the seed not held, the passkey asked as it opens, none
+//    shown, and no examples; Add to Claude opens Claude's own Add custom connector link,
 //    Forest's name and the connector's address in it, in a new tab (answered here), the app's tab
 //    left as it is; Add to ChatGPT opens its three steps and the address, and the back arrow comes
 //    back; Another AI, the address, copied, and one line, no Claude Code. In setup, Connect your AI
@@ -888,7 +892,7 @@ async function standInAiApp() {
   }
 }
 
-test('connecting in the browser, end to end: a made-up link shows and writes nothing, No goes back, then unlock, tick, Connect, back at the AI app, its preflights really sent; End, and the AI app’s next call answers 401; the app’s own screen offers the market profiles alone, never People, and once connected shows the prompt to copy, then goes back with a code', async () => {
+test('connecting in the browser, end to end: a made-up link shows and writes nothing, No goes back, then unlock, tick, Connect, back at the AI app, its preflights really sent; End, and the AI app’s next call answers 401; the app’s own screen asks the passkey as it opens, offers the market profiles alone, never People, in one compact column, and once connected shows the prompt to copy, then goes back with a code; Your AI then lists it, read from the Profiles folder on a device that remembered none; and with no profile yet, Make your first profile comes back to the same sign-in with it ticked', async () => {
   const CONNECTOR = CONNECTORS[0]!
   const app = at('localhost', '')
   const hosts = await startHosts(1, [], [HOST])
@@ -991,9 +995,13 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
     await page.waitForURL((u) => u.origin === app && u.pathname === '/test/connect')
     await page.goto(`${app}/${new URL(page.url()).search}`)
     await page.getByRole('heading', { name: 'Connect Stand-in AI' }).waitFor()
-    await page.getByRole('button', { name: 'Show my profiles' }).click()
+    // The passkey asked as the screen opens, with no press: the profiles show by themselves.
     await page.locator('.pick-list').waitFor()
     assert.deepEqual(await page.locator('.pick-list li').allTextContents(), ['Tutoringtutor'], 'People is not offered')
+    // One compact column: Connect and Not now right under the profiles, never at the window's foot.
+    const listEnd = (await page.locator('.pick-list').boundingBox())!
+    const notNow = (await page.getByRole('button', { name: 'Not now' }).boundingBox())!
+    assert.ok(notNow.y - (listEnd.y + listEnd.height) < 160, `Not now right under the profiles: ${notNow.y - (listEnd.y + listEnd.height)}px`)
     await Promise.all([backAtAiApp(), page.getByRole('button', { name: 'Not now' }).click()])
     assert.equal(new URL(page.url()).searchParams.get('error'), 'access_denied')
 
@@ -1002,10 +1010,13 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
     await page.goto(ai.authorize(CONNECTOR))
     await page.waitForURL((u) => u.origin === app && u.pathname === '/test/connect')
     await page.goto(`${app}/${new URL(page.url()).search}`)
-    await page.getByRole('button', { name: 'Show my profiles' }).click()
     await page.locator('.pick-list input').first().check()
     await page.getByRole('button', { name: 'Connect', exact: true }).click()
     await page.getByRole('heading', { name: 'Stand-in AI is connected' }).waitFor()
+    // Remembered at once, so Your AI lists it in every tab: its name and its one profile.
+    const rememberedAi = () => page.evaluate(() => (JSON.parse(localStorage.getItem('forest/app')!) as { ai: { name: string; profiles: number }[] | null }).ai)
+    await page.waitForFunction(() => (JSON.parse(localStorage.getItem('forest/app')!) as { ai: unknown[] | null }).ai?.length === 1)
+    assert.deepEqual((await rememberedAi())!.map((a) => [a.name, a.profiles]), [['Stand-in AI', 1]])
     await page.getByText(FIRST_PROMPT, { exact: true }).waitFor()
     assert.equal(page.url().startsWith(app), true, 'still in the app till Back')
     await page.getByRole('button', { name: 'Copy', exact: true }).click()
@@ -1014,6 +1025,50 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
     await Promise.all([backAtAiApp(), page.getByRole('button', { name: 'Back to Stand-in AI' }).click()])
     assert.equal(new URL(page.url()).searchParams.get('iss'), CONNECTOR)
     assert.ok(new URL(page.url()).searchParams.get('code'), 'a code to redeem')
+
+    // Your AI on a device that read none before this AI app connected, the seed not held: the passkey
+    // asked as it opens, and the AI app listed from the Profiles folder, with End.
+    await page.goto(`${app}/`)
+    await page.evaluate(() => {
+      const kept = JSON.parse(localStorage.getItem('forest/app')!) as Record<string, unknown>
+      localStorage.setItem('forest/app', JSON.stringify({ ...kept, setup: 'done', ai: [] }))
+    })
+    const askedBefore = d.asked
+    await page.goto(`${app}/you/ai`)
+    const row = page.locator('main.your-ai .rows .row')
+    await row.waitFor()
+    assert.equal((await row.innerText()).replace(/\s+/g, ' ').trim(), 'Stand-in AI 1 profile End')
+    assert.equal(d.asked, askedBefore + 1, 'the passkey asked once, as Your AI opened')
+
+    // Someone with no market profile yet: "No profiles yet." and Make your first profile, which starts one and comes
+    // back to the same sign-in with it ticked; Connect, and done.
+    const n = await newDevice(other, false, { ignoreHTTPSErrors: true })
+    try {
+      await open('localhost', n.page)
+      await press('new-here', 'passkey', { page: n.page })
+      await n.page.goto(at('localhost', '/harness/harness.html'))
+      await n.page.waitForFunction(() => document.title === 'ready')
+      const freshSeed = b64u.decode(await n.page.evaluate(() => (globalThis as unknown as { person: Person }).person.seed()))
+      const profilesKey = await mainKey(freshSeed, '')
+      await hosts.gift(folderIdOf(profilesKey.publicKey), 100, [HOST])
+      await startFolder(profilesKey, '', { hosts: [HOST] })
+      await n.page.goto(ai.authorize(CONNECTOR))
+      await n.page.waitForURL((u) => u.origin === app && u.pathname === '/test/connect')
+      await n.page.goto(`${app}/${new URL(n.page.url()).search}`)
+      await n.page.getByText('No profiles yet.', { exact: true }).waitFor()
+      assert.equal(await n.page.locator('.pick-list').count(), 0)
+      await n.page.getByRole('button', { name: 'Make your first profile' }).click()
+      await n.page.getByRole('heading', { name: 'New profile' }).waitFor()
+      await n.page.getByRole('button', { name: 'Tutoring', exact: true }).click()
+      await n.page.getByRole('dialog').getByRole('button', { name: 'Start' }).first().click()
+      await n.page.getByRole('heading', { name: 'Connect Stand-in AI' }).waitFor({ timeout: 90_000 })
+      await n.page.locator('.pick-list').waitFor()
+      assert.equal(await n.page.locator('.pick-list input:checked').count(), 1, 'the new profile ticked')
+      await n.page.getByRole('button', { name: 'Connect', exact: true }).click()
+      await n.page.getByRole('heading', { name: 'Stand-in AI is connected' }).waitFor()
+    } finally {
+      await n.context.close()
+    }
   } finally {
     globalThis.fetch = realFetch
     await other.close()
@@ -2418,7 +2473,7 @@ test('morning emails in the app’s screens: turned on, the passkey asked and th
   }
 })
 
-test('Your AI and Connect your AI: none read until Show my AI apps asks the passkey, Add to Claude opening Claude’s own link with Forest filled in, in a new tab, Add to ChatGPT its steps, Another AI the address and one line, no Claude Code; in setup its own look, centred, the examples big, with no back arrow and Skip going home; Write to us copied; Passkeys: Add’s first press reading, Show and Hide the 24 words, a backup added, its folder funded from the stock, its day shown, and removed by two presses', async () => {
+test('Your AI and Connect your AI: the passkey asked as Your AI opens, Add to Claude opening Claude’s own link with Forest filled in, in a new tab, Add to ChatGPT its steps, Another AI the address and one line, no Claude Code; in setup its own look, centred, the examples big, with no back arrow and Skip going home; Write to us copied; Passkeys: Add’s first press reading, Show and Hide the 24 words, a backup added, its folder funded from the stock, its day shown, and removed by two presses', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
@@ -2436,15 +2491,15 @@ test('Your AI and Connect your AI: none read until Show my AI apps asks the pass
     await firstRunThrough(page, s.verifier, 'ada')
     await remember('done')
 
-    // Your AI, from You, never read on this device and the seed not held: one quiet link reads it.
+    // Your AI, from You, never read on this device and the seed not held: the passkey asked as it opens, with no press.
     await page.goto(at('app.forest.foundation', '/you'))
+    const asked = d.asked
     await page.getByRole('button', { name: /^Your AI/ }).click()
     await page.waitForURL(at('app.forest.foundation', '/you/ai'))
     assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'Your AI')
-    const asked = d.asked
-    await page.getByRole('button', { name: 'Show my AI apps' }).click()
-    // Read: the quiet link, its words turned to the loader while it reads, goes; none connected, nothing takes its place.
-    await page.locator('main.your-ai button.text-link').waitFor({ state: 'detached' })
+    // Read: none connected, so nothing is listed, and no quiet link is left to press.
+    await page.waitForFunction(() => Array.isArray((JSON.parse(localStorage.getItem('forest/app')!) as { ai: unknown }).ai))
+    assert.equal(await page.getByRole('button', { name: 'Show my AI apps' }).count(), 0)
     assert.equal(d.asked, asked + 1, 'the passkey asked once')
     assert.equal(await page.locator('main.your-ai .rows').count(), 0, 'no AI app listed')
     assert.equal(await page.getByText('Ask your AI to').count(), 0, 'the examples are setup’s alone')

@@ -79,16 +79,26 @@ tab icon is the landing page's (`test-page/README.md`).
 - Connect your AI, setup's last step: Skip at the top right, then one centred group, the title,
   "Ask your AI to" and what it can then do, big, rolling, and the ways to add one. Your AI, from
   You, in the column of the You pages, plain, no examples: each AI app connected, its name, how many
-  profiles it has and End, then the ways. The ways: Add to Claude, which opens in a new tab Claude's
+  profiles it has and End, then the ways; read from the Profiles folder each time it opens, the
+  passkey asked as it opens where the seed is not held, and again when its tab is back in view. The ways: Add to Claude, which opens in a new tab Claude's
   own link to its Add custom connector dialog, Forest's name and the connector's address filled in
   for the person to review and add; Add to ChatGPT, three steps and the address to copy, since
   ChatGPT has no such link; and Another AI, the address to copy and one line, "This is Forest's
   address for AI apps. In your AI's settings, add a new connector with it." (`pages/ConnectAi.tsx`
-  says why no other app is named). And the screen an AI app's sign-in lands on, where the person
-  picks the market profiles it can use, Show my profiles asking the passkey; a passkey new to that
-  browser reads where the person stands there as Start does. Connected, it shows one prompt to
-  copy into the AI app, with Copy (`prompt.ts`), and Back to the AI app, which goes by itself after
-  45 seconds, as the code it carries lasts a minute at our connector.
+  says why no other app is named). And the screen an AI app's sign-in lands on: one compact column,
+  centred on a laptop and from the top on a phone, the title naming the AI app, one line, the
+  market profiles to tick, and Connect with a quiet Not now right under them. It asks the passkey
+  as it opens; where the browser refuses a window no press started, or the person closes it, Show
+  my profiles asks again. A passkey new to that browser reads where the person stands there as
+  Start does. With no market profile yet, "No profiles yet." and Make your first profile, which
+  starts one on the same screen and comes back with it ticked, the sign-in asked again of its
+  connector, so one past its ten minutes says to start again from the AI app. Connected, the device
+  remembers the AI app at once, so Your AI lists it in every open tab; the screen shows one prompt
+  to copy into the AI app, with Copy (`prompt.ts`), and Back to the AI app, which goes by itself
+  after 45 seconds, as the code it carries lasts a minute at our connector. Wherever a screen shows
+  nothing without the seed, it asks the passkey as it opens, as this one does: Your AI, and Home
+  where this device never read the profiles (`asking.ts`); Start again shows only under a press
+  that got no answer.
 - Passkeys, from You: one card of two rows. Backup passkey, None or the day each was added, with Add
   or Remove, and Add another under them; read as the page opens when the seed is held, and otherwise
   by the first press of Add, which adds nothing yet. 24 words, with Show: the words under the row,
