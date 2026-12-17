@@ -1,6 +1,8 @@
 // The pieces every screen shares: an action a tap starts, with its busy and its line when it failed;
 // a link the router follows; the buttons; the back arrow; the bar at the top of the pages not redone yet; a sheet over the
-// screen; the tell Forest link; and what waits.
+// screen; a text to copy; Tell Forest; and what waits. No screen opens a mail app: a mailto link opens
+// whatever the device has set for mail, a web app in another browser as often as not, so the
+// support address is shown, with a button that copies it.
 
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
@@ -168,32 +170,61 @@ export function Warn({ size }: { size?: 'big' | 'small' }) {
 
 /** The line under every result a person cannot change: nobody changes it by hand, and where to write. */
 export function ByHand() {
+  const { copied, copy } = useCopy(SUPPORT)
   return (
     <p className="small-print">
-      Nobody at Forest changes a result by hand. Questions: <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>
+      Nobody at Forest changes a result by hand. Questions: {SUPPORT}{' '}
+      <button type="button" className="copy-word" aria-label={copied ? 'Copied' : 'Copy the address'} onClick={() => void copy()}>
+        {copied ? 'Copied' : 'Copy'}
+      </button>
     </p>
   )
 }
 
+/** A text to copy, shown in a box with a round button that copies it and says Copied: whole, or on one line, cut short. */
+export function CopyBox({ text, shown = text, label, code = false, clip = false }: { text: string; shown?: string; label: string; code?: boolean; clip?: boolean }) {
+  const { copied, copy } = useCopy(text)
+  return (
+    <div className={`copy-box${code ? ' code' : ''}${clip ? ' clip' : ''}`}>
+      {code ? <code>{shown}</code> : <strong title={clip ? shown : undefined}>{shown}</strong>}
+      <button type="button" className="copy-it" aria-label={copied ? 'Copied' : label} onClick={() => void copy()}>
+        <Icon name={copied ? 'check' : 'copy'} size={18} bold={copied} />
+      </button>
+    </div>
+  )
+}
+
 /**
- * Tell Forest: on every listing, review, report and profile someone else wrote, a link that writes to
+ * Tell Forest: on every listing, review, report and profile someone else wrote, the way to write to
  * Forest about it, as the UK's Online Safety Act asks of a place where people post, and the way to
- * report that Forest's online safety record lists. It opens the person's own mail app, the thing named
- * in its subject by its ids, so Forest can find it. In full at the foot of a page; on a card, short
- * at its lower right, its name saying which card.
+ * report that Forest's online safety record lists. Pressed, a sheet: the support address to copy,
+ * and the line to paste in the email, the thing named by its ids, so Forest can find it. In full at
+ * the foot of a page; on a card, short at its lower right, its name saying which card.
  */
 export function TellForest({ about, short }: { about: string; short?: 'review' | 'report' | 'listing' }) {
-  const href = `mailto:${SUPPORT}?subject=${encodeURIComponent(`About ${about}`)}`
-  if (short)
-    return (
-      <a className="tell" href={href} aria-label={`Tell Forest about this ${short}`}>
-        Tell Forest
-      </a>
-    )
+  const [open, setOpen] = useState(false)
   return (
-    <a className="text-link plain" href={href}>
-      <Icon name="envelope" size={16} /> Tell Forest about this
-    </a>
+    <>
+      {short ? (
+        <button type="button" className="tell" aria-label={`Tell Forest about this ${short}`} onClick={() => setOpen(true)}>
+          Tell Forest
+        </button>
+      ) : (
+        <button type="button" className="text-link plain" onClick={() => setOpen(true)}>
+          <Icon name="envelope" size={16} /> Tell Forest about this
+        </button>
+      )}
+      {open && (
+        <Sheet label="Tell Forest" onClose={() => setOpen(false)}>
+          <div className="sheet-title">
+            <h2>Tell Forest</h2>
+          </div>
+          <CopyBox text={SUPPORT} label="Copy the address" />
+          <p className="sub">Paste this in your email, so we can find it.</p>
+          <CopyBox text={`About ${about}`} label="Copy the line" clip />
+        </Sheet>
+      )}
+    </>
   )
 }
 

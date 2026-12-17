@@ -88,8 +88,9 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # (needs openssl), morning emails turned on and off in the
                                # app's screens, against notify and the host there, the index
                                # asked there once the seed is held, Your AI and Connect your AI
-                               # with Claude's own link opened in a new tab and the steps of the
-                               # others, Passkeys reading its backups on the first press of Add,
+                               # with Claude's own link opened in a new tab, ChatGPT's steps and
+                               # Claude Code's command copied, Write to us copied and no mail
+                               # link, Passkeys reading its backups on the first press of Add,
                                # the 24 words shown and hidden, and Add undone where the backup's
                                # folder has no credits, a face
                                # check and an ID check through the app's screens, each in a

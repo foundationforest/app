@@ -5,9 +5,10 @@
 // Continue your check (and, for a payment that can still be released, Cancel, you won't be charged);
 // refused, with a quiet line, and for an ID check whose payment has tries left, Continue your check
 // still; or Verified. No word of credits here. In setup there is no going back, and once a check is
-// kept, Add a backup passkey and Continue show under the cards. While the verifier sells no ID check,
-// Face + ID with nothing under way shows dimmed, Not live yet where its price would be, with nothing
-// to press; on sale again, it comes back whole by itself.
+// kept, Continue shows under the cards; the backup passkey waits in Passkeys, under You. While the
+// verifier sells no ID check, setup shows the face card alone, and Your checks shows Face + ID, with
+// nothing under way, dimmed, Not live yet where its price would be, with nothing to press; on sale
+// again, it comes back whole by itself.
 // Out of setup, a Face card kept ends with Delete your face (DeleteFace.tsx).
 
 import type { ReactNode } from 'react'
@@ -25,14 +26,13 @@ export type HubActs = {
   goOn: (which: 'face' | 'id') => void
   cancelPaid: () => void
   tryId: () => void
-  addBackup: () => void
   onContinue: () => void
 }
 
 /** ID refusals no other try or payment changes. */
 const ENDED = ['under_18', 'known_document', 'known_person', 'known_face', 'known_name']
 
-type Props = { offer: Offer; state: ChecksState; inSetup: boolean; acts: HubActs; busy: string | null; note: string | null; backupAdded: boolean }
+type Props = { offer: Offer; state: ChecksState; inSetup: boolean; acts: HubActs; busy: string | null; note: string | null }
 
 function Gives({ items }: { items: string[] }) {
   return items.length ? (
@@ -76,7 +76,7 @@ function Head({ icon, name, sub, end }: { icon: 'face' | 'id'; name: string; sub
   )
 }
 
-export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Props) {
+export function Hub({ offer, state, inSetup, acts, busy, note }: Props) {
   const face = state.face
   const id = state.id
   const faceQuiet = quietOf(state, 'face')
@@ -88,6 +88,8 @@ export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Pr
   // An ID refusal after which no check of this person's can pass; and one whose payment has tries left.
   const idEnded = id.at === 'refused' && ENDED.includes(id.refusal.code)
   const idTries = id.at === 'refused' && !idEnded && id.triesLeft > 0
+  // Not for sale and nothing under way: dimmed in Your checks, and in setup not there at all.
+  const idOff = !offer.id.forSale && id.at === 'none'
 
   const faceCard = (() => {
     if (face.at === 'kept') return <Head icon="face" name="Face" end={<Verified />} />
@@ -205,25 +207,14 @@ export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Pr
         {faceCard}
         {face.at === 'kept' && !inSetup && <DeleteFace offer={offer} deletion={state.deletion ?? null} />}
       </section>
-      <section
-        className={!offer.id.forSale && id.at === 'none' ? 'card off' : id.at === 'refused' && !idTries ? 'card used' : 'card'}
-        aria-label="Face + ID"
-        aria-disabled={!offer.id.forSale && id.at === 'none' ? true : undefined}
-      >
-        {idCard}
-      </section>
+      {!(idOff && inSetup) && (
+        <section className={idOff ? 'card off' : id.at === 'refused' && !idTries ? 'card used' : 'card'} aria-label="Face + ID" aria-disabled={idOff ? true : undefined}>
+          {idCard}
+        </section>
+      )}
       <Note text={note} />
       {inSetup && kept && (
         <div className="foot">
-          {backupAdded ? (
-            <span className="text-link plain" role="status">
-              <Icon name="check" bold size={16} /> Backup passkey added
-            </span>
-          ) : (
-            <button type="button" className="text-link plain" disabled={busy === 'backup'} onClick={acts.addBackup}>
-              <Icon name="key" size={18} /> Add a backup passkey <Icon name="caret-right" size={13} />
-            </button>
-          )}
           <Act onClick={acts.onContinue}>Continue</Act>
         </div>
       )}

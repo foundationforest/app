@@ -1,28 +1,25 @@
 // Each market's colour, and which side of it a profile shows. The shapes name no colours, so the app
-// keeps the map, as the design system pairs them (look/tokens.css): two markets a colour. A profile
-// that offers is drawn deep with cream text, one that looks is drawn light with green text; a market
-// whose roles all look (Language exchange's partner) is drawn deep, as the boards draw it.
+// keeps the map: eight colours, one a market, from the design system's palette (look/tokens.css),
+// for the eight markets the test network shows (flows/profiles.ts, SHOWN_MARKETS). A profile that
+// offers is drawn deep with cream text, one that looks is drawn light with green text; a market whose
+// roles all look (Language exchange's partner) is drawn deep, as the boards draw it.
 
 import { PEOPLE, markets } from './flows/profiles.ts'
 
 const COLOURS: { readonly [market: string]: string } = {
-  'goods-selling': 'lavender',
-  'stays-free': 'lavender',
-  'home-cleaning': 'coral',
-  'stays-work': 'coral',
-  'home-gardening': 'lime',
-  volunteering: 'lime',
-  'home-repair': 'sky',
-  tours: 'sky',
-  'language-exchange': 'pink',
-  tutoring: 'pink',
-  'software-development': 'orchid',
+  tutoring: 'red',
+  'home-repair': 'orange',
+  'stays-work': 'gold',
   'sports-coaching': 'teal',
+  tours: 'blue',
+  'software-development': 'indigo',
+  'goods-selling': 'purple',
+  'language-exchange': 'pink',
 }
 
-const ALL = ['lavender', 'coral', 'lime', 'sky', 'pink', 'orchid', 'teal']
+const ALL = ['red', 'orange', 'gold', 'teal', 'blue', 'indigo', 'purple', 'pink']
 
-/** The class that gives a market its colour: a market the map lacks gets one from its name, the same each time. */
+/** The class that gives a market its colour: a market the map lacks gets one of the eight from its name, the same each time. */
 export function colourOf(market: string): string {
   const known = COLOURS[market]
   if (known) return `m-${known}`

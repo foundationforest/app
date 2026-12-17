@@ -11,7 +11,6 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { type FrameEnd, NoAnswer, type Offer, ask } from '../../../inside/index.ts'
-import { addBackupPasskey } from '../../flows/backup.ts'
 import { type ChecksState, type IdChoice, type Step, away, cameBack, cancelId, carryOn, lastKnown, markBack, openFace, openId, settle, theOffer } from '../../flows/checks.ts'
 import { enter } from '../../flows/enter.ts'
 import { dropPayment, payAway, payHere } from '../../flows/pay.ts'
@@ -46,7 +45,6 @@ export function Verify() {
   const [told, setTold] = useState<Sheeted | null>(null)
   const [under18, setUnder18] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
-  const [backupAdded, setBackupAdded] = useState(false)
 
   /** A state read: shown, and where `fresh` names the check just run, its refusal told. */
   const show = (s: ChecksState, fresh?: Check) => {
@@ -149,11 +147,6 @@ export function Verify() {
         if (!(err instanceof NoAnswer)) throw err
       }
     })
-  const addBackupHere = () =>
-    step.run('backup', async (seed) => {
-      await addBackupPasskey(seed)
-      setBackupAdded(true)
-    })
 
   /** A check's frame ended: done, its answer waited for; left, back to the hub; at the door, to its own page. */
   const checkEnded = (which: Check, page: string) => (end: FrameEnd) => {
@@ -225,8 +218,7 @@ export function Verify() {
           inSetup={inSetup}
           busy={busy}
           note={told ? null : (step.note ?? failed)}
-          backupAdded={backupAdded}
-          acts={{ takeSelfie: () => go('/verify/face'), verifyId, goOn, cancelPaid, tryId, addBackup: addBackupHere, onContinue }}
+          acts={{ takeSelfie: () => go('/verify/face'), verifyId, goOn, cancelPaid, tryId, onContinue }}
         />
         {told && (
           <Refused
