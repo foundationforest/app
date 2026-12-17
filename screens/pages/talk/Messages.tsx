@@ -21,6 +21,7 @@ import { sentence } from '../../said.ts'
 import { ifHeld, useSession } from '../../session.ts'
 import { Act, Link, Note, Waiting } from '../../ui.tsx'
 import { Avatar } from './Avatar.tsx'
+import { threadAt } from './filter.ts'
 import { Locked, useOpened } from './Locked.tsx'
 
 /** When, in a list: the time today, else the day. */
@@ -47,13 +48,13 @@ export function ListingChip({ c }: { c: Opened }) {
   return title ? <span className="listing-chip">{title}</span> : null
 }
 
-/** One conversation's row. */
-export function TalkRow({ talks, c, current = false }: { talks: Talks; c: Opened; current?: boolean }) {
+/** One conversation's row; it opens the conversation with the filter `picked` carried on. */
+export function TalkRow({ talks, c, current = false, picked = null }: { talks: Talks; c: Opened; current?: boolean; picked?: string | null }) {
   const other = otherOf(c, talks.me.folder)
   const last = c.messages.at(-1)
   return (
     <li>
-      <Link className="talk-row" to={`/messages/${encodeURIComponent(talks.label)}/${encodeURIComponent(c.knock)}`} current={current}>
+      <Link className="talk-row" to={threadAt(talks.label, c.knock, picked)} current={current}>
         <Avatar id={other} label={labelOf(c, other) ?? talks.label} />
         <span className="talk-words">
           <span className="talk-top">
@@ -69,8 +70,8 @@ export function TalkRow({ talks, c, current = false }: { talks: Talks; c: Opened
   )
 }
 
-/** The rows of `labels`' conversations as last read, the newest first. */
-export function TalkList({ labels, current }: { labels: readonly string[]; current?: string }) {
+/** The rows of `labels`' conversations as last read, the newest first, the filter `picked` carried on. */
+export function TalkList({ labels, current, picked = null }: { labels: readonly string[]; current?: string; picked?: string | null }) {
   const rows = labels
     .flatMap((l) => {
       const t = lastTalks(l)
@@ -81,7 +82,7 @@ export function TalkList({ labels, current }: { labels: readonly string[]; curre
   return (
     <ul className="talks">
       {rows.map(({ t, c }) => (
-        <TalkRow key={`${t.label}/${c.knock}`} talks={t} c={c} current={current === c.knock} />
+        <TalkRow key={`${t.label}/${c.knock}`} talks={t} c={c} current={current === c.knock} picked={picked} />
       ))}
     </ul>
   )
@@ -164,7 +165,7 @@ export function Messages({ current }: { current?: string }) {
       <h1>Messages</h1>
       <Chips labels={labels} picked={picked} />
       {anyRead ? (
-        <TalkList labels={shown} current={current} />
+        <TalkList labels={shown} current={current} picked={picked} />
       ) : failed ? (
         <>
           <Note text={failed} />

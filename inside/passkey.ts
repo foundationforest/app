@@ -7,9 +7,9 @@
 // already have; anywhere else, passkeys of that host's own, named "Forest test".
 //
 // One person, one seed, so nothing here makes a second passkey on its own. There are two ways in,
-// and the person picks one: `look` (Start) or `ask`, for a Forest passkey the browser keeps, or `ask`
-// for the passkeys this device knows, by their ids; or `make`, which every passkey this device knows
-// refuses. Nothing looks for a passkey but from a press.
+// and the person picks one: `lookQuietly` (Start), `look` (I already use Forest) or `ask`, for a
+// Forest passkey the browser keeps, or `ask` for the passkeys this device knows, by their ids; or
+// `make`, which every passkey this device knows refuses. Nothing looks for a passkey but from a press.
 //
 // A passkey is of one of two kinds, and says which in its user handle, which every sign-in gives
 // back: a main passkey, whose secret is the person's seed, or a backup, whose secret opens only a
@@ -290,15 +290,53 @@ export async function ask({ allow = [] }: { allow?: readonly Known[] } = {}): Pr
 }
 
 /**
- * Start's one call, from the person's press: the browser's own window for any Forest passkey of this
- * relying party, naming none, so the browser offers every one it or its password manager keeps, and
- * a passkey on another device (a phone through its QR code) where it can; the person picks. One picked
- * answers. None there, or the window closed, is NoAnswer, which a browser does not tell apart, and
- * nothing is made: making one is the person's next press, never this one's. Chrome's immediate look,
- * which showed nothing where its own managers held none and never offered a phone, is not used: a
- * person with Forests in several places, or only on their phone, must see them all.
+ * I already use Forest: the browser's own window for any Forest passkey of this relying party, naming
+ * none, so the browser offers every one it or its password manager keeps, and a passkey on another
+ * device (a phone through its QR code) where it can; the person picks. One picked answers. None
+ * there, or the window closed, is NoAnswer, which a browser does not tell apart, and nothing is made.
  */
 export const look = (): Promise<Passkey> => ask()
+
+/**
+ * How long a quiet look may take to say it found nothing. A browser that keeps no Forest passkey
+ * answers at once, showing nothing; one that shows its window takes a person's time to be closed.
+ * It gives the same answer for both, so only the time tells them apart.
+ */
+export const QUIET_MS = 800
+
+/** Whether this browser can look for a passkey without showing anything when it keeps none: Chrome's `uiMode: 'immediate'`, as getClientCapabilities says. */
+async function canLookQuietly(): Promise<boolean> {
+  const said = await (globalThis.PublicKeyCredential as { getClientCapabilities?: () => Promise<Record<string, boolean>> } | undefined)?.getClientCapabilities?.().catch(() => undefined)
+  return said?.immediateGet === true
+}
+
+/**
+ * Start's first call, from the person's press: where the browser can look quietly (Chrome), the
+ * Forest passkeys it or its password manager keeps, in its window, shown only where it keeps one.
+ * One picked answers. Null where it keeps none, or where the browser cannot look quietly (Safari,
+ * Firefox), or not from a press, as Chrome then answers none at once: Start then makes a new Forest.
+ * Shown and closed with none picked: NoAnswer, and nothing is made.
+ */
+export async function lookQuietly(): Promise<Passkey | null> {
+  // Read before anything waits: the press is the browser's to count, and it does not last.
+  const pressed = (globalThis.navigator as { userActivation?: { isActive: boolean } } | undefined)?.userActivation?.isActive
+  await refuseBrowsersThatCannot()
+  if (pressed === false || !(await canLookQuietly())) return null
+  const asked = Date.now()
+  // Beside publicKey, where Chrome reads it; it names no passkey, as Chrome takes none with it.
+  const credential = await navigator.credentials.get({ publicKey: asking(), uiMode: 'immediate' } as CredentialRequestOptions).catch((err: unknown) => {
+    if (!notAllowed(err)) throw err
+    if (Date.now() - asked < QUIET_MS) return null
+    throw new NoAnswer()
+  })
+  if (!credential) return null
+  try {
+    return answerOf(credential, [])
+  } catch (err) {
+    if (err instanceof MadeBeforeRebuild) err.dropped = await dropPasskey(err.id)
+    throw err
+  }
+}
 
 /**
  * A new passkey of `kind` and its secret, made only when the person chose to. `exclude`, the ids of

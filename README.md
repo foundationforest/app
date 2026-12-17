@@ -104,8 +104,9 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # frame after its tick, the ID check paid in one, a reload at the
                                # root mid-check back at Get verified, the face deleted, taken
                                # off the folders, every folder closed, the passkey signalled
-                               # gone and the device forgotten, Start's window naming no
-                               # passkey and making nothing, its next screen making a passkey,
+                               # gone and the device forgotten, Start's quiet look making a
+                               # passkey where it finds none and offering one where it does,
+                               # I already use Forest's window naming none and making nothing,
                                # a second Forest on a second tap, setup's back arrow to Start
                                # on a phone under the notice, Start again where the
                                # passkey in use is gone, face checks refused there
@@ -124,7 +125,8 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # message carrying its handshake by itself, no proof or report
                                # on the test network, the lock's button waiting while the
                                # passkey is asked, a review written, opened filled in and
-                               # removed, and both checks and the
+                               # removed, Messages' filter kept through a conversation
+                               # and back, and both checks and the
                                # payment in frames on the test page, with stand-ins for Didit's
                                # page and Stripe's script, and a frame the CSP refuses going by
                                # the door; and the notice's strip on top, Start drawn before it
