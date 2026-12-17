@@ -6,9 +6,9 @@
 // or, while the app waits for its result, "Checking your result…" alone;
 // refused, with a quiet line, and for an ID check whose payment has tries left, Continue your check
 // still; or Verified. No word of credits here. In setup the back arrow leads to Start
-// (LeaveSetup.tsx), asking once where a check is not finished, with a quiet Skip at the top right, on
-// to the first profiles, while no check is kept; once one is, Continue shows under the cards instead;
-// the backup passkey waits in Passkeys, under You. While the
+// (LeaveSetup.tsx), asking once where a check is not finished, its only way out: a person with no
+// check does not use the app, so nothing skips it. Once a check is kept, Continue shows under the
+// cards; the backup passkey waits in Passkeys, under You. While the
 // verifier sells no ID check, setup and Your checks show Face + ID, with nothing under way, dimmed,
 // Not live yet where its price would be, with nothing to press; on sale again, it comes back whole
 // by itself. While free face checks are not open, the Face card, before a check, is its icon and Face
@@ -212,18 +212,7 @@ export function Hub({ offer, state, inSetup, acts, busy, waiting = null, note }:
 
   return (
     <main className="screen">
-      {inSetup ? (
-        <div className="skip-row">
-          <LeaveSetup unfinished={face.at === 'under_way' || id.at === 'paid' || id.at === 'under_way'} />
-          {!kept && (
-            <button type="button" className="text-link" onClick={acts.onContinue}>
-              Skip
-            </button>
-          )}
-        </div>
-      ) : (
-        <Back to="/you" />
-      )}
+      {inSetup ? <LeaveSetup unfinished={face.at === 'under_way' || id.at === 'paid' || id.at === 'under_way'} /> : <Back to="/you" />}
       <div className="heading">
         <h1>{yours ? 'Your checks' : 'Get verified'}</h1>
         {!yours && <span className="sub">So people know you're real.</span>}
