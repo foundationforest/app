@@ -155,6 +155,16 @@
 //    on a fresh page, You and Email show it on from what the device remembers; nothing in the
 //    browser's storage holds the email or its secret; Turn off, and the service holds that secret no
 //    more.
+// 27a. Your AI, Connect your AI and Passkeys, in the app's own screens, on a device through the
+//    first run: Your AI never read and the seed not held, Show my AI apps asks the passkey and shows
+//    none, with "Ask your AI to" rolling; Add to Claude opens Claude's own Add custom connector link,
+//    Forest's name and the connector's address in it, in a new tab (answered here), the app's tab
+//    left as it is; Add to ChatGPT and Another AI open their three steps and the address, and the back
+//    arrow comes back. In setup the same page is Connect your AI, with no back arrow, and Skip goes
+//    home, setup done. Passkeys, the seed not held: Backup passkey with Add and no detail, whose
+//    first press asks the passkey and shows None, making nothing; Show gives the 24 words and the
+//    one line, Hide takes them off; Add makes a backup passkey, and its folder, holding no credits,
+//    is refused by the host, so the add is undone, a line says so, and the row still says None.
 // 28. The app's own screens through a face check and an ID check, at setup's first step, the
 //    stand-in for Didit's page at Didit's own origin: each check's consent in full, the face check's
 //    under the app's own line that this is a test network, its tick empty
@@ -215,8 +225,9 @@
 // the verified profile's, the listings', People's and the reviews and reports' to the verifier and
 // the host (and a listing's photo, put as a file), 28c's screens' to the host (and its photo),
 // morning emails' to the host and the notify
-// service, and the screens' checks' to the verifier and the host, nothing leaves this machine (the
-// index the screens ask stands in on loopback too), and the CSP refuses
+// service, 27a's backup tried at the host, and the screens' checks' to the verifier and the host, nothing
+// leaves this machine (the index the screens ask stands in on loopback too, and Claude's page 27a
+// opens is answered by its own route), and the CSP refuses
 // nothing but 29's frame it is meant to refuse, in the workers either; the client's own context, 12, posts to the test host on loopback
 // alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy the
 // environment may name.
@@ -1394,7 +1405,8 @@ test('the first run: the check, its gift, the Profiles folder started with it, t
     const back = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame() && frame.url().startsWith(at('app.forest.foundation', '/test')))
     await page.click('#credits-pack')
     await back
-    await page.waitForFunction(() => document.getElementById('about')!.textContent !== '')
+    // The frame has moved but the new page may not be parsed yet: waited for, never read before it is there.
+    await page.waitForFunction(() => (document.getElementById('about')?.textContent ?? '') !== '')
     await press('in-use', 'passkey', { page })
     assert.equal([...s.stripe.sessions.values()].filter((p) => p.metadata.credits === '500').length, 1, 'one payment, for the smallest pack')
 
@@ -2343,6 +2355,103 @@ test('morning emails in the app’s screens: turned on, the passkey asked and th
   }
 })
 
+test('Your AI and Connect your AI, one page: none read until Show my AI apps asks the passkey, Add to Claude opening Claude’s own link with Forest filled in, in a new tab, Add to ChatGPT and Another AI their steps; in setup no back arrow and Skip going home; Passkeys: Add’s first press reading, Show and Hide the 24 words, and Add, with no credits in the backup’s folder, undone and saying so', async () => {
+  const s = await services()
+  const d = await withPasskey('app.forest.foundation')
+  const { page } = d
+  // Claude's page, answered here: the address it was opened at is what counts, and nothing leaves this machine.
+  await d.context.route('https://claude.ai/**', (route) => route.fulfill({ status: 200, headers: { 'content-type': 'text/html' }, body: "<p>Claude's page.</p>" }))
+  const remember = (setup: string) =>
+    page.evaluate((setup) => {
+      const [passkey] = JSON.parse(localStorage.getItem('forest-test/passkeys')!)
+      localStorage.setItem('forest/app', JSON.stringify({ passkey, checks: ['face'], profiles: [], setup }))
+    }, setup)
+  try {
+    await firstRunThrough(page, s.verifier, 'ada')
+    await remember('done')
+
+    // Your AI, from You, never read on this device and the seed not held: one quiet link reads it.
+    await page.goto(at('app.forest.foundation', '/you'))
+    await page.getByRole('button', { name: /^Your AI/ }).click()
+    await page.waitForURL(at('app.forest.foundation', '/you/ai'))
+    assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'Your AI')
+    const asked = d.asked
+    await page.getByRole('button', { name: 'Show my AI apps' }).click()
+    await page.getByText('Ask your AI to').waitFor()
+    assert.equal(d.asked, asked + 1, 'the passkey asked once')
+    assert.equal(await page.getByRole('button', { name: 'Show my AI apps' }).count(), 0)
+
+    // Add to Claude: Claude's own link, Forest's name and the connector's address filled in, in a new tab; this one left as it is.
+    const claude = 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Forest&connectorUrl=https%3A%2F%2Fmcp.forest.foundation'
+    const link = page.getByRole('link', { name: 'Add to Claude' })
+    assert.equal(await link.getAttribute('href'), claude)
+    const opened = d.context.waitForEvent('page')
+    await link.click()
+    const tab = await opened
+    await tab.waitForLoadState()
+    assert.equal(tab.url(), claude)
+    await tab.close()
+    assert.equal(page.url(), at('app.forest.foundation', '/you/ai'))
+
+    // Add to ChatGPT: its three steps and the address to copy; the back arrow goes back to Your AI.
+    await page.getByRole('link', { name: 'Add to ChatGPT' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/you/ai/chatgpt'))
+    assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'Add to ChatGPT')
+    await page.getByText('mcp.forest.foundation', { exact: true }).waitFor()
+    assert.equal(await page.locator('.connect-steps > li').count(), 3)
+    assert.equal(await page.getByRole('link', { name: 'Plugins' }).getAttribute('href'), 'https://chatgpt.com/plugins')
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await page.waitForURL(at('app.forest.foundation', '/you/ai'))
+    await page.getByRole('link', { name: 'Another AI' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/you/ai/other'))
+    assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'Another AI')
+    assert.equal(await page.locator('.connect-steps > li').count(), 3)
+
+    // In setup, the same page is Connect your AI: no back arrow, and Skip goes home, setup done.
+    await remember('ai')
+    await page.goto(at('app.forest.foundation', '/start/ai'))
+    assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'Connect your AI')
+    assert.equal(await page.getByRole('button', { name: 'Back', exact: true }).count(), 0)
+    assert.equal(await page.getByRole('link', { name: 'Add to Claude' }).getAttribute('href'), claude)
+    await page.getByRole('link', { name: 'Add to ChatGPT' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/start/ai/chatgpt'))
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await page.waitForURL(at('app.forest.foundation', '/start/ai'))
+    await page.getByRole('button', { name: 'Skip' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/'))
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('forest/app')!).setup), 'done')
+
+    // Passkeys, the seed not held: the row offers Add, with no detail; its first press asks the passkey and shows None, making nothing.
+    await page.goto(at('app.forest.foundation', '/you/passkeys'))
+    const backupRow = page.locator('.passkeys > li').first()
+    await backupRow.getByText('Backup passkey').waitFor()
+    assert.equal(await backupRow.getByText('None').count(), 0)
+    const made = d.made
+    await backupRow.getByRole('button', { name: 'Add', exact: true }).click()
+    await backupRow.getByText('None', { exact: true }).waitFor()
+    assert.equal(d.made, made, 'no passkey made by the first press')
+
+    // The 24 words: Show, the words and the one line; Hide.
+    await page.getByRole('button', { name: 'Show', exact: true }).click()
+    await page.getByText('Anyone with these words can open your Forest.').waitFor()
+    assert.equal(await page.locator('.words > li').count(), 24)
+    await page.getByRole('button', { name: 'Hide' }).click()
+    assert.equal(await page.locator('.words').count(), 0)
+
+    // Add: a backup passkey made in the press; its folder holds no credits, so the host takes nothing for it and the add is
+    // undone (inside/README.md, Limits): the line says so and the row still says None.
+    await backupRow.getByRole('button', { name: 'Add', exact: true }).click()
+    await page.getByText('Forest could not do that. Try again later.').waitFor()
+    assert.equal(d.made, made + 1, 'one backup passkey made')
+    await backupRow.getByText('None', { exact: true }).waitFor()
+    // What the app does by itself once the seed is held finishes before the device goes: a route cut off mid-answer would throw.
+    await page.waitForLoadState('networkidle')
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
 test('the app’s screens through a face check and an ID check, each in a frame of the app’s page once its tick is ticked, the ID check paid in one too; reloaded at the root mid-check, the root takes the person to Get verified, which asks the passkey and waits for the check; what the checks keep locked on the device, and once kept nothing of it but what its gift came to', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
@@ -3139,7 +3248,7 @@ test('the notice on top of every screen: the index’s words as text, read once 
   }
 })
 
-test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings, People, the reviews and reports, morning emails and the screens’ checks, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier, the host and the notify service, all answered here, none refused by the CSP but the frame the frames’ test means it to refuse', () => {
+test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings, People, the reviews and reports, morning emails, a backup tried in the screens and the screens’ checks, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier, the host and the notify service, all answered here, none refused by the CSP but the frame the frames’ test means it to refuse', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]
