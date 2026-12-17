@@ -1,5 +1,5 @@
 // What the first run keeps on this device between its steps, in localStorage, since the person leaves
-// for the check's page and comes back to a fresh page. As README.md says (What a device keeps): the
+// for the check's page and comes back to a fresh page. As inside/README.md says (What a device keeps): the
 // check under way, its session and its gift's salt, kept before its page opens; once it is finished,
 // what it gave back, locked (inside/finished.ts), since its facts list holds the face's numbers and
 // its signature the person's number at the verifier; and the passkey the run uses, its id and kind,

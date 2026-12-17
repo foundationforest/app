@@ -1,16 +1,17 @@
-// Messages: chips for All and each profile (its market's tile and its role), then the conversations,
-// the newest first, each the other person (their animal on their market's disc), the listing it is
-// about, when, and its last message. Read with each profile's own key, one profile after another; a
-// screen draws the last read at once, only while the seed is held. Not held, it is the lock's cue
-// alone, after asking the passkey at once where the press that opened it still counts (Locked.tsx). How many have news not opened here shows on the tab, never on a
-// row: the inside keeps which they are only as hashes (flows/unread.ts).
+// Messages: chips for All and each market profile (its market's tile and its role; People, no
+// market, has none), then the conversations, the newest first, each the other person (their animal
+// on their market's disc), the listing it is about, when, and its last message. Read with each
+// profile's own key, one profile after another; a screen draws the last read at once, only while the
+// seed is held. Not held, it is the lock's cue alone, after asking the passkey at once where the
+// press that opened it still counts (Locked.tsx). How many have news not opened here shows on the
+// tab, never on a row: the inside keeps which they are only as hashes (flows/unread.ts).
 
 import { useEffect, useState } from 'react'
 
 import type { Opened } from '../../../inside/index.ts'
 import { paintOf } from '../../colours.ts'
 import { seen } from '../../flows/notify.ts'
-import { named } from '../../flows/profiles.ts'
+import { marketLabels, named } from '../../flows/profiles.ts'
 import { type Talks, labelOf, lastAt, lastTalks, listingAtOf, listingOf, otherOf, readTalks } from '../../flows/talk.ts'
 import { countUnread } from '../../flows/unread.ts'
 import { Icon } from '../../icons.tsx'
@@ -122,7 +123,7 @@ export async function readAllTalks(seed: Uint8Array, labels: readonly string[]):
 
 export function Messages({ current }: { current?: string }) {
   const { profiles } = useSession()
-  const labels = profiles ?? []
+  const labels = marketLabels(profiles ?? [])
   const p = useQuery('p')
   const picked = p && labels.includes(p) ? p : null
   const shown = picked ? [picked] : labels

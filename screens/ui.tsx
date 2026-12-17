@@ -59,9 +59,9 @@ export function Note({ text }: { text: string | null }) {
   ) : null
 }
 
-const KINDS = { primary: 'btn', outline: 'btn ghost', small: 'btn small', quiet: 'text-link', danger: 'btn' } as const
+const KINDS = { primary: 'btn', outline: 'btn ghost', small: 'btn small', 'small outline': 'btn small ghost', quiet: 'text-link', danger: 'btn' } as const
 
-/** A button that shows the loader while its action runs: the screen's main one, an outline, a small pill, or a text link. */
+/** A button that shows the loader while its action runs: the screen's main one, an outline, a small pill, filled or outlined, or a text link. */
 export function Act({
   kind = 'primary',
   busy = false,
@@ -91,8 +91,8 @@ export function Back({ to, label = 'Back' }: { to: string | (() => void); label?
   )
 }
 
-/** The bar at the top of the pages not redone yet: a back arrow when there is somewhere to go back to, and the screen's title. */
-export function Top({ title, back }: { title?: string; back?: string | (() => void) }) {
+/** The bar at the top of the pages not redone yet: a back arrow when there is somewhere to go back to, the screen's title, and what stands at its right, if anything. */
+export function Top({ title, back, end }: { title?: string; back?: string | (() => void); end?: ReactNode }) {
   const onBack = typeof back === 'string' ? () => go(back) : back
   return (
     <header className="top">
@@ -104,6 +104,7 @@ export function Top({ title, back }: { title?: string; back?: string | (() => vo
         <span className="round-space" />
       )}
       {title && <h1>{title}</h1>}
+      {end && <span className="top-end">{end}</span>}
     </header>
   )
 }

@@ -12,6 +12,7 @@ import { base64urlnopad } from '@scure/base'
 
 import { type Keeper, openedHere, takingTurns, unreadCounts } from '../../inside/index.ts'
 import { ifHeld, onHeld, remembered } from '../session.ts'
+import { marketLabels } from './profiles.ts'
 import { speakerOf } from './talk.ts'
 
 /** The text the name of the kept text is made with, from the seed. Its bytes never change, so the name stays the same after any update. */
@@ -47,9 +48,9 @@ export function useUnread(): { readonly [label: string]: number } {
   )
 }
 
-/** The counts read now with the seed, for every profile this device knows. */
+/** The counts read now with the seed, for every market profile this device knows: one the screens show. */
 export async function countUnread(seed: Uint8Array): Promise<void> {
-  const labels = remembered().profiles ?? []
+  const labels = marketLabels(remembered().profiles ?? [])
   if (!labels.length) return
   const speakers = await Promise.all(labels.map((l) => speakerOf(seed, l)))
   const read = await unreadCounts(seed, speakers, await keeperOf(seed))

@@ -256,7 +256,8 @@ numbers says they are its opinion, to weigh, not facts.
   states and the kinds of check they hold: `face`, `id`, `strong`. A member holds one where their
   folder holds a verification proof that checks under a key of the verifier the connector trusts
   (`VERIFIER_URL`, ours by default), its keys read as the app reads them, once a call that needs
-  them (`memberChecks`, `../inside/members.ts`, which the screens are to use too). A message from a
+  them (`memberChecks`, `../inside/members.ts`, which the screens are to use too), or, until the
+  real launch, under the test people's key, a `face` check (`../inside/test-people.ts`). A message from a
   member with none is not shown and not counted: `read_conversation` says how many it hid. The
   profile's own messages are always shown.
 - **What a message shows.** Who wrote it, `this profile` or `the other`; the host's time; and its
@@ -287,11 +288,11 @@ numbers says they are its opinion, to weigh, not facts.
     wrote, from the AI or the app, counts as having read what came before it.
   - The first `check_messages` after connecting finds, as new, every conversation where a member
     with a check wrote after the profile last did.
-  - Where the row carries a profile's push address, with its notify service (the app's README,
+  - Where the row carries a profile's push address, with its notify service (the inside's README,
     Morning emails), a check that leaves nothing unread on that profile's list clears its news at
     the service, `POST /v1/seen`, through the guard; so what the AI read all it is shown of brings
     no morning email. A message from a member with no check is not counted, so the news is cleared
-    with it there (the app's README, Limits). `read_conversation` or `send_message` that empties the
+    with it there (the inside's README, Limits). `read_conversation` or `send_message` that empties the
     list checks once more first, so what came in since stays news; so does `start_conversation`,
     once the conversation is at its host, as its own knock pings the profile too. The host holds a
     ping up to 10 seconds, so the one for what the AI just did can land after the news is cleared:
@@ -315,7 +316,7 @@ numbers says they are its opinion, to weigh, not facts.
   the AI is told the message was not sent, where nothing was; or, where the write itself went wrong
   and the host may have kept it, that the message may have been sent, and to read the conversation
   before sending it again. Sent again with the same text all the same, it is the same message, in
-  the conversation once and paid once (the app's README, Conversations, Write), while the
+  the conversation once and paid once (the inside's README, Conversations, Write), while the
   connector has not started again and nothing came after it in the conversation.
 - **Calls of one connection take turns, whole** (`turns.ts`): a second call on the same connection
   waits for the first to end, and its 20 seconds start with its turn. So two calls never act on the
@@ -426,7 +427,7 @@ numbers says they are its opinion, to weigh, not facts.
   listings names its folder id too.
 - **The index's numbers are its opinion, given as it gives them:** the connector checks their form
   and range, never the lists, proofs and reviews behind them, and the app does not check another
-  person's proofs on the index's lists yet (the app's README, Trust).
+  person's proofs on the index's lists yet (the inside's README, Trust).
 - **A review is given whether it counts or not,** with the index's `counts` and `why`: the connector
   checks that it names the profile or the listing asked, not that it counts.
 - **`theirHandshake` in `check_messages` is as of the conversation's last opening,** like the other
@@ -434,15 +435,15 @@ numbers says they are its opinion, to weigh, not facts.
   kept it is opened again at the next check.
 - **The tools send the person to the Forest app to review or report, which has no screen for it
   yet:** a handshake is given on its Messages screen, and a review or a report is written on its test
-  page, at `/test`, till the screens have one (the app's README, Reviews and reports).
-- **A handshake given for a profile id reads as not held,** as the app reads one (the app's README,
-  Handshakes).
+  page, at `/test`, till the screens have one (the inside's README, Reviews and reports).
+- **A handshake given for a profile id reads as not held,** as the app reads one (the inside's README,
+  Conversations, Handshakes).
 - **A page of more than 100 listings or reviews is refused whole,** since a page cut short would skip
   what its cursor passed: ours gives 20.
 - **`my_listings` does not say whether the index lists each listing,** only whether it fits; the
   index lists one that fits from a profile it counts, once it has read it.
 - **A listing whose host refused it for lack of credits waits for the person** to fund that
-  profile in the app, or for the app's top-up when it next opens, once a day (README.md, Credits):
+  profile in the app, or for the app's top-up when it next opens, once a day (the inside's README, Credits):
   the connector funds nothing, even where the person's stock holds pieces.
 - **A start is finished only by calling again:** one the AI never calls again for stays kept in the
   row, part way, until the connection ends. One whose other profile no longer takes knocks, or

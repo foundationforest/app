@@ -10,7 +10,8 @@
 // refused before anything is fetched. The mark, set around a run on several threads, and one thread
 // where it was found set. The verification setup's two files are served on loopback and counted:
 // fetched once, and only when a proof is made. In Node the threads are Node's own (inside/threads.ts):
-// the count a call gives is the rule's; the browser test proves on it. After each test, every
+// the count a call gives is the rule's; the browser test proves on it. Until the real launch, the
+// test people's key counts beside ours, a stand-in key signing as it here. After each test, every
 // profile entry the inside sent goes through the standard's own checks.
 
 import assert from 'node:assert/strict'
@@ -27,11 +28,13 @@ import {
   NotStarted,
   type Offer,
   type Proving,
+  TEST_PEOPLE,
   type Trusted,
   VERIFICATION,
   finishFaceCheck,
   keepSignatures,
   makeVerificationProofs,
+  memberChecks,
   openFaceCheck,
   provingThreads,
   readVerificationProofs,
@@ -40,8 +43,10 @@ import {
   refillStock,
   startFolder,
   stockAt,
+  trustedOf as ourTrusted,
   writeEntries,
 } from '../inside/index.ts'
+import { subjectOf } from '../inside/subject.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from './verifier.ts'
 import { type Log, checkEverySent, entriesSent, memoryKeeper, newMain, reachOf } from './world.ts'
@@ -330,4 +335,45 @@ test('a profile with an empty balance gets its proofs funded from the stock and 
   assert.ok(stocked - (await stockAt(gus, keeper, host)).pieces >= 1, 'with pieces from the stock')
   const read = await readVerificationProofs(folder, [host], trustedOf(true), reachOf().reach)
   assert.deepEqual([read.proofs.length, read.proofs.every((p) => p.checks)], [2, true], 'both kept, and each checks')
+})
+
+test('until the real launch the test people’s verifier key counts wherever ours do, as a face check by the name the index gives it: a test person, whose folder shows a proof under it alone, is a member with a check, their page names who checked them, and a review of them names their profile id', async () => {
+  // The key, its name and its kind, as the index lists them: the screens' list ends with it, after ours.
+  assert.deepEqual(TEST_PEOPLE, { key: 'a6a7b8ae4cf08b5fcc080bca411a8a641d8794268ca1e29cd67efb4360e6442d', name: 'Forest test people, not real', nameFacts: [], kind: 'face' })
+  const trusted = ourTrusted(offer)
+  assert.deepEqual(
+    trusted.map((t) => t.key),
+    [offer.face.key, offer.id.key, offer.strong.key, TEST_PEOPLE.key],
+  )
+  assert.deepEqual(trusted.at(-1), { key: TEST_PEOPLE.key, name: 'Forest test people, not real', nameFacts: [] }, 'it signs no facts that are a name')
+
+  // No secret here signs as the test people's key, so a stand-in key does, under their name: a test
+  // person's Profiles folder keeps that signature alone, and their market profile proves it.
+  const STAND_IN = verifierKey(crypto.getRandomValues(new Uint8Array(32)))
+  const seed = newSeed()
+  const profiles = await newMain('', seed)
+  await hosts.gift(folderIdOf(profiles.publicKey), 10, [host])
+  await startFolder(profiles, '', { hosts: [host] }, reachOf().reach)
+  const signature = signPerson(STAND_IN, { name: TEST_PEOPLE.name, number: await verifierNumber(seed, TEST_PEOPLE.name), facts: 0n })
+  await writeEntries(profiles, [{ path: signaturePath(), body: signature as unknown as Body, locked: true }], [host], reachOf().reach)
+  const folder = await started(seed)
+  const made = await makeVerificationProofs(seed, memoryKeeper(), LABEL, [host], proving(markOf()), reachOf().reach)
+  assert.deepEqual(made.made, [STAND_IN.key])
+  const id = await profileId(seed, LABEL)
+  const ours = trusted.slice(0, -1)
+  const withStandIn = [...ours, { key: STAND_IN.key, name: TEST_PEOPLE.name, nameFacts: [] }]
+
+  // The connector's list: a member with a face check by the test people's name, so their messages
+  // show; the stand-in is not the real key, so by default none.
+  assert.deepEqual(await memberChecks(folder, [host], [offer], reachOf().reach, [{ ...TEST_PEOPLE, key: STAND_IN.key }]), { label: LABEL, checks: [{ verifier: 'Forest test people, not real', kind: 'face' }] })
+  assert.deepEqual(await memberChecks(folder, [host], [offer], reachOf().reach), { label: LABEL, checks: [] })
+
+  // Their page: the proof checks, by the name trusted, and shows their profile id.
+  const read = await readVerificationProofs(folder, [host], withStandIn, reachOf().reach)
+  assert.deepEqual(read.proofs, [{ path: atKey(STAND_IN.key), key: STAND_IN.key, checks: true, profileId: id, trusted: 'Forest test people, not real' }])
+
+  // A review of them: about their profile id, as a review of anyone with a check is; trusting our
+  // keys alone, about their folder.
+  assert.deepEqual(await subjectOf(folder, [host], withStandIn, reachOf().reach), { subject: { profileId: id }, label: LABEL })
+  assert.deepEqual(await subjectOf(folder, [host], ours, reachOf().reach), { subject: { folder }, label: LABEL })
 })

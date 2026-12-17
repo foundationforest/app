@@ -2,7 +2,7 @@
 // conversations read, each handshake in them checked; a conversation started with a folder id, from
 // the stock, and a handshake given in one, so two people can try it; then a review or a report of
 // the other member written in this profile's folder, carrying the last handshake that holds from
-// them, listed, and one removed, each write paid as a listing is (README.md, Reviews and reports).
+// them, listed, and one removed, each write paid as a listing is (inside/README.md, Reviews and reports).
 // Bare: a conversation is picked by its number in the list read last, and a listing is typed as JSON.
 
 import { mainKey } from '@foundationforest/keys'

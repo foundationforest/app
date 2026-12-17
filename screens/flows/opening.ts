@@ -1,7 +1,7 @@
-// What the app does by itself once it is open and the seed is held (README.md, Credits): packs paid
+// What the app does by itself once it is open and the seed is held (inside/README.md, Credits): packs paid
 // for redeemed and the stock refilled when it is due (settle), listings waiting for the stock sent
 // once their time came, one profile shared with an AI app topped up where it is low, and then the
-// proofs on the index's lists that are due (trust.ts, README.md, Trust). Once a page load, when the
+// proofs on the index's lists that are due (trust.ts; inside/README.md, Trust). Once a page load, when the
 // seed is first held; then the refill and the waiting listings again at the time they next have
 // work, and the proofs at theirs, while the page is open and the seed still held. None of it asks the
 // passkey: a seed dropped leaves it to the next opening. A host that fails leaves it all for next time.

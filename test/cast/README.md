@@ -1,8 +1,9 @@
 # The cast
 
 Made-up test people on the live host (https://host.forest.foundation), so the index
-(https://index.forest.foundation) has something in every market it plays until launch. Everything
-Forest holds before launch is wiped then; the cast can be played again after a wipe.
+(https://index.forest.foundation) has something in every market it plays until the real launch.
+Everything Forest holds before the real launch is wiped then; the cast can be played again after a
+wipe.
 
 ## What it is
 
@@ -91,7 +92,7 @@ Any of these:
 
 - The index drops the line for the cast's face key from its list of verifiers: then no test person
   counts, and nothing they wrote shows.
-- The wipe at launch.
+- The wipe at the real launch.
 - `./cast.sh close <id,id,…>` closes those people's folders, the Profiles folder last.
 
 Stop the greeter before any of these: its test people would greet with folders that no longer count.

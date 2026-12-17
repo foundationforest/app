@@ -1,5 +1,5 @@
 // The test page's People: the person's one profile in no market, label people, at the hosts in
-// hosts.ts (README.md, People). Start People starts its folder, funded from the stock where the host
+// hosts.ts (inside/README.md, People). Start People starts its folder, funded from the stock where the host
 // asks, and says its folder id, for the other person to type. Ask sends a connect to the People
 // folder id typed, in the conversation of the two where one is read, else a new one, with the words
 // typed and the person's name as a facts proof made on this device for that folder, where a kept

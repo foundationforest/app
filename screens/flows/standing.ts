@@ -3,12 +3,12 @@
 // it, by its profile id. One profile a call, and only when the person opens that page: the app never
 // asks an index about several of the person's own profiles at once, so Home shows none. The other
 // person's profile id is the one a verification proof in their folder shows under a key trusted here
-// (README.md, About whom); with none, their page shows no rating. Each answer is kept for this page
+// (inside/README.md, About whom); with none, their page shows no rating. Each answer is kept for this page
 // load: opening the page again asks nothing.
 
 import { profileId } from '@foundationforest/keys'
 
-import { type IndexProfile, type ReviewsPage, profileAt, readVerificationProofs, reviewsAbout, trustedOf } from '../../inside/index.ts'
+import { type IndexProfile, type ReviewsPage, TEST_PEOPLE, profileAt, readVerificationProofs, reviewsAbout, trustedOf } from '../../inside/index.ts'
 import { HOSTS, INDEX } from '../config.ts'
 import { theOffer } from './checks.ts'
 
@@ -43,12 +43,16 @@ export const myId = (seed: Uint8Array, label: string): Promise<string> => profil
 /** What the index says of the person's own profile `label`. */
 export const myStanding = async (seed: Uint8Array, label: string): Promise<IndexProfile | null> => standingOf(await myId(seed, label))
 
-/** What the other person's folder shows: the label it states, the strongest check its verification proofs hold under a key trusted here, face or ID, and the profile id they show. */
-export type Theirs = { label: string | null; check: 'face' | 'ID' | null; id: string | null }
+/**
+ * What the other person's folder shows: the label it states, the strongest check its verification
+ * proofs hold under a key trusted here, face or ID, or, for a test person, the test people's key
+ * alone (`test`, until the real launch), and the profile id they show.
+ */
+export type Theirs = { label: string | null; check: 'face' | 'ID' | 'test' | null; id: string | null }
 
 const theirs = new Map<string, Promise<Theirs>>()
 
-/** `folder`'s verification proofs, read at `hosts` and ours and checked once this page load (README.md, About whom). */
+/** `folder`'s verification proofs, read at `hosts` and ours and checked once this page load (inside/README.md, About whom). */
 export function theirFolder(folder: string, hosts: readonly string[]): Promise<Theirs> {
   let got = theirs.get(folder)
   if (!got) {
@@ -56,7 +60,8 @@ export function theirFolder(folder: string, hosts: readonly string[]): Promise<T
       const offer = await theOffer()
       const read = await readVerificationProofs(folder, [...new Set([...HOSTS, ...hosts])], trustedOf(offer))
       const held = read.proofs.filter((p) => p.checks && p.trusted !== null)
-      const check = held.some((p) => p.key === offer.strong.key || p.key === offer.id.key) ? 'ID' : held.some((p) => p.key === offer.face.key) ? 'face' : null
+      const has = (key: string) => held.some((p) => p.key === key)
+      const check = has(offer.strong.key) || has(offer.id.key) ? 'ID' : has(offer.face.key) ? 'face' : has(TEST_PEOPLE.key) ? 'test' : null
       return { label: read.label ?? null, check, id: held.find((p) => p.profileId !== undefined)?.profileId ?? null }
     })()
     theirs.set(folder, got)

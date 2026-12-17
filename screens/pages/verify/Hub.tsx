@@ -1,12 +1,13 @@
-// Get verified, its title and "So people know you're real." while no check is kept; once one is, Your
-// checks, with no line under it, since You's row of that name opens it. Then two cards, Face and
-// Face + ID, each as its check stands: offered, with its price, what it gives and its button; not finished yet, with
+// Get verified, its title and "So people know you're real." in setup while no check is kept; once one
+// is, or out of setup, Your checks, with no line under it, since You's row of that name opens it.
+// Then two cards, Face and Face + ID, each as its check stands: offered, with its price and its
+// button (Face: Free and Take a selfie alone; Face + ID: what it gives too); not finished yet, with
 // Continue your check (and, for a payment that can still be released, Cancel, you won't be charged);
 // refused, with a quiet line, and for an ID check whose payment has tries left, Continue your check
-// still; or Verified, with the credits it added. In setup there is no going
-// back, and once a check is kept, Add a backup passkey and Continue show under the cards. While the
-// verifier sells no ID check, Face + ID with nothing under way shows dimmed, Not live yet where its
-// price would be, with nothing to press; on sale again, it comes back whole by itself.
+// still; or Verified. No word of credits here. In setup there is no going back, and once a check is
+// kept, Add a backup passkey and Continue show under the cards. While the verifier sells no ID check,
+// Face + ID with nothing under way shows dimmed, Not live yet where its price would be, with nothing
+// to press; on sale again, it comes back whole by itself.
 
 import type { ReactNode } from 'react'
 
@@ -74,19 +75,20 @@ function Head({ icon, name, sub, end }: { icon: 'face' | 'id'; name: string; sub
 }
 
 export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Props) {
-  const gift = offer.gift
   const face = state.face
   const id = state.id
   const faceQuiet = quietOf(state, 'face')
   const idQuiet = quietOf(state, 'id')
   const price = offer.id.price ? priceText(offer.id.price) : null
   const kept = face.at === 'kept' || id.at === 'kept'
+  // You's row of that name opens it: Your checks once a check is kept, or once setup is behind the person.
+  const yours = kept || !inSetup
   // An ID refusal after which no check of this person's can pass; and one whose payment has tries left.
   const idEnded = id.at === 'refused' && ENDED.includes(id.refusal.code)
   const idTries = id.at === 'refused' && !idEnded && id.triesLeft > 0
 
   const faceCard = (() => {
-    if (face.at === 'kept') return <Head icon="face" name="Face" sub={gift?.face ? `${gift.face} credits added` : 'Your face is checked'} end={<Verified />} />
+    if (face.at === 'kept') return <Head icon="face" name="Face" end={<Verified />} />
     if (face.at === 'under_way')
       return (
         <>
@@ -111,12 +113,9 @@ export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Pr
     }
     return (
       <>
-        <Head icon="face" name="Face" sub="Quick start" end={<span className="price"><strong>Free</strong></span>} />
+        <Head icon="face" name="Face" end={<span className="price"><strong>Free</strong></span>} />
         {offer.face.open ? (
-          <>
-            <Gives items={gift?.face ? [`${gift.face} credits`] : []} />
-            <Act onClick={acts.takeSelfie}>Take a selfie</Act>
-          </>
+          <Act onClick={acts.takeSelfie}>Take a selfie</Act>
         ) : (
           <p className="card-line">We can't afford free checks right now.</p>
         )}
@@ -125,7 +124,7 @@ export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Pr
   })()
 
   const idCard = (() => {
-    if (id.at === 'kept') return <Head icon="id" name="Face + ID" sub={gift?.id ? `${gift.id} credits added` : 'Your ID is checked'} end={<Verified />} />
+    if (id.at === 'kept') return <Head icon="id" name="Face + ID" end={<Verified />} />
     if (id.at === 'paid' || id.at === 'under_way')
       return (
         <>
@@ -187,7 +186,7 @@ export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Pr
             )
           }
         />
-        <Gives items={[...(gift?.id ? [`${gift.id} credits`] : []), 'Higher trust', 'Supports Forest']} />
+        <Gives items={['Higher trust', 'Supports Forest']} />
         <Act onClick={acts.verifyId}>Verify with your ID</Act>
       </>
     )
@@ -197,8 +196,8 @@ export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Pr
     <main className="screen">
       {inSetup ? <span className="back-space" /> : <Back to="/you" />}
       <div className="heading">
-        <h1>{kept ? 'Your checks' : 'Get verified'}</h1>
-        {!kept && <span className="sub">So people know you're real.</span>}
+        <h1>{yours ? 'Your checks' : 'Get verified'}</h1>
+        {!yours && <span className="sub">So people know you're real.</span>}
       </div>
       <section className={face.at === 'refused' ? 'card used' : 'card'} aria-label="Face">
         {faceCard}

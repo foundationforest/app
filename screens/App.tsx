@@ -10,8 +10,9 @@ import { useEffect, useState } from 'react'
 import { markBack, resumeAt } from './flows/checks.ts'
 import { openWhenHeld } from './flows/opening.ts'
 import { countWhenHeld } from './flows/unread.ts'
+import { About } from './pages/About.tsx'
 import { Connect } from './pages/Connect.tsx'
-import { ConnectAi, ConnectSteps } from './pages/ConnectAi.tsx'
+import { ConnectSteps } from './pages/ConnectAi.tsx'
 import { Emails } from './pages/Emails.tsx'
 import { Home } from './pages/Home.tsx'
 import { NewProfile } from './pages/NewProfile.tsx'
@@ -24,7 +25,9 @@ import { Messages } from './pages/talk/Messages.tsx'
 import { Person } from './pages/talk/Person.tsx'
 import { Thread } from './pages/talk/Thread.tsx'
 import { Verify } from './pages/verify/Verify.tsx'
-import { Passkeys, You } from './pages/You.tsx'
+import { Passkeys } from './pages/Passkeys.tsx'
+import { You } from './pages/You.tsx'
+import { YourAi } from './pages/YourAi.tsx'
 import { go, usePath, useQuery } from './router.ts'
 import { useHeld, useSession } from './session.ts'
 import { Shell } from './shell.tsx'
@@ -66,7 +69,7 @@ export function App() {
     case 'verify':
       return <Verify />
     case 'start':
-      if (parts[1] === 'ai') return parts[2] ? <ConnectSteps app={parts[2]} setup /> : <ConnectAi setup />
+      if (parts[1] === 'ai') return parts[2] ? <ConnectSteps app={parts[2]} setup /> : <YourAi setup />
       return <NewProfile setup />
   }
   return (
@@ -93,7 +96,8 @@ function Page({ parts }: { parts: string[] }) {
       if (parts[2] === 'reviews') return <Reviews label={label} />
       return <Profile label={label} />
     case 'ai':
-      return label ? <ConnectSteps app={label} setup={false} /> : <ConnectAi setup={false} />
+      // Where Connect your AI was before it joined Your AI: an old link lands there.
+      return label ? <ConnectSteps app={label} setup={false} /> : <YourAi setup={false} />
     case 'messages':
       // Not held, on a laptop, Messages alone: one lock's cue, never two side by side.
       if (wide && !held && !sub) return <Messages />
@@ -118,7 +122,8 @@ function Page({ parts }: { parts: string[] }) {
         </div>
       )
     case 'you':
-      return label === 'passkeys' ? <Passkeys /> : label === 'emails' ? <Emails /> : <You />
+      if (label === 'ai') return knock ? <ConnectSteps app={knock} setup={false} /> : <YourAi setup={false} />
+      return label === 'passkeys' ? <Passkeys /> : label === 'email' ? <Emails /> : label === 'about' ? <About /> : <You />
     default:
       return <Home />
   }

@@ -18,7 +18,7 @@
 // what a finished check gave back locked; what the credits part keeps, locked; and the mark while a
 // run on several threads is under way (mark.ts). The seed is held in the page (inside/hold.ts), and
 // every key is made from it inside the action that needs it and kept by nothing after it. Their
-// bytes, and the words, are never wiped: they stay in memory until the browser reuses it (README.md,
+// bytes, and the words, are never wiped: they stay in memory until the browser reuses it (inside/README.md,
 // Limits).
 
 import { checkProfileSignature, folderIdOf, giveNotes, keysOf, listKnock, lockedEntry, openEntry, openNote, profileEntry, readEntry, viewFolder } from '@foundationforest/hosts'
