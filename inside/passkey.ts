@@ -289,48 +289,16 @@ export async function ask({ allow = [] }: { allow?: readonly Known[] } = {}): Pr
   }
 }
 
-/** Start's look was not run from the person's press: Chrome would answer "none" at once, with nothing shown. */
-export class NotPressed extends Error {
-  constructor() {
-    super('Start looks for a passkey only from the person\'s press.')
-    this.name = 'NotPressed'
-  }
-}
-
-/** Whether this browser can look for a passkey without showing anything when it holds none: Chrome's `uiMode: 'immediate'`, as getClientCapabilities says. */
-async function canLookFirst(): Promise<boolean> {
-  const said = await (globalThis.PublicKeyCredential as { getClientCapabilities?: () => Promise<Record<string, boolean>> } | undefined)?.getClientCapabilities?.().catch(() => undefined)
-  return said?.immediateGet === true
-}
-
 /**
- * Start's one call, from the person's press: this browser's saved Forest passkeys, in its own
- * picker. One picked answers. None there, or the picker closed, is NoAnswer, which a browser does
- * not tell apart, and nothing is made: making one is the person's next press, never this one's.
- * - Where the browser can look first (Chrome), it looks, with no list, showing its picker only when
- *   its managers keep a Forest passkey. Called from anything but a press, NotPressed, and nothing is
- *   asked, as Chrome would say "none" at once.
- * - Elsewhere (Safari, Firefox), it asks for any Forest passkey, as `ask` does: the browser's window,
- *   which also offers a passkey on another device.
+ * Start's one call, from the person's press: the browser's own window for any Forest passkey of this
+ * relying party, naming none, so the browser offers every one it or its password manager keeps, and
+ * a passkey on another device (a phone through its QR code) where it can; the person picks. One picked
+ * answers. None there, or the window closed, is NoAnswer, which a browser does not tell apart, and
+ * nothing is made: making one is the person's next press, never this one's. Chrome's immediate look,
+ * which showed nothing where its own managers held none and never offered a phone, is not used: a
+ * person with Forests in several places, or only on their phone, must see them all.
  */
-export async function look(): Promise<Passkey> {
-  // Read before anything waits: the press is the browser's to count, and it does not last.
-  const pressed = (globalThis.navigator as { userActivation?: { isActive: boolean } } | undefined)?.userActivation?.isActive
-  await refuseBrowsersThatCannot()
-  if (!(await canLookFirst())) return ask()
-  if (pressed === false) throw new NotPressed()
-  // Beside publicKey, where Chrome reads it; it names no passkey, as Chrome takes none with it.
-  const credential = await navigator.credentials.get({ publicKey: asking(), uiMode: 'immediate' } as CredentialRequestOptions).catch((err: unknown) => {
-    throw notAllowed(err) ? new NoAnswer() : err
-  })
-  if (!credential) throw new NoAnswer()
-  try {
-    return answerOf(credential, [])
-  } catch (err) {
-    if (err instanceof MadeBeforeRebuild) err.dropped = await dropPasskey(err.id)
-    throw err
-  }
-}
+export const look = (): Promise<Passkey> => ask()
 
 /**
  * A new passkey of `kind` and its secret, made only when the person chose to. `exclude`, the ids of

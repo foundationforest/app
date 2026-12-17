@@ -1,22 +1,25 @@
-// Getting in. Start: the mark, the name and one button, Start, which offers this browser's saved
-// Forest passkeys in its own picker (look). One picked takes the person in, setup going on where
-// they stand (flows/enter.ts). None there, or the picker closed, which a browser does not tell
-// apart: the screen changes to one line, that this makes a new Forest, so a person who closed the
-// picker by mistake sees it before making a second one, and one button that makes a new Forest
-// passkey, a press of its own since a browser makes one only from a fresh press; the back arrow
-// goes to Start, and one small link opens Forest with the 24 words and a backup passkey made for
-// them (flows/words.ts). A line Start was given as the device was forgotten shows once above the
-// button. In a browser where passkeys cannot work, the screen says so, with the page's address to
-// copy.
+// Getting in. Start: the mark, the name and one button, Start, which opens the browser's own window
+// with every Forest passkey this browser or its password manager keeps, and a phone where the browser
+// offers one (look). One picked takes the person in, setup going on where they stand
+// (flows/enter.ts). None there, or the window closed, which a browser does not tell apart: the
+// screen changes to one line, that this makes a new Forest, so a person who closed the window by
+// mistake sees it before making a second one, and one button that makes a new Forest passkey, a press
+// of its own since a browser makes one only from a fresh press; the back arrow goes to Start, one
+// small link, Use a saved passkey, opens the window again, and another opens Forest with the 24 words
+// and a backup passkey made for them (flows/words.ts). The first press excludes every passkey this
+// device used, so a password manager that keeps one says so; the line then says to tap again, and
+// that press makes a new Forest in it all the same. A line Start was given as the device was
+// forgotten shows once above the button. In a browser where passkeys cannot work, the screen says
+// so, with the page's address to copy.
 
 import { useEffect, useState } from 'react'
 
-import { NoAnswer, type Passkey, browserRefusal, look, make } from '../../inside/index.ts'
+import { NoAnswer, type Passkey, SameManager, browserRefusal, look, make } from '../../inside/index.ts'
 import { known } from '../../test-page/known.ts'
 import { enter } from '../flows/enter.ts'
 import { backupFromWords } from '../flows/words.ts'
 import { Mark } from '../mark.tsx'
-import { sentence } from '../said.ts'
+import { Said, sentence } from '../said.ts'
 import { enterWith, takeFarewell } from '../session.ts'
 import { Act, Back, Note, useAction, useCopy } from '../ui.tsx'
 import { Wordmark } from '../wordmark.tsx'
@@ -77,32 +80,54 @@ export function Start() {
 
 /**
  * No Forest passkey picked: one line, that this makes a new Forest, and the button that makes its
- * passkey, every passkey this device used excluded, so a password manager that keeps one refuses
- * (SameManager) and the person goes back to use it. The 24 words, one small link.
+ * passkey. The first press excludes every passkey this device used, so a password manager that keeps
+ * one refuses (SameManager); the line then says so, and the next press makes a new Forest there all
+ * the same, as the person asked twice. Use a saved passkey opens the browser's window again; the 24
+ * words, one small link more.
  */
 export function MakeNew({ onBack, onWords, inWith }: { onBack: () => void; onWords: () => void; inWith: (answer: Passkey) => Promise<void> }) {
+  const [again, setAgain] = useState(false)
   const go = useAction(async () => {
     let answer: Passkey
     try {
-      answer = await make({ exclude: known().map((k) => k.id) })
+      answer = await make({ exclude: again ? [] : known().map((k) => k.id) })
     } catch (err) {
       // Closed: the screen stays as it is.
+      if (err instanceof NoAnswer) return
+      if (err instanceof SameManager) {
+        setAgain(true)
+        throw new Said('This password manager already keeps a Forest passkey. Use a saved passkey, or tap again to make a new Forest passkey.')
+      }
+      throw err
+    }
+    await inWith(answer)
+  })
+  const saved = useAction(async () => {
+    let answer: Passkey
+    try {
+      answer = await look()
+    } catch (err) {
+      // Closed again: this screen stays.
       if (err instanceof NoAnswer) return
       throw err
     }
     await inWith(answer)
   })
+  const busy = go.busy || saved.busy
   return (
     <main className="screen roomy start-screen">
       <Back to={onBack} />
       <Brand />
       <div className="actions">
         <p className="soft said">This makes a new Forest.</p>
-        <Note text={go.note} />
-        <Act busy={go.busy} onClick={() => go.run()}>
+        <Note text={go.note ?? saved.note} />
+        <Act busy={go.busy} disabled={saved.busy} onClick={() => go.run()}>
           Make a new Forest passkey
         </Act>
-        <Act kind="quiet" disabled={go.busy} onClick={onWords}>
+        <Act kind="quiet" busy={saved.busy} disabled={go.busy} onClick={() => saved.run()}>
+          Use a saved passkey
+        </Act>
+        <Act kind="quiet" disabled={busy} onClick={onWords}>
           Use my 24 words
         </Act>
       </div>

@@ -1,6 +1,6 @@
 // Your first profiles, in setup, or New profile, from Home: each market a person can start a profile
 // in (flows/profiles.ts, SHOWN_MARKETS) as a tile in its colour, two to a row on a phone. In setup a market where a profile is started is ringed, with a tick in its
-// corner; the others show a plus. A tile opens its roles in a sheet, where Start starts that profile
+// corner; the others show a plus; its back arrow leads to Start (LeaveSetup.tsx). A tile opens its roles in a sheet, where Start starts that profile
 // and the sheet stays. In setup, Continue at the foot, always, since profiles are optional: on to
 // Connect your AI. "Your AI can use it" is not here: no call adds a profile to an AI app already
 // connected.
@@ -14,6 +14,7 @@ import { Icon } from '../icons.tsx'
 import { go } from '../router.ts'
 import { change, useSession, withSeed } from '../session.ts'
 import { Act, Back, Note, Sheet, useAction } from '../ui.tsx'
+import { LeaveSetup } from './LeaveSetup.tsx'
 
 export function NewProfile({ setup }: { setup: boolean }) {
   const { profiles } = useSession()
@@ -22,7 +23,10 @@ export function NewProfile({ setup }: { setup: boolean }) {
   return (
     <main className={setup ? 'screen first-profiles' : 'screen'}>
       {setup ? (
-        <h1>Your first profiles</h1>
+        <div className="title-row">
+          <LeaveSetup />
+          <h1>Your first profiles</h1>
+        </div>
       ) : (
         <div className="title-row">
           <Back to="/" />

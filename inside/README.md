@@ -56,20 +56,14 @@ The screens (`screens/`) call it through `index.ts`; the connector (`connector/`
   - `make` excludes every passkey the device knows, so a manager that keeps one refuses, and the
     person is told to pick another password manager or device. A manager that gives no secret, or
     one that is not 32 bytes, has its new passkey dropped.
-- **Start looks, and makes nothing** (`look`), one call for Start, from the person's press: this
-  browser's saved Forest passkeys, in its own picker. One picked gets in. None there, or the picker
-  closed, is `NoAnswer`, which a browser does not tell apart, and nothing is made: making one is the
-  person's next press (`make`), on a screen that says it makes a new Forest.
-  - Where the browser can look without showing anything when it holds none (Chrome's
-    `uiMode: 'immediate'`, which `getClientCapabilities` names `immediateGet`), it looks with no
-    list, and the browser shows its picker only when its password managers keep a Forest passkey.
-    Called from anything but a press, `NotPressed`, and nothing is asked, as Chrome would say
-    "none" at once.
-  - Where the browser can't look first (Safari and Firefox, today), it asks for any Forest passkey,
-    as `ask` does, in the browser's window, which also reaches a passkey on another device.
-
-  Chrome's look reaches only this browser's own password managers, never a passkey on a phone
-  (Limits).
+- **Start asks, and makes nothing** (`look`), one call for Start, from the person's press: the
+  browser's own window for any Forest passkey of this relying party, naming none, so the browser
+  offers every Forest passkey it or its password manager keeps, and a passkey on another device
+  through its QR code where it can. One picked gets in. None there, or the window closed, is
+  `NoAnswer`, which a browser does not tell apart, and nothing is made: making one is the person's
+  next press (`make`), on a screen that says it makes a new Forest. Chrome's quiet look
+  (`uiMode: 'immediate'`) is not used: it showed nothing where this browser's own managers held
+  none, and never a phone, so a person with a Forest elsewhere could not pick it.
 - **Two kinds of passkey, said in its user handle,** which every sign-in gives back: 17 bytes, the
   kind's byte (1 for a main passkey, 2 for a backup), then 16 random bytes. The handle says it so a
   device that never saw the passkey knows its kind before it uses the secret.
@@ -236,7 +230,9 @@ that lists each folder the person started, its label and its hosts (`inside/star
   sent only if one was. A listed label is no change, whatever hosts it comes with: every device
   gives every folder it knows, and one holding an old copy must not write it back. Every host the
   Profiles folder names must answer the read (`NotAnswered`). Nothing is taken off: a closed folder
-  is still started.
+  is still started. The one exception is a face deleted (The checks): every folder is closed, then
+  the list itself is deleted (`closeAll`), and a list deleted reads as an empty one, which the next
+  write starts again.
 - **Requests:** a write reads each host, then sends one locked entry in one request to each host the
   Profiles folder names. A host that answers `older` holds a list another device wrote meanwhile:
   the write reads again and applies again, up to three rounds in all. A host still answering `older`
@@ -430,9 +426,21 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   | Each folder the list of started folders names (People, each market profile) | The face key's verification proof, plain, at `proof/verification/<face key>` | Then, at each folder's own hosts; a closed folder, or one no host holds, passed over |
 
   Every host asked must answer (`NotAnswered` otherwise, after deleting what it could); called again,
-  it sends only what is left. The ID check's signatures and proofs stay. On the device, the checks'
-  locked text forgets the face check and what its gift came to (`forgetFaceHere`); the screens then
-  forget the device (`../screens/README.md`). What it cannot take back is in Limits.
+  it sends only what is left. The ID check's signatures and proofs stay.
+- **A face deleted ends that Forest.** Once the face is off the folders, every folder the list of
+  started folders names, People and each market profile, is closed at its own hosts by the
+  standard's close (`closeFolder`: every key ended, knocks stopped, the label dropped), never
+  deleted, so nothing in it counts any more, whoever holds a copy; then the list is deleted from the
+  Profiles folder (`closeAll`, `inside/close-all.ts`), in the proofs' turn, so no proof run starts
+  People again in between. A folder closed already, or started at no host, is passed over; any host
+  that does not answer makes it throw after the rest, and the list stays till every folder is
+  closed, so a second call finishes it. The Profiles folder stays open: it keeps the credits and any
+  ID check's signatures. On the device, the checks' locked text forgets the face check and what its
+  gift came to (`forgetFaceHere`); the screens then tell the browser the passkey in use is gone
+  (`dropPasskey`, WebAuthn's `signalUnknownCredential`, skipped quietly where the browser has none)
+  and forget the device (`../screens/README.md`). The same seed opened again, by a passkey the
+  browser could not drop, a backup or the 24 words, finds no check but an ID check it holds and no
+  profile: setup from its start. What it cannot take back is in Limits.
 - **Every refusal keeps its code,** so a screen can say what happened, never showing the code. Every
   code the app knows is in one list, `CHECK_CODES` (`inside/check-codes.ts`): the verifier's own,
   from its list (`verifier/src/codes.ts` in services, which `./standard.sh` copies to
@@ -1724,10 +1732,6 @@ for up to a year, as long as it chooses to (`test-page/README.md`, The proofs pa
 - **A sign-in window the person closed looks like none there.** The browser can't tell them apart,
   so making a passkey is always the person's own next press, on a screen that says it makes a new
   Forest.
-- **Start's look, in Chrome, finds only this browser's own passkeys:** a passkey on the person's
-  phone, or in a manager this browser does not reach, is not offered there. The 24 words get in
-  instead, or the app opened on the device that keeps the passkey. Safari and Firefox ask in their
-  own window, which reaches a phone's passkey through its QR code.
 - **A face deleted cannot be taken back from what others already read.** An index or a person that
   read a face proof before its delete knew the profile was verified then: our index stops counting
   the folder once it reads the delete, and a list it signed before still names the person till its
@@ -1736,6 +1740,17 @@ for up to a year, as long as it chooses to (`test-page/README.md`, The proofs pa
   counted stays in its folder till its signing's days end, though our index counts no folder without
   a verification proof. The verifier keeps the signature, the number and the deletion's day, its
   own README says for how long.
+- **A Forest closed leaves what others already hold.** Each folder is closed, not deleted: its
+  entries stay at its hosts, counting for nothing, till a host drops them. Messages the person sent
+  stay in the other person's copy of each conversation. An index keeps showing the profiles till it
+  reads the closes, and a list it signed before still names them till its next signing. A host's
+  feed shows the closes and the list's delete, as it showed the writes. Another device of the
+  person's that still remembers a profile adds it to the list again at its next opening; the profile
+  stays closed. A browser with no `signalUnknownCredential`, or a password manager that ignores it,
+  keeps offering the passkey, which then opens a Forest with nothing in it.
+- **A market profile closed is not started again from the screens:** the same seed opened again
+  and the same market picked, the start is refused, as starting a closed
+  folder again (`startAgain`) has no screen yet. A new Forest, from a new passkey, starts it.
 - **A face deleted is known only while the verifier says so,** 90 days at ours. After them, its
   face signature, which the verifier still answers, would be kept again on that seed's next
   check's continue, as any signature the verifier holds and no folder keeps is.

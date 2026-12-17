@@ -52,7 +52,7 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # handshakes, against the host on loopback, with its pieces, credits
                                # there, its packs paid at its Stripe stand-in, the checks against
                                # the verifier, with its own stand-ins, beside it, a face deleted
-                               # taken off the folders, their state and
+                               # taken off the folders and every folder closed, their state and
                                # continue across a reload and each refusal's code, their frames'
                                # messages from the verifier's and Didit's origins alone and the
                                # door where a frame cannot carry on, a profile's
@@ -100,8 +100,11 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # check and an ID check through the app's screens, each in a
                                # frame after its tick, the ID check paid in one, a reload at the
                                # root mid-check back at Get verified, the face deleted, taken
-                               # off the folders and the device forgotten, Start making nothing
-                               # and its next screen making a passkey, Start again where the
+                               # off the folders, every folder closed, the passkey signalled
+                               # gone and the device forgotten, Start's window naming no
+                               # passkey and making nothing, its next screen making a passkey,
+                               # a second Forest on a second tap, setup's back arrow to Start
+                               # on a phone under the notice, Start again where the
                                # passkey in use is gone, face checks refused there
                                # while the ID check is not for sale, each sheet saying when it
                                # opens and, for sale, its button back, the shell's three places
