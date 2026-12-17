@@ -9,6 +9,7 @@
 - **Where things are:** this page is the map. The manual of the inside, long and exact, is
   [`inside/README.md`](inside/README.md); the screens, the pages and the connector each have
   a README of their own (Its folders).
+- **On the test network:** some of this runs differently until the real launch. [The list](https://github.com/foundationforest/.github/blob/main/profile/README.md#on-the-test-network) says what, and what replaces it.
 - **Try it:** open [app.forest.foundation](https://app.forest.foundation). The free face check is the way in.
 - **Found a hole, or something unclear?** [Open an issue](https://github.com/foundationforest/app/issues/new/choose), or write to support@forest.foundation.
 
