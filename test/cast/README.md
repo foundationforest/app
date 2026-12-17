@@ -98,19 +98,20 @@ to them, so they can try a whole deal alone: a message, a reply, a review each w
 - The first message, one line ending " (test)", carrying the test person's handshake, so the person
   can review them with nothing else to do: a request or an offer, as someone on the other side of
   that market would write, never a welcome. With a listing, about it and naming it, from the nearest
-  test city where it has a place, else online: "Hi! I need help with maths before my exams, two
-  evenings a week. Could you help? (test)" to a maths tutor. With none, about the test person's own
-  listing, named in it: a request to a profile that offers, an offer to one that asks ("Hi, I fix
-  leaks and taps in Lagos, usually within two days. Need a hand? (test)"), a partner's request in
-  language-exchange. A test person greets 3 before a farther one takes over.
-- Its words (`greet-words.ts`): about 10 lines for each market and side, each in the sender's own
-  voice, so one line fits the person's listing or the sender's own. A line names what the listing
-  answers (its subject, job, sport, kind of project or tour, a tour's group, help, kind of goods, or
-  languages), and the one that names the most is taken, then one by a hash of the profile id.
-- On their first reply, one answer: "Thanks! I'm an automatic test person and won't write again.
-  (test)". And one review of them, scored 8 to 10, a line of its market and side ("Answered fast
-  and was clear about the price. (test)"), naming their listing, else the test person's own that
-  the first message named: once their handshake holds, which may be later.
+  test city where it has a place, else online: "Hi! My exams are in a few weeks and I'm honestly
+  falling behind. Could you do a couple of evenings a week until then? (test)" to a tutor. With none,
+  about the test person's own listing, named in it: a request to a profile that offers, an offer to
+  one that asks ("Hey! I do repairs around the house and have a few free mornings this week.
+  Anything that needs fixing? (test)"), a partner's request in language-exchange. A test person
+  greets 3 before a farther one takes over.
+- Its words (`greet-words.ts`): one line for each kind of sender, written as a person would write
+  it. Where one line fits both the person's listing and the sender's own, it is one; where it
+  doesn't ("is this still available?" fits only someone else's), the sender has one for each.
+- On their first reply, one answer: "Thanks for writing back! To be honest, I'm a test person, so
+  this is as far as our chat goes. You can still leave me a review. (test)". And one review of them,
+  scored 8 to 10, the line of its market and side ("Patient and clear. Things finally clicked.
+  (test)"), naming their listing, else the test person's own that the first message named: once
+  their handshake holds, which may be later.
 - Nothing else: no connection, no report, no other message, and only in conversations it started.
 
 A test person whose stock runs short buys pieces from their Profiles folder, topped up first with
