@@ -37,6 +37,7 @@ export function refusalWords(code: string | undefined): string {
   if (code === 'not_approved') return 'Your check is not finished yet. Finish it on its page, then come back.'
   if (code === 'expired') return 'That check ran out of time. Start a new one.'
   if (code === 'known_face' || code === 'known_person') return 'You are verified already with another passkey. Use that one.'
+  if (code === 'nothing_to_delete') return "There's no face of yours to delete."
   return 'The check did not pass. Try again.'
 }
 

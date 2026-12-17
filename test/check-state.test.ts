@@ -6,8 +6,8 @@
 // half way and finished by continue after a reload; an ID check paid and left, found as paid with
 // its tries and cancelled; continue twice redeeming one gift; each refusal the stand-in gives
 // arriving as its code, with an ID refusal's tries, and a code the app does not know marked so; what
-// each check's gift came to; and the state on a device that keeps nothing, from the Profiles folder
-// and the verifier.
+// each check's gift came to; a face deleted at once, in the state; and the state on a device that
+// keeps nothing, from the Profiles folder and the verifier.
 
 import assert from 'node:assert/strict'
 import { after, afterEach, before, test } from 'node:test'
@@ -26,6 +26,7 @@ import {
   beginIdCheck,
   checksState,
   continueChecks,
+  deleteFace,
   dropFaceCheck,
   dropIdCheck,
   finishFaceCheck,
@@ -358,6 +359,17 @@ test('a code the app does not know arrives as itself, marked unknown', async () 
   assert.deepEqual((await continueChecks(who, answered)).id, { at: 'refused', refusal: { code: 'too_soon_to_say', unknown: true }, triesLeft: offer.id.tries - 1, cancellable: true })
   const { seed } = await person()
   await assert.rejects(beginFaceCheck(seed, { ...atOf(), reach: answering('/face/session', 400, 'bad_thing') }), (err) => err instanceof VerifierSaid && err.code === 'bad_thing' && err.unknown)
+})
+
+test('a face deleted at the verifier is in the state, done at once, and the checks kept stay kept: their signatures keep working', async () => {
+  const { seed } = await person()
+  const done = await idOpened(undefined, seed)
+  verifier.id(done.sessionId, 'pia')
+  assert.equal((await continueChecks(seed, done.at)).deletion, undefined, 'none asked')
+  const deletion = await deleteFace(seed, offer)
+  assert.equal(deletion.state, 'done')
+  const after = await checksState(seed, atOf())
+  assert.deepEqual([after.face.at, after.id.at, after.deletion], ['kept', 'kept', deletion])
 })
 
 test('the state with nothing kept on the device is right from the Profiles folder and the verifier', async () => {

@@ -38,7 +38,14 @@ tab icon is the landing page's (`test-page/README.md`).
   passkey, then reads where the checks stand before it acts. While the verifier's `GET /` says the
   ID check is not for sale, none can be started: Face + ID, with none paid for, shows dimmed, "Not
   live yet" where its price would be, with nothing to press, and a face refusal's sheet says in its
-  quiet line that the ID check opens at the real launch, in place of its button.
+  quiet line that the ID check opens at the real launch, in place of its button. Out of setup, the
+  Face card, once kept, ends with Delete your face: a sheet with the verifier's `face.deletion` word
+  for word, asking nothing, and Delete my face, which asks the passkey only where the seed is not
+  held. The face is deleted at once, and nothing offers to undo it: one line then says "Your face is
+  deleted.", or, where the verifier's provider did not answer at once, "Your face is being
+  deleted.", which asks nothing of the person. Read with the seed, Your checks shows that line from
+  what the verifier holds; drawn from what the device remembers, it shows the link, and a press on a
+  face deleted before gets the same line from what the verifier says.
 - Setup, once a check is kept: Your first profiles, then Connect your AI; after it, Home.
 - The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop. Home lists the
   market profiles started, and New profile shows each market, its roles in a sheet, where Start

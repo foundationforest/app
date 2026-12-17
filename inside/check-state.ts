@@ -6,7 +6,7 @@
 
 import { type Refusal, refusalOf } from './check-codes.ts'
 import type { CheckKeeper, CheckKept, GiftCame } from './check-kept.ts'
-import { type Offer, type VerifierHolds, type VerifierSignature, keptSignatures, verifierHolds } from './checks.ts'
+import { type Deletion, type Offer, type VerifierHolds, type VerifierSignature, keptSignatures, verifierHolds } from './checks.ts'
 import type { Reach } from './send.ts'
 
 /**
@@ -42,8 +42,8 @@ export type IdState =
 /** What the last check's gift came to, as check-kept.ts's GiftCame says, its ticket left out: the credits added come from this, never from the offer. */
 export type GiftState = { check: 'face' | 'id'; came: 'added'; millionths: number | null } | { check: 'face' | 'id'; came: 'waiting' } | { check: 'face' | 'id'; came: 'none'; why: string }
 
-/** Where the person stands with each check, and, after one, what its gift came to. */
-export type ChecksState = { face: FaceState; id: IdState; gift?: GiftState }
+/** Where the person stands with each check; after one, what its gift came to; and their face's deletion, where the verifier says one ran or is asked. */
+export type ChecksState = { face: FaceState; id: IdState; gift?: GiftState; deletion?: Deletion }
 
 /** The gift as a screen reads it: a ticket stays on the device. */
 const giftShown = (g: GiftCame): GiftState => (g.came === 'waiting' ? { check: g.check, came: 'waiting' } : g)
@@ -87,5 +87,5 @@ export function stateOf(offer: Offer, kept: CheckKept, folder: readonly Verifier
   else if (folder.some(isId)) id = { at: 'kept' }
   else id = { at: 'none' }
 
-  return { face, id, ...(kept.gift && { gift: giftShown(kept.gift) }) }
+  return { face, id, ...(kept.gift && { gift: giftShown(kept.gift) }), ...(holds.deletion && { deletion: holds.deletion }) }
 }

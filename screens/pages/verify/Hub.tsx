@@ -8,6 +8,7 @@
 // kept, Add a backup passkey and Continue show under the cards. While the verifier sells no ID check,
 // Face + ID with nothing under way shows dimmed, Not live yet where its price would be, with nothing
 // to press; on sale again, it comes back whole by itself.
+// Out of setup, a Face card kept ends with Delete your face (DeleteFace.tsx).
 
 import type { ReactNode } from 'react'
 
@@ -15,6 +16,7 @@ import type { ChecksState, Offer } from '../../../inside/index.ts'
 import { priceText } from '../../flows/checks.ts'
 import { Icon } from '../../icons.tsx'
 import { Act, Back, Note, Warn } from '../../ui.tsx'
+import { DeleteFace } from './DeleteFace.tsx'
 import { quietOf } from './Refusals.tsx'
 
 export type HubActs = {
@@ -201,6 +203,7 @@ export function Hub({ offer, state, inSetup, acts, busy, note, backupAdded }: Pr
       </div>
       <section className={face.at === 'refused' ? 'card used' : 'card'} aria-label="Face">
         {faceCard}
+        {face.at === 'kept' && !inSetup && <DeleteFace offer={offer} deletion={state.deletion ?? null} />}
       </section>
       <section
         className={!offer.id.forSale && id.at === 'none' ? 'card off' : id.at === 'refused' && !idTries ? 'card used' : 'card'}
