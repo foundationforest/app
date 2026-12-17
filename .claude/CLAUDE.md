@@ -23,6 +23,11 @@ bodies, the shapes at the commit in `SHAPES`: of `format/README.md`, "Messages".
 - Keep the READMEs true: the repo's, a map of its folders, and one in each folder (`inside/`,
   `screens/`, `test-page/`, `connector/`), each fact in the folder whose code it is about. Each pull
   request lists the README lines not yet true.
+- What the test network does differently from the real launch is said once, in the front page's
+  list, On the test network (`foundationforest/.github`, `profile/README.md`), with what replaces it;
+  the list comes off at the real launch. Limits holds only what stays true at the real launch, and
+  the repo README's In short points to the list. A README may still describe test-only code (the
+  hidden list, the test people's key): it leaves with its code.
 - Tests, after `./standard.sh`, `./services.sh` and `npm ci`, on Node 24: `npm run check`, `npm test` and `npm run
   test:browser`. CI runs them (`.github/workflows/checks.yml`); a skipped test fails.
 - The app's design lives in Forest's design system in Claude, outside this repo; each task brings
