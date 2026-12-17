@@ -215,6 +215,9 @@
 //    answer, its line offers Start again, which forgets this device and shows Start. A new passkey
 //    made, the device forgotten, and Start offers it quietly, makes nothing, and goes on at Get
 //    verified.
+// 28a2a. Start, where the password manager gives a new passkey's secret only to a press of its own
+//    (Safari's): the passkey is made and kept by its id, the line says so, the one button reads Open
+//    my passkey, and that press opens exactly it, in, with no second passkey made.
 // 28a3. Setup's way out, on a phone with the notice's strip on top: Get verified, Your first
 //    profiles and Connect your AI each have a back arrow at the top left, under the strip and covered
 //    by nothing, which forgets this device and shows Start, with one short sheet first only where a
@@ -2996,6 +2999,55 @@ test('Start: one button and the quiet link I already use Forest; with no Forest 
     await page.waitForURL(at('app.forest.foundation', '/verify'))
     await page.getByRole('heading', { name: 'Get verified' }).waitFor()
     assert.equal(d.made, 2, 'offered and picked, nothing made')
+    await page.waitForLoadState('networkidle')
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('Start, where the password manager gives the passkey’s secret only to a press of its own (Safari’s): the passkey is made, Start says so and offers Open my passkey, and that press opens exactly it by its id, in, with no second passkey made', async () => {
+  const s = await services()
+  const d = await newDevice()
+  const { page } = d
+  // Safari's manager, as far as Start can tell: a new passkey says it gives a PRF secret without giving it, and a get answers
+  // only a press that came after the last make or get.
+  await d.context.addInitScript(() => {
+    let pressed = false
+    for (const kind of ['pointerdown', 'click', 'keydown']) addEventListener(kind, () => (pressed = true), true)
+    const create = navigator.credentials.create.bind(navigator.credentials)
+    const get = navigator.credentials.get.bind(navigator.credentials)
+    navigator.credentials.create = async (options) => {
+      pressed = false
+      const made = (await create(options)) as PublicKeyCredential
+      const results = made.getClientExtensionResults.bind(made)
+      made.getClientExtensionResults = () => ({ ...results(), prf: { enabled: true } })
+      return made
+    }
+    navigator.credentials.get = async (options) => {
+      if (!pressed) throw new DOMException('Not from a press.', 'NotAllowedError')
+      pressed = false
+      return get(options)
+    }
+  })
+  const buttons = () => page.locator('main.start-screen button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') ?? b.textContent))
+  try {
+    await openRoot(page)
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await page.getByText('Your new passkey is made. Tap Open my passkey to use it.', { exact: true }).waitFor()
+    assert.equal(d.made, 1, 'one passkey made')
+    assert.equal(d.asked, 0, 'not opened by itself')
+    assert.deepEqual(await buttons(), ['Open my passkey', 'I already use Forest'], 'the one button now opens it')
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('forest-test/passkeys') ?? '[]') as { id: string; kind: string }[])
+    assert.equal(kept.length, 1, 'its id is kept')
+    assert.equal(kept[0]?.kind, 'main')
+    // Opening it: asked by its id, from this press, and in.
+    await page.getByRole('button', { name: 'Open my passkey' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/verify'))
+    await page.getByRole('heading', { name: 'Get verified' }).waitFor()
+    assert.equal(d.made, 1, 'no second passkey made')
+    assert.equal(d.asked, 1, 'asked once, for the one made')
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('forest/app') ?? '{}').passkey?.id), kept[0]?.id, 'the passkey in use is the one made')
     await page.waitForLoadState('networkidle')
   } finally {
     await d.context.close()
