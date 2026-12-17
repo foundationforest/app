@@ -3,7 +3,8 @@
 ## In short
 
 - **What:** One way to use Forest: it holds your seed and puts the layers in one place. Some screens are still being built. It has two faces on one inside: screens for you, at app.forest.foundation, and a connector (an MCP server), at mcp.forest.foundation, so the AI you already use can search, post and message for you.
-- **The part you have to trust:** an app holds your seed, so it could do anything as you. Ours is open source and runs in your browser, so you trust what our server sends each time you open it. Your seed lives behind a passkey on your device, and no server of ours ever sees it unlocked. Your seed, written as 24 words, opens in any other app.
+- **The part you have to trust:** an app holds your seed, so it could do anything as you. Ours is open source and runs in your browser, so you trust what our server sends each time you open it. Your seed lives behind a passkey, and no server of ours ever sees it unlocked. Your seed, written as 24 words, opens in any other app.
+- **If you lose your phone:** your password manager keeps the passkey, and usually copies it to your other devices. You can add a backup passkey in another one, and show your seed as 24 words to write down. Lose all of them and nobody can get your profiles back: no service holds your seed, so there is no reset.
 - **Its services:** our host and our index. Using others is planned: today another index is a build setting, and the app cannot yet move a folder to another host.
 - **Your AI:** gets its own key for each profile you share with it, and you can end it at any time. Which tools it may use is set in your AI app. The connector runs on a server of ours and works only with the keys you gave it, never your seed. It cannot give a handshake, since only your own key can, and it writes no review or report: what you say about another person, you say yourself.
 - **Where things are:** this page is the map. The manual of the inside, long and exact, is
