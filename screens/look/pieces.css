@@ -57,6 +57,13 @@
   display: grid;
   gap: 14px;
 }
+/* Start's one line over its button: that the next press makes a new Forest, or why the device was forgotten. */
+.start-screen .said {
+  margin: 0;
+  text-align: center;
+  font-size: 15.5px;
+  color: var(--mute);
+}
 .foot {
   margin-top: auto;
   display: grid;
@@ -853,6 +860,13 @@ dialog.sheet::backdrop {
 .roles {
   display: grid;
   gap: 14px;
+}
+/* While a role starts: one quiet line under the roles. */
+.wait-line {
+  margin: 0;
+  font-size: 14px;
+  color: var(--mute);
+  text-align: center;
 }
 .role {
   display: flex;

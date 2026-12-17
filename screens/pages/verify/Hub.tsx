@@ -6,9 +6,9 @@
 // refused, with a quiet line, and for an ID check whose payment has tries left, Continue your check
 // still; or Verified. No word of credits here. In setup there is no going back, and once a check is
 // kept, Continue shows under the cards; the backup passkey waits in Passkeys, under You. While the
-// verifier sells no ID check, setup shows the face card alone, and Your checks shows Face + ID, with
-// nothing under way, dimmed, Not live yet where its price would be, with nothing to press; on sale
-// again, it comes back whole by itself.
+// verifier sells no ID check, setup and Your checks show Face + ID, with nothing under way, dimmed,
+// Not live yet where its price would be, with nothing to press; on sale again, it comes back whole
+// by itself.
 // Out of setup, a Face card kept ends with Delete your face (DeleteFace.tsx).
 
 import type { ReactNode } from 'react'
@@ -88,7 +88,7 @@ export function Hub({ offer, state, inSetup, acts, busy, note }: Props) {
   // An ID refusal after which no check of this person's can pass; and one whose payment has tries left.
   const idEnded = id.at === 'refused' && ENDED.includes(id.refusal.code)
   const idTries = id.at === 'refused' && !idEnded && id.triesLeft > 0
-  // Not for sale and nothing under way: dimmed in Your checks, and in setup not there at all.
+  // Not for sale and nothing under way: dimmed, with nothing to press.
   const idOff = !offer.id.forSale && id.at === 'none'
 
   const faceCard = (() => {
@@ -207,11 +207,9 @@ export function Hub({ offer, state, inSetup, acts, busy, note }: Props) {
         {faceCard}
         {face.at === 'kept' && !inSetup && <DeleteFace offer={offer} deletion={state.deletion ?? null} />}
       </section>
-      {!(idOff && inSetup) && (
-        <section className={idOff ? 'card off' : id.at === 'refused' && !idTries ? 'card used' : 'card'} aria-label="Face + ID" aria-disabled={idOff ? true : undefined}>
-          {idCard}
-        </section>
-      )}
+      <section className={idOff ? 'card off' : id.at === 'refused' && !idTries ? 'card used' : 'card'} aria-label="Face + ID" aria-disabled={idOff ? true : undefined}>
+        {idCard}
+      </section>
       <Note text={note} />
       {inSetup && kept && (
         <div className="foot">

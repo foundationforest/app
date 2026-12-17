@@ -11,6 +11,7 @@ import { Icon } from './icons.tsx'
 import { Loader, Mark } from './mark.tsx'
 import { go } from './router.ts'
 import { sentence } from './said.ts'
+import { forgetDevice, useMissed, useSession } from './session.ts'
 
 /** An action a tap starts: whether it runs, and the sentence it failed with. */
 export function useAction<A extends unknown[]>(run: (...args: A) => Promise<void>) {
@@ -52,13 +53,39 @@ export function Link({ to, className, current, children }: { to: string; classNa
   )
 }
 
-/** A line under a button that says why it did not work. */
+/** A line under a button that says why it did not work; where the passkey in use gave no answer, with Start again under it. */
 export function Note({ text }: { text: string | null }) {
   return text ? (
-    <p className="note" role="alert">
-      {text}
-    </p>
+    <>
+      <p className="note" role="alert">
+        {text}
+      </p>
+      <StartAgain />
+    </>
   ) : null
+}
+
+/**
+ * Start again, where the last ask for the passkey in use got no answer: it forgets this device, as
+ * Forget this device does, and shows Start, so a passkey deleted from its password manager never
+ * traps anyone on a screen that asks it. Nothing is lost: the person gets back in with any passkey.
+ */
+export function StartAgain() {
+  const missed = useMissed()
+  const { passkey } = useSession()
+  if (!missed || !passkey) return null
+  return (
+    <button
+      type="button"
+      className="text-link start-again"
+      onClick={() => {
+        forgetDevice()
+        go('/', true)
+      }}
+    >
+      Start again
+    </button>
+  )
 }
 
 const KINDS = { primary: 'btn', outline: 'btn ghost', small: 'btn small', 'small outline': 'btn small ghost', quiet: 'text-link', danger: 'btn' } as const

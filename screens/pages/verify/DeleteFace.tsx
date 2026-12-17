@@ -1,35 +1,42 @@
 // Delete your face, at the foot of Your checks' Face card once the face check is kept, and never in
 // setup: a link that opens a sheet with the verifier's own text about it, word for word
 // (`face.deletion`), asking nothing, and Delete my face, which asks the passkey only where the seed
-// is not held. The verifier deletes it at once and nothing undoes it, so there is no undo anywhere:
-// the sheet closes and one line stays where the link was, that the face is deleted, or, where the
-// verifier's provider did not answer at once, that it is being deleted, which the verifier finishes
-// by itself. Your checks read with the seed shows that line from the start where the verifier holds
-// a deletion; drawn from what the device remembers, it shows the link, and a press on a face
-// deleted before gets the same line from what the verifier says (flows/deletion.ts).
+// is not held. The verifier deletes it at once and nothing undoes it, so there is no undo anywhere.
+// A face deleted is no face check: the app takes it off the person's folders and this device, then
+// forgets this device, as Forget this device does, and Start shows one line, that the face is
+// deleted, or, where the verifier's provider did not answer at once, that it is being deleted
+// (flows/deletion.ts). Where taking it off fails, the sheet says the face is deleted and why, and
+// its button tries again; nothing is forgotten till it is all done, so nobody is left half signed
+// out. Where the verifier says the face is deleted while the folders still show it (that, after a
+// reload, or a deletion someone else asked with the person's number), the card says so, with Finish
+// deleting, which does the rest.
 
 import { useState } from 'react'
 
 import type { Deletion, Offer } from '../../../inside/index.ts'
-import { deleteMyFace, deletionWords } from '../../flows/deletion.ts'
+import { deleteAndTakeOff, deletionWords } from '../../flows/deletion.ts'
 import { Icon } from '../../icons.tsx'
-import { withSeed } from '../../session.ts'
+import { go } from '../../router.ts'
+import { forgetDevice, withSeed } from '../../session.ts'
 import { Act, Note, Sheet, useAction } from '../../ui.tsx'
 import { CheckText } from './CheckText.tsx'
 
 export function DeleteFace({ offer, deletion }: { offer: Offer; deletion: Deletion | null }) {
-  const [answered, setAnswered] = useState<Deletion | null>(null)
   const [asking, setAsking] = useState(false)
   const remove = useAction(async () => {
-    setAnswered(await withSeed(deleteMyFace))
-    setAsking(false)
+    const done = await withSeed(deleteAndTakeOff)
+    forgetDevice(deletionWords(done))
+    go('/', true)
   })
-  const shown = answered ?? deletion
-  if (shown)
+  if (deletion)
     return (
-      <p className="card-line" role="status">
-        {deletionWords(shown)}
-      </p>
+      <div className="card-line">
+        <p role="status">{deletionWords(deletion)}</p>
+        <Note text={remove.note} />
+        <Act kind="quiet" busy={remove.busy} onClick={() => remove.run()}>
+          Finish deleting
+        </Act>
+      </div>
     )
   return (
     <div className="card-line">

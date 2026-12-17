@@ -11,7 +11,7 @@ import { HostSaid } from '../host/client.ts'
 import { mainKey } from '@foundationforest/keys'
 
 import { type CheckKept, type GiftCame, type IdChoice, readKept, writeKept } from './check-kept.ts'
-import { type ChecksAt, type ChecksState, notKept, readHeld, stateOf } from './check-state.ts'
+import { type ChecksAt, type ChecksState, holdsNow, notKept, readHeld, stateOf } from './check-state.ts'
 import {
   type Gift,
   type IdCheck,
@@ -27,7 +27,6 @@ import {
   payIdCheck,
   payIdCheckInFrame,
   redeemGift,
-  verifierHolds,
 } from './checks.ts'
 import { AlreadyStarted, startFolder } from './folders.ts'
 
@@ -87,7 +86,7 @@ async function carryOn(seed: Uint8Array, at: ChecksAt): Promise<ChecksState> {
     } catch (err) {
       if (!refusedBy(err)) throw err
       if (err.code !== 'not_approved') {
-        const held = err.code === 'session_used' ? (await verifierHolds(seed, at.offer, at.reach)).face : null
+        const held = err.code === 'session_used' ? (await holdsNow(seed, at)).face : null
         await save(held ? withFinished({ ...kept, face: undefined }, 'face', [held], 'held') : { ...kept, face: { refused: err.code } })
       }
     }
@@ -102,7 +101,7 @@ async function carryOn(seed: Uint8Array, at: ChecksAt): Promise<ChecksState> {
     } catch (err) {
       if (!refusedBy(err)) throw err
       if (err.code !== 'not_approved') {
-        const holds = err.code === 'session_used' ? await verifierHolds(seed, at.offer, at.reach) : null
+        const holds = err.code === 'session_used' ? await holdsNow(seed, at) : null
         const held = holds ? [...holds.id, ...holds.strong] : []
         if (held.length) await save(withFinished({ ...kept, id: undefined }, 'id', held, 'held'))
         else {
@@ -188,7 +187,7 @@ export function beginFaceCheck(seed: Uint8Array, at: ChecksAt): Promise<Step> {
       return { page: url, frame: true }
     } catch (err) {
       if (!(err instanceof VerifierSaid && (err.code === 'face_kept' || err.code === 'face_tries_used'))) throw err
-      const held = (await verifierHolds(seed, at.offer, at.reach)).face
+      const held = (await holdsNow(seed, at)).face
       // With no face signature, the refusal kept already says why better than the try used up.
       await writeKept(seed, at.keeper, held ? withFinished({ ...kept, face: undefined }, 'face', [held], 'held') : { ...kept, face: kept.face ?? { refused: err.code } })
       return { state: await carryOn(seed, at) }
@@ -272,5 +271,13 @@ export function dropFaceCheck(seed: Uint8Array, at: ChecksAt): Promise<ChecksSta
   return at.keeper.turn(async () => {
     await writeKept(seed, at.keeper, { ...(await readKept(seed, at.keeper)), face: undefined })
     return stateNow(seed, at)
+  })
+}
+
+/** The face check forgotten on this device, once the face is deleted: one under way, its refusal, and what its gift came to. The ID check's payment stays. */
+export function forgetFaceHere(seed: Uint8Array, keeper: ChecksAt['keeper']): Promise<void> {
+  return keeper.turn(async () => {
+    const kept = await readKept(seed, keeper)
+    await writeKept(seed, keeper, { ...kept, face: undefined, ...(kept.gift?.check === 'face' && { gift: undefined }) })
   })
 }

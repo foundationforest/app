@@ -1,32 +1,65 @@
-/* Your AI and Connect your AI (YourAi.tsx), in the column of the You pages (old.css's .page): the
-   line that rolls, the rows of the AI apps connected, and the ways to add one; ChatGPT's steps and
-   Another AI (ConnectAi.tsx); Passkeys' card (Passkeys.tsx); and the profiles an AI app is given, as the
-   board ConnectPick draws them. */
+/* Connect your AI in setup, centred, its examples rolling big; Your AI (YourAi.tsx), in the column of
+   the You pages (old.css's .page): the rows of the AI apps connected, and the ways to add one;
+   ChatGPT's steps and Another AI (ConnectAi.tsx); Passkeys' card (Passkeys.tsx); the profiles an AI
+   app is given, as the board ConnectPick draws them, and the prompt once it is connected. */
 
-/* What stands at a title's right: Skip, in setup. */
-.page .top-end {
-  margin-left: auto;
+/* Connect your AI in setup: Skip at the top right, then one group, centred in the space left. */
+.connect-ai {
+  gap: 0;
 }
-.page .top-end .text-link {
+.skip-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 44px;
+}
+.skip-row .text-link {
   margin-right: -8px;
 }
+.connect-group {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding-bottom: 44px;
+}
+.connect-group h1 {
+  text-align: center;
+}
+.connect-group > .text-link {
+  align-self: center;
+}
 
-/* "Ask your AI to", and what it can then do in bold, at reading size, rising in as it rolls. */
-.page .ask-roll {
-  font-size: 17px;
-  line-height: 1.4;
+/* "Ask your AI to", and under it, big, what it can then do, rising in as it rolls; room for two rows of it, so a longer one moves nothing. */
+.asks {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  min-height: 132px;
+  margin: 0 0 12px;
+  text-align: center;
+}
+.asks > span {
+  font-size: 20px;
   color: var(--mute);
 }
-.page .ask-roll strong {
-  display: inline-block;
-  color: var(--fg);
+.asks > strong {
+  font-size: 34px;
   font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--good);
   animation: rise 0.45s ease-out;
 }
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px);
   }
 }
 
@@ -43,15 +76,6 @@
 }
 .two-up .btn {
   padding: 0 10px;
-}
-
-/* Another AI: Claude Code under the line, its name over its command. */
-.page .another-ai section {
-  gap: 10px;
-  margin-top: 10px;
-}
-.page .another-ai h2 {
-  font-size: 16.5px;
 }
 
 /* Three numbered steps in a card. */
@@ -172,4 +196,19 @@ input.pick:checked::after {
   border: solid var(--bg);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
+}
+
+/* An AI app connected: the prompt to copy into it, in a card, Copy under it. */
+.connected .prompt {
+  margin: 0;
+  display: grid;
+  gap: 14px;
+}
+.connected .prompt blockquote {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+}
+.connected .prompt .btn {
+  justify-self: start;
 }

@@ -1,11 +1,11 @@
-// Your AI, from You, and Connect your AI, setup's last step: one page, in the column every You page
-// has, the ways to add an AI app in the same place in both. From You, the back arrow and "Your AI",
-// then a row for each AI app connected, its name, how many profiles it has and End, pressed twice.
-// In setup, "Connect your AI" with Skip at its right, which goes home, then one line, "Ask your AI
-// to" and what it can then do, rolling one at a time (still where motion is reduced): the examples
-// are setup's alone. Then the ways to add one (ConnectAi.tsx). The list is what the device
-// remembers, read again as Your AI opens once the seed is held; never read and not held, one quiet
-// link reads it. Setup reads nothing.
+// Your AI, from You, and Connect your AI, setup's last step: two looks, the ways to add an AI app
+// (ConnectAi.tsx) in both. From You, in the column every You page has: the back arrow and "Your
+// AI", then a row for each AI app connected, its name, how many profiles it has and End, pressed
+// twice; then the ways, plain, no examples. The list is what the device remembers, read again as
+// Your AI opens once the seed is held; never read and not held, one quiet link reads it. In setup,
+// the look before the two joined: Skip at the top right, which goes home, then one centred group,
+// the title, "Ask your AI to" and what it can then do, big, rolling one at a time (still where
+// motion is reduced), and the ways under it. Setup reads nothing.
 
 import { useEffect, useState } from 'react'
 
@@ -23,7 +23,7 @@ const ROLL_MS = 2200
 
 const count = (n: number) => (n === 1 ? '1 profile' : `${n} profiles`)
 
-/** "Ask your AI to" and what it can then do, at reading size. */
+/** "Ask your AI to", and under it, big, what it can then do, rolling. */
 function Asks() {
   const [still] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [at, setAt] = useState(0)
@@ -33,8 +33,9 @@ function Asks() {
     return () => clearInterval(t)
   }, [still])
   return (
-    <p className="ask-roll">
-      Ask your AI to <strong key={at}>{ASKS[at]}</strong>
+    <p className="asks">
+      <span>Ask your AI to</span>
+      <strong key={at}>{ASKS[at]}</strong>
     </p>
   )
 }
@@ -57,15 +58,29 @@ function Skip() {
 
 type Step = { busy: boolean; note: string | null }
 
-/** The page as drawn, from the AI apps as last read. */
-export function YourAiBody({ setup, ai, load, end }: { setup: boolean; ai: AiApp[] | null; load: Step & { run: () => void }; end: Step & { run: (id: string) => void } }) {
+/** Connect your AI, setup's step: Skip, then one centred group, the title, the examples rolling, and the ways. */
+export function ConnectSetup() {
+  return (
+    <main className="screen connect-ai">
+      <div className="skip-row">
+        <Skip />
+      </div>
+      <div className="connect-group">
+        <h1>Connect your AI</h1>
+        <Asks />
+        <Ways setup />
+      </div>
+    </main>
+  )
+}
+
+/** Your AI as drawn, from the AI apps as last read. */
+export function YourAiBody({ ai, load, end }: { ai: AiApp[] | null; load: Step & { run: () => void }; end: Step & { run: (id: string) => void } }) {
   const sure = useTwoTap()
   return (
     <main className="page your-ai">
-      {setup ? <Top title="Connect your AI" end={<Skip />} /> : <Top title="Your AI" back="/you" />}
-      {setup ? (
-        <Asks />
-      ) : ai?.length ? (
+      <Top title="Your AI" back="/you" />
+      {ai?.length ? (
         <ul className="rows card">
           {ai.map((a) => (
             <li key={a.id} className="row">
@@ -90,15 +105,19 @@ export function YourAiBody({ setup, ai, load, end }: { setup: boolean; ai: AiApp
         )
       )}
       <Note text={end.note} />
-      <Ways setup={setup} />
+      <Ways setup={false} />
     </main>
   )
 }
 
 export function YourAi({ setup }: { setup: boolean }) {
-  const { ai } = useSession()
   // Setup reads nothing: a person there has connected none yet, and Connect ends setup once they do.
-  useEffect(() => void (setup || ifHeld(readAi).catch(() => undefined)), [setup])
+  return setup ? <ConnectSetup /> : <YourAiFromYou />
+}
+
+function YourAiFromYou() {
+  const { ai } = useSession()
+  useEffect(() => void ifHeld(readAi).catch(() => undefined), [])
   const load = useAction(async () => void (await withSeed(readAi)))
   const end = useAction(async (id: string) =>
     withSeed(async (seed) => {
@@ -109,5 +128,5 @@ export function YourAi({ setup }: { setup: boolean }) {
       }
     }),
   )
-  return <YourAiBody setup={setup} ai={ai} load={load} end={end} />
+  return <YourAiBody ai={ai} load={load} end={end} />
 }

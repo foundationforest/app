@@ -51,7 +51,8 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # the folders, the list, the backup and conversations, with their
                                # handshakes, against the host on loopback, with its pieces, credits
                                # there, its packs paid at its Stripe stand-in, the checks against
-                               # the verifier, with its own stand-ins, beside it, their state and
+                               # the verifier, with its own stand-ins, beside it, a face deleted
+                               # taken off the folders, their state and
                                # continue across a reload and each refusal's code, their frames'
                                # messages from the verifier's and Didit's origins alone and the
                                # door where a frame cannot carry on, a profile's
@@ -86,17 +87,21 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
-                               # (needs openssl), morning emails turned on and off in the
+                               # (needs openssl), the app's screen then showing the prompt to
+                               # copy, morning emails turned on and off in the
                                # app's screens, against notify and the host there, the index
                                # asked there once the seed is held, Your AI and Connect your AI
                                # with Claude's own link opened in a new tab, ChatGPT's steps and
-                               # Claude Code's command copied, Write to us copied and no mail
+                               # Another AI's address copied, Write to us copied and no mail
                                # link, Passkeys reading its backups on the first press of Add,
                                # the 24 words shown and hidden, and Add undone where the backup's
                                # folder has no credits, a face
                                # check and an ID check through the app's screens, each in a
                                # frame after its tick, the ID check paid in one, a reload at the
-                               # root mid-check back at Get verified, face checks refused there
+                               # root mid-check back at Get verified, the face deleted, taken
+                               # off the folders and the device forgotten, Start making nothing
+                               # and its next screen making a passkey, Start again where the
+                               # passkey in use is gone, face checks refused there
                                # while the ID check is not for sale, each sheet saying when it
                                # opens and, for sale, its button back, the shell's three places
                                # and a sheet that holds the focus, Search Forest one link on
