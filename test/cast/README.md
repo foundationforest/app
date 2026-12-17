@@ -49,6 +49,7 @@ Node 24, `./standard.sh` and `npm ci` first. Then, with `CAST_SECRET` in the env
 ./cast.sh people 100       # face checks, gifts, profiles and listings
 ./cast.sh reviews 100      # the reviews, each handshake signed by hand
 ./cast.sh refresh 100      # the listings written again where the recipe's words changed
+./cast.sh refresh 100 --mix  # every listing written again, the markets and cities in turn
 ./cast.sh prove first 100  # proofs of the people who review: their reviews count
 ./cast.sh prove back 100   # proofs of the offers that review back
 ./cast.sh prove rest 100   # last, optional: proofs of everyone else
@@ -61,6 +62,16 @@ Node 24, `./standard.sh` and `npm ci` first. Then, with `CAST_SECRET` in the env
 body is not the recipe's: so the reviews that name it still find it, its photo is the same file, and
 a second run writes nothing. A listing the folder lacks is left to `people`. Run it after the recipe's
 words change.
+
+The index's Newest shows the listings written last first, so a run that writes market by market
+leaves one market on its first page. `refresh --mix` writes every listing the folders hold again, with
+the same words, ids and paths, in rounds that take each market and side in turn from cities far
+apart (`mix.ts`), the first rounds last: the first page of each side then holds every market. All
+but the last 150 people go side by side; those go one at a time, as workers side by side drift
+apart. The app sends nothing a host already holds as it is, so a listing already as the recipe has
+it is removed and then written: the delete is free, the write paid as any, and an index pass that
+falls between the two misses it once. A stop between them leaves it removed; `people` lists it
+again.
 
 The index shows a market only while it lists something, so a market unlisted is gone from it. The
 profiles and their reviews stay. `unlist` finds the cast's listings from the recipe of the markets
@@ -77,16 +88,29 @@ A new person finds Forest full of test people and their own conversations empty.
 to them, so they can try a whole deal alone: a message, a reply, a review each way.
 
 - Who: each market profile that counts at the index under a verifier key other than the cast's, once
-  per profile id, ever, about three minutes after it first counts. Never a test person, People, the
-  Profiles folder, or a market the test network drops (stays-free, home-gardening, home-cleaning,
+  per profile id, ever, on the greeter's first round after it counts. Never a test person, People,
+  the Profiles folder, or a market the test network drops (stays-free, home-gardening, home-cleaning,
   volunteering).
+- When: the index reads the host every 30 seconds and counts a new profile in the same pass, and a
+  greeter's round starts 15 seconds after the last one ends, so the message is at the host within
+  about 50 seconds of the profile's start, half that on average, later when a round has many to
+  greet. The log says it for each: `greeted <id>, <n> s after its start`.
 - The first message, one line ending " (test)", carrying the test person's handshake, so the person
-  can review them with nothing else to do: with a listing, from a test person on the other side of
-  that market, the nearest city where the listing has a place, else online, naming the listing;
-  with none, a welcome. A test person greets 3 before a farther one takes over.
+  can review them with nothing else to do: a request or an offer, as someone on the other side of
+  that market would write, never a welcome. With a listing, about it and naming it, from the nearest
+  test city where it has a place, else online: "Hi! I need help with maths before my exams, two
+  evenings a week. Could you help? (test)" to a maths tutor. With none, about the test person's own
+  listing, named in it: a request to a profile that offers, an offer to one that asks ("Hi, I fix
+  leaks and taps in Lagos, usually within two days. Need a hand? (test)"), a partner's request in
+  language-exchange. A test person greets 3 before a farther one takes over.
+- Its words (`greet-words.ts`): about 10 lines for each market and side, each in the sender's own
+  voice, so one line fits the person's listing or the sender's own. A line names what the listing
+  answers (its subject, job, sport, kind of project or tour, a tour's group, help, kind of goods, or
+  languages), and the one that names the most is taken, then one by a hash of the profile id.
 - On their first reply, one answer: "Thanks! I'm an automatic test person and won't write again.
-  (test)". And one review of them, scored 8 to 10, "Good to deal with. (test)", naming their
-  listing, else the test person's own: once their handshake holds, which may be later.
+  (test)". And one review of them, scored 8 to 10, a line of its market and side ("Answered fast
+  and was clear about the price. (test)"), naming their listing, else the test person's own that
+  the first message named: once their handshake holds, which may be later.
 - Nothing else: no connection, no report, no other message, and only in conversations it started.
 
 A test person whose stock runs short buys pieces from their Profiles folder, topped up first with

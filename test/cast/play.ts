@@ -6,9 +6,10 @@
 //
 //   node test/cast/play.ts <step> <size> <k> <n> [ids, comma-separated]
 //
-// Steps: people, reviews, refresh, prove-people, prove-markets, close, unlist (the markets in
-// CAST_UNLIST, comma-separated). The ids, where given, are the step's list; else it is everyone in
-// the cast of `size` cities (people, reviews, refresh).
+// Steps: people, reviews, refresh (every listing written again where CAST_MIX is 1), prove-people,
+// prove-markets, close, unlist (the markets in CAST_UNLIST, comma-separated). The ids, where given,
+// are the step's list, in its order; else it is everyone in the cast of `size` cities (people,
+// reviews, refresh).
 
 import { closePerson } from './close.ts'
 import { type Live, startLive } from './live.ts'
@@ -42,7 +43,7 @@ const work: { [step: string]: (live: Live, id: string) => Promise<Did> } = {
   },
   reviews: async (live, id) => `wrote ${await writeReviews(live, cast!, id)}`,
   async refresh(live, id) {
-    const done = await refresh(live, byId.get(id)!)
+    const done = await refresh(live, byId.get(id)!, process.env.CAST_MIX === '1')
     return `refreshed ${done.written} same ${done.same} missing ${done.missing}`
   },
   async 'prove-people'(live, id) {
