@@ -256,7 +256,8 @@ numbers says they are its opinion, to weigh, not facts.
   states and the kinds of check they hold: `face`, `id`, `strong`. A member holds one where their
   folder holds a verification proof that checks under a key of the verifier the connector trusts
   (`VERIFIER_URL`, ours by default), its keys read as the app reads them, once a call that needs
-  them (`memberChecks`, `../inside/members.ts`, which the screens are to use too). A message from a
+  them (`memberChecks`, `../inside/members.ts`, which the screens are to use too), or, until the
+  real launch, under the test people's key, a `face` check (`../inside/test-people.ts`). A message from a
   member with none is not shown and not counted: `read_conversation` says how many it hid. The
   profile's own messages are always shown.
 - **What a message shows.** Who wrote it, `this profile` or `the other`; the host's time; and its

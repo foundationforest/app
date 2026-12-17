@@ -607,7 +607,10 @@ The verification proof). Until the app makes them, no profile is verified to any
   name it knows its verifier by and, a setting beside it, which of its facts are a person's name
   (`Trusted`; People), and each proof says whether its key is one of them. A verifier's name is
   shown only from that list, never from the proof: any key can sign under any name. Ours are the
-  default (`trustedOf`).
+  default (`trustedOf`), and, until the real launch, the test people's key, by the name the index
+  gives it, "Forest test people, not real" (`TEST_PEOPLE`, `test-people.ts`): the test network's
+  made-up people (`../test/cast/`) hold a face signature under it, so they count as checked wherever
+  our keys count, and a review of one names their profile id.
 - **Threads:** up to four, never more than the device's cores (`provingThreads`); one where the
   browser says the device has less than 4 GB of memory (`navigator.deviceMemory`); and one from then
   on where the mark is found set. Every browser takes this rule, WebKit too. The mark is one bit: set
@@ -780,8 +783,9 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   chooses. What the connector's `check_messages` lists with.
 - **A member's checks** (`memberChecks`, `inside/members.ts`): the checks a member holds, one for
   each verification proof in their folder that checks under a key of a verifier the caller trusts,
-  its offers read with `readVerifier`, by verifier and kind (face, ID, strong), and the label their
-  profile entry states; read at the hosts given and no other. A folder no host holds holds none.
+  its offers read with `readVerifier`, by verifier and kind (face, ID, strong), or, until the real
+  launch, under the test people's key, a face check by its name (`test-people.ts`); and the label
+  their profile entry states; read at the hosts given and no other. A folder no host holds holds none.
   The connector shows no message from a member with none, and the screens are to use the same.
 - **A knock that leads to nothing that counts** throws `CountsForNothing` when it is opened: no
   start, a start that does not count, or one that does not name two members. It never will, so a
