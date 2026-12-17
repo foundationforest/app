@@ -20,11 +20,14 @@ setup, stands beside the brand, drawn in the other mode, the one place the brand
 tab icon is the landing page's (`test-page/README.md`).
 
 **The screens in it:**
-- Getting in: Start, one button, which offers this browser's saved Forest passkeys in its own picker
-  and makes none (`inside/README.md`, Getting in); one picked gets in, setup going on where the
-  person stands. None, or the picker closed: one line, "This makes a new Forest.", so a picker closed
-  by mistake is seen before a second Forest is made, then Make a new Forest passkey, Back to Start,
-  and Use my 24 words, a small link; the words make a backup passkey and open Forest with it,
+- Getting in: Start, one button, which opens the browser's own window with every Forest passkey it
+  or its password manager keeps, naming none, and a phone where the browser offers one, and makes
+  none (`inside/README.md`, Getting in); one picked gets in, setup going on where the person stands.
+  None, or the window closed: one line, "This makes a new Forest.", so a window closed by mistake is
+  seen before a second Forest is made, then Make a new Forest passkey, Back to Start, and two small
+  links, Use a saved passkey, which opens the window again, and Use my 24 words. Where the password
+  manager already keeps a Forest passkey, the first press says so and the next makes a new Forest
+  there all the same. The words make a backup passkey and open Forest with it,
   starting the Profiles folder where the hosts hold none (`inside/README.md`, The backup). Wherever
   a press asks the passkey in use and it gives no answer (gone from its password manager, or the
   window closed), the line under it offers Start again, which forgets this device and shows Start
@@ -46,18 +49,24 @@ tab icon is the landing page's (`test-page/README.md`).
   ID check is not for sale, none can be started: setup and Your checks show Face + ID, with none
   paid for, dimmed, "Not live yet" where its price would be, with nothing to press; a face refusal's sheet says in its quiet line that the ID check opens at the real
   launch, in place of its button. Out of setup, the Face card, once kept, ends with Delete your
-  face: a sheet with the verifier's `face.deletion` word for word, asking nothing, and Delete my
-  face, which asks the passkey only where the seed is not held. The face is deleted at once, and
-  nothing offers to undo it. A face deleted is no face check: the app takes it off the person's
-  folders and this device (`inside/README.md`, The checks), then forgets this device, as Forget
-  this device does, and Start shows one line once, "Your face is deleted.", or, where the
+  face: a sheet with one line of the app's own, "This closes your Forest: your profiles are closed
+  and this passkey is forgotten. You can start again.", then the verifier's `face.deletion` word for
+  word, asking nothing, and Delete my face, which asks the passkey only where the seed is not held.
+  The face is deleted at once, and nothing offers to undo it. A face deleted ends that Forest: the
+  app takes the face off the person's folders and this device, closes every folder they started and
+  takes the list of them out (`inside/README.md`, The checks), tells the browser the passkey in use
+  is gone where it can (`signalUnknownCredential`), then forgets this device, as Forget this device
+  does, and Start shows one line once, "Your face is deleted.", or, where the
   verifier's provider did not answer at once, "Your face is being deleted." (`flows/deletion.ts`).
   Nothing is forgotten till all of it is done: where taking it off fails, the sheet says the face
   is deleted and why, and its button tries again. Read with the seed, a Face card the folders still
   show while the verifier says the face is deleted says so, with Finish deleting, which does the
   rest.
 - Setup, once a check is kept: Your first profiles, then Connect your AI; after it, Home. Nothing
-  else is offered on the way: the backup passkey waits in Passkeys.
+  else is offered on the way: the backup passkey waits in Passkeys. Each setup screen, Get verified
+  included, has a back arrow at the top left that leads to Start (`pages/LeaveSetup.tsx`): it forgets
+  this device, and the Forest stays with its passkey, which Start offers again. Only where a check is
+  not finished does one short sheet ask first, saying it stays with this passkey.
 - The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop, the rail listing no
   profiles. Home lists the market profiles started, and New profile, as Your first profiles, shows
   each market a person can start a profile in, the 8 of `SHOWN_MARKETS` (`flows/profiles.ts`) of

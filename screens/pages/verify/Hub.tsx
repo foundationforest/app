@@ -4,8 +4,9 @@
 // button (Face: Free and Take a selfie alone; Face + ID: what it gives too); not finished yet, with
 // Continue your check (and, for a payment that can still be released, Cancel, you won't be charged);
 // refused, with a quiet line, and for an ID check whose payment has tries left, Continue your check
-// still; or Verified. No word of credits here. In setup there is no going back, and once a check is
-// kept, Continue shows under the cards; the backup passkey waits in Passkeys, under You. While the
+// still; or Verified. No word of credits here. In setup the back arrow leads to Start
+// (LeaveSetup.tsx), asking once where a check is not finished, and once a check is kept, Continue
+// shows under the cards; the backup passkey waits in Passkeys, under You. While the
 // verifier sells no ID check, setup and Your checks show Face + ID, with nothing under way, dimmed,
 // Not live yet where its price would be, with nothing to press; on sale again, it comes back whole
 // by itself.
@@ -17,6 +18,7 @@ import type { ChecksState, Offer } from '../../../inside/index.ts'
 import { priceText } from '../../flows/checks.ts'
 import { Icon } from '../../icons.tsx'
 import { Act, Back, Note, Warn } from '../../ui.tsx'
+import { LeaveSetup } from '../LeaveSetup.tsx'
 import { DeleteFace } from './DeleteFace.tsx'
 import { quietOf } from './Refusals.tsx'
 
@@ -198,7 +200,7 @@ export function Hub({ offer, state, inSetup, acts, busy, note }: Props) {
 
   return (
     <main className="screen">
-      {inSetup ? <span className="back-space" /> : <Back to="/you" />}
+      {inSetup ? <LeaveSetup unfinished={face.at === 'under_way' || id.at === 'paid' || id.at === 'under_way'} /> : <Back to="/you" />}
       <div className="heading">
         <h1>{yours ? 'Your checks' : 'Get verified'}</h1>
         {!yours && <span className="sub">So people know you're real.</span>}

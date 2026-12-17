@@ -34,15 +34,18 @@ import {
   type Trusted,
   VERIFICATION,
   checksState,
+  closeAll,
   continueChecks,
   deleteFace,
   finishFaceCheck,
+  isClosed,
   keepSignatures,
   keptSignatures,
   makeVerificationProofs,
   memberChecks,
   openFaceCheck,
   provingThreads,
+  readStarted,
   readVerificationProofs,
   readVerifier,
   redeemGift,
@@ -418,4 +421,23 @@ test('a face deleted at the verifier is taken off the folders: its signatures in
   assert.equal((await continueChecks(eve, at)).face.at === 'kept', false)
   assert.equal((await checksState(eve, at)).face.at === 'kept', false)
   assert.deepEqual((await keptSignatures(eve, [host])).map((k) => k.signature.key), [OTHER.key])
+})
+
+test('a face deleted ends that Forest: every folder the list names closed at its hosts, People and a market profile, then the list taken out of the Profiles folder, which stays open; read again, no folder listed and each closed; again, nothing is sent', async () => {
+  const fay = await person('fay')
+  const market = await started(fay)
+  const people = await started(fay, 'people')
+  await writeStarted(fay, [{ label: LABEL, hosts: [host] }, { label: 'people', hosts: [host] }], [host], reachOf().reach)
+  const profileOf = async (folder: string) => (await readAll(host, { folder })).entries.find((e) => e.fields.path === 'profile')!.fields.body as Body
+  const { reach, sent } = reachOf()
+  assert.deepEqual(await closeAll(fay, memoryKeeper(), [host], reach), { closed: ['people', LABEL], listRemoved: true })
+  assert.deepEqual((await readStarted(fay, [host])).folders, [], 'no folder listed')
+  for (const folder of [market, people]) assert.ok(isClosed(await profileOf(folder)), 'closed, never deleted')
+  assert.ok(!isClosed(await profileOf(folderIdOf((await newMain('', fay)).publicKey))), 'the Profiles folder stays open')
+  assert.ok(sent.some((r) => r.method === 'POST' && r.path === '/v1/entries'))
+
+  // Again: nothing left to close, nothing sent.
+  const again = reachOf()
+  assert.deepEqual(await closeAll(fay, memoryKeeper(), [host], again.reach), { closed: [], listRemoved: false })
+  assert.equal(again.sent.filter((r) => r.method === 'POST' && r.path === '/v1/entries').length, 0, 'nothing written')
 })

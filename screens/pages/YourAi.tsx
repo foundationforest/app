@@ -6,7 +6,8 @@
 // held (asking.ts), and again when the tab is back in view, as after connecting in another. Until it
 // is read in this visit, one quiet link asks again, for a browser that refused the window or a
 // person who closed it. In setup,
-// the look before the two joined: Skip at the top right, which goes home, then one centred group,
+// the look before the two joined: the back arrow at the top left, to Start (LeaveSetup.tsx), Skip
+// at the top right, which goes home, then one centred group,
 // the title, "Ask your AI to" and what it can then do, big, rolling one at a time (still where
 // motion is reduced), and the ways under it. Setup reads nothing.
 
@@ -20,6 +21,7 @@ import { go } from '../router.ts'
 import { type AiApp, change, ifHeld, useHeld, useSession, withSeed } from '../session.ts'
 import { Act, Note, Top, useAction, useTwoTap } from '../ui.tsx'
 import { Ways } from './ConnectAi.tsx'
+import { LeaveSetup } from './LeaveSetup.tsx'
 
 /** What the line rolls through, one at a time: the old app's words. */
 export const ASKS = ['find a tennis coach', 'sell my old bike', 'post me as a math tutor', 'find a plumber', 'find a city tour', 'hire a web developer']
@@ -62,11 +64,12 @@ function Skip() {
 
 type Step = { busy: boolean; note: string | null }
 
-/** Connect your AI, setup's step: Skip, then one centred group, the title, the examples rolling, and the ways. */
+/** Connect your AI, setup's step: the back arrow to Start and Skip, then one centred group, the title, the examples rolling, and the ways. */
 export function ConnectSetup() {
   return (
     <main className="screen connect-ai">
       <div className="skip-row">
+        <LeaveSetup />
         <Skip />
       </div>
       <div className="connect-group">
