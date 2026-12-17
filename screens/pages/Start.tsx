@@ -6,6 +6,9 @@
 // line says the next press makes a new Forest. Where it cannot tell (Safari, Firefox), Start makes
 // one at once. The make excludes every passkey this device used, so a password manager that keeps
 // one refuses; the line then says so, and the next press makes a new Forest there all the same.
+// Where the passkey made gives its secret only to a press of its own (Safari's), the make leaves
+// it unopened: Start keeps its id, the button reads Open my passkey, and that press opens exactly
+// it, by its id, so a second passkey is never made.
 // I already use Forest opens the browser's own window with every Forest passkey it or its password
 // manager keeps, and a phone where it offers one (look); closed, a screen with Use a saved passkey,
 // which opens it again, and Use my 24 words, which opens Forest with the words and a backup passkey
@@ -15,8 +18,8 @@
 
 import { useEffect, useState } from 'react'
 
-import { MadeNotOpened, NoAnswer, type Passkey, SameManager, browserRefusal, look, lookQuietly, make } from '../../inside/index.ts'
-import { known } from '../../test-page/known.ts'
+import { type Known, MadeNotOpened, NoAnswer, type Passkey, SameManager, ask, browserRefusal, look, lookQuietly, make } from '../../inside/index.ts'
+import { known, remember } from '../../test-page/known.ts'
 import { enter } from '../flows/enter.ts'
 import { backupFromWords } from '../flows/words.ts'
 import { Mark } from '../mark.tsx'
@@ -57,6 +60,8 @@ export function Start() {
   const [said] = useState(takeFarewell)
   // The person was told the next press makes a new Forest beside one this browser keeps: it excludes nothing.
   const [again, setAgain] = useState(false)
+  // A passkey Start made that did not open (Safari's gives its secret only to a press of its own, which the make's press no longer is): kept by its id, so the next press opens it, and never makes another.
+  const [made, setMade] = useState<Known | null>(null)
   useEffect(() => {
     void browserRefusal().then((r) => r && setRefused(sentence(r)))
   }, [])
@@ -83,9 +88,27 @@ export function Start() {
           setAgain(true)
           throw new Said('This password manager already keeps a Forest passkey. Tap Start again to make a new Forest.')
         }
-        if (err instanceof MadeNotOpened) throw new Said('Your new passkey was made but did not open. Tap I already use Forest to open it.')
+        if (err instanceof MadeNotOpened) {
+          // The passkey stays, kept by its id: the next press opens exactly it.
+          const k = { id: err.id, kind: err.kind }
+          remember(k)
+          setMade(k)
+          throw new Said('Your new passkey is made. Tap Open my passkey to use it.')
+        }
         throw err
       }
+    }
+    await inWith(answer)
+  })
+  // Open my passkey: the one just made, by its id, from a press of its own. Closed, it stays offered.
+  const open = useAction(async () => {
+    if (!made) return
+    let answer: Passkey
+    try {
+      answer = await ask({ allow: [made] })
+    } catch (err) {
+      if (err instanceof NoAnswer) throw new Said('Nothing answered. Tap Open my passkey again.')
+      throw err
     }
     await inWith(answer)
   })
@@ -95,7 +118,7 @@ export function Start() {
   if (at === 'words') return <Words onBack={() => setAt('saved')} inWith={inWith} />
   if (at === 'saved') return <Saved onBack={() => setAt('start')} onWords={() => setAt('words')} inWith={inWith} />
 
-  const note = start.note ?? saved.note
+  const note = start.note ?? open.note ?? saved.note
   return (
     <main className="screen roomy open-top start-screen">
       <Brand />
@@ -106,10 +129,16 @@ export function Start() {
           </p>
         )}
         <Note text={note} />
-        <Act busy={start.busy} disabled={saved.busy} onClick={() => start.run()}>
-          Start
-        </Act>
-        <Act kind="quiet" busy={saved.busy} disabled={start.busy} onClick={() => saved.run()}>
+        {made ? (
+          <Act busy={open.busy} disabled={saved.busy} onClick={() => open.run()}>
+            Open my passkey
+          </Act>
+        ) : (
+          <Act busy={start.busy} disabled={saved.busy} onClick={() => start.run()}>
+            Start
+          </Act>
+        )}
+        <Act kind="quiet" busy={saved.busy} disabled={start.busy || open.busy} onClick={() => saved.run()}>
           I already use Forest
         </Act>
       </div>

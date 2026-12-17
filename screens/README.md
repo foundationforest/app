@@ -26,7 +26,9 @@ tab icon is the landing page's (`test-page/README.md`).
   first in its window (`inside/README.md`, Getting in); one picked gets in, setup going on where the
   person stands; closed with none picked, nothing is made, and one line says "Nothing was picked.
   Tap Start again to make a new Forest." Where the browser cannot tell (Safari, Firefox), Start
-  makes one at once. Where the password manager already keeps a Forest passkey this device used, it
+  makes one at once; where the passkey it made gives its secret only to a press of its own
+  (Safari's), Start keeps its id, says it is made, and its button reads Open my passkey, which opens
+  exactly that one and never makes another. Where the password manager already keeps a Forest passkey this device used, it
   refuses the first make, the line says so, and the next press makes a new Forest there all the
   same. I already use Forest opens the browser's own window with every Forest passkey it or its
   password manager keeps, and a phone where the browser offers one, and makes none; closed, a
