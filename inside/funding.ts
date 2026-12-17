@@ -1,9 +1,11 @@
 // A folder funded with pieces from the stock, and a write paid that way: tried first, and funded only
 // where a host refuses it for lack of credits, with the pieces its price there needs, from the host's
 // own rates; then sent again. A market profile's start is paid so (startPaid, with its verification
-// proofs in it: start.ts), and a write with the app's key (writePaid): a listing's (listings.ts), a
-// connection's (people.ts), a review's or a report's (feedback.ts) and a profile's verification
-// proofs (proofs.ts). Only the Profiles folder's credits buy pieces. See README.md, Credits.
+// proofs in it: start.ts), a backup's folder's start (backup.ts, by its folder id: its main key is the
+// backup passkey's, not one of the person's labels), and a write with the app's key (writePaid): a
+// listing's (listings.ts), a connection's (people.ts), a review's or a report's (feedback.ts) and a
+// profile's verification proofs (proofs.ts). Only the Profiles folder's credits buy pieces. See
+// README.md, Credits.
 
 import { type Body, type Entry, type FileName, MAX_HOSTS, type Writer, entry, folderIdOf, isDelete, splitEntries } from '@foundationforest/hosts'
 import { type MainKey, mainKey } from '@foundationforest/keys'
@@ -26,6 +28,20 @@ import { withStock } from './stock.ts'
  */
 export function fundFolder(seed: Uint8Array, keeper: Keeper, label: string, counts: { readonly [host: string]: number }, reach: Reach = {}): Promise<{ [host: string]: number }> {
   if (label === '') throw new Error('The Profiles folder is not funded with pieces: credits come in to it.')
+  return piecesInto(seed, keeper, async () => folderIdOf((await mainKey(seed, label)).publicKey), counts, reach)
+}
+
+/**
+ * The folder `folder` funded as fundFolder funds one, by its folder id: a folder whose main key is
+ * none of the person's labels, a backup's (backup.ts). Never the person's own Profiles folder.
+ */
+export async function fundFolderId(seed: Uint8Array, keeper: Keeper, folder: string, counts: { readonly [host: string]: number }, reach: Reach = {}): Promise<{ [host: string]: number }> {
+  if (folder === folderIdOf((await mainKey(seed, '')).publicKey)) throw new Error('The Profiles folder is not funded with pieces: credits come in to it.')
+  return piecesInto(seed, keeper, async () => folder, counts, reach)
+}
+
+/** `counts` pieces at each host spent from the stock into the folder `folderOf` gives, one a request: the millionths each host added. */
+function piecesInto(seed: Uint8Array, keeper: Keeper, folderOf: () => Promise<string>, counts: { readonly [host: string]: number }, reach: Reach): Promise<{ [host: string]: number }> {
   const each = new Map<string, number>()
   for (const [host, count] of Object.entries(counts)) {
     if (!Number.isSafeInteger(count) || count < 1) throw new Error('A folder is funded with one piece or more at each host.')
@@ -36,7 +52,7 @@ export function fundFolder(seed: Uint8Array, keeper: Keeper, label: string, coun
     keeper,
     async (pieces) => {
       enough(pieces, [...each].flatMap(([host, count]) => Array<string>(count).fill(host)))
-      const folder = folderIdOf((await mainKey(seed, label)).publicKey)
+      const folder = await folderOf()
       const added: { [host: string]: number } = {}
       for (const [host, count] of each) {
         for (let i = 0; i < count; i++) {
@@ -152,15 +168,14 @@ export function pricing(reach: Reach, files: readonly FileName[] = []): Pricing 
 }
 
 /**
- * Where `err` says hosts refused a write sent with `priced.reach` for lack of credits, the folder of
- * `label` funded at each, from the stock, with the pieces what the host refused costs at its rates,
- * rounded up (fundFolder): the millionths each host added. What it refused is its last request: its
+ * The pieces a write sent with `priced.reach` costs at each host that refused it for lack of credits,
+ * by `err`: what the host refused, at its rates, rounded up. What it refused is its last request: its
  * entries alone, each at its whole size at the rate for entries; or one file, and the files after it,
  * at the rate for files. A file is funded only once a host refuses it, so a change that names a file
  * the host holds already funds its entry alone. Null where none refused so, or a host gives no rates,
  * or rates that make it free: funding would not change its answer, and `err` stands.
  */
-export async function fundRefused(seed: Uint8Array, keeper: Keeper, label: string, err: unknown, priced: Pricing, reach: Reach): Promise<{ [host: string]: number } | null> {
+export async function piecesRefused(err: unknown, priced: Pricing, reach: Reach): Promise<{ [host: string]: number } | null> {
   if (!(err instanceof NotTaken)) return null
   const refused = err.sent.refused.filter(short)
   if (!refused.length) return null
@@ -175,7 +190,17 @@ export async function fundRefused(seed: Uint8Array, keeper: Keeper, label: strin
     if (count < 1) return null
     counts[host] = count
   }
-  return fundFolder(seed, keeper, label, counts, reach)
+  return counts
+}
+
+/**
+ * Where `err` says hosts refused a write sent with `priced.reach` for lack of credits, the folder of
+ * `label` funded at each, from the stock, with the pieces that write costs there (piecesRefused,
+ * fundFolder): the millionths each host added. Null where funding would not change the answer.
+ */
+export async function fundRefused(seed: Uint8Array, keeper: Keeper, label: string, err: unknown, priced: Pricing, reach: Reach): Promise<{ [host: string]: number } | null> {
+  const counts = await piecesRefused(err, priced, reach)
+  return counts && fundFolder(seed, keeper, label, counts, reach)
 }
 
 /** A write paid: the entries sent (none when every host held them already), what the hosts made of them, the hosts not read, and the millionths funded at each host. */

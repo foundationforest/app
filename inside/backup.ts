@@ -13,10 +13,12 @@
 // still counts the tap; beforeBackup reads, first, what the make needs: that the Profiles folder is
 // started, and the recorded backups' passkeys, to exclude. Adding then reads the passkey's own folder,
 // checks that every host the Profiles folder names answers, writes the record, and starts the
-// backup's folder at those hosts, its profile entry and its seed entry in one request. A failed add is
-// undone the way a backup is removed: the seed deleted at every host that holds it, then the record,
-// then the passkey dropped at its manager. Its handle says backup, so even a backup left unfinished
-// opens nothing on its own.
+// backup's folder at those hosts, its profile entry and its seed entry in one request. The backup's
+// folder holds no credits: where a host refuses its start for lack of them, it is funded there from
+// the person's stock, with the pieces the request costs at the host's rates, and started again with
+// the same start, as a market profile's start is (funding.ts). A failed add is undone the way a backup
+// is removed: the seed deleted at every host that holds it, then the record, then the passkey dropped
+// at its manager. Its handle says backup, so even a backup left unfinished opens nothing on its own.
 //
 // Adding again with the same passkey finishes what an add cut short left (a page closed midway): a
 // record that names it is used again, its folder started from the record's start, so with the
@@ -33,7 +35,9 @@ import { type Body, type Entry, type Writer, entry, folderIdOf, isDelete, locked
 import { type MainKey, accessKeyFrom, mainKey } from '@foundationforest/keys'
 import { base64urlnopad as b64u, hex } from '@scure/base'
 
-import { type Change, NotStarted, NotTaken, openLocked, startFolder, writeEntries } from './folders.ts'
+import type { Keeper } from './credits.ts'
+import { type Change, NotStarted, NotTaken, type StartOptions, type Started, openLocked, startFolder, writeEntries } from './folders.ts'
+import { fundFolderId, piecesRefused, pricing } from './funding.ts'
 import { keyOf } from './keys.ts'
 import { type Passkey, dropPasskey } from './passkey.ts'
 import { type Failed, NotAnswered, readFolderAt } from './read.ts'
@@ -189,6 +193,8 @@ export type AddHow = {
   hosts: readonly string[]
   /** Drops a passkey at its manager: passkey.ts's dropPasskey unless told. */
   drop?: (id: string) => Promise<unknown>
+  /** The person's stock, which funds the backup's folder where a host refuses its start for lack of credits; with none, that refusal stands. */
+  keeper?: Keeper
 }
 
 /**
@@ -234,8 +240,7 @@ export function addBackup(seed: Uint8Array, passkey: Passkey, how: AddHow, reach
       const before = (await recordsIn(main, profiles)).find((b) => b.passkey === passkey.id && b.folder === folder)
       if (before) {
         holdsNothing = false
-        const started = await startFolder(backupMain, '', { hosts: before.hosts, rights: ['write'], start: before.made, with: withSeed }, reach)
-        if (!started.sent.took.length) throw new NotTaken(started.sent)
+        await startFunded(seed, backupMain, { hosts: before.hosts, rights: ['write'], start: before.made, with: withSeed }, how.keeper, reach)
         return before
       }
       const start = nowOf(reach)
@@ -246,8 +251,7 @@ export function addBackup(seed: Uint8Array, passkey: Passkey, how: AddHow, reach
       await writeEntries(main, [change], hosts, reach)
       recorded = true
       sending = backup
-      const started = await startFolder(backupMain, '', { hosts, rights: ['write'], start, with: withSeed }, reach)
-      if (!started.sent.took.length) throw new NotTaken(started.sent)
+      await startFunded(seed, backupMain, { hosts, rights: ['write'], start, with: withSeed }, how.keeper, reach)
       return backup
     } catch (err) {
       if (holdsNothing || recorded) await undo(main, hosts, path, recorded, sending, passkey.id, how.drop ?? dropPasskey, err, reach)
@@ -256,6 +260,28 @@ export function addBackup(seed: Uint8Array, passkey: Passkey, how: AddHow, reach
       passkey.secret.fill(0)
     }
   })
+}
+
+/**
+ * The backup's folder started as `how` says, taken by at least one host: tried first; where a host
+ * refuses it for lack of credits and there is a `keeper`, the folder funded there from the person's
+ * stock with the pieces the whole request costs (piecesRefused), then started again with the same
+ * start. A host that takes it free, or from what the folder's balance holds, funds nothing, so a
+ * second try after a funded one that failed pays nothing twice. NeedsPieces where the stock is short,
+ * nothing spent.
+ */
+async function startFunded(seed: Uint8Array, backupMain: MainKey, how: StartOptions, keeper: Keeper | undefined, reach: Reach): Promise<void> {
+  const priced = pricing(reach)
+  let started: Started
+  try {
+    started = await startFolder(backupMain, '', how, priced.reach)
+  } catch (err) {
+    const counts = keeper ? await piecesRefused(err, priced, reach) : null
+    if (!counts) throw err
+    await fundFolderId(seed, keeper!, folderIdOf(backupMain.publicKey), counts, reach)
+    started = await startFolder(backupMain, '', how, reach)
+  }
+  if (!started.sent.took.length) throw new NotTaken(started.sent)
 }
 
 /** Whether a backup folder's seed entry holds `seed`, opened with the folder's main key. */

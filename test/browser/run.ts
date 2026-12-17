@@ -163,8 +163,9 @@
 //    arrow comes back. In setup the same page is Connect your AI, with no back arrow, and Skip goes
 //    home, setup done. Passkeys, the seed not held: Backup passkey with Add and no detail, whose
 //    first press asks the passkey and shows None, making nothing; Show gives the 24 words and the
-//    one line, Hide takes them off; Add makes a backup passkey, and its folder, holding no credits,
-//    is refused by the host, so the add is undone, a line says so, and the row still says None.
+//    one line, Hide takes them off; Add makes a backup passkey and adds it, the host refusing its
+//    folder's start for lack of credits and the stock funding it, its day shown, with Add another;
+//    Remove, pressed twice, takes it off.
 // 28. The app's own screens through a face check and an ID check, at setup's first step, the
 //    stand-in for Didit's page at Didit's own origin: each check's consent in full, the face check's
 //    under the app's own line that this is a test network, its tick empty
@@ -225,8 +226,8 @@
 // the verified profile's, the listings', People's and the reviews and reports' to the verifier and
 // the host (and a listing's photo, put as a file), 28c's screens' to the host (and its photo),
 // morning emails' to the host and the notify
-// service, 27a's backup tried at the host, and the screens' checks' to the verifier and the host, nothing
-// leaves this machine (the index the screens ask stands in on loopback too, and Claude's page 27a
+// service, 27a's backup and its pieces to the host, and the screens' checks' to the verifier and
+// the host, nothing leaves this machine (the index the screens ask stands in on loopback too, and Claude's page 27a
 // opens is answered by its own route), and the CSP refuses
 // nothing but 29's frame it is meant to refuse, in the workers either; the client's own context, 12, posts to the test host on loopback
 // alone, and 7b's browser reaches loopback alone. Chromium is started without the proxy the
@@ -2355,7 +2356,7 @@ test('morning emails in the app’s screens: turned on, the passkey asked and th
   }
 })
 
-test('Your AI and Connect your AI, one page: none read until Show my AI apps asks the passkey, Add to Claude opening Claude’s own link with Forest filled in, in a new tab, Add to ChatGPT and Another AI their steps; in setup no back arrow and Skip going home; Passkeys: Add’s first press reading, Show and Hide the 24 words, and Add, with no credits in the backup’s folder, undone and saying so', async () => {
+test('Your AI and Connect your AI, one page: none read until Show my AI apps asks the passkey, Add to Claude opening Claude’s own link with Forest filled in, in a new tab, Add to ChatGPT and Another AI their steps; in setup no back arrow and Skip going home; Passkeys: Add’s first press reading, Show and Hide the 24 words, a backup added, its folder funded from the stock, its day shown, and removed by two presses', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
@@ -2438,11 +2439,14 @@ test('Your AI and Connect your AI, one page: none read until Show my AI apps ask
     await page.getByRole('button', { name: 'Hide' }).click()
     assert.equal(await page.locator('.words').count(), 0)
 
-    // Add: a backup passkey made in the press; its folder holds no credits, so the host takes nothing for it and the add is
-    // undone (inside/README.md, Limits): the line says so and the row still says None.
+    // Add: a backup passkey made in the press, its folder funded from the stock where the host asks, its day shown, with Add
+    // another; Remove, pressed twice, takes it off.
     await backupRow.getByRole('button', { name: 'Add', exact: true }).click()
-    await page.getByText('Forest could not do that. Try again later.').waitFor()
+    await page.getByText(/^Added \d{1,2} [A-Z][a-z]{2}$/).waitFor()
     assert.equal(d.made, made + 1, 'one backup passkey made')
+    await page.getByRole('button', { name: 'Add another' }).waitFor()
+    await page.getByRole('button', { name: 'Remove' }).click()
+    await page.getByRole('button', { name: 'Tap to remove' }).click()
     await backupRow.getByText('None', { exact: true }).waitFor()
     // What the app does by itself once the seed is held finishes before the device goes: a route cut off mid-answer would throw.
     await page.waitForLoadState('networkidle')
@@ -3248,7 +3252,7 @@ test('the notice on top of every screen: the index’s words as text, read once 
   }
 })
 
-test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings, People, the reviews and reports, morning emails, a backup tried in the screens and the screens’ checks, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier, the host and the notify service, all answered here, none refused by the CSP but the frame the frames’ test means it to refuse', () => {
+test('nothing was written but by the first run, its credits, the ID check, the verified profile, the listings, People, the reviews and reports, morning emails, a backup in the screens and the screens’ checks, nothing left this machine, nothing was refused: every request a GET but theirs to the verifier, the host and the notify service, all answered here, none refused by the CSP but the frame the frames’ test means it to refuse', () => {
   assert.ok(sent.length > 0)
   for (const request of sent) {
     const [method, address] = request.split(' ') as [string, string]

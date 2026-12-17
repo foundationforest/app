@@ -270,7 +270,12 @@ entry.
      The backup's folder goes to those hosts.
   5. Write the record, `backup/<id>`, in the Profiles folder.
   6. Start the backup's folder: its first profile entry and its `seed` entry, in one request. It has
-     no label, takes no knocks and lists one access key, with `write` alone.
+     no label, takes no knocks and lists one access key, with `write` alone. The folder holds no
+     credits: where a host refuses the start for lack of them and the caller gives its keeper, the
+     folder is funded there from the person's stock, with the pieces the whole request costs at the
+     host's rate for entries, rounded up (2 pieces at our host), and started again with the same
+     start, as a market profile's start is (Credits). Short of pieces, `NeedsPieces`, nothing spent,
+     and the add is undone. With no keeper, the refusal stands.
 
   It is done when at least one host took both, and none refused them. The record comes first, so no
   backup exists without the record that removes it. A failed add is undone in removing's order: the
@@ -282,8 +287,9 @@ entry.
 - **Adding again** with the same passkey finishes what an add cut short left, as a page closed
   midway:
   - a record that names the passkey, its folder not started: the folder is started from the
-    record's start time, so with the record's key, and the record given back. Neither the record
-    nor the passkey is undone, whatever fails;
+    record's start time, so with the record's key, funded as in step 6, and the record given back.
+    A try funded before that did not finish funds nothing twice: the folder's balance pays the
+    start. Neither the record nor the passkey is undone, whatever fails;
   - a backup whole, its record naming the passkey and its folder holding this seed: given back as
     it is, nothing written;
   - a passkey whose folder is started otherwise, another Forest's backup or one removed:
@@ -975,9 +981,10 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   them (Pieces), and the reach to call with. A piece leaves the stock only once a host took what it
   paid for, or refused it as a piece, and only the pieces the step took leave what is kept by then.
   It never buys, so no buy sits beside a spend; a refill is a step of its own, never called within it.
-- **Funding a folder** (`fundFolder`): pieces from the stock spent into a folder's balance, so many
-  at each host, one a request, counted first: short of them, `NeedsPieces`, and nothing is spent.
-  Never into the Profiles folder: credits come in there.
+- **Funding a folder** (`fundFolder`, by its label; `fundFolderId`, by its folder id, for a backup's
+  folder, whose main key is the backup passkey's): pieces from the stock spent into a folder's
+  balance, so many at each host, one a request, counted first: short of them, `NeedsPieces`, and
+  nothing is spent. Never into the Profiles folder: credits come in there.
 - **One total** (`creditsTotal`), what a screen shows as the person's credits, in millionths: the
   Profiles folder's balance at each of its hosts, the stock's pieces at what each is worth at its
   host, and the balance of each folder the list of started folders names, at each of its hosts. The
@@ -1022,8 +1029,9 @@ keeper holds one locked text (What a device keeps), and gives each change its tu
   started. The paid start itself (`startPaid`) is the inside's alone: the screens start a profile
   with its proofs. A listing's write, a connection's, a review's or a report's, and a profile's
   verification proofs are funded by the same code (`writePaid`, `fundRefused`, `inside/funding.ts`;
-  Listings, People, Reviews and reports, Proofs). A delete goes through it only where some host holds
-  an entry at its path: removing what is not there sends nothing and pays nothing.
+  Listings, People, Reviews and reports, Proofs), and so is a backup's folder's start, by its folder
+  id (`piecesRefused`, `fundFolderId`; The backup). A delete goes through it only where some host
+  holds an entry at its path: removing what is not there sends nothing and pays nothing.
 - **Balances,** in millionths of a credit: a folder's (`balanceOf`, The folders), the Profiles
   folder's or a market profile's; and a conversation's (`conversationBalance`), by its address,
   which anyone may read.
@@ -1733,14 +1741,17 @@ for up to a year, as long as it chooses to (`test-page/README.md`, The proofs pa
 - **A clock more than ten minutes behind** reads every profile entry as dated ahead: each step stops
   and says so, until the clock is right.
 - **Our host sells packs in Stripe's test mode:** a test card pays, and no money buys credits there
-  yet. A host that charges for writes, as the host does, takes nothing for a folder with none:
-  adding a backup to a folder with none fails and is undone; a market profile is funded where its
-  host asks (Credits).
+  yet.
 - **A market profile started in the screens can be tied to its Profiles folder by time:** Start
   refills the stock where it is due right before it funds the new folder
   (`screens/flows/profiles.ts`), so the host sees a buy with the Profiles folder's key and a new
   folder funded with pieces seconds later. A newcomer's first start always does: their stock is due
   until it is first bought. Other refills come at a random time.
+- **A backup's folder can be tied to the Profiles folder by time:** its record is written there
+  seconds before the folder starts (The backup), and where the stock is due the screens refill it
+  right before the add (`screens/flows/backup.ts`), so the host also sees a buy with the Profiles
+  folder's key and the new folder funded with pieces seconds later. The pieces themselves tell it
+  nothing: it cannot tell which buy a piece came from.
 - **The first stock waits for the Profiles folder to start:** a gift lands before it (The checks),
   and only its started key buys.
 - **Lack of credits is read from a host's words:** a host refuses an entry its folder's balance
