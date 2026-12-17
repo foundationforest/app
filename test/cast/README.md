@@ -29,6 +29,13 @@ had; a local whose draw fell in a dropped market posts one request, or none.
 Each listing title and each review text ends " (test)": that is the only mark. Every listing is
 checked against its shape before it is written.
 
+No title repeats among a market's offers, or among its requests, so the lists do not look made up
+at a glance. A listing with a place names its city in the title ("Furniture assembly in Lagos
+(test)"); an online one differs by what it offers; goods-selling is a different item each time, with
+no city. The recipe takes a pool's titles in turn, one for each listing of a market and side
+(`words.ts` says how many each pool needs); descriptions repeat, and `test/cast.test.ts` checks it
+all at 100 cities.
+
 Each person's seed comes from `CAST_SECRET` and their id (`hkdf(secret, "cast/person/<id>", 32)`),
 and their face check is the real verifier's code run here, with its stand-ins for Didit
 (`test/verifier.ts`), under that secret, signing as "Forest test people, not real". Whoever holds
@@ -41,6 +48,7 @@ Node 24, `./standard.sh` and `npm ci` first. Then, with `CAST_SECRET` in the env
 ```
 ./cast.sh people 100       # face checks, gifts, profiles and listings
 ./cast.sh reviews 100      # the reviews, each handshake signed by hand
+./cast.sh refresh 100      # the listings written again where the recipe's words changed
 ./cast.sh prove first 100  # proofs of the people who review: their reviews count
 ./cast.sh prove back 100   # proofs of the offers that review back
 ./cast.sh prove rest 100   # last, optional: proofs of everyone else
@@ -48,6 +56,11 @@ Node 24, `./standard.sh` and `npm ci` first. Then, with `CAST_SECRET` in the env
 ./cast.sh unlist stays-free home-gardening home-cleaning volunteering
                            # the cast's listings in those markets removed, no folder closed
 ```
+
+`refresh` reads each person's folder and writes a listing again, at its own id, only where its
+body is not the recipe's: so the reviews that name it still find it, its photo is the same file, and
+a second run writes nothing. A listing the folder lacks is left to `people`. Run it after the recipe's
+words change.
 
 The index shows a market only while it lists something, so a market unlisted is gone from it. The
 profiles and their reviews stay. `unlist` finds the cast's listings from the recipe of the markets

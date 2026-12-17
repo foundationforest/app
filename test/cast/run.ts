@@ -4,6 +4,7 @@
 //
 //   node test/cast/run.ts people  [size] [--workers n]     # face checks, profiles, listings
 //   node test/cast/run.ts reviews [size] [--workers n]     # the reviews, handshakes signed by hand
+//   node test/cast/run.ts refresh [size] [--workers n]     # the listings written again with the recipe's words
 //   node test/cast/run.ts prove <first|back|rest> [size] [--workers n]
 //   node test/cast/run.ts close <id,id,…> [--workers n]
 //   node test/cast/run.ts unlist <market…> [--workers n]   # the cast's listings there removed
@@ -221,6 +222,14 @@ switch (step) {
     await play('reviews', size, null)
     break
   }
+  case 'refresh': {
+    const size = sizeOf(rest[0])
+    await lookUpPlaces(INDEX, CITIES.slice(0, size))
+    const lines = await play('refresh', size, null)
+    const sum = (word: string) => lines.filter((l) => l.startsWith('ok ')).reduce((total, l) => total + Number(new RegExp(`${word} (\\d+)`).exec(l)?.[1] ?? 0), 0)
+    console.log(`refresh: ${sum('refreshed')} listings written again, ${sum('same')} already as the recipe has them, ${sum('missing')} missing`)
+    break
+  }
   case 'prove': {
     const size = sizeOf(rest[1])
     await lookUpPlaces(INDEX, CITIES.slice(0, size))
@@ -255,7 +264,7 @@ switch (step) {
     await greet(sizeOf(rest[0]))
     break
   default:
-    console.error('usage: ./cast.sh <people|reviews|prove first|back|rest|close ids|unlist markets|status|greet> [size] [--workers n]')
+    console.error('usage: ./cast.sh <people|reviews|refresh|prove first|back|rest|close ids|unlist markets|status|greet> [size] [--workers n]')
     process.exit(2)
 }
 await status()

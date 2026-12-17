@@ -159,14 +159,23 @@ function answers(market: string, side: 'offers' | 'requests', id: string, where:
 /** Whether `label`'s role is asked for a photo. */
 const takesPhoto = (label: string) => shapes.ask(label, 'listing').some((f) => f.name === 'photos' && f.type === PHOTO)
 
-/** A listing by `person`, its `n`th, on `side` of `market`: its title and words from the pools, its answers, and a photo where its role takes one. */
-function listingOf(person: string, n: number, market: string, side: 'offers' | 'requests', where: Where, today: Date): CastListing {
+/**
+ * How many listings the cast has built so far in a pool of words, `<words>/<side>`: each takes the
+ * pool's next title (words.ts), so no title repeats where the pool is long enough, and a title with
+ * a city differs from the others of its city. Each call to `castOf` counts afresh, in the order it
+ * builds the cast, so the same size gives the same titles.
+ */
+type Turns = (pool: string) => number
+
+/** A listing by `person`, its `n`th, on `side` of `market`: its title from the pool's next, its words, its answers, and a photo where its role takes one. */
+function listingOf(person: string, n: number, market: string, side: 'offers' | 'requests', where: Where, today: Date, turns: Turns): CastListing {
   const role = side === 'offers' ? roles(market).offers! : roles(market).asks
   const label = `${market}/${role}`
-  const words = WORDS[market === 'tutoring' && !where.place ? 'tutoring-online' : market]!
-  const [title, named] = pick(person, `title${n}`, words[side])
-  const city = where.city?.name
-  const titled = city && [...title.replace('{city}', city)].length + MARK.length <= 60 ? title.replace('{city}', city) : title.replace(' in {city}', '')
+  const pool = market === 'tutoring' && !where.place ? 'tutoring-online' : market
+  const words = WORDS[pool]!
+  const [title, named] = words[side][turns(`${pool}/${side}`) % words[side].length]!
+  const titled = where.city ? title.replace('{city}', where.city.name) : title
+  if ([...titled].length + MARK.length > 60) throw new Error(`The title "${titled}" is longer than 60 characters with its mark: shorten it in words.ts.`)
   const says = draw(person, `says${n}`) < 0.6 ? { description: pick(person, `said${n}`, words.says) } : {}
   const body = { title: titled + MARK, ...says, ...answers(market, side, `${person}/${n}`, where, today), ...named } as Body
   const photo = side === 'offers' && takesPhoto(label) ? ([0, 1, 2].map((c) => 40 + Math.floor(draw(person, `colour${c}`) * 160)) as [number, number, number]) : null
@@ -227,6 +236,12 @@ export function castOf(size: number, placeOf: (city: City) => Place, today: Date
   if (!Number.isInteger(size) || size < 1 || size > CITIES.length) throw new Error(`The cast's size is a number of cities, 1 to ${CITIES.length}.`)
   const people: Person[] = []
   const reviews: CastReview[] = []
+  const counted = new Map<string, number>()
+  const turns: Turns = (pool) => {
+    const turn = counted.get(pool) ?? 0
+    counted.set(pool, turn + 1)
+    return turn
+  }
   const played = PLACED.filter((m) => markets.includes(m))
   for (const city of CITIES.slice(0, size)) {
     const key = cityKey(city)
@@ -236,13 +251,13 @@ export function castOf(size: number, placeOf: (city: City) => Place, today: Date
       const id = `${key}/local-${n}`
       // Two markets to post in, the same every time: the two that draw lowest.
       const posts = [...PLACED].sort((a, b) => draw(id, a) - draw(id, b)).slice(0, 2)
-      const listings = posts.flatMap((m, i) => (markets.includes(m) ? [listingOf(id, i, m, 'requests', where, today)] : []))
+      const listings = posts.flatMap((m, i) => (markets.includes(m) ? [listingOf(id, i, m, 'requests', where, today, turns)] : []))
       return { id, kind: 'local', labels: played.map((m) => `${m}/${roles(m).asks}`), listings }
     })
     for (const market of played) {
       const id = `${key}/${market}`
       const offers = roles(market).offers !== null
-      const person: Person = { id, kind: 'offer', labels: [`${market}/${offers ? roles(market).offers : roles(market).asks}`], listings: [listingOf(id, 0, market, offers ? 'offers' : 'requests', where, today)] }
+      const person: Person = { id, kind: 'offer', labels: [`${market}/${offers ? roles(market).offers : roles(market).asks}`], listings: [listingOf(id, 0, market, offers ? 'offers' : 'requests', where, today, turns)] }
       people.push(person)
       if (offers) reviews.push(...reviewsOf(person, locals, `${market}/${roles(market).asks}`))
     }
@@ -256,11 +271,11 @@ export function castOf(size: number, placeOf: (city: City) => Place, today: Date
     }
     const askers: Person[] = Array.from({ length: Math.ceil((asking * size) / 100) }, (_, i) => {
       const id = `online/${asker}-${two(i + 1)}`
-      return { id, kind: 'asker', labels: [`${market}/${roles(market).asks}`], listings: [listingOf(id, 0, market, 'requests', where(id), today)] }
+      return { id, kind: 'asker', labels: [`${market}/${roles(market).asks}`], listings: [listingOf(id, 0, market, 'requests', where(id), today, turns)] }
     })
     for (let i = 0; i < Math.ceil((offering * size) / 100); i++) {
       const id = `online/${offerer}-${two(i + 1)}`
-      const person: Person = { id, kind: 'offer', labels: [`${market}/${roles(market).offers}`], listings: [listingOf(id, 0, market, 'offers', where(id), today)] }
+      const person: Person = { id, kind: 'offer', labels: [`${market}/${roles(market).offers}`], listings: [listingOf(id, 0, market, 'offers', where(id), today, turns)] }
       people.push(person)
       reviews.push(...reviewsOf(person, askers, `${market}/${roles(market).asks}`))
     }

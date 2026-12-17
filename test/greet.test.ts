@@ -1,4 +1,5 @@
-// The greeter (test/cast/greet.ts) and the cast's unlist (test/cast/unlist.ts) on loopback, as the
+// The greeter (test/cast/greet.ts), the cast's unlist (test/cast/unlist.ts) and its refresh
+// (test/cast/refresh.ts) on loopback, as the
 // story runs: one host that takes gifts from two sponsors, two verifiers with keys of their own, the
 // cast's ("Forest test people, not real") and a real one, and an index that counts both. One test
 // person, brought in as the cast brings people in, and two "real" people, checked by the real
@@ -53,6 +54,7 @@ import type { Live } from './cast/live.ts'
 import { VERIFIER_NAME as CAST_NAME } from './cast/live.ts'
 import { bringIn } from './cast/person.ts'
 import { DROPPED, EVERY, type Person, castOf } from './cast/recipe.ts'
+import { refresh } from './cast/refresh.ts'
 import { unlist } from './cast/unlist.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { type TestIndex, startIndex } from './index.ts'
@@ -90,7 +92,7 @@ let clock = Date.now()
 const lines: string[] = []
 
 /** What the steps leave for the next. */
-const s: { rosa?: Real; ben?: Real; studentFolder?: string; chats?: Map<Real, Opened> } = {}
+const s: { rosa?: Real; ben?: Real; studentFolder?: string; chats?: Map<Real, Opened>; local?: Person } = {}
 
 before(async () => {
   const castSecret = crypto.getRandomValues(new Uint8Array(32))
@@ -387,6 +389,7 @@ test('10. unlist removes only the cast’s listings in the markets named, and no
   const local: Person = { ...recipe, labels: [...new Set(recipe.listings.map((l) => l.label))] }
   assert.equal(local.labels.length, 2)
   await bringIn(live, local)
+  s.local = local
   const named = local.listings.map((l) => market(l.label)).find((m) => DROPPED.includes(m))!
   const other = local.listings.map((l) => market(l.label)).find((m) => m !== named)!
   assert.ok(named && other && !DROPPED.includes(other), local.labels.join(' '))
@@ -406,4 +409,30 @@ test('10. unlist removes only the cast’s listings in the markets named, and no
   assert.deepEqual(await listed(student, student.labels[0]!), [])
   assert.deepEqual(await listed(rosa, rosa.label), [rosa.listing], 'a real person’s listing in a market named stays')
   assert.deepEqual([await unlist(live, unlisting, [named]), await unlist(live, student, ['tutoring'])], [0, 0])
+})
+
+test('11. refresh writes a listing again at its own id where its words changed, and nothing where they did not, nor where the folder lacks it', async () => {
+  // The local of the step before still lists in the market not named, as the recipe first wrote it;
+  // its listing in the market named was removed there.
+  const local = s.local!
+  const kept = local.listings.filter((l) => !DROPPED.includes(l.label.split('/')[0]!))
+  assert.equal(kept.length, 1)
+  const listing = kept[0]!
+  const read = async () => (await readListings(await live.seedOf(local.id), listing.label, [host])).listings.find((l) => l.id === listing.id)!
+  const first = await read()
+  assert.deepEqual(await refresh(live, local), { written: 0, same: 1, missing: 1 }, 'as the recipe wrote it, nothing is written')
+  assert.equal((await read()).time, first.time)
+
+  // The recipe's words change: a new title, and the answers it names.
+  const reworded = { ...listing, body: { ...listing.body, title: 'A new title (test)' } }
+  const renamed: Person = { ...local, listings: local.listings.map((l) => (l.id === listing.id ? reworded : l)) }
+  assert.deepEqual(await refresh(live, renamed), { written: 1, same: 0, missing: 1 })
+  const after = await read()
+  assert.equal(after.id, listing.id, 'at its own id, so a review that names it still finds it')
+  assert.equal((after.body as { title: string }).title, 'A new title (test)')
+  assert.equal(after.why, null)
+  assert.ok(after.time > first.time)
+  assert.deepEqual(after.files, first.files, 'its photo is the same file')
+  assert.deepEqual(await refresh(live, renamed), { written: 0, same: 1, missing: 1 }, 'a second time writes nothing')
+  assert.equal((await read()).time, after.time)
 })

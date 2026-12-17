@@ -3,7 +3,8 @@
 // as first played, with those four, it was 1,400, and all it keeps is as it was then, so the cast of
 // the four alone is just what it listed there; every listing fits its market by the shapes' own
 // check, its photo named; every title is at most 60 characters and ends " (test)", as every review
-// text does; every review fits as the writer's market profile writes it, but for the handshake only
+// text does, and no title repeats among a market's offers, or among its requests, where a place
+// names its city and goods-selling a different item each time; every review fits as the writer's market profile writes it, but for the handshake only
 // the live run signs; every market it plays has listings; no pair reviews twice; each photo is a PNG
 // under 20 KB that carries nothing but its picture; and the same size gives the same cast.
 
@@ -14,8 +15,9 @@ import { base64urlnopad as b64u } from '@scure/base'
 
 import { shapes } from '../inside/markets.ts'
 import { photoWrong } from '../inside/photo-details.ts'
-import { CITIES } from './cast/cities.ts'
+import { CITIES, cityKey } from './cast/cities.ts'
 import { DROPPED, EVERY, MARKETS, type Place, castOf, provingOrder, written } from './cast/recipe.ts'
+import { WORDS } from './cast/words.ts'
 
 const today = new Date('2026-12-16T12:00:00Z')
 const place = (): Place => ({ lat: '40.7128', lon: '-74.006' })
@@ -63,6 +65,57 @@ test('every listing fits its market, its title marked and short', () => {
       const description = (body as { description?: string }).description
       if (description !== undefined) assert.ok(!description.includes('(test)') && description.split('. ').length === 1, description)
     }
+})
+
+const titleOf = (listing: { body: unknown }) => (listing.body as { title: string }).title
+
+test('no title repeats among a market’s offers, or among its requests, at any size', () => {
+  for (const size of [1, 7, 40, CITIES.length]) {
+    const seen = new Map<string, string>()
+    for (const person of castOf(size, place, today).people)
+      for (const listing of person.listings) {
+        const key = `${listing.label} ${titleOf(listing)}`
+        assert.equal(seen.get(key), undefined, `${size} cities: ${key} by ${person.id} and ${seen.get(key)}`)
+        seen.set(key, person.id)
+      }
+  }
+})
+
+test('a listing with a place names its city, except goods-selling’s, which is an item each time; online ones name none', () => {
+  for (const person of cast.people)
+    for (const listing of person.listings) {
+      const title = titleOf(listing)
+      const city = CITIES.find((c) => person.id.startsWith(`${cityKey(c)}/`))
+      assert.ok(!title.includes('{') && !title.includes('}'), title)
+      if (!city || listing.label.startsWith('goods-selling/')) assert.ok(!CITIES.some((c) => title.includes(c.name)), `${person.id}: ${title}`)
+      else assert.ok(title.includes(city.name), `${person.id}: ${title}`)
+    }
+})
+
+test('every pool of words is long enough, fits the longest city and names what its listing answers', () => {
+  const longest = CITIES.reduce((a, c) => (c.name.length > a.length ? c.name : a), '')
+  for (const [name, words] of Object.entries(WORDS)) {
+    // The four dropped keep the few titles they had: nothing plays them.
+    if (DROPPED.includes(name)) continue
+    for (const side of ['offers', 'requests'] as const) {
+      const titles = words[side].map(([title]) => title)
+      assert.equal(new Set(titles).size, titles.length, `${name} ${side} repeats a title`)
+      const placed = titles.filter((t) => t.includes('{city}'))
+      if (!titles.length) continue
+      // All with a city or none; with one, at least three, for the few a city has on one side.
+      assert.ok(placed.length === 0 || placed.length === titles.length, `${name} ${side} mixes titles with a city and without`)
+      if (placed.length) assert.ok(placed.length >= 3, `${name} ${side} has too few titles with a city`)
+      for (const [title, named] of words[side]) {
+        assert.ok([...title.replace('{city}', longest)].length + ' (test)'.length <= 60, `${name}: ${title} is too long with ${longest}`)
+        assert.ok(name === 'language-exchange' || Object.keys(named).length > 0, `${name}: ${title} names no answer`)
+      }
+    }
+    assert.ok(words.says.length >= 8, `${name} has few descriptions`)
+    for (const says of words.says) assert.ok(!says.includes('(test)') && says.split('. ').length === 1, says)
+  }
+  // The pools with no city hold more titles than the cast has listings there: 100 items, 40 developers.
+  for (const [name, side, most] of [['goods-selling', 'offers', 100], ['goods-selling', 'requests', 40], ['software-development', 'offers', 40], ['software-development', 'requests', 10], ['tutoring-online', 'offers', 40], ['tutoring-online', 'requests', 10]] as const)
+    assert.ok(WORDS[name]![side].length >= most, `${name} ${side} needs at least ${most} titles`)
 })
 
 test('every review fits as its writer writes it, marked, one a pair', async () => {
