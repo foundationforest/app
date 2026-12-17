@@ -1,5 +1,6 @@
-# What the connector's image builds without (connector/Dockerfile): what ./standard.sh, ./services.sh
-# and npm make here, and what is built or kept here. Its first stage runs ./standard.sh itself.
+# What the images build without (connector/Dockerfile, test/cast/Dockerfile): what ./standard.sh,
+# ./services.sh and npm make here, and what is built or kept here, the cast's state among it. Each
+# first stage runs ./standard.sh itself.
 .git
 node_modules
 standard
@@ -9,3 +10,4 @@ shapes
 format
 test-page/dist
 test/browser/out
+.cast

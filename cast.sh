@@ -7,7 +7,9 @@
 #   ./cast.sh reviews [size]
 #   ./cast.sh prove first|back|rest [size]
 #   ./cast.sh close <id,id,…>
+#   ./cast.sh unlist <market…>        # the cast's listings in those markets removed, no folder closed
 #   ./cast.sh status
+#   ./cast.sh greet [size]             # the greeter, until stopped; GREET=off sends nothing
 #
 # Each takes --workers n (default 6, 3 for prove). Every step skips what is already there, so a step can be run
 # again to finish what a stop left undone.

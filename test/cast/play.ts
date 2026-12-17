@@ -6,23 +6,27 @@
 //
 //   node test/cast/play.ts <step> <size> <k> <n> [ids, comma-separated]
 //
-// Steps: people, reviews, prove-people, prove-markets, close. The ids, where given, are the step's
-// list; else it is everyone in the cast of `size` cities (people, reviews).
+// Steps: people, reviews, prove-people, prove-markets, close, unlist (the markets in CAST_UNLIST,
+// comma-separated). The ids, where given, are the step's list; else it is everyone in the cast of
+// `size` cities (people, reviews).
 
 import { closePerson } from './close.ts'
 import { type Live, startLive } from './live.ts'
 import { bringIn } from './person.ts'
 import { placeOf } from './places.ts'
 import { provePeople, proveMarkets } from './prove.ts'
-import { castOf } from './recipe.ts'
+import { MARKETS, castOf } from './recipe.ts'
 import { writeReviews } from './reviews.ts'
+import { unlist } from './unlist.ts'
 
 const [step = '', sizeText = '', kText = '', nText = '', given] = process.argv.slice(2)
 const size = Number(sizeText)
 const [k, n] = [Number(kText), Number(nText)]
 const today = new Date(process.env.CAST_TODAY ?? Date.now())
-// The cast itself only where the step needs it: closing and proving take ids alone.
-const cast = !given || step === 'people' || step === 'reviews' ? castOf(size, (city) => placeOf(city), today) : null
+// The cast itself only where the step needs it: closing and proving take ids alone. Unlisting takes
+// the cast of the markets named, which may be ones it no longer plays.
+const unlisting = (process.env.CAST_UNLIST ?? '').split(',').filter(Boolean)
+const cast = !given || step === 'people' || step === 'reviews' || step === 'unlist' ? castOf(size, (city) => placeOf(city), today, step === 'unlist' ? unlisting : MARKETS) : null
 const byId = new Map(cast?.people.map((p) => [p.id, p]))
 const ids = (given ? given.split(',') : cast!.people.map((p) => p.id)).filter((_, i) => i % n === k)
 
@@ -47,11 +51,12 @@ const work: { [step: string]: (live: Live, id: string) => Promise<Did> } = {
     return `trust proofs ${made}${waiting ? ', still waiting' : ''}`
   },
   close: async (live, id) => `closed ${(await closePerson(live, id)).join(', ') || 'nothing'}`,
+  unlist: async (live, id) => `removed ${await unlist(live, byId.get(id)!, unlisting)}`,
 }
 
 const run = work[step]
 if (!run || !Number.isInteger(k) || !Number.isInteger(n) || k < 0 || k >= n) {
-  console.error('usage: node test/cast/play.ts <people|reviews|prove-people|prove-markets|close> <size> <k> <n> [ids]')
+  console.error('usage: node test/cast/play.ts <people|reviews|prove-people|prove-markets|close|unlist> <size> <k> <n> [ids]')
   process.exit(2)
 }
 

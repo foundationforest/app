@@ -1,13 +1,15 @@
 # The cast
 
 Made-up test people on the live host (https://host.forest.foundation), so the index
-(https://index.forest.foundation) has something in every market until the real launch. Everything
-Forest holds before the real launch is wiped then; the cast can be played again after a wipe.
+(https://index.forest.foundation) has something in every market it plays until the real launch.
+Everything Forest holds before the real launch is wiped then; the cast can be played again after a
+wipe.
 
 ## What it is
 
 A recipe, not a list (`recipe.ts`). One number, the size, is how many of the 100 cities in
-`cities.ts` it fills, spread across the world. For each city:
+`cities.ts` it fills, spread across the world. It plays every market but the four the test network
+drops: stays-free, home-gardening, home-cleaning and volunteering. For each city:
 
 - one offer in each market that takes a place, and one request in language-exchange;
 - two locals, each holding the asking side in every market that takes a place, posting a request
@@ -18,7 +20,11 @@ students in tutoring. Clients and students post requests and review.
 
 Reviews score mostly 7 to 10, some 4 to 6; about 1 offer in 5 gets none, and about 1 in 3 reviews a
 local back. Offers in markets with a photo field carry one drawn photo that says "test". Size 100
-is 1,400 people.
+is 1,000 people.
+
+It was first played with those four too: 1,400 people. A local still draws its two markets from all
+of them, and posts only in those it plays, so every listing the cast keeps has the id and path it
+had; a local whose draw fell in a dropped market posts one request, or none.
 
 Each listing title and each review text ends " (test)": that is the only mark. Every listing is
 checked against its shape before it is written.
@@ -39,11 +45,46 @@ Node 24, `./standard.sh` and `npm ci` first. Then, with `CAST_SECRET` in the env
 ./cast.sh prove back 100   # proofs of the offers that review back
 ./cast.sh prove rest 100   # last, optional: proofs of everyone else
 ./cast.sh status           # the index: counted, listings, offers with a rating
+./cast.sh unlist stays-free home-gardening home-cleaning volunteering
+                           # the cast's listings in those markets removed, no folder closed
 ```
+
+The index shows a market only while it lists something, so a market unlisted is gone from it. The
+profiles and their reviews stay. `unlist` finds the cast's listings from the recipe of the markets
+named alone, the four dropped included, as they were first played. Playing `people` again lists
+nothing in those four, but it would list again a market the cast still plays.
 
 Each step runs 6 workers, proofs 3 as they share the cores (`--workers n`), and skips what is already there: run it again to finish
 what a stop left undone. Each person's stock is kept in `.cast/keepers/` (not committed); a
 lost file loses only those pieces. The log is `.cast/log.txt`.
+
+## The greeter
+
+A new person finds Forest full of test people and their own conversations empty. The greeter writes
+to them, so they can try a whole deal alone: a message, a reply, a review each way.
+
+- Who: each market profile that counts at the index under a verifier key other than the cast's, once
+  per profile id, ever, about three minutes after it first counts. Never a test person, People, the
+  Profiles folder, or a market the test network drops (stays-free, home-gardening, home-cleaning,
+  volunteering).
+- The first message, one line ending " (test)", carrying the test person's handshake, so the person
+  can review them with nothing else to do: with a listing, from a test person on the other side of
+  that market, the nearest city where the listing has a place, else online, naming the listing;
+  with none, a welcome. A test person greets 3 before a farther one takes over.
+- On their first reply, one answer: "Thanks! I'm an automatic test person and won't write again.
+  (test)". And one review of them, scored 8 to 10, "Good to deal with. (test)", naming their
+  listing, else the test person's own: once their handshake holds, which may be later.
+- Nothing else: no connection, no report, no other message, and only in conversations it started.
+
+A test person whose stock runs short buys pieces from their Profiles folder, topped up first with
+10 credits of the cast's own gift where its balance is too low. Its memory is `greeter.json` beside
+the stock: each step is written there before it is sent, and sent so that sending it again adds
+nothing, so a restart greets, answers and reviews nobody twice. `GREET=off` reads and logs what it
+would do, and writes nothing. The log never holds the secret or a word a real person wrote.
+
+It runs as a service of its own, from `test/cast/Dockerfile`, with `CAST_SECRET`, and a volume at
+`/data` (`CAST_STATE`), without which it will not start: one that forgets would greet everyone again.
+`test/greet.test.ts` plays it on loopback.
 
 ## Taking it down
 
@@ -53,3 +94,5 @@ Any of these:
   counts, and nothing they wrote shows.
 - The wipe at the real launch.
 - `./cast.sh close <id,id,…>` closes those people's folders, the Profiles folder last.
+
+Stop the greeter before any of these: its test people would greet with folders that no longer count.
