@@ -21,16 +21,10 @@ import type { Body } from '@foundationforest/hosts'
 import { shapes } from '../../inside/markets.ts'
 import { CITIES, cityKey } from './cities.ts'
 import { firstLine } from './greet-words.ts'
-import { DROPPED, type Person, type Place } from './recipe.ts'
+import type { Person, Place } from './recipe.ts'
 
 /** How many greetings a test person sends while a farther one in the same market has sent fewer. */
 export const CAP = 3
-
-/** Why a profile labelled `label` is not greeted whoever holds it, or null where it may be. */
-export function notGreeted(label: string): string | null {
-  const market = label.split('/')[0]!
-  return DROPPED.includes(market) ? `the test network drops ${market}` : null
-}
 
 /** A listing as the index gives it, the part the greeter reads. */
 export type Found = { folder: string; id: string; label: string; body: Body | null }

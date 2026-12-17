@@ -8,9 +8,9 @@ import { test } from 'node:test'
 
 import { shapes } from '../inside/markets.ts'
 import { CITIES, cityKey } from './cast/cities.ts'
-import { CAP, type Found, chooseSender, notGreeted, scoreFor } from './cast/greet-choose.ts'
+import { CAP, type Found, chooseSender, scoreFor } from './cast/greet-choose.ts'
 import { ANSWER, FIRST, type Line, REVIEWS, reviewText } from './cast/greet-words.ts'
-import { DROPPED, EVERY, MARKETS, castOf } from './cast/recipe.ts'
+import { castOf } from './cast/recipe.ts'
 import type { Person, Place } from './cast/recipe.ts'
 
 const PLACES: { [city: string]: Place } = { 'mexico-city-mx': { lat: '19.4326', lon: '-99.1332' }, 'guadalajara-mx': { lat: '20.6597', lon: '-103.3496' } }
@@ -90,17 +90,8 @@ test('no choice for a label of no market, or a market with no test person on the
   assert.equal(chooseSender(PEOPLE, placeOf, none, 'p6', 'tours/guide', null, folderOf), null)
 })
 
-test('a profile in a market the test network drops is not greeted; one in any other market may be', () => {
-  assert.deepEqual([...DROPPED].sort(), ['home-cleaning', 'home-gardening', 'stays-free', 'volunteering'])
-  for (const market of DROPPED) assert.ok(EVERY.includes(market) && !MARKETS.includes(market), `${market}: the shapes hold it, the cast does not play it`)
-  assert.equal(notGreeted('stays-free/host'), 'the test network drops stays-free')
-  assert.equal(notGreeted('volunteering/volunteer'), 'the test network drops volunteering')
-  assert.equal(notGreeted('tutoring/tutor'), null)
-  assert.equal(notGreeted('home-repair/client'), null)
-})
-
-/** Every label of the markets the cast plays. */
-const LABELS = shapes.directory.markets.filter((m) => MARKETS.includes(m.name)).flatMap((m) => m.roles.map((r) => `${m.name}/${r.role}`))
+/** Every label of the markets the cast plays: every one the shapes hold. */
+const LABELS = shapes.directory.markets.flatMap((m) => m.roles.map((r) => `${m.name}/${r.role}`))
 
 test('every word is one short line of plain English ending " (test)", and none is a welcome', () => {
   assert.deepEqual(Object.keys(FIRST).sort(), [...LABELS].sort(), 'first messages for every label the cast plays')

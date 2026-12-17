@@ -6,7 +6,7 @@
 import { useState } from 'react'
 
 import { colourOf } from '../colours.ts'
-import { type Market, pickable } from '../flows/profiles.ts'
+import { type Market, markets } from '../flows/profiles.ts'
 import { Icon } from '../icons.tsx'
 import { useSession } from '../session.ts'
 import { Back } from '../ui.tsx'
@@ -22,7 +22,7 @@ export function FirstProfile({ onBack, onStarted }: { onBack: () => void; onStar
         <h1>New profile</h1>
       </div>
       <div className="markets plain">
-        {pickable.map((m) => (
+        {markets.map((m) => (
           <button key={m.name} type="button" className={`market deep ${colourOf(m.name)}`} onClick={() => setOpen(m)}>
             <span>
               <Icon name={m.icon} size={28} weight="fill" />

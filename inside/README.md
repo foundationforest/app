@@ -36,7 +36,7 @@ A TypeScript library that runs in a browser and in Node, on the standards'
 [verifiers](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/verifiers/README.md)
 and [conversations](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/conversations/README.md)
 packages, unchanged, at the commit in `STANDARD`, and on the shapes format's own code,
-`format/shapes.ts`, with the shapes' files, at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md)).
+`format/shapes.ts`, with the shapes' files, at the commit in `SHAPES` ([the format page](https://github.com/foundationforest/shapes/blob/7dd8e891ad3da54a6173968eaec11bcb8c6244aa/format/README.md)).
 The screens (`screens/`) call it through `index.ts`; the connector (`connector/`) uses it too.
 
 ## Getting in
@@ -696,7 +696,7 @@ The verification proof). Until the app makes them, no profile is verified to any
 
 A profile's folder shows that it is verified (Proofs). Some things are shown to one person only: a
 name, to connect, or a check the folder does not show. Those travel in a message's body as the
-shapes format names them, `verificationProof` or `factsProof` ([Messages](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#messages)),
+shapes format names them, `verificationProof` or `factsProof` ([Messages](https://github.com/foundationforest/shapes/blob/7dd8e891ad3da54a6173968eaec11bcb8c6244aa/format/README.md#messages)),
 each made on the device for the reader's folder id at one time by the standard's
 `verificationProofFor` and `factsProof` ([verifiers](https://github.com/foundationforest/standards/blob/116bc004ebf00fb79d2f2e7a6ba37c439a260afa/verifiers/README.md),
 The verification proof and The facts proof). What a call makes is a message's body as it is:
@@ -727,7 +727,7 @@ Bodies).
   folder id, on one thread, in its turn with every other run and check. A field that is not a proof
   object does not hold.
 - **Held to the host's time,** by the app's own rule, following the format page's
-  [Advice](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#advice): a proof's time is its maker's word, so a reader takes one no older than the
+  [Advice](https://github.com/foundationforest/shapes/blob/7dd8e891ad3da54a6173968eaec11bcb8c6244aa/format/README.md#advice): a proof's time is its maker's word, so a reader takes one no older than the
   host's time of its message less ten minutes, the standard's `oldest`, and no later than ten minutes
   after it, which the standard's check passes (`LEEWAY`, 600,000 ms).
 - **What a check gives,** for each proof in the message, the verification proof first: that it
@@ -836,7 +836,7 @@ standard's conversations package, unchanged (`startItem`, `messageItem`, `addIte
   follows.
 
 **Bodies.** A message's body is the shapes format's
-([Messages](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#messages)),
+([Messages](https://github.com/foundationforest/shapes/blob/7dd8e891ad3da54a6173968eaec11bcb8c6244aa/format/README.md#messages)),
 checked by the format's own `checkMessage`. Writing, a body that does not fit, holds a field the
 format does not name, or holds nothing, is refused (`BodyRefused`, saying why) before anything is
 read, sent or paid; a field set to undefined is left out. Reading, each field is checked on its own,
@@ -848,7 +848,7 @@ writer's words. A check that throws skips its field, and the format refuses a ha
 one can be before it decodes it, so one bad field never breaks a conversation.
 
 **Handshakes.** A handshake is a profile's signed word that it deals with another
-([The handshake](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#the-handshake)):
+([The handshake](https://github.com/foundationforest/shapes/blob/7dd8e891ad3da54a6173968eaec11bcb8c6244aa/format/README.md#the-handshake)):
 a review or a report of the giver carries it. Our index counts a review or a report only with
 one. `giveHandshake` gives one to the other member of a
 conversation, in a message, with text or without: signed by this profile's main key, behind the
@@ -871,7 +871,7 @@ cannot, until the person answers. An AI app's messages, through the connector, c
 holds no main key: where it wrote first, the person's first message in the app gives it.
 
 - **Reading checks each one by itself,** as an index will
-  ([What each index checks](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#what-each-index-checks)):
+  ([What each index checks](https://github.com/foundationforest/shapes/blob/7dd8e891ad3da54a6173968eaec11bcb8c6244aa/format/README.md#what-each-index-checks)):
   it fits the format, so one signed by an access key, as before, does not hold; the folder in its
   text, its giver, is not this profile; where the conversation's start opens and names two members,
   its giver is the other one; it is for this profile's folder; and its signature checks with keys'
@@ -1120,7 +1120,7 @@ at nothing, or in no whole millionths, gives none (null): no honest line.
 
 A market profile posts listings: each an offer or a request, as its role's `listings` says, an entry
 at `listing/<id>` in the profile's own folder holding what its market's shape asks
-([What entries hold](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#what-entries-hold)). The shapes come with the
+([What entries hold](https://github.com/foundationforest/shapes/blob/7dd8e891ad3da54a6173968eaec11bcb8c6244aa/format/README.md#what-entries-hold)). The shapes come with the
 app at the commit in `SHAPES`: `standard.sh` writes their directory, labels, lists and markets into
 `format/files.json`, and the inside reads them with the format's own `fromFiles`
 (`inside/markets.ts`). Nothing is fetched while the app runs.
@@ -1190,7 +1190,7 @@ app: the real form and its wording, and its own search screens.
 ## People
 
 People is each person's one profile in no market, label `people`
-([People and connections](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#people-and-connections)). Two people who know
+([People and connections](https://github.com/foundationforest/shapes/blob/7dd8e891ad3da54a6173968eaec11bcb8c6244aa/format/README.md#people-and-connections)). Two people who know
 each other connect there: each asks the other in a message, then each app writes its own connection,
 a public entry in its People folder that names the other. A connection counts when both hold one.
 The code is `inside/people.ts`; `inside/connections.ts` is the AI apps'.
@@ -1200,7 +1200,7 @@ The code is `inside/people.ts`; `inside/connections.ts` is the AI apps'.
   gives its folder id, which the other person types to ask.
 - **Asking** (`askToConnect`): a message with `connect: true`, from the person's People profile to
   the other's, in a conversation of the two, the one the caller holds or a new one, paid from the
-  stock ([Messages](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#messages)). It may carry `text`, and the person's name as a
+  stock ([Messages](https://github.com/foundationforest/shapes/blob/7dd8e891ad3da54a6173968eaec11bcb8c6244aa/format/README.md#messages)). It may carry `text`, and the person's name as a
   facts proof made on the device for the other's folder id (Proofs for one reader), where a signature
   kept in the Profiles folder holds name facts. With a face check alone it asks with no proof.
   Answering an ask is asking back.

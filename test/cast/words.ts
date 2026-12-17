@@ -16,9 +16,7 @@
 //   holds at least as many as the cast has listings there, 100 items for 100 offers.
 //
 // A title names only what its listing answers: its own answers say the rest, so no title speaks of a
-// condition, a level or a price the listing does not hold. The four markets the test network drops
-// (recipe.ts, DROPPED) keep the few titles they had: nothing plays them, and only their listing ids
-// are ever read.
+// condition, a level or a price the listing does not hold.
 
 type Title = [title: string, answers: { [field: string]: unknown }]
 type Words = { offers: Title[]; requests: Title[]; says: string[] }
@@ -48,34 +46,6 @@ export const WORDS: { [market: string]: Words } = {
       items('kids', ['Looking for a kids bike', 'Wanted: a baby stroller', 'Need a high chair', 'Looking for a toy kitchen', 'Wanted: building blocks', 'Looking for a child car seat', 'Wanted: a kids desk']),
     ]),
     says: ['Pickup near the centre works best.', 'Cash or transfer is fine.', 'I am free most weekday evenings.', 'Message me and we can sort a time.', 'Ask me anything before you decide.', 'Weekends are easiest for me.', 'Please write first, then we pick a time.', 'There is no rush on my side.', 'I can send more photos if you ask.', 'We can meet in a busy public place.'],
-  },
-  'home-cleaning': {
-    offers: [
-      ['Weekly home cleaning in {city}', { jobs: ['regular-cleaning'] }],
-      ['Deep cleaning for flats', { jobs: ['deep-cleaning', 'windows'] }],
-      ['Cleaning and ironing', { jobs: ['regular-cleaning', 'ironing'] }],
-      ['Move-out cleaning', { jobs: ['moving-out', 'deep-cleaning'] }],
-    ],
-    requests: [
-      ['Cleaner for a small flat', { jobs: ['regular-cleaning'] }],
-      ['Deep clean before moving out', { jobs: ['moving-out'] }],
-      ['Help with ironing every week', { jobs: ['ironing'] }],
-    ],
-    says: ['Weekday mornings suit me best.', 'Pets are fine.', 'Two hours minimum.'],
-  },
-  'home-gardening': {
-    offers: [
-      ['Lawn mowing and hedges', { jobs: ['mowing', 'hedges'] }],
-      ['Garden care in {city}', { jobs: ['mowing', 'weeding', 'pruning'] }],
-      ['Weeding and planting', { jobs: ['weeding', 'planting'] }],
-      ['Autumn leaves cleared', { jobs: ['leaves', 'waste-removal'] }],
-    ],
-    requests: [
-      ['Someone to mow a small lawn', { jobs: ['mowing'] }],
-      ['Hedge trimming this month', { jobs: ['hedges'] }],
-      ['Help with an overgrown garden', { jobs: ['clearing'] }],
-    ],
-    says: ['I bring my own tools.', 'Small gardens welcome.', 'Every other week works too.'],
   },
   'home-repair': {
     offers: [
@@ -235,19 +205,6 @@ export const WORDS: { [market: string]: Words } = {
       ['Cycling coach for a race in {city}', { sports: ['cycling'] }],
     ],
     says: ['All levels welcome.', 'Mornings before work.', 'Group or one to one.', 'Evenings and weekends work best.', 'Equipment can be shared.', 'A first session to see how it goes.', 'Happy to train outdoors.', 'We can agree a regular day.', 'Short sessions are fine.', 'Message me with your goals.'],
-  },
-  'stays-free': {
-    offers: [
-      ['Spare room in {city}', { bed: ['private-room'] }],
-      ['Couch for travellers', { bed: ['couch'] }],
-      ['Quiet room near the centre', { bed: ['private-room'] }],
-    ],
-    requests: [
-      ['Place to stay for a few nights', {}],
-      ['Couch for a weekend', { bed: ['couch'] }],
-      ['Room for two nights', { bed: ['private-room', 'shared-room'] }],
-    ],
-    says: ['Up to three nights.', 'No pets at home.', 'Close to the bus and metro.'],
   },
   'stays-work': {
     offers: [
@@ -418,20 +375,6 @@ export const WORDS: { [market: string]: Words } = {
       ['Philosophy reading group', { subjects: ['philosophy'] }],
     ],
     says: ['By video, any evening.', 'Homework help too.', 'Lessons of one hour.', 'A first lesson to see if it fits.', 'All you need is a laptop.', 'Short lessons are fine.', 'We can pick a regular time.', 'Weekends work too.', 'Send me what you are stuck on.', 'We start at your level.'],
-  },
-  volunteering: {
-    offers: [
-      ['Park cleanup on Saturdays', { help: ['cleanup'] }],
-      ['Food bank shifts in {city}', { help: ['food'] }],
-      ['Help at an animal shelter', { help: ['animals'] }],
-      ['Tree planting day', { help: ['nature'] }],
-    ],
-    requests: [
-      ['Weekend volunteering in {city}', { help: ['cleanup', 'events'] }],
-      ['Help with events', { help: ['events'] }],
-      ['Volunteering with animals', { help: ['animals'] }],
-    ],
-    says: ['Gloves provided.', 'No experience needed.', 'A few hours a month.'],
   },
 }
 

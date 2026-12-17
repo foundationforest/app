@@ -20,7 +20,7 @@ export const PEOPLE = 'people'
 /** A market as the screens show it. */
 export type Market = { name: string; words: string; summary: string; icon: string; roles: { role: string; label: string; offers: boolean }[] }
 
-/** A name in words: `home-cleaning` is Home cleaning. */
+/** A name in words: `home-repair` is Home repair. */
 export const words = (name: string) => {
   const w = name.replaceAll('-', ' ')
   return w.charAt(0).toUpperCase() + w.slice(1)
@@ -33,17 +33,6 @@ export const markets: Market[] = shapes.directory.markets.map((m) => ({
   icon: m.icon ?? 'tag',
   roles: m.roles.map((r) => ({ role: r.role, label: `${m.name}/${r.role}`, offers: r.listings === 'offers' })),
 }))
-
-/**
- * The markets a person can start a profile in, by name: the list setup's first profiles and New
- * profile show, in the shapes' order. The test network shows these 8 of the shapes' 12; the list
- * widens when the shapes chat says so. A profile started in another market still shows everywhere,
- * in its colour (colours.ts).
- */
-export const SHOWN_MARKETS: readonly string[] = ['goods-selling', 'home-repair', 'language-exchange', 'software-development', 'sports-coaching', 'stays-work', 'tours', 'tutoring']
-
-/** The markets a person picks from, as the screens show them. */
-export const pickable: Market[] = markets.filter((m) => SHOWN_MARKETS.includes(m.name))
 
 /** A profile's label in words and its market: `tutoring/tutor` is Tutoring, Tutor. */
 export function named(label: string): { market: string; role: string; icon: string; offers: boolean } {

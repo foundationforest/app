@@ -69,8 +69,7 @@ tab icon is the landing page's (`test-page/README.md`).
   not finished does one short sheet ask first, saying it stays with this passkey.
 - The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop, the rail listing no
   profiles. Home lists the market profiles started, and New profile, as Your first profiles, shows
-  each market a person can start a profile in, the 8 of `SHOWN_MARKETS` (`flows/profiles.ts`) of
-  the shapes' 12, its roles in a sheet, where Start starts one, with one quiet line under them while
+  each market a person can start a profile in, every one the shapes hold, its roles in a sheet, where Start starts one, with one quiet line under them while
   it does, "This can take up to 30 seconds.", as its proofs are made on the device. People is no market, so no screen
   shows it: not Home, Messages' chips nor the profiles an AI app is offered; the app keeps it underneath for its proof on the index's
   reports list (`inside/README.md`, Trust), read from the list of started folders, and connections

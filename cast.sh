@@ -9,7 +9,6 @@
 #   ./cast.sh refresh [size] --mix    # every listing written again, markets and cities in turn
 #   ./cast.sh prove first|back|rest [size]
 #   ./cast.sh close <id,id,…>
-#   ./cast.sh unlist <market…>        # the cast's listings in those markets removed, no folder closed
 #   ./cast.sh status
 #   ./cast.sh greet [size]             # the greeter, until stopped; GREET=off sends nothing
 #

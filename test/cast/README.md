@@ -8,8 +8,7 @@ wipe.
 ## What it is
 
 A recipe, not a list (`recipe.ts`). One number, the size, is how many of the 100 cities in
-`cities.ts` it fills, spread across the world. It plays every market but the four the test network
-drops: stays-free, home-gardening, home-cleaning and volunteering. For each city:
+`cities.ts` it fills, spread across the world. It plays every market the shapes hold. For each city:
 
 - one offer in each market that takes a place, and one request in language-exchange;
 - two locals, each holding the asking side in every market that takes a place, posting a request
@@ -22,9 +21,10 @@ Reviews score mostly 7 to 10, some 4 to 6; about 1 offer in 5 gets none, and abo
 local back. Offers in markets with a photo field carry one drawn photo that says "test". Size 100
 is 1,000 people.
 
-It was first played with those four too: 1,400 people. A local still draws its two markets from all
-of them, and posts only in those it plays, so every listing the cast keeps has the id and path it
-had; a local whose draw fell in a dropped market posts one request, or none.
+It was first played in four more markets the shapes have since removed: stays-free, home-gardening,
+home-cleaning and volunteering. A local still draws its two markets from those of then, and posts
+only in those the shapes hold, so every listing has the id, path and words it was written with; a
+local whose draw fell in a removed market posts one request, or none.
 
 Each listing title and each review text ends " (test)": that is the only mark. Every listing is
 checked against its shape before it is written.
@@ -54,8 +54,6 @@ Node 24, `./standard.sh` and `npm ci` first. Then, with `CAST_SECRET` in the env
 ./cast.sh prove back 100   # proofs of the offers that review back
 ./cast.sh prove rest 100   # last, optional: proofs of everyone else
 ./cast.sh status           # the index: counted, listings, offers with a rating
-./cast.sh unlist stays-free home-gardening home-cleaning volunteering
-                           # the cast's listings in those markets removed, no folder closed
 ```
 
 `refresh` reads each person's folder and writes a listing again, at its own id, only where its
@@ -73,11 +71,6 @@ it is removed and then written: the delete is free, the write paid as any, and a
 falls between the two misses it once. A stop between them leaves it removed; `people` lists it
 again.
 
-The index shows a market only while it lists something, so a market unlisted is gone from it. The
-profiles and their reviews stay. `unlist` finds the cast's listings from the recipe of the markets
-named alone, the four dropped included, as they were first played. Playing `people` again lists
-nothing in those four, but it would list again a market the cast still plays.
-
 Each step runs 6 workers, proofs 3 as they share the cores (`--workers n`), and skips what is already there: run it again to finish
 what a stop left undone. Each person's stock is kept in `.cast/keepers/` (not committed); a
 lost file loses only those pieces. The log is `.cast/log.txt`.
@@ -89,8 +82,7 @@ to them, so they can try a whole deal alone: a message, a reply, a review each w
 
 - Who: each market profile that counts at the index under a verifier key other than the cast's, once
   per profile id, ever, on the greeter's first round after it counts. Never a test person, People,
-  the Profiles folder, or a market the test network drops (stays-free, home-gardening, home-cleaning,
-  volunteering).
+  the Profiles folder, or a market the shapes do not hold.
 - When: the index reads the host every 30 seconds and counts a new profile in the same pass, and a
   greeter's round starts 15 seconds after the last one ends, so the message is at the host within
   about 50 seconds of the profile's start, half that on average, later when a round has many to
