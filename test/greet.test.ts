@@ -250,8 +250,8 @@ test('3. with GREET=off the greeter says whom it would greet, once, and sends an
   for (const real of [rosa, ben, cleo]) assert.equal((await readConversations(real.me)).conversations.length, 0, 'nothing sent')
 })
 
-/** A sender's line about a listing that teaches or asks for maths alone: the one test person's listing, and Rosa's, are maths. */
-const maths = (label: string) => FIRST[label]!.own.find(([, when]) => when?.subjects === 'maths' && Object.keys(when).length === 1)![0]
+/** The one line a test student writes, the same about Rosa's listing and about its own. */
+const maths = (label: string) => FIRST[label]!.own[0]![0]
 
 test('4. on the first round after a profile counts, one message carrying the test person’s handshake, from a test person topped up first: a request to a tutor, an offer to a student, each naming a listing, never a welcome', async () => {
   const { rosa, ben, cleo } = s as Required<typeof s>
