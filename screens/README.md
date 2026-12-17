@@ -43,7 +43,10 @@ tab icon is the landing page's (`test-page/README.md`).
   one line of the app's own: "This is a test network. Your face and its signature are deleted before
   the real launch." The check's page, and the payment, open in a frame of the app's page (The
   checks); where a frame cannot carry on, the page itself, which sends the person back to the root.
-  A refusal is a sheet over Get verified; an ID under 18 a screen of its own, whose Close goes back
+  Back from a check's page, framed or its own, the check's card says "Checking your result…" alone
+  while the app asks the verifier every 2 seconds for up to 60 (`flows/result.ts`), since Didit's
+  answer can take a few seconds to reach it, then Verified by itself; still unanswered by then, Not
+  finished yet and Continue your check. A refusal is a sheet over Get verified; an ID under 18 a screen of its own, whose Close goes back
   to Get verified. Once a check is kept, or once setup is behind the person, the screen is Your
   checks, with no line under its title, as You's row of that name opens it; set up, it is a page
   under You, in the shell. Its cards say nothing of credits: the face card before a check is its
@@ -77,7 +80,9 @@ tab icon is the landing page's (`test-page/README.md`).
   else is offered on the way: the backup passkey waits in Passkeys. Each setup screen, Get verified
   included, has a back arrow at the top left that leads to Start (`pages/LeaveSetup.tsx`): it forgets
   this device, and the Forest stays with its passkey, which Start offers again. Only where a check is
-  not finished does one short sheet ask first, saying it stays with this passkey.
+  not finished does one short sheet ask first, saying it stays with this passkey. Get verified, while
+  no check is kept, has a quiet Skip at the top right too, on to Your first profiles, so nobody is
+  held there when no check can be taken.
 - The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop, the rail listing no
   profiles. Home lists the market profiles started, and New profile, as Your first profiles, shows
   each market a person can start a profile in, every one the shapes hold, its roles in a sheet, where Start starts one, with one quiet line under them while
@@ -94,7 +99,8 @@ tab icon is the landing page's (`test-page/README.md`).
   Passkeys, with the backups and the 24 words; Email, morning emails, only where a notify service is
   set; About Forest, links to the site and the source, and Write to us, the support address, which a
   press copies; and Appearance, Auto, Light (Paper)
-  or Dark (Night), applied at once. Forget this device at the foot.
+  or Dark (Night), applied at once. Last, in a small card of its own, Forget this device, one row in
+  the danger colour, which asks once in a sheet before it forgets.
 - Connect your AI, setup's last step: Skip at the top right, then one centred group, the title,
   "Ask your AI to" and what it can then do, big, rolling, and the ways to add one, Add to Claude and
   Add to ChatGPT as two big buttons. Once an AI app connects, the group says so by itself, "Claude is
@@ -124,8 +130,11 @@ tab icon is the landing page's (`test-page/README.md`).
   remembers the AI app at once, so Your AI and setup's step show it in every open tab; the same
   column shows a check, "Claude is connected" (the AI app's name), "Paste this in a new Claude
   chat:", the one prompt, which names the Forest connector so the AI app uses it, as a quote with
-  Copy beside it (`prompt.ts`), and Back to the AI app, which goes by itself after 45 seconds, as
-  the code it carries lasts a minute at our connector. Wherever a screen shows
+  Copy beside it (`prompt.ts`), and Back to the AI app, which opens the AI app's own address with
+  its code in a new tab and takes this tab home, or to setup's next step, so no tab is left on the
+  AI app's page with nothing in it (`flows/hand-back.ts`); where the browser opens no new tab, the
+  address opens in this tab, as it does by itself after 45 seconds, as the code it carries lasts a
+  minute at our connector. A sign-in Forest cannot take says why, with Go to Home under it. Wherever a screen shows
   nothing without the seed, it asks the passkey as it opens, as this one does: Your AI, and Home
   where this device never read the profiles (`asking.ts`); Start again shows only under a press
   that got no answer.
@@ -183,7 +192,9 @@ person's; a profile's own page, and the other person's, ask about that one profi
 
 **Coming back.** A check under way, or a payment, where its page opened on its own, sends the
 person back to the root, which takes them to Get verified once a page load, as the device remembers
-it; Continue your check there asks the passkey and the check's answer is waited for. A reload does
+it. That page load holds no seed, so Get verified asks the passkey once by itself, saying "Checking
+your result…" on the check's card, and waits for the check's answer; where the browser refuses a
+window no press started, or the person closes it, Continue your check does the same. A reload does
 the same. What the device remembers between visits, none of it secret, is the passkey in use, the
 checks done and where each stands, the market profiles' labels, where setup stands, and what You's
 rows show, as last read: the credits, the AI apps connected (each its id, name, how many profiles

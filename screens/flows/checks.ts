@@ -28,6 +28,7 @@ import {
 } from '../../inside/index.ts'
 import { HOSTS, VERIFIER } from '../config.ts'
 import { type Check, type IdStep, change, remembered } from '../session.ts'
+import { settleWith } from './result.ts'
 
 export type { ChecksState, IdChoice, Step }
 
@@ -120,21 +121,9 @@ export async function carryOn(seed: Uint8Array): Promise<ChecksState> {
   return remember(await continueChecks(seed, await atFor(seed)))
 }
 
-/** How long a check said done waits for the verifier's answer, and how often it asks: the provider's answer can take a few seconds to reach it. */
-const SETTLE_FOR_MS = 45_000
-const ASK_EVERY_MS = 2_500
-
-const underWay = (s: ChecksState, which: Check) => s[which].at === 'under_way'
-
-/** A check its page said done, carried on till the verifier answers it, for a short while: then the state, under way still if it has not. */
-export async function settle(seed: Uint8Array, which: Check, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<ChecksState> {
-  const until = Date.now() + SETTLE_FOR_MS
-  let s = await carryOn(seed)
-  while (underWay(s, which) && Date.now() < until) {
-    await wait(ASK_EVERY_MS)
-    s = await carryOn(seed)
-  }
-  return s
+/** A check its page said done, or back from its page, carried on till the verifier answers it, for a short while (result.ts): then the state, under way still if it has not. */
+export function settle(seed: Uint8Array, which: Check, wait?: (ms: number) => Promise<void>): Promise<ChecksState> {
+  return settleWith(which, { ask: () => carryOn(seed), ...(wait && { wait }) })
 }
 
 /** A page load at the root after a check's or a payment's own page: Get verified, once, while a check is under way on this device, as last read. */
