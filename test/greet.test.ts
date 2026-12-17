@@ -247,11 +247,16 @@ test('4. about three minutes after a profile first counts, one greeting carrying
   const profiles = folderIdOf((await keys.mainKey(await live.seedOf(student.id), '')).publicKey)
   // The service's stock is its own, and the Profiles folder's balance is spent: only a top-up pays.
   hosts.empty(profiles)
-  // A test person never brought in, whom the choice would take first: passed over.
+  // A test person never brought in, whom the choice would take first: passed over. Each one tried
+  // is weighed against the one test person's draw, which is low one time in n for n tried, so a fixed
+  // 20 found none one run in 21: up to a million are tried, which fails one run in a million.
   const found = { folder: rosa.folder, id: rosa.listing!, label: rosa.label, body: null }
-  const ghost = Array.from({ length: 20 }, (_, i): Person => ({ id: `online/student-${80 + i}`, kind: 'asker', labels: ['tutoring/student'], listings: [] })).find(
-    (p) => chooseSender([p, student], () => PLACE, new Map(), rosa.profileId, rosa.label, found)?.sender.id === p.id,
-  )!
+  let ghost: Person | undefined
+  for (let n = 80; !ghost && n < 1_000_080; n++) {
+    const p: Person = { id: `online/student-${n}`, kind: 'asker', labels: ['tutoring/student'], listings: [] }
+    if (chooseSender([p, student], () => PLACE, new Map(), rosa.profileId, rosa.label, found)?.sender.id === p.id) ghost = p
+  }
+  assert.ok(ghost, 'a test person the choice takes before the one brought in')
   const on = await greeter(true, [ghost, student])
   await on.round()
   clock += WAIT - 60_000
