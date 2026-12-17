@@ -2708,6 +2708,8 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     await page.goto(at('app.forest.foundation', '/verify'))
     await page.getByRole('heading', { name: 'Get verified' }).waitFor()
     await page.getByText("So people know you're real.", { exact: true }).waitFor()
+    // No check, no app: the back arrow to Start is the only way out, nothing skips it.
+    assert.equal(await page.getByRole('button', { name: 'Skip' }).count(), 0, 'no Skip on Get verified')
     await page.getByRole('button', { name: 'Take a selfie' }).click()
     await page.waitForURL(at('app.forest.foundation', '/verify/face'))
     await drawsWordForWord(page, 'What the face check does', s.offer.face.consent)

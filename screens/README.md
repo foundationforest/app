@@ -80,9 +80,9 @@ tab icon is the landing page's (`test-page/README.md`).
   else is offered on the way: the backup passkey waits in Passkeys. Each setup screen, Get verified
   included, has a back arrow at the top left that leads to Start (`pages/LeaveSetup.tsx`): it forgets
   this device, and the Forest stays with its passkey, which Start offers again. Only where a check is
-  not finished does one short sheet ask first, saying it stays with this passkey. Get verified, while
-  no check is kept, has a quiet Skip at the top right too, on to Your first profiles, so nobody is
-  held there when no check can be taken.
+  not finished does one short sheet ask first, saying it stays with this passkey. On Get verified
+  that back arrow is the only way out: a person with no check does not use the app, so nothing skips
+  it.
 - The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop, the rail listing no
   profiles. Home lists the market profiles started, and New profile, as Your first profiles, shows
   each market a person can start a profile in, every one the shapes hold, its roles in a sheet, where Start starts one, with one quiet line under them while
