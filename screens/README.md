@@ -43,7 +43,14 @@ tab icon is the landing page's (`test-page/README.md`).
   to Get verified. Once a check is kept, or once setup is behind the person, the screen is Your
   checks, with no line under its title, as You's row of that name opens it; set up, it is a page
   under You, in the shell. Its cards say nothing of credits: the face card before a check is its
-  icon, Face, Free and Take a selfie, and after it, Face and Verified. Where the seed is not held, it
+  icon, Face, Free and Take a selfie, and after it, Face and Verified. While the verifier's `GET /`
+  says free face checks are not open (`face.open`), the face card before a check is its icon and
+  Face alone, "We're out of free face checks. Leave your email and we'll write once there are
+  more.", an email field and Let me know, which puts the email on the notify service's waitlist
+  (`inside/README.md`, The waitlist; `pages/verify/Waitlist.tsx`); then, on later visits too, a
+  check and "Thanks. We'll write once there are more.", as the device keeps that it asked, never the
+  email. A bad address says "That doesn't look like an email." under the field; a notify service
+  with no waitlist, or none set, leaves "We're out of free face checks." alone. Where the seed is not held, it
   is drawn from what the device remembers (Coming back), asking nothing; only a press asks the
   passkey, then reads where the checks stand before it acts. While the verifier's `GET /` says the
   ID check is not for sale, none can be started: setup and Your checks show Face + ID, with none

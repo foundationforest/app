@@ -204,6 +204,10 @@
 //    sheet saying in its quiet line that the ID check opens at the real launch, with no button for
 //    it, Use my other passkey staying on the first, and Copy beside the support address, no mail
 //    link. For sale, Face + ID and its button are back and the line gone.
+// 28a1. Free face checks not open (`face.open` false): Get verified's Face card is Face alone with
+//    the waitlist, its line, the field and Let me know, nothing asked; the notify service with no
+//    waitlist leaves one line; a bad address one line under the field; a good one the thanks, kept
+//    after a reload, and never the email.
 // 28a2. Start, on a device of its own: one button, which makes nothing; with no Forest passkey in
 //    the browser, one line that the next press makes a new Forest, its button, Back to Start, Use a
 //    saved passkey and the 24 words as small links; made, Get verified. The remembered passkey removed from the
@@ -3255,6 +3259,76 @@ test('a set-up person, no seed held, opens Your checks from You: the plain Your 
     await older.getByRole('heading', { name: 'Profiles' }).waitFor()
     assert.equal(older.url(), at('app.forest.foundation', '/'), 'home, never a setup step')
     await older.close()
+  } finally {
+    await d.context.close()
+    await s.stop()
+  }
+})
+
+test('free face checks not open: the Face card is Face alone with the waitlist, nothing asked; no waitlist at the service leaves one line; a bad address gets one line, a good one the thanks, kept after a reload and never the email', async () => {
+  const s = await services()
+  const d = await remembering({ checks: [], setup: 'verify' })
+  const { page } = d
+  // The notify service's waitlist, stood in for: 404 while it has none, then 400 for no email and 202 for one.
+  let has = false
+  const emails: string[] = []
+  try {
+    await page.route(`${VERIFIER}/`, async (route) => {
+      const response = await route.fetch({ url: `${s.verifier.address}/` })
+      const offer = (await response.json()) as { face: object; id: object }
+      await route.fulfill({ response, json: { ...offer, face: { ...offer.face, open: false }, id: { ...offer.id, forSale: false, price: null } } })
+    })
+    await page.route(`${NOTIFY}/v1/waitlist`, async (route) => {
+      const cors = { 'access-control-allow-origin': '*' }
+      const { email } = route.request().postDataJSON() as { email: string }
+      emails.push(email)
+      if (!has) return route.fulfill({ status: 404, headers: cors, json: { error: 'not_found' } })
+      if (!email.includes('@')) return route.fulfill({ status: 400, headers: cors, json: { error: 'bad_request' } })
+      return route.fulfill({ status: 202, headers: cors, json: { ok: true } })
+    })
+    const asked = d.asked
+    await page.goto(at('app.forest.foundation', '/verify'))
+    const face = page.getByRole('region', { name: 'Face', exact: true })
+    const field = face.getByRole('textbox', { name: 'Your email' })
+    await field.waitFor()
+    assert.equal(await face.getByText("We're out of free face checks. Leave your email and we'll write once there are more.", { exact: true }).count(), 1)
+    assert.equal(await field.getAttribute('placeholder'), 'you@email.com')
+    assert.equal(await face.getByText(/Free|Full/).count(), 0, 'nothing at the right')
+    assert.deepEqual(await face.getByRole('button').allTextContents(), ['Let me know'], 'no Take a selfie')
+    assert.equal(await page.getByRole('region', { name: 'Face + ID' }).getByText('Not live yet', { exact: true }).count(), 1, 'Face + ID as it is')
+
+    // No waitlist at the service: one line, no field; nothing kept, so a reload offers it again.
+    await field.fill('ana@example.com')
+    await face.getByRole('button', { name: 'Let me know' }).click()
+    await face.getByText("We're out of free face checks.", { exact: true }).waitFor()
+    assert.equal(await face.getByRole('textbox').count(), 0)
+    has = true
+    await page.reload()
+    await field.waitFor()
+
+    // A bad address: one line under the field, which stays.
+    await field.fill('ana')
+    await face.getByRole('button', { name: 'Let me know' }).click()
+    await face.getByText("That doesn't look like an email.", { exact: true }).waitFor()
+    assert.equal(await field.count(), 1)
+
+    // A good one, by Enter: the field and button go for the thanks.
+    await field.fill('ana@example.com')
+    await field.press('Enter')
+    await face.getByText("Thanks. We'll write once there are more.", { exact: true }).waitFor()
+    assert.equal(await face.getByRole('textbox').count(), 0)
+    assert.equal(await face.getByRole('button').count(), 0)
+    assert.deepEqual(emails, ['ana@example.com', 'ana', 'ana@example.com'])
+
+    // After a reload, the thanks again, asking nothing: the device keeps that it asked, never the email.
+    await page.reload()
+    await face.getByText("Thanks. We'll write once there are more.", { exact: true }).waitFor()
+    assert.equal(await face.getByRole('textbox').count(), 0)
+    assert.equal(emails.length, 3, 'nothing sent again')
+    const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))
+    assert.ok(kept.includes('"forest-app/waitlist":"asked"'))
+    assert.ok(!kept.includes('ana@example.com'), 'the email is kept on the device')
+    assert.equal(d.asked, asked, 'no passkey asked')
   } finally {
     await d.context.close()
     await s.stop()
