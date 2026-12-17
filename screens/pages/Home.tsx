@@ -2,12 +2,14 @@
 // profile in its market's colour, its icon, the market in bold and the role under it, and how many
 // of its conversations have news not opened here. On a phone each is a row; on a laptop the rail has
 // the mark and the search, and the profiles are cards in a grid, two to four across as the window
-// widens. People is no market, and shows nowhere (flows/profiles.ts, marketLabels). Nothing on Home
-// asks the passkey: the device remembers which profiles are the person's, and reads them again
-// quietly while the seed is held. No ratings here, on purpose: asking an index about several of the
-// person's profiles at once would tell it they are one person's.
+// widens. People is no market, and shows nowhere (flows/profiles.ts, marketLabels). The device
+// remembers which profiles are the person's, and Home reads them again quietly while the seed is
+// held; only where it never read them does Home ask the passkey, as it opens (asking.ts). No
+// ratings here, on purpose: asking an index about several of the person's profiles at once would
+// tell it they are one person's.
 import { useEffect } from 'react'
 
+import { useAskOnOpen } from '../asking.ts'
 import { paintOf } from '../colours.ts'
 import { marketLabels, named, readProfiles } from '../flows/profiles.ts'
 import { useUnread } from '../flows/unread.ts'
@@ -15,7 +17,7 @@ import { Icon } from '../icons.tsx'
 import { Mark } from '../mark.tsx'
 import { Search } from '../search.tsx'
 import { ifHeld, useSession, withSeed } from '../session.ts'
-import { Act, Link, Note, useAction } from '../ui.tsx'
+import { Act, Link, Note } from '../ui.tsx'
 
 export function Home() {
   const kept = useSession().profiles
@@ -23,7 +25,7 @@ export function Home() {
   const profiles = kept && marketLabels(kept)
   const unread = useUnread()
   useEffect(() => void ifHeld(readProfiles).catch(() => undefined), [])
-  const load = useAction(async () => void (await withSeed(readProfiles)))
+  const load = useAskOnOpen(async () => void (await withSeed(readProfiles)), profiles === null)
 
   return (
     <main className="screen home">
@@ -45,7 +47,7 @@ export function Home() {
         <>
           <p className="sub">Your profiles show here once Forest opens.</p>
           <Note text={load.note} />
-          <Act kind="outline" busy={load.busy} onClick={() => load.run()}>
+          <Act kind="outline" busy={load.busy} onClick={load.run}>
             Show my profiles
           </Act>
         </>

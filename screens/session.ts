@@ -132,11 +132,13 @@ export function withSeed<T>(action: (seed: Uint8Array) => Promise<T>): Promise<T
   return hold.withHeld(
     k.id,
     async () => {
+      // Only a press that got no answer offers Start again: with none, a browser may refuse the window itself.
+      const pressed = pressedNow()
       let answer
       try {
         answer = await ask({ allow: [k] })
       } catch (err) {
-        if (err instanceof NoAnswer) setMissed(true)
+        if (err instanceof NoAnswer && pressed) setMissed(true)
         throw err
       }
       setMissed(false)

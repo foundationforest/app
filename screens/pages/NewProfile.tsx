@@ -64,8 +64,8 @@ export function NewProfile({ setup }: { setup: boolean }) {
   )
 }
 
-/** A market's roles, each started with Start, or ticked once it is; while one starts, one quiet line under them that it can take a while: its proofs are made on the device. */
-function RoleSheet({ market, mine, onClose }: { market: Market; mine: Set<string>; onClose: () => void }) {
+/** A market's roles, each started with Start, or ticked once it is; while one starts, one quiet line under them that it can take a while: its proofs are made on the device. `onStarted`, told once one is started. */
+export function RoleSheet({ market, mine, onClose, onStarted }: { market: Market; mine: Set<string>; onClose: () => void; onStarted?: (label: string) => void }) {
   const [starting, setStarting] = useState<string | null>(null)
   const start = useAction(async (label: string) => {
     setStarting(label)
@@ -75,6 +75,7 @@ function RoleSheet({ market, mine, onClose }: { market: Market; mine: Set<string
     } finally {
       setStarting(null)
     }
+    onStarted?.(label)
   })
   return (
     <Sheet label={market.words} onClose={onClose}>

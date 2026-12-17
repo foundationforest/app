@@ -1,8 +1,11 @@
 // Your AI, from You, and Connect your AI, setup's last step: two looks, the ways to add an AI app
 // (ConnectAi.tsx) in both. From You, in the column every You page has: the back arrow and "Your
 // AI", then a row for each AI app connected, its name, how many profiles it has and End, pressed
-// twice; then the ways, plain, no examples. The list is what the device remembers, read again as
-// Your AI opens once the seed is held; never read and not held, one quiet link reads it. In setup,
+// twice; then the ways, plain, no examples. The list is what the device remembers, read again from
+// the Profiles folder each time Your AI opens, the passkey asked as it opens where the seed is not
+// held (asking.ts), and again when the tab is back in view, as after connecting in another. Until it
+// is read in this visit, one quiet link asks again, for a browser that refused the window or a
+// person who closed it. In setup,
 // the look before the two joined: Skip at the top right, which goes home, then one centred group,
 // the title, "Ask your AI to" and what it can then do, big, rolling one at a time (still where
 // motion is reduced), and the ways under it. Setup reads nothing.
@@ -11,9 +14,10 @@ import { useEffect, useState } from 'react'
 
 import { endConnection } from '../../inside/index.ts'
 import { HOSTS } from '../config.ts'
+import { useAskOnOpen } from '../asking.ts'
 import { readAi } from '../flows/you.ts'
 import { go } from '../router.ts'
-import { type AiApp, change, ifHeld, useSession, withSeed } from '../session.ts'
+import { type AiApp, change, ifHeld, useHeld, useSession, withSeed } from '../session.ts'
 import { Act, Note, Top, useAction, useTwoTap } from '../ui.tsx'
 import { Ways } from './ConnectAi.tsx'
 
@@ -74,8 +78,8 @@ export function ConnectSetup() {
   )
 }
 
-/** Your AI as drawn, from the AI apps as last read. */
-export function YourAiBody({ ai, load, end }: { ai: AiApp[] | null; load: Step & { run: () => void }; end: Step & { run: (id: string) => void } }) {
+/** Your AI as drawn, from the AI apps as last read; `stale` where not read in this visit, with the quiet link that reads them. */
+export function YourAiBody({ ai, stale = false, load, end }: { ai: AiApp[] | null; stale?: boolean; load: Step & { run: () => void }; end: Step & { run: (id: string) => void } }) {
   const sure = useTwoTap()
   return (
     <main className="page your-ai">
@@ -94,15 +98,14 @@ export function YourAiBody({ ai, load, end }: { ai: AiApp[] | null; load: Step &
             </li>
           ))}
         </ul>
-      ) : (
-        ai === null && (
-          <>
-            <Note text={load.note} />
-            <Act kind="quiet" busy={load.busy} onClick={load.run}>
-              Show my AI apps
-            </Act>
-          </>
-        )
+      ) : null}
+      {(ai === null || stale) && (
+        <>
+          <Note text={load.note} />
+          <Act kind="quiet" busy={load.busy} onClick={load.run}>
+            Show my AI apps
+          </Act>
+        </>
       )}
       <Note text={end.note} />
       <Ways setup={false} />
@@ -116,9 +119,18 @@ export function YourAi({ setup }: { setup: boolean }) {
 }
 
 function YourAiFromYou() {
-  const { ai } = useSession()
-  useEffect(() => void ifHeld(readAi).catch(() => undefined), [])
-  const load = useAction(async () => void (await withSeed(readAi)))
+  const { ai, passkey } = useSession()
+  // Read from the Profiles folder whenever the seed is held: as Your AI opens, and as the seed comes,
+  // by the passkey asked as it opens, by its quiet link or by another screen.
+  const held = useHeld()
+  useEffect(() => void (held && ifHeld(readAi).catch(() => undefined)), [held])
+  const load = useAskOnOpen(async () => void (await withSeed(async () => undefined)), passkey !== null && !held)
+  // Back in view, as from the AI app's tab after connecting there: read again where the seed is held.
+  useEffect(() => {
+    const again = () => void (document.visibilityState === 'visible' && ifHeld(readAi).catch(() => undefined))
+    document.addEventListener('visibilitychange', again)
+    return () => document.removeEventListener('visibilitychange', again)
+  }, [])
   const end = useAction(async (id: string) =>
     withSeed(async (seed) => {
       try {
@@ -128,5 +140,5 @@ function YourAiFromYou() {
       }
     }),
   )
-  return <YourAiBody ai={ai} load={load} end={end} />
+  return <YourAiBody ai={ai} stale={!held} load={load} end={end} />
 }

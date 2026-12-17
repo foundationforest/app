@@ -87,8 +87,9 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # checked on the proofs page, on one thread, two and four, two
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
-                               # (needs openssl), the app's screen then showing the prompt to
-                               # copy, morning emails turned on and off in the
+                               # (needs openssl), the app's screen asking the passkey as it
+                               # opens, then showing the prompt to copy, Your AI listing it, and
+                               # a first profile made from it, morning emails turned on and off in the
                                # app's screens, against notify and the host there, the index
                                # asked there once the seed is held, Your AI and Connect your AI
                                # with Claude's own link opened in a new tab, ChatGPT's steps and
