@@ -1,7 +1,8 @@
 // A profile's Reviews: the rating an index gives it and the reviews about it that count there, the
 // newest first, each its writer (their animal and the start of their profile id: the index names no
 // one), when, its score and its words (flows/standing.ts, this one profile alone). "Written by you"
-// shows instead the reviews and reports this profile wrote, read from its own folder (readFeedback).
+// shows instead the reviews this profile wrote, and its reports where the screens show them
+// (hidden.ts), read from its own folder (readFeedback).
 
 import { useEffect, useState } from 'react'
 
@@ -9,6 +10,7 @@ import { type FeedbackRead, type IndexProfile, type ReviewsPage, readFeedback } 
 import { HOSTS } from '../../config.ts'
 import { shortId } from '../../flows/names.ts'
 import { myId, myStanding, ratingWords, reviewsOf, reviewsWords } from '../../flows/standing.ts'
+import { shows } from '../../hidden.ts'
 import { Icon } from '../../icons.tsx'
 import { useQuery } from '../../router.ts'
 import { ifHeld, withSeed } from '../../session.ts'
@@ -54,7 +56,7 @@ export function Reviews({ label }: { label: string }) {
   const get = async (seed: Uint8Array) => {
     if (mine) {
       const { reviews, reports } = await readFeedback(seed, label, HOSTS)
-      return setRead({ written: { reviews, reports } })
+      return setRead({ written: { reviews, reports: shows('reports') ? reports : [] } })
     }
     const id = await myId(seed, label)
     const [standing, page] = await Promise.all([myStanding(seed, label), reviewsOf(id)])
@@ -92,7 +94,7 @@ export function Reviews({ label }: { label: string }) {
               const body = (r.body ?? {}) as { score?: string; text?: string }
               return <ReviewCard key={`${kind}/${r.id}`} who={kind === 'review' ? 'Your review' : 'Your report'} id={r.folder ?? r.id} label={kind === 'review' ? label : null} time={r.time} score={kind === 'review' ? (body.score ?? null) : null} text={body.text ?? null} tell={{ about: `my ${kind} about the profile ${r.folder ?? 'it names'}`, kind }} />
             })}
-          {read.written.reviews.length + read.written.reports.length === 0 && <li className="sub">You have written no reviews or reports from this profile.</li>}
+          {read.written.reviews.length + read.written.reports.length === 0 && <li className="sub">{shows('reports') ? 'You have written no reviews or reports from this profile.' : 'You have written no reviews from this profile.'}</li>}
         </ul>
       ) : (
         <>

@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react'
 import { markBack, resumeAt } from './flows/checks.ts'
 import { openWhenHeld } from './flows/opening.ts'
 import { countWhenHeld } from './flows/unread.ts'
+import { shows } from './hidden.ts'
 import { About } from './pages/About.tsx'
 import { Connect } from './pages/Connect.tsx'
 import { ConnectSteps } from './pages/ConnectAi.tsx'
@@ -113,7 +114,8 @@ function Page({ parts }: { parts: string[] }) {
         )
       if (sub === 'person') return <Person label={label} knock={knock} />
       if (sub === 'review') return <ReviewPage label={label} knock={knock} />
-      if (sub === 'report') return <ReportPage label={label} knock={knock} />
+      // Where the screens show no reports (hidden.ts), the report's address opens the review.
+      if (sub === 'report') return shows('reports') ? <ReportPage label={label} knock={knock} /> : <ReviewPage label={label} knock={knock} />
       if (!wide) return <Thread key={knock} label={label} knock={knock} />
       return (
         <div className="talk-split">

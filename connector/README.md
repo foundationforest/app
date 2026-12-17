@@ -207,9 +207,10 @@ numbers says they are its opinion, to weigh, not facts.
 - **Handshakes, reviews and reports.** `check_messages` and `read_conversation` say, for each
   conversation, whether the profile holds a handshake from the other member that holds
   (`newestHandshake`, `../inside/handshakes.ts`), which a review or a report about them needs. No tool
-  gives a handshake, or writes a review or a report: what a person says about another, they say
-  themselves in the Forest app. The tools' descriptions and the server's instructions say so, so the
-  AI tells the person where to do it.
+  gives a handshake, as the connector holds no main key: the person's goes with the first message
+  they write in the conversation in the Forest app. No tool writes a review or a report either: what
+  a person says about another, they say themselves in the Forest app. The tools' descriptions and the
+  server's instructions say so, so the AI tells the person where to do it.
 - **Listings** (`listings.ts`) are written with the inside's own code, as the app writes them, with
   the key the person handed this connection as the writer (`writeListingAs`, `removeListingAs`,
   `../inside/listings.ts`). Before anything is sent, each answer is checked with the format's
@@ -433,9 +434,10 @@ numbers says they are its opinion, to weigh, not facts.
 - **`theirHandshake` in `check_messages` is as of the conversation's last opening,** like the other
   member's label and checks; `read_conversation` reads it anew. A conversation opened before the row
   kept it is opened again at the next check.
-- **The tools send the person to the Forest app to review or report, which has no screen for it
-  yet:** a handshake is given on its Messages screen, and a review or a report is written on its test
-  page, at `/test`, till the screens have one (the inside's README, Reviews and reports).
+- **A message the AI writes carries no handshake of the person's:** the connector holds no main key.
+  The person's handshake goes with the first message they write in the conversation in the Forest
+  app (the inside's README, Conversations, Handshakes), so until then the other member cannot review
+  them, and the tools send the person there.
 - **A handshake given for a profile id reads as not held,** as the app reads one (the inside's README,
   Conversations, Handshakes).
 - **A page of more than 100 listings or reviews is refused whole,** since a page cut short would skip

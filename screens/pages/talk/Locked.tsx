@@ -1,14 +1,16 @@
 // Messages while the seed is not held: never the last read, never a half state. Opening Messages, or a
 // conversation, asks the passkey at once, from the press that opened it, since a browser may refuse a
 // passkey that no press started; with no press to go on (a reload, a link), or once the person cancels
-// or the browser refuses, the whole screen is one cue: a lock, and Open your messages, which asks again.
+// or the browser refuses, it asks again from the cue's button. The whole screen is one cue throughout:
+// a lock, and Open your messages, which only waits, its words kept and nothing moving, while the
+// passkey's window is up, so it never reads as something loading. Once the seed is held, the list.
 
 import { useEffect, useRef } from 'react'
 
 import { NoAnswer } from '../../../inside/index.ts'
 import { Icon } from '../../icons.tsx'
 import { pressedNow, useHeld, withSeed } from '../../session.ts'
-import { Act, Note, useAction } from '../../ui.tsx'
+import { Note, useAction } from '../../ui.tsx'
 
 /** Whether the seed is held, and how to ask for it: at once on opening, where the press that opened the screen still counts, then by the cue's button. The screen reads once it is held, as it does whenever the seed is held. */
 export function useOpened() {
@@ -30,16 +32,16 @@ export function useOpened() {
   return { held, open }
 }
 
-/** The cue: a lock and one button, in the middle of the screen. */
+/** The cue: a lock and one button, in the middle of the screen. While the passkey is asked, the button waits: off, its words kept, no mark and nothing turning. */
 export function Locked({ busy, note, onOpen }: { busy: boolean; note: string | null; onOpen: () => void }) {
   return (
     <div className="locked">
       <span className="locked-icon">
         <Icon name="lock" size={30} />
       </span>
-      <Act busy={busy} onClick={onOpen}>
+      <button type="button" className="btn" disabled={busy} aria-busy={busy || undefined} onClick={onOpen}>
         Open your messages
-      </Act>
+      </button>
       <Note text={note} />
     </div>
   )

@@ -53,7 +53,7 @@ export async function factsToShow(seed: Uint8Array): Promise<{ key: string; fact
 /** A proof of `show`, under `key`, made for the other member of `c` alone, sent as a message. */
 export async function sendFacts(seed: Uint8Array, label: string, me: Speaker, c: Opened, key: string, show: readonly ShownFact[]): Promise<void> {
   const proof = await makeFactsProofFor(seed, label, { key, to: otherOf(c, me.folder) }, show, { setup: SETUPS.facts, mark, profiles: HOSTS })
-  await say(seed, me, c, proof)
+  await say(seed, label, me, c, proof)
 }
 
 /**

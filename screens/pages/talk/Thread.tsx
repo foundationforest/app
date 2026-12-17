@@ -1,17 +1,20 @@
 // A conversation: the other person at the top, who opens their page, and Review once their handshake
-// holds; the listing it is about; its messages by day, the person's own on the right; a handshake as
-// its own line; a proof the other person sent, checked by itself as the conversation opens, one after
-// another, shown once its check says it holds, and only then (flows/facts.ts). Under it, + (Shake
-// hands, Photo soon, Proof), the message, and Send. Opening it here takes it off the count of news.
-// Opened while the seed is not held, it asks the passkey as Messages does, and shows nothing of the
+// holds, which their first message from the Forest app carries; the listing it is about; its messages
+// by day, the person's own on the right. Under it, the message and Send: the person's first message
+// here carries their handshake by itself (flows/talk.ts), and no screen says so. Where the screens
+// show proofs (hidden.ts), a proof the other person sent, checked by itself as the conversation
+// opens, one after another, shown once its check says it holds, and only then (flows/facts.ts); and
+// + (Photo soon, Proof) before the message. Opening it here takes it off the count of news. Opened
+// while the seed is not held, it asks the passkey as Messages does, and shows nothing of the
 // conversation until it is held: the lock's cue alone (Locked.tsx).
 
 import { useEffect, useRef, useState } from 'react'
 
 import type { Opened } from '../../../inside/index.ts'
 import { type ProofSeen, checkProof, factLabel, factValue, hasProof, ownProofLine, sendFacts } from '../../flows/facts.ts'
-import { type Talks, labelOf, listingAtOf, listingOf, otherOf, readTalks, say, shakeHands, talkOf, theyShookHands } from '../../flows/talk.ts'
+import { type Talks, labelOf, listingAtOf, listingOf, otherOf, readTalks, say, talkOf, theyShookHands } from '../../flows/talk.ts'
 import { openedNow } from '../../flows/unread.ts'
+import { shows } from '../../hidden.ts'
 import { Icon } from '../../icons.tsx'
 import { ifHeld, useSession, withSeed } from '../../session.ts'
 import { sentence } from '../../said.ts'
@@ -19,7 +22,7 @@ import { Act, Back, Link, Note, TellForest, Waiting, useAction } from '../../ui.
 import { dayWords } from '../profile/Reviews.tsx'
 import { Avatar } from './Avatar.tsx'
 import { Locked, useOpened } from './Locked.tsx'
-import { HandsSheet, type Opened as Shown, PlusSheet, ProofSheet } from './Sheets.tsx'
+import { type Opened as Shown, PlusSheet, ProofSheet } from './Sheets.tsx'
 
 /** The listing a conversation is about, as a card: its title and price, once read; Tell Forest when it is the other person's, not in `me`'s folder. */
 function ListingCard({ c, me }: { c: Opened; me: string }) {
@@ -71,12 +74,12 @@ function ProofCard({ seen }: { seen: ProofSeen }) {
   )
 }
 
-/** The proofs in the other person's messages, checked one after another once the conversation is open, by message number. */
+/** The proofs in the other person's messages, checked one after another once the conversation is open, by message number; none where the screens show no proofs. */
 function useProofs(c: Opened | undefined, me: string | undefined): ReadonlyMap<number, ProofSeen> {
   const [seen, setSeen] = useState<ReadonlyMap<number, ProofSeen>>(new Map())
   const done = useRef(new Map<string, ProofSeen>())
   useEffect(() => {
-    if (!c || !me) return
+    if (!c || !me || !shows('proofs')) return
     let live = true
     const theirs = c.messages.filter((m) => m.folder !== me && hasProof(m))
     const show = () => live && setSeen(new Map(theirs.map((m) => [m.number, done.current.get(`${c.knock}/${m.number}`) ?? { state: 'checking' }])))
@@ -124,7 +127,7 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
   const send = useAction(async () => {
     if (!t || !text.trim()) return
     await withSeed(async (seed) => {
-      await say(seed, t.talks.me, t.c, { text: text.trim() })
+      await say(seed, label, t.talks.me, t.c, { text: text.trim() })
       setText('')
       await reread(seed)
     })
@@ -162,7 +165,6 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
   const me = talks.me.folder
   const other = otherOf(c, me)
   const name = talks.names.get(c.knock) ?? ''
-  const gave = c.messages.some((m) => m.folder === me && m.handshake)
   return (
     <main className="screen thread-screen">
       <div className="thread-head">
@@ -178,7 +180,7 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
         )}
       </div>
       <ListingCard c={c} me={talks.me.folder} />
-      <Bubbles talks={talks} c={c} name={name} proofs={proofs} end={end} />
+      <Bubbles talks={talks} c={c} proofs={proofs} end={end} />
       <Note text={send.note} />
       <form
         className="composer"
@@ -187,28 +189,17 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
           void send.run()
         }}
       >
-        <button type="button" className="ring" aria-label="Add" onClick={() => setSheet('plus')}>
-          <Icon name="plus" size={19} bold />
-        </button>
+        {shows('proofs') && (
+          <button type="button" className="ring" aria-label="Add" onClick={() => setSheet('plus')}>
+            <Icon name="plus" size={19} bold />
+          </button>
+        )}
         <input aria-label="Message" placeholder="Message" value={text} onChange={(e) => setText(e.target.value)} />
         <button type="submit" className="send" aria-label="Send" disabled={send.busy || !text.trim()}>
           <Icon name="arrow-up" size={20} bold />
         </button>
       </form>
-      {sheet === 'plus' && <PlusSheet gave={gave} hasId={checks.includes('id')} onPick={setSheet} onClose={() => setSheet(null)} />}
-      {sheet === 'hands' && (
-        <HandsSheet
-          name={name}
-          onClose={() => setSheet(null)}
-          onShake={() =>
-            withSeed(async (seed) => {
-              await shakeHands(seed, label, talks.me, c)
-              await reread(seed)
-              setSheet(null)
-            })
-          }
-        />
-      )}
+      {sheet === 'plus' && <PlusSheet hasId={checks.includes('id')} onPick={setSheet} onClose={() => setSheet(null)} />}
       {sheet === 'proof' && (
         <ProofSheet
           name={name}
@@ -226,8 +217,8 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
   )
 }
 
-/** The messages by day: words as bubbles, handshakes and proofs as their own lines. */
-function Bubbles({ talks, c, name, proofs, end }: { talks: Talks; c: Opened; name: string; proofs: ReadonlyMap<number, ProofSeen>; end: React.RefObject<HTMLLIElement | null> }) {
+/** The messages by day: words as bubbles, and proofs as their own lines where the screens show them. A handshake has none: it goes by itself. */
+function Bubbles({ talks, c, proofs, end }: { talks: Talks; c: Opened; proofs: ReadonlyMap<number, ProofSeen>; end: React.RefObject<HTMLLIElement | null> }) {
   const me = talks.me.folder
   let day = ''
   return (
@@ -250,13 +241,7 @@ function Bubbles({ talks, c, name, proofs, end }: { talks: Talks; c: Opened; nam
               {m.shown.text}
             </li>,
           )
-        if (m.handshake && (mine || m.handshake.holds))
-          items.push(
-            <li key={`${m.number}-hand`} className="fact-line">
-              <Icon name="seal-check" size={16} fill /> {mine ? `You shook hands with ${name}` : `${name} shook hands with you`}
-            </li>,
-          )
-        if (hasProof(m))
+        if (shows('proofs') && hasProof(m))
           items.push(
             mine ? (
               <li key={`${m.number}-proof`} className="fact-line">

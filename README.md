@@ -102,9 +102,11 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # remembers with only a press asking the passkey, a tab at an
                                # older setup step never sending a set-up person back into it,
                                # two people in the app's
-                               # screens posting an offer with a photo, writing, a proof sent
-                               # and checked by itself, a handshake, a review and a report
-                               # written, opened filled in and removed, and both checks and the
+                               # screens posting an offer with a photo, writing, each first
+                               # message carrying its handshake by itself, no proof or report
+                               # on the test network, the lock's button waiting while the
+                               # passkey is asked, a review written, opened filled in and
+                               # removed, and both checks and the
                                # payment in frames on the test page, with stand-ins for Didit's
                                # page and Stripe's script, and a frame the CSP refuses going by
                                # the door; and the notice's strip on top, Start drawn before it

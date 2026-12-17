@@ -201,15 +201,21 @@
 // 28c. The app's screens for a profile, posting and Messages, two people each on a device of their
 //    own, each profile started from the New profile screen: a seller posts an offer with a photo,
 //    shown from memory as a blob: image; Home lists it on a laptop; it opens filled in as Edit
-//    offer, is saved and removed. A buyer writes; Messages counts it, then not once it is read; the
-//    seller answers, then sends a proof of their first name, every tick empty till one is picked;
-//    the buyer's Messages, reloaded, is the lock's cue alone, and opened from Home by a press on
-//    Messages asks the passkey at once; their side checks the proof by itself and shows the name
-//    only once it holds, and shakes hands. The seller's conversation, reloaded, is the same cue.
-//    The seller's review starts with no score and cannot be posted till one is set, then opens
-//    filled in and is removed; a report is sent, listed as written by them with Tell Forest, and
-//    removed; the buyer's page shows the check they hold, and Tell Forest. On a phone from the
-//    start, New offer's Post stays in view at its foot, scrolled or not.
+//    offer, is saved and removed. A buyer writes, from the test page, with no handshake; Messages
+//    counts it, then not once it is read; on the test network there is no + (screens/hidden.ts); the
+//    seller answers twice, the first message carrying the seller's handshake by itself and the
+//    second none, as the test page reads them, and no screen says so; the buyer's Messages,
+//    reloaded, is the lock's cue alone, and opened from Home by a press on Messages asks the
+//    passkey at once, the cue's button off with its words and no mark while the passkey's window is
+//    up; then the conversation, with Review, as the seller's handshake holds, and no proof or
+//    handshake shown; the buyer answers, giving theirs. The seller's conversation, reloaded, is the
+//    same cue. The seller's review starts with no score and cannot be posted till one is set, has no
+//    Report under it, carries the buyer's handshake, as the test page lists it, then opens filled
+//    in and is removed; the report's address opens the review, and Written by you lists none; the
+//    buyer's page shows the check they hold, Review and Tell Forest, and no Report. With proofs and
+//    reports shown, as at the real launch, a proof of a first name is sent and checked by itself
+//    for the other, and a report sent, listed with Tell Forest and removed, in their place. On a
+//    phone from the start, New offer's Post stays in view at its foot, scrolled or not.
 // 29. The test page in frames, as the screens can take a check and a payment without leaving the
 //    app's page: the face check in a frame, a stand-in for Didit's page at Didit's own origin saying
 //    it is ready and then that the person is through, which closes the frame; the ID check paid on
@@ -264,6 +270,7 @@ import * as client from '../../host/client.ts'
 import { openOnDevice } from '../../inside/device.ts'
 import { HOLD_MS } from '../../inside/hold.ts'
 import { withProver } from '../../inside/proving.ts'
+import { shows } from '../../screens/hidden.ts'
 import {
   FIRST_PROOF,
   type SetupUrls,
@@ -2853,7 +2860,7 @@ test('no seed held, nothing a person reaches asks the passkey or falls to Start;
   }
 })
 
-test('the app’s screens for a profile, posting and Messages: an offer posted with a photo, shown on Home, opened filled in, saved and removed; a conversation’s news counted until it is opened; a message, a proof of a first name sent by one and checked by itself for the other, who sees the fact only once it holds; a handshake, then the Review it opens, its score empty until set, posted, opened filled in and removed; a report sent, Tell Forest on it, and removed; the other person’s page with their check and Tell Forest; and on a phone from the start, New offer’s Post in view at its foot', async () => {
+test('the app’s screens for a profile, posting and Messages: an offer posted with a photo, shown on Home, opened filled in, saved and removed; a conversation’s news counted until it is opened; each person’s first message carrying their handshake by itself and a later one none, no screen naming it; on the test network no +, no proof and no report anywhere; the lock’s button only waiting while the passkey is asked; the Review a first message opens, its score empty until set, posted carrying that handshake, opened filled in and removed; the other person’s page with their check, Review and Tell Forest; and on a phone from the start, New offer’s Post in view at its foot', async () => {
   const s = await services()
   const ada = await withPasskey('app.forest.foundation')
   const bea = await withPasskey('app.forest.foundation')
@@ -2977,7 +2984,8 @@ test('the app’s screens for a profile, posting and Messages: an offer posted w
     await page.waitForURL(profile)
     await page.getByText('No offers yet.').waitFor()
 
-    // Bea writes to Ada's seller. Ada's Messages counts it as news, on the rail, until it is opened.
+    // Bea writes to Ada's seller, from the test page, with no handshake, as an AI app writes. Ada's
+    // Messages counts it as news, on the rail, until it is opened.
     await bea.page.selectOption('#feedback-label', BUYER)
     await bea.page.fill('#feedback-folder', seller)
     await runStep(bea.page, 'feedback-start')
@@ -2989,60 +2997,107 @@ test('the app’s screens for a profile, posting and Messages: an offer posted w
     const thread = page.url()
     await places.getByRole('link', { name: 'Messages', exact: true }).waitFor()
     assert.equal(await page.getByRole('link', { name: 'Review', exact: true }).count(), 0, 'no Review before their handshake')
+    // On the test network a conversation shows no proof: no + before the message (screens/hidden.ts).
+    assert.equal(await page.getByRole('button', { name: 'Add' }).count(), shows('proofs') ? 1 : 0, 'the + only where proofs show')
+    // Ada answers twice: the first message carries her handshake by itself, the second none, and no screen says so.
     await page.getByRole('textbox', { name: 'Message' }).fill('Hi Bea, it is still here.')
     await page.getByRole('button', { name: 'Send' }).click()
     await page.locator('.bubble.mine', { hasText: 'Hi Bea, it is still here.' }).waitFor()
+    await page.getByRole('textbox', { name: 'Message' }).fill('It is a warm one.')
+    await page.getByRole('button', { name: 'Send' }).click()
+    await page.locator('.bubble.mine', { hasText: 'It is a warm one.' }).waitFor()
+    assert.equal(await page.getByText(/shook hands|shake hands|handshake/i).count(), 0, 'no word of handshakes')
 
-    // A proof: the + sheet, then the facts of the ID check, none ticked; Send proof off until one is.
-    await page.getByRole('button', { name: 'Add' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: /^Proof/ }).click()
-    const facts = page.getByRole('dialog', { name: 'Show a fact from your ID' })
-    const first = facts.getByRole('checkbox', { name: /First name/ })
-    await first.waitFor()
-    assert.ok(await facts.getByRole('checkbox').evaluateAll((boxes) => boxes.every((b) => !(b as HTMLInputElement).checked)), 'every tick empty')
-    const send = facts.getByRole('button', { name: 'Send proof' })
-    assert.ok(await send.isDisabled())
-    const name = (await facts.locator('.fact-pick').filter({ hasText: 'First name' }).locator('strong').textContent())!
-    await first.check()
-    await send.click()
-    await page.getByText('You showed your first name', { exact: true }).waitFor({ timeout: 120_000 })
+    if (shows('proofs')) {
+      // A proof: the + sheet, then the facts of the ID check, none ticked; Send proof off until one is.
+      await page.getByRole('button', { name: 'Add' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: /^Proof/ }).click()
+      const facts = page.getByRole('dialog', { name: 'Show a fact from your ID' })
+      const first = facts.getByRole('checkbox', { name: /First name/ })
+      await first.waitFor()
+      assert.ok(await facts.getByRole('checkbox').evaluateAll((boxes) => boxes.every((b) => !(b as HTMLInputElement).checked)), 'every tick empty')
+      const send = facts.getByRole('button', { name: 'Send proof' })
+      assert.ok(await send.isDisabled())
+      await first.check()
+      await send.click()
+      await page.getByText('You showed your first name', { exact: true }).waitFor({ timeout: 120_000 })
+    }
 
-    // Bea: the conversation opened, its proof checked by itself; the fact shows once it holds, from Ada's ID check.
+    // Read on the test page: one handshake of Ada's in the conversation, with her first message.
+    await open('app.forest.foundation', page)
+    await press('in-use', 'passkey', { page })
+    await page.selectOption('#feedback-label', SELLER)
+    const adaRead = await runStep(page, 'feedback-read')
+    assert.equal(adaRead.filter((l) => / from this profile: a handshake that does not hold: this profile gave it$/.test(l)).length, 1, adaRead.join('\n'))
+    assert.ok(adaRead.includes('  the last that holds from them: none'), adaRead.join('\n'))
+
+    // Bea: Messages reloaded, with no press to ask the passkey from: the lock's cue alone, nothing behind it.
     await inApp(bea.page, ['face'], [BUYER])
-    // Reloaded at Messages, with no press to ask the passkey from: the lock's cue alone, nothing behind it.
     await bea.page.goto(at('app.forest.foundation', '/messages'))
     await bea.page.getByRole('button', { name: 'Open your messages' }).waitFor()
     assert.equal(await bea.page.locator('.talk-chips, .talk-row').count(), 0, 'no chips and no list while locked')
-    // Opened from Home by a press on Messages: the passkey asked at once, then the conversations.
+    // Opened from Home by a press on Messages: the passkey asked at once. While its window is up, the
+    // cue only waits: the lock, and its button off with its words, no mark and nothing turning.
     await bea.page.goto(at('app.forest.foundation', '/'))
+    await bea.page.evaluate(() => {
+      const get = navigator.credentials.get.bind(navigator.credentials)
+      let go = () => {}
+      const held = new Promise<void>((r) => (go = r))
+      ;(globalThis as unknown as { passkeyGo: () => void }).passkeyGo = go
+      navigator.credentials.get = async (options) => {
+        await held
+        return get(options)
+      }
+    })
     await bea.page.getByRole('navigation', { name: 'Forest' }).getByRole('link', { name: /^Messages/ }).click()
+    // The press asks at once: the button goes off as the ask starts, and stays so while it waits.
+    const waiting = bea.page.locator('.locked button[disabled]')
+    await waiting.waitFor()
+    assert.equal(await waiting.textContent(), 'Open your messages', 'the button waits with its words while the passkey is asked')
+    assert.deepEqual([await bea.page.locator('.locked').count(), await bea.page.locator('.loader, [role="status"]').count()], [1, 0], 'one cue, and no mark loading')
+    await bea.page.evaluate(() => (globalThis as unknown as { passkeyGo: () => void }).passkeyGo())
+    // Then the conversations; Ada's first message carried her handshake, so Bea can review her.
     await bea.page.locator('.talk-row').first().click()
-    await bea.page.getByText('From their ID check').waitFor({ timeout: 60_000 })
-    const card = bea.page.locator('.proof-card', { hasText: 'From their ID check' })
-    assert.deepEqual([await card.locator('strong').textContent(), await card.locator('.mute').textContent()], [name, 'First name'])
+    await bea.page.locator('.bubble', { hasText: 'It is a warm one.' }).waitFor()
+    await bea.page.getByRole('link', { name: 'Review', exact: true }).waitFor()
+    if (shows('proofs')) {
+      // Their side checks the proof by itself and shows the name only once it holds, from Ada's ID check.
+      await bea.page.getByText('From their ID check').waitFor({ timeout: 60_000 })
+      assert.deepEqual(await bea.page.locator('.proof-card', { hasText: 'From their ID check' }).locator('.mute').textContent(), 'First name')
+    } else assert.equal(await bea.page.locator('.proof-card, .fact-line').count(), 0, 'no proof shown')
+    assert.equal(await bea.page.getByText(/shook hands|shake hands|handshake/i).count(), 0, 'no word of handshakes')
+    // Bea answers: her first message carries her handshake.
+    await bea.page.getByRole('textbox', { name: 'Message' }).fill('Great, I will take it.')
+    await bea.page.getByRole('button', { name: 'Send' }).click()
+    await bea.page.locator('.bubble.mine', { hasText: 'Great, I will take it.' }).waitFor()
 
-    // Bea shakes hands, asked once more.
-    await bea.page.getByRole('button', { name: 'Add' }).click()
-    await bea.page.getByRole('dialog').getByRole('button', { name: /^Shake hands/ }).click()
-    await bea.page.getByRole('dialog').getByRole('button', { name: 'Shake hands', exact: true }).click()
-    await bea.page.getByText(/You shook hands with /).waitFor()
-
-    // Ada: their handshake holds, so Review shows. The score starts empty and Post review waits for it.
+    // Ada: Bea's handshake holds, so Review shows. The score starts empty and Post review waits for it.
     // A conversation reloaded while locked: the same cue, then the conversation.
     await page.goto(thread)
     await page.getByRole('button', { name: 'Open your messages' }).click()
-    await page.getByText(/ shook hands with you$/).waitFor()
+    await page.locator('.bubble', { hasText: 'Great, I will take it.' }).waitFor()
     await page.getByRole('link', { name: 'Review', exact: true }).click()
     await page.getByRole('heading', { name: 'Your review' }).waitFor()
     const post = page.getByRole('button', { name: 'Post review' })
     assert.ok(await post.isDisabled(), 'nothing posted before a score')
     assert.equal(await page.getByRole('slider', { name: 'Score out of 10' }).getAttribute('aria-valuetext'), 'Not set')
+    assert.equal(await page.getByRole('link', { name: 'Report this profile' }).count(), shows('reports') ? 1 : 0, 'Report only where reports show')
     await page.getByRole('slider', { name: 'Score out of 10' }).fill('9')
     await page.getByRole('textbox', { name: 'Say more, if you want' }).fill('Kind and quick.')
     await post.click()
     await page.waitForURL(thread)
 
+    // The review carries the handshake Bea's first message gave, as read on the test page.
+    await open('app.forest.foundation', page)
+    await press('in-use', 'passkey', { page })
+    await page.selectOption('#feedback-label', SELLER)
+    const listed = await runStep(page, 'feedback-list')
+    const review = listed[listed.indexOf('reviews: 1') + 2]
+    assert.ok(/^ {2}\{/.test(review ?? '') && review!.includes('"score":"9"') && /"handshake":"[A-Za-z0-9_-]{1000,}"/.test(review!), listed.join('\n').slice(0, 2000))
+
     // Opened again: filled in, Save, and Remove my review on a second tap.
+    await page.goto(thread)
+    await page.getByRole('button', { name: 'Open your messages' }).click()
     await page.getByRole('link', { name: 'Review', exact: true }).click()
     await page.getByRole('button', { name: 'Save' }).waitFor()
     assert.equal(await page.getByRole('slider', { name: 'Score out of 10' }).getAttribute('aria-valuetext'), '9 out of 10')
@@ -3053,30 +3108,44 @@ test('the app’s screens for a profile, posting and Messages: an offer posted w
     await page.getByRole('link', { name: 'Review', exact: true }).click()
     await page.getByRole('button', { name: 'Post review' }).waitFor()
 
-    // A report, from the review: sent, listed as written by this profile, then removed.
-    await page.getByRole('link', { name: 'Report this profile' }).click()
-    await page.getByRole('heading', { name: 'Report' }).waitFor()
-    await page.getByText('This profile is fake or a scam').waitFor()
-    await page.getByRole('button', { name: 'Send report' }).click()
-    await page.waitForURL(thread)
-    await page.goto(`${profile}/reviews?by=me`)
-    await page.getByRole('button', { name: 'Show the reviews' }).click()
-    await page.getByText('Your report').waitFor()
-    const tellReport = await page.getByRole('link', { name: 'Tell Forest about this report' }).getAttribute('href')
-    assert.match(decodeURIComponent(tellReport!), /^mailto:[^?]+\?subject=About my report about the profile \S+, written \d{4}-\d{2}-\d{2}$/)
-    await page.goto(`${thread}/report`)
-    await page.getByRole('button', { name: 'Open' }).click()
-    await page.getByRole('button', { name: 'Remove my report' }).click()
-    await page.getByRole('button', { name: 'Tap again to remove' }).click()
-    await page.waitForURL(thread)
+    if (shows('reports')) {
+      // A report, from the review: sent, listed as written by this profile, then removed.
+      await page.getByRole('link', { name: 'Report this profile' }).click()
+      await page.getByRole('heading', { name: 'Report' }).waitFor()
+      await page.getByText('This profile is fake or a scam').waitFor()
+      await page.getByRole('button', { name: 'Send report' }).click()
+      await page.waitForURL(thread)
+      await page.goto(`${profile}/reviews?by=me`)
+      await page.getByRole('button', { name: 'Show the reviews' }).click()
+      await page.getByText('Your report').waitFor()
+      const tellReport = await page.getByRole('link', { name: 'Tell Forest about this report' }).getAttribute('href')
+      assert.match(decodeURIComponent(tellReport!), /^mailto:[^?]+\?subject=About my report about the profile \S+, written \d{4}-\d{2}-\d{2}$/)
+      await page.goto(`${thread}/report`)
+      await page.getByRole('button', { name: 'Open' }).click()
+      await page.getByRole('button', { name: 'Remove my report' }).click()
+      await page.getByRole('button', { name: 'Tap again to remove' }).click()
+      await page.waitForURL(thread)
+    } else {
+      // No report anywhere: its address opens the review, and Written by you lists none.
+      await page.goto(`${thread}/report`)
+      await page.getByRole('heading', { name: 'Your review' }).waitFor()
+      assert.equal(await page.getByRole('heading', { name: 'Report' }).count(), 0, 'no report page')
+      await page.goto(`${profile}/reviews?by=me`)
+      await page.getByRole('button', { name: 'Show the reviews' }).click()
+      await page.getByText('You have written no reviews from this profile.').waitFor()
+      await page.goto(thread)
+      await page.getByRole('button', { name: 'Open your messages' }).click()
+    }
 
-    // The other person's page: their face check, as their folder shows it.
+    // The other person's page: their face check, as their folder shows it, Review, and Tell Forest; Report only where reports show.
     await page.locator('.who').click()
     await page.waitForURL(`${thread}/person`)
     await page.locator('.person-chips').getByText('Face', { exact: true }).waitFor()
     const tellPerson = await page.getByRole('link', { name: 'Tell Forest about this' }).getAttribute('href')
     assert.match(decodeURIComponent(tellPerson!), /^mailto:[^?]+\?subject=About the profile \S+ in Goods selling$/)
     await page.getByRole('link', { name: 'Message', exact: true }).waitFor()
+    await page.getByRole('link', { name: 'Review', exact: true }).waitFor()
+    assert.equal(await page.getByRole('link', { name: 'Report this profile' }).count(), shows('reports') ? 1 : 0, 'Report only where reports show')
   } finally {
     await ada.context.close()
     await bea.context.close()

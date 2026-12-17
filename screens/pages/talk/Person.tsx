@@ -3,7 +3,9 @@
 // folder states it, one chip for the strongest check their folder shows (for a test person, until the
 // real launch, the test people's name, "Forest test people, not real"), and what an index says of
 // them by the profile id that check shows, this one profile alone: their rating and the reviews about
-// them. Message goes back to the conversation; Review shows once their handshake holds.
+// them. Message goes back to the conversation; Review shows once their handshake holds, which their
+// first message from the Forest app carries. Report, at the top, only where the screens show reports
+// (hidden.ts); Tell Forest at the foot always.
 
 import { useEffect, useState } from 'react'
 
@@ -13,6 +15,7 @@ import { shortId } from '../../flows/names.ts'
 import { named } from '../../flows/profiles.ts'
 import { type Theirs, ratingWords, reviewsWords, theirFolder, theirStanding } from '../../flows/standing.ts'
 import { labelOf, otherOf, readTalks, talkOf, theyShookHands } from '../../flows/talk.ts'
+import { shows } from '../../hidden.ts'
 import { Icon } from '../../icons.tsx'
 import { go } from '../../router.ts'
 import { ifHeld, withSeed } from '../../session.ts'
@@ -76,9 +79,11 @@ export function Person({ label, knock }: { label: string; knock: string }) {
             <Icon name="arrow-left" size={20} />
           </button>
           <span className="space" />
-          <Link className="ring" to={`${thread}/report`}>
-            <Icon name="flag" size={20} label="Report this profile" />
-          </Link>
+          {shows('reports') && (
+            <Link className="ring" to={`${thread}/report`}>
+              <Icon name="flag" size={20} label="Report this profile" />
+            </Link>
+          )}
         </div>
         <div className="head-name">
           <Avatar id={other} label={null} size="big" />
