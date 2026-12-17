@@ -2,9 +2,11 @@
 // screen of the bare /test/connect. The request is asked of its connector, only one Forest lists
 // (CONNECTORS), and the person sees only its answer: the AI app's name. They get in with their
 // passkey if they are not in yet, where they stand read as Start reads it, tick the market profiles
-// it may use (People, no market, is not offered), and Connect hands it a key of each and goes back to
-// the AI app, which ends setup if it was still open; Not now goes back through the connector, which
-// tells the AI app no.
+// it may use (People, no market, is not offered), and Connect hands it a key of each, which ends
+// setup if it was still open. Then the done state: one prompt to copy into the AI app (prompt.ts),
+// with Copy, and Back to the AI app, which goes back with its code. That code lasts a minute at our
+// connector (`CODE_MS`, connector/tokens.ts), so the page goes back by itself after BACK_BY_MS if
+// nobody presses. Not now goes back through the connector, which tells the AI app no.
 
 import { useEffect, useState } from 'react'
 
@@ -17,7 +19,8 @@ import { marketLabels, named } from '../flows/profiles.ts'
 import { Icon } from '../icons.tsx'
 import { Said } from '../said.ts'
 import { change, enterWith, remembered, useSession, withSeed } from '../session.ts'
-import { Act, Note, Waiting, useAction } from '../ui.tsx'
+import { FIRST_PROMPT } from '../prompt.ts'
+import { Act, Note, Waiting, useAction, useCopy } from '../ui.tsx'
 
 export function Connect({ request }: { request: string }) {
   const { passkey } = useSession()
@@ -53,13 +56,14 @@ export function Connect({ request }: { request: string }) {
     await standing(seed).catch(() => undefined)
     await read(seed)
   })
+  const [back, setBack] = useState<string | null>(null)
   const go = useAction(async () => {
     const folders = (started ?? []).filter((f) => picked.has(f.label))
     if (!folders.length) throw new Said('Pick at least one profile.')
     try {
       const { redirect } = await withSeed((seed) => connect(seed, { request, trusted: CONNECTORS, folders, hosts: HOSTS }))
       if (remembered().setup === 'ai') change({ setup: 'done' })
-      location.assign(redirect)
+      setBack(redirect)
     } catch (err) {
       if (err instanceof NotConnected) throw new Said('That did not finish. End this AI app on Your AI, then connect it again.')
       throw err
@@ -88,13 +92,14 @@ export function Connect({ request }: { request: string }) {
       </main>
     )
   }
+  if (back) return <Connected name={name} back={back} />
   return (
     <PickProfiles
       name={name}
       started={started}
       picked={picked}
       onToggle={toggle}
-      unlock={{ busy: unlock.busy, note: unlock.note, run: () => unlock.run(), words: passkey ? 'Show my profiles' : 'I already use Forest' }}
+      unlock={{ busy: unlock.busy, note: unlock.note, run: () => unlock.run(), words: 'Show my profiles' }}
       connect={{ busy: go.busy, note: go.note, run: () => go.run() }}
       onNo={no}
     />
@@ -153,6 +158,35 @@ export function PickProfiles({ name, started, picked, onToggle, unlock, connect,
         <Act kind="quiet" onClick={onNo}>
           Not now
         </Act>
+      </div>
+    </main>
+  )
+}
+
+/** How long the done state waits for Back before going back by itself: under the minute the connector's code lasts. */
+export const BACK_BY_MS = 45_000
+
+/** Done: the prompt to copy into the AI app, with Copy, and Back to it, which goes by itself after BACK_BY_MS. */
+export function Connected({ name, back }: { name: string; back: string }) {
+  const { copied, copy } = useCopy(FIRST_PROMPT)
+  useEffect(() => {
+    const t = setTimeout(() => location.assign(back), BACK_BY_MS)
+    return () => clearTimeout(t)
+  }, [back])
+  return (
+    <main className="screen open-pick connected">
+      <div className="heading">
+        <h1>{name} is connected</h1>
+        <span className="sub">Copy this into it to start.</span>
+      </div>
+      <figure className="prompt card">
+        <blockquote>{FIRST_PROMPT}</blockquote>
+        <Act kind="small outline" onClick={() => void copy()}>
+          {copied ? 'Copied' : 'Copy'}
+        </Act>
+      </figure>
+      <div className="foot">
+        <Act onClick={() => location.assign(back)}>Back to {name === 'An AI app' ? 'your AI app' : name}</Act>
       </div>
     </main>
   )

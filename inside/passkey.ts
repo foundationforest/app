@@ -7,10 +7,9 @@
 // already have; anywhere else, passkeys of that host's own, named "Forest test".
 //
 // One person, one seed, so nothing here makes a second passkey on its own. There are two ways in,
-// and the person picks one: `ask`, for the passkeys this device knows, by their ids, or, knowing
-// none, any Forest passkey, through the browser's own window, which also reaches a passkey on
-// another device; or `make`, which every passkey this device knows refuses. Nothing looks for a
-// passkey quietly.
+// and the person picks one: `look` (Start) or `ask`, for a Forest passkey the browser keeps, or `ask`
+// for the passkeys this device knows, by their ids; or `make`, which every passkey this device knows
+// refuses. Nothing looks for a passkey but from a press.
 //
 // A passkey is of one of two kinds, and says which in its user handle, which every sign-in gives
 // back: a main passkey, whose secret is the person's seed, or a backup, whose secret opens only a
@@ -290,14 +289,7 @@ export async function ask({ allow = [] }: { allow?: readonly Known[] } = {}): Pr
   }
 }
 
-/**
- * How long Chrome takes at most to say it holds no passkey to show, in ms, with room to spare: it
- * gives up after half a second when it has nothing to draw (Chromium's immediate timeout, 500 ms). A
- * "none" that comes later is a window the person saw and closed: the browser answers both the same.
- */
-export const QUICK_NONE_MS = 1_000
-
-/** Start's look was not run from the person's press: Chrome would answer "none" at once, and the sheet to make a passkey would open on its own. */
+/** Start's look was not run from the person's press: Chrome would answer "none" at once, with nothing shown. */
 export class NotPressed extends Error {
   constructor() {
     super('Start looks for a passkey only from the person\'s press.')
@@ -312,37 +304,28 @@ async function canLookFirst(): Promise<boolean> {
 }
 
 /**
- * Start's one call, from the person's press: a Forest passkey this browser already knows, else a new
- * one, and whether it was made.
- * - Knowing passkeys (`known`), it asks for those, in the browser's own window, and makes none.
- * - Knowing none, where the browser can look first (Chrome), it looks, showing nothing unless its
- *   managers keep a Forest passkey: one picked answers. None there, said at once, and one is made.
- *   Said later, it was a window the person closed: NoAnswer, and none is made. Called from anything
- *   but a press, NotPressed, and nothing is asked.
- * - Where the browser can't look first (Safari, Firefox), it makes one, as Start did.
- * The look reaches only this browser's own password managers, never a passkey on a phone, so asking
- * for any Forest passkey (`ask`, "I already use Forest") stays beside Start.
+ * Start's one call, from the person's press: this browser's saved Forest passkeys, in its own
+ * picker. One picked answers. None there, or the picker closed, is NoAnswer, which a browser does
+ * not tell apart, and nothing is made: making one is the person's next press, never this one's.
+ * - Where the browser can look first (Chrome), it looks, with no list, showing its picker only when
+ *   its managers keep a Forest passkey. Called from anything but a press, NotPressed, and nothing is
+ *   asked, as Chrome would say "none" at once.
+ * - Elsewhere (Safari, Firefox), it asks for any Forest passkey, as `ask` does: the browser's window,
+ *   which also offers a passkey on another device.
  */
-export async function findOrMake({ known = [] }: { known?: readonly Known[] } = {}): Promise<{ passkey: Passkey; made: boolean }> {
-  if (known.length) return { passkey: await ask({ allow: known }), made: false }
+export async function look(): Promise<Passkey> {
   // Read before anything waits: the press is the browser's to count, and it does not last.
   const pressed = (globalThis.navigator as { userActivation?: { isActive: boolean } } | undefined)?.userActivation?.isActive
   await refuseBrowsersThatCannot()
-  if (!(await canLookFirst())) return { passkey: await make(), made: true }
+  if (!(await canLookFirst())) return ask()
   if (pressed === false) throw new NotPressed()
-  const began = Date.now()
-  let credential: Credential | null
-  try {
-    // Beside publicKey, where Chrome reads it; it names no passkey, as Chrome takes none with it.
-    credential = await navigator.credentials.get({ publicKey: asking(), uiMode: 'immediate' } as CredentialRequestOptions)
-  } catch (err) {
-    if (!notAllowed(err)) throw err
-    if (Date.now() - began > QUICK_NONE_MS) throw new NoAnswer()
-    return { passkey: await make(), made: true }
-  }
+  // Beside publicKey, where Chrome reads it; it names no passkey, as Chrome takes none with it.
+  const credential = await navigator.credentials.get({ publicKey: asking(), uiMode: 'immediate' } as CredentialRequestOptions).catch((err: unknown) => {
+    throw notAllowed(err) ? new NoAnswer() : err
+  })
   if (!credential) throw new NoAnswer()
   try {
-    return { passkey: answerOf(credential, []), made: false }
+    return answerOf(credential, [])
   } catch (err) {
     if (err instanceof MadeBeforeRebuild) err.dropped = await dropPasskey(err.id)
     throw err

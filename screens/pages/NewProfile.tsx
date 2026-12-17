@@ -64,7 +64,7 @@ export function NewProfile({ setup }: { setup: boolean }) {
   )
 }
 
-/** A market's roles, each started with Start, or ticked once it is. */
+/** A market's roles, each started with Start, or ticked once it is; while one starts, one quiet line under them that it can take a while: its proofs are made on the device. */
 function RoleSheet({ market, mine, onClose }: { market: Market; mine: Set<string>; onClose: () => void }) {
   const [starting, setStarting] = useState<string | null>(null)
   const start = useAction(async (label: string) => {
@@ -100,6 +100,7 @@ function RoleSheet({ market, mine, onClose }: { market: Market; mine: Set<string
           </li>
         ))}
       </ul>
+      {starting && <p className="wait-line" role="status">This can take up to 30 seconds.</p>}
       <Note text={start.note} />
     </Sheet>
   )

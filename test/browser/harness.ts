@@ -6,7 +6,7 @@
 // made through the inside's own fallback, in its own worker, with no passkey, so a browser that has
 // none, WebKit, shows it too; and a photo made ready as Post makes it (inside/photos.ts, readyPhoto),
 // then given to the listing write's own check (listingChange), as picked and as made ready; and
-// Start's look (findOrMake), from a press, so Chromium's own look is seen to find or make one.
+// Start's look (look), from a press, so Chromium's own look is seen to find one or say none.
 
 import { fileOf, folderIdOf } from '@foundationforest/hosts'
 import { mainKey, newSeed, verifierNumber } from '@foundationforest/keys'
@@ -17,7 +17,7 @@ import * as client from '../../host/client.ts'
 import { proveOn } from '../../inside/fallback.ts'
 import type { FileGiven } from '../../inside/folders.ts'
 import { listingChange, newListingId } from '../../inside/listings.ts'
-import { ask, findOrMake } from '../../inside/passkey.ts'
+import { ask, look, make } from '../../inside/passkey.ts'
 import { readyPhoto } from '../../inside/photos.ts'
 import { type SetupUrls, fetchSetup } from '../../inside/setups.ts'
 import { PLACE, exifWithPlace, withBlocks } from '../photo-bytes.ts'
@@ -45,11 +45,17 @@ export type Credits = typeof credits
 const person = { seed: async () => b64u.encode((await ask()).secret) }
 export type Person = typeof person
 ;(globalThis as unknown as { person: Person }).person = person
-/** Start's look, from a press: the seed of the passkey it found or made, in base64url, and whether it made one. */
+/** Start's look, from a press: the seed of the passkey it found, in base64url, or what it threw; and a passkey made, as the next screen's press makes it. */
 const start = {
-  async findOrMake() {
-    const { passkey, made } = await findOrMake()
-    return { seed: b64u.encode(passkey.secret), made }
+  async look() {
+    try {
+      return { seed: b64u.encode((await look()).secret) }
+    } catch (err) {
+      return { error: (err as Error).name }
+    }
+  },
+  async make() {
+    return { seed: b64u.encode((await make()).secret) }
   },
 }
 export type Start = typeof start

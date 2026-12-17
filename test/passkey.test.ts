@@ -1,7 +1,8 @@
 // Getting in (inside/passkey.ts), against a stand-in for the browser's WebAuthn: the relying party,
 // the salt, what every ask and every make requires, the browsers refused, every way a second
 // passkey could be made without the person choosing it, that asking never looks quietly, that Start
-// looks first only where the browser can and only from a press (findOrMake), and each passkey's kind.
+// looks only from a press, at this browser's own passkeys where it can, and never makes one (look),
+// and each passkey's kind.
 // The browser test runs the same against Chromium's own virtual passkey (test/browser/run.ts).
 
 import assert from 'node:assert/strict'
@@ -17,14 +18,13 @@ import {
   NoPrf,
   NotPressed,
   OldBrowser,
-  QUICK_NONE_MS,
   SALT,
   SameManager,
   ask,
-  findOrMake,
   handleOf,
   inAppBrowser,
   kindOfHandle,
+  look,
   make,
   passkeyName,
   rpId,
@@ -331,30 +331,17 @@ test('make: a manager that keeps one of the passkeys excluded refuses another; o
   await assert.rejects(make(), NoAnswer)
 })
 
-// Start's one call (findOrMake): it looks first only where the browser can, and only from a press.
+// Start's one call (look): this browser's own passkeys, looked for only from a press, and nothing made.
 const pressed = (isActive: boolean) => Object.defineProperty(globalThis.navigator, 'userActivation', { value: { isActive }, configurable: true })
 const unpressed = () => Reflect.deleteProperty(globalThis.navigator, 'userActivation')
 
-test('Start, knowing passkeys: asks for those, never quietly, and makes none', async () => {
-  capabilities = { immediateGet: true }
-  answers = [async () => credential(1, secret(5))]
-  const got = await findOrMake({ known: [{ id: 'AQEB', kind: 'main' }] })
-  assert.equal(got.made, false)
-  assert.deepEqual(got.passkey.secret, secret(5))
-  assert.equal(calls[0]!.options.uiMode, undefined)
-  assert.deepEqual(ids(calls[0]!.options.publicKey!.allowCredentials), [[1, 1, 1]])
-  answers = [refused('NotAllowedError')]
-  await assert.rejects(findOrMake({ known: [{ id: 'AQEB', kind: 'main' }] }), NoAnswer)
-  assert.equal(made(), 0)
-})
-
-test('Start, knowing none, where the browser can look first: one its managers keep answers, looked for with no list and after the device’s unlock; nothing made', async () => {
+test('Start, where the browser can look first: one its managers keep answers, looked for with no list and after the device’s unlock; nothing made', async () => {
   capabilities = { immediateGet: true }
   pressed(true)
   try {
     answers = [async () => credential(4, secret(6))]
-    const got = await findOrMake()
-    assert.deepEqual(got, { passkey: { secret: secret(6), id: 'BAQE', kind: 'main' }, made: false })
+    const got = await look()
+    assert.deepEqual(got, { secret: secret(6), id: 'BAQE', kind: 'main' })
     const { options } = calls[0]!
     assert.equal(options.uiMode, 'immediate')
     assert.equal(options.publicKey!.allowCredentials, undefined, 'Chrome takes no list with it')
@@ -366,48 +353,49 @@ test('Start, knowing none, where the browser can look first: one its managers ke
   }
 })
 
-test('Start, knowing none: "none" at once makes one; "none" after a window the person closed makes nothing', async () => {
+test('Start: "none", at once or after a picker the person closed, is NoAnswer, and nothing is made', async () => {
   capabilities = { immediateGet: true }
   pressed(true)
   try {
-    answers = [refused('NotAllowedError'), async () => credential(2, secret(8))]
-    const got = await findOrMake()
-    assert.equal(got.made, true)
-    assert.deepEqual(got.passkey.secret, secret(8))
-    assert.deepEqual(calls.map((c) => c.kind), ['get', 'create'])
-
-    calls = []
-    answers = [closedAfter(QUICK_NONE_MS + 100)]
-    await assert.rejects(findOrMake(), NoAnswer)
-    assert.deepEqual(calls.map((c) => c.kind), ['get'], 'nothing made')
+    for (const answer of [refused('NotAllowedError'), closedAfter(50)]) {
+      calls = []
+      answers = [answer]
+      await assert.rejects(look(), NoAnswer)
+      assert.deepEqual(calls.map((c) => c.kind), ['get'], 'nothing made')
+    }
   } finally {
     unpressed()
   }
 })
 
-test('Start, knowing none, not from a press: NotPressed, and nothing is asked or made', async () => {
+test('Start, not from a press: NotPressed, and nothing is asked or made', async () => {
   capabilities = { immediateGet: true }
   pressed(false)
   try {
-    await assert.rejects(findOrMake(), NotPressed)
+    await assert.rejects(look(), NotPressed)
     assert.equal(calls.length, 0)
   } finally {
     unpressed()
   }
 })
 
-test('Start, knowing none, where the browser can’t look first: it makes one, as Start did; and refuses what every passkey function refuses', async () => {
+test('Start, where the browser can’t look first: it asks for any Forest passkey in its window, and makes none; and refuses what every passkey function refuses', async () => {
   for (const said of [{}, { immediateGet: false }] as Array<Record<string, boolean>>) {
     calls = []
     capabilities = said
     answers = [async () => credential(3, secret(9))]
-    const got = await findOrMake()
-    assert.equal(got.made, true)
-    assert.deepEqual(calls.map((c) => c.kind), ['create'])
+    assert.deepEqual((await look()).secret, secret(9))
+    assert.deepEqual(calls.map((c) => c.kind), ['get'])
+    assert.equal(calls[0]!.options.uiMode, undefined, 'the browser’s own window')
+    assert.equal(calls[0]!.options.publicKey!.allowCredentials, undefined, 'any Forest passkey')
+    calls = []
+    answers = [refused('NotAllowedError')]
+    await assert.rejects(look(), NoAnswer)
+    assert.deepEqual(calls.map((c) => c.kind), ['get'], 'nothing made')
   }
   capabilities = { 'extension:prf': false, immediateGet: true }
   calls = []
-  await assert.rejects(findOrMake(), OldBrowser)
+  await assert.rejects(look(), OldBrowser)
   assert.equal(calls.length, 0)
 })
 
@@ -416,7 +404,7 @@ test('Start finds a passkey made before the rebuild: refused, named, and dropped
   pressed(true)
   try {
     answers = [async () => credential(7, secret(1), { handle: new Uint8Array(16).fill(3) })]
-    const err = (await findOrMake().catch((e: unknown) => e)) as MadeBeforeRebuild
+    const err = (await look().catch((e: unknown) => e)) as MadeBeforeRebuild
     assert.ok(err instanceof MadeBeforeRebuild)
     assert.equal(err.dropped, true)
     assert.deepEqual(dropped.map((d) => d.credentialId), ['BwcH'])

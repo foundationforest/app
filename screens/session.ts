@@ -7,7 +7,7 @@
 
 import { useSyncExternalStore } from 'react'
 
-import { type Known, type Passkey, ask, createHold, unlock } from '../inside/index.ts'
+import { type Known, NoAnswer, type Passkey, ask, createHold, unlock } from '../inside/index.ts'
 import { remember } from '../test-page/known.ts'
 import { HOSTS } from './config.ts'
 
@@ -97,20 +97,72 @@ export async function enterWith(answer: Passkey): Promise<Uint8Array> {
   const k: Known = { id: answer.id, kind: answer.kind }
   remember(k)
   const seed = await unlock(answer, HOSTS)
+  setMissed(false)
   hold.hold(k.id, seed)
   if (state.passkey?.id !== k.id) change({ ...EMPTY, passkey: k })
   return seed
+}
+
+/**
+ * Whether the last ask for the passkey in use got no answer: none there, as when the passkey was
+ * deleted from its password manager, or the window closed, which a browser does not tell apart. Kept
+ * in memory alone: every screen's line under a press then offers Start again (ui.tsx), so a passkey
+ * that is gone never traps anyone. A passkey that answers clears it.
+ */
+let missed = false
+const missedListeners = new Set<() => void>()
+function setMissed(now: boolean): void {
+  if (now === missed) return
+  missed = now
+  for (const l of missedListeners) l()
+}
+
+/** Whether the last ask for the passkey in use got no answer. */
+export function useMissed(): boolean {
+  return useSyncExternalStore(
+    (l) => (missedListeners.add(l), () => missedListeners.delete(l)),
+    () => missed,
+  )
 }
 
 /** `action` with the seed of the passkey in use: held, or asked again. */
 export function withSeed<T>(action: (seed: Uint8Array) => Promise<T>): Promise<T> {
   const k = state.passkey
   if (!k) return Promise.reject(new Error('No passkey is in use.'))
-  return hold.withHeld(k.id, async () => unlock(await ask({ allow: [k] }), HOSTS), action)
+  return hold.withHeld(
+    k.id,
+    async () => {
+      let answer
+      try {
+        answer = await ask({ allow: [k] })
+      } catch (err) {
+        if (err instanceof NoAnswer) setMissed(true)
+        throw err
+      }
+      setMissed(false)
+      return unlock(answer, HOSTS)
+    },
+    action,
+  )
 }
 
-/** Forget this device: the passkey in use and all the app remembers. What the test page keeps is its own. */
-export function forgetDevice(): void {
+/** A line Start shows once after the device is forgotten, kept in memory alone: why it was. */
+let farewell: string | null = null
+/** The line Start shows, once. */
+export function takeFarewell(): string | null {
+  const said = farewell
+  farewell = null
+  return said
+}
+
+/**
+ * Forget this device: the passkey in use, its seed held, and all the app remembers; `said`, the
+ * line Start then shows once. What the test page keeps is its own.
+ */
+export function forgetDevice(said: string | null = null): void {
+  farewell = said
+  hold.drop()
+  setMissed(false)
   localStorage.removeItem(AT)
   state = EMPTY
   told()

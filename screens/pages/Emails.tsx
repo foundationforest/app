@@ -28,7 +28,7 @@ export function EmailBody(p: {
   return (
     <main className="page">
       <Top title="Email" back="/you" />
-      <p className="lead">Get an email on mornings when you have something new.</p>
+      <p className="lead">One email in the morning when something new is waiting. It says only that.</p>
       {p.state === 'off' ? (
         <form
           className="form"

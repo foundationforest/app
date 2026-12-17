@@ -56,19 +56,20 @@ The screens (`screens/`) call it through `index.ts`; the connector (`connector/`
   - `make` excludes every passkey the device knows, so a manager that keeps one refuses, and the
     person is told to pick another password manager or device. A manager that gives no secret, or
     one that is not 32 bytes, has its new passkey dropped.
-- **Start looks before it makes** (`findOrMake`), one call for Start, from the person's press:
-  - Knowing passkeys, it asks for those (`ask`) and makes none.
-  - Knowing none, where the browser can look without showing anything when it holds none (Chrome's
-    `uiMode: 'immediate'`, which `getClientCapabilities` names `immediateGet`), it looks first. The
-    browser shows its window only when its password managers keep a Forest passkey, and the one
-    picked gets in. None there is said at once, and one is made, which the person confirms in the
-    browser's own sheet. "None" said after a second (`QUICK_NONE_MS`) is a window the person saw
-    and closed: `NoAnswer`, and none is made. Called from anything but a press, `NotPressed`, and
-    nothing is asked, as Chrome would say "none" at once.
-  - Where the browser can't look first (Safari and Firefox, today), it makes one, as `make` does.
+- **Start looks, and makes nothing** (`look`), one call for Start, from the person's press: this
+  browser's saved Forest passkeys, in its own picker. One picked gets in. None there, or the picker
+  closed, is `NoAnswer`, which a browser does not tell apart, and nothing is made: making one is the
+  person's next press (`make`), on a screen that says it makes a new Forest.
+  - Where the browser can look without showing anything when it holds none (Chrome's
+    `uiMode: 'immediate'`, which `getClientCapabilities` names `immediateGet`), it looks with no
+    list, and the browser shows its picker only when its password managers keep a Forest passkey.
+    Called from anything but a press, `NotPressed`, and nothing is asked, as Chrome would say
+    "none" at once.
+  - Where the browser can't look first (Safari and Firefox, today), it asks for any Forest passkey,
+    as `ask` does, in the browser's window, which also reaches a passkey on another device.
 
-  The look reaches only this browser's own password managers, never a passkey on a phone, so `ask`
-  ("I already use Forest", with the phone's QR code) is the way in for those (Limits).
+  Chrome's look reaches only this browser's own password managers, never a passkey on a phone
+  (Limits).
 - **Two kinds of passkey, said in its user handle,** which every sign-in gives back: 17 bytes, the
   kind's byte (1 for a main passkey, 2 for a backup), then 16 random bytes. The handle says it so a
   device that never saw the passkey knows its kind before it uses the secret.
@@ -416,8 +417,22 @@ at the commit in `SERVICES`); its address is passed in, and the inside names non
   face signature is fetched this way, not by a new check.
 - **Deleting a face** (`deleteFace`) runs at once, and nothing undoes it: the verifier answers it
   done, with its day; or, where its provider did not answer, asked, with the day it runs, and finishes
-  it by itself within minutes. An answer in neither form is `bad_answer`. The signatures kept keep
-  working.
+  it by itself within minutes. An answer in neither form is `bad_answer`.
+- **A face deleted is no face check here.** The verifier keeps the face signature it signed, and
+  answers it still, but once it says the face is deleted, done or asked, the app takes that
+  signature as none (`heldNow`): nothing keeps it again, on any device. What the app put in the
+  person's folders comes off (`takeOffFace`, `inside/face-gone.ts`), in the proofs' turn, so no
+  proof run on the device writes in between, and each delete only where a host holds the entry:
+
+  | Where | What the app put there | Taken off |
+  |---|---|---|
+  | The Profiles folder | Each face signature kept, locked, at `signature/<id>` | First, so nothing makes their proofs again |
+  | Each folder the list of started folders names (People, each market profile) | The face key's verification proof, plain, at `proof/verification/<face key>` | Then, at each folder's own hosts; a closed folder, or one no host holds, passed over |
+
+  Every host asked must answer (`NotAnswered` otherwise, after deleting what it could); called again,
+  it sends only what is left. The ID check's signatures and proofs stay. On the device, the checks'
+  locked text forgets the face check and what its gift came to (`forgetFaceHere`); the screens then
+  forget the device (`../screens/README.md`). What it cannot take back is in Limits.
 - **Every refusal keeps its code,** so a screen can say what happened, never showing the code. Every
   code the app knows is in one list, `CHECK_CODES` (`inside/check-codes.ts`): the verifier's own,
   from its list (`verifier/src/codes.ts` in services, which `./standard.sh` copies to
@@ -1585,11 +1600,11 @@ lock under the app's text `forest-app/checks`, and nothing else; once nothing is
 | Kept | From | Removed |
 |---|---|---|
 | A face check under way, `{ sessionId, salt }`, and its page | Before its page is given | When its answer is kept, or it is refused, or dropped |
-| The last face check's refusal, its code | The refusal | When another face check opens, or it is dropped |
+| The last face check's refusal, its code | The refusal | When another face check opens, it is dropped, or the face is deleted |
 | An ID check's payment, `{ payment, salt }`, the way and country it opens on, the tries it has left, and its last refusal | Before Stripe's page is given | When a check on it gives its signatures, or it is dropped |
 | The ID check open on it, its `sessionId`, and its page | When it opens | When it gives its signatures, or is refused |
 | What a finish gave back: the signatures with their facts lists, and the gift's ticket | The finish, the moment it arrives; or the face signature the verifier holds, with no list | Each signature once kept in the Profiles folder; the ticket once redeemed, or refused by its host |
-| What the last check's gift came to (The checks, The state) | Its finish, then its redeem | When another check opens |
+| What the last check's gift came to (The checks, The state) | Its finish, then its redeem | When another check opens; a face check's, when the face is deleted |
 
 The screens keep it in local storage under a name made from the seed with the app's text
 `forest-app/checks-name`, so a main passkey and its backup share it, each call in its turn under
@@ -1707,14 +1722,23 @@ for up to a year, as long as it chooses to (`test-page/README.md`, The proofs pa
   offers both, alike. Picked, it is refused and dropped where the browser can; a browser that
   cannot drop it, or a manager that ignores it, leaves it there.
 - **A sign-in window the person closed looks like none there.** The browser can't tell them apart,
-  so making a passkey is always the person's own choice. Start's look tells them apart by time
-  alone (`QUICK_NONE_MS`, a second): Chrome says none within half a second, faster than a person
-  sees a window and closes it. A browser that took longer to say none would answer `NoAnswer` each
-  time, and the person would need `make`.
-- **Start's look finds only this browser's own passkeys, and only in Chrome:** a passkey on the
-  person's phone, or in a manager this browser does not reach, is not found, and Start makes a
-  second Forest. Safari and Firefox have no such look, so there Start makes one at once. Only
-  `ask`, with the phone's QR code, reaches those.
+  so making a passkey is always the person's own next press, on a screen that says it makes a new
+  Forest.
+- **Start's look, in Chrome, finds only this browser's own passkeys:** a passkey on the person's
+  phone, or in a manager this browser does not reach, is not offered there. The 24 words get in
+  instead, or the app opened on the device that keeps the passkey. Safari and Firefox ask in their
+  own window, which reaches a phone's passkey through its QR code.
+- **A face deleted cannot be taken back from what others already read.** An index or a person that
+  read a face proof before its delete knew the profile was verified then: our index stops counting
+  the folder once it reads the delete, and a list it signed before still names the person till its
+  next signing. A proof sent in a message to one reader stays in that conversation. A host's feed
+  shows the deletes, as it showed the writes. A trust proof or reports proof made while the face
+  counted stays in its folder till its signing's days end, though our index counts no folder without
+  a verification proof. The verifier keeps the signature, the number and the deletion's day, its
+  own README says for how long.
+- **A face deleted is known only while the verifier says so,** 90 days at ours. After them, its
+  face signature, which the verifier still answers, would be kept again on that seed's next
+  check's continue, as any signature the verifier holds and no folder keeps is.
 - **A host's public feed shows the order entries arrive.** Writes close together for several of a
   person's folders can be guessed to be one person's. The spare means the first AI app on a profile
   connects with no write there; a later one writes first, and ending ends each key one after

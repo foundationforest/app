@@ -11,7 +11,9 @@
 // where it was found set. The verification setup's two files are served on loopback and counted:
 // fetched once, and only when a proof is made. In Node the threads are Node's own (inside/threads.ts):
 // the count a call gives is the rule's; the browser test proves on it. Until the real launch, the
-// test people's key counts beside ours, a stand-in key signing as it here. After each test, every
+// test people's key counts beside ours, a stand-in key signing as it here. A face deleted at the
+// verifier is taken off the folders: its signature and its proofs, the other key's left, and never
+// kept again from what the verifier still holds. After each test, every
 // profile entry the inside sent goes through the standard's own checks.
 
 import assert from 'node:assert/strict'
@@ -31,8 +33,12 @@ import {
   TEST_PEOPLE,
   type Trusted,
   VERIFICATION,
+  checksState,
+  continueChecks,
+  deleteFace,
   finishFaceCheck,
   keepSignatures,
+  keptSignatures,
   makeVerificationProofs,
   memberChecks,
   openFaceCheck,
@@ -43,12 +49,15 @@ import {
   refillStock,
   startFolder,
   stockAt,
+  takeOffFace,
+  takingTurns,
   trustedOf as ourTrusted,
   writeEntries,
+  writeStarted,
 } from '../inside/index.ts'
 import { subjectOf } from '../inside/subject.ts'
 import { type Hosts, startHosts } from './host.ts'
-import { VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from './verifier.ts'
+import { APP_ORIGIN, VERIFIER_NAME, type Verifier, startVerifier, verifierSecret } from './verifier.ts'
 import { type Log, checkEverySent, entriesSent, memoryKeeper, newMain, reachOf } from './world.ts'
 
 // The package's own steps, which its index does not export, by path: to make a proof no app would,
@@ -376,4 +385,37 @@ test('until the real launch the test people’s verifier key counts wherever our
   // keys alone, about their folder.
   assert.deepEqual(await subjectOf(folder, [host], withStandIn, reachOf().reach), { subject: { profileId: id }, label: LABEL })
   assert.deepEqual(await subjectOf(folder, [host], ours, reachOf().reach), { subject: { folder }, label: LABEL })
+})
+
+test('a face deleted at the verifier is taken off the folders: its signatures in the Profiles folder first, then its proof in every folder started, the other key’s left; again, nothing is sent; and what the verifier still holds is never kept again, on any device', async () => {
+  const eve = await person('eve')
+  const folder = await started(eve)
+  await makeVerificationProofs(eve, memoryKeeper(), LABEL, [host], proving(markOf()), reachOf().reach)
+  await writeStarted(eve, [{ label: LABEL, hosts: [host] }], [host], reachOf().reach)
+  const proofsThere = async () => (await readAll(host, { folder })).entries.filter((e) => e.fields.path.startsWith(`${VERIFICATION}/`) && e.fields.body !== undefined).map((e) => e.fields.path)
+  assert.deepEqual(sorted(await proofsThere()), sorted([offer.face.key, OTHER.key].map(atKey)))
+
+  assert.equal((await deleteFace(eve, offer)).state, 'done')
+  const { reach, sent } = reachOf()
+  const off = await takeOffFace(eve, memoryKeeper(), offer, [host], reach)
+  assert.equal(off.signatures.length, 1)
+  assert.deepEqual(off.proofs, [LABEL])
+  const writes = sent.filter((r) => r.method === 'POST' && r.path === '/v1/entries')
+  assert.equal(writes.length, 2, 'one write for the signatures, one for the folder')
+  assert.ok(entriesSent(writes.slice(0, 1)).every((e) => e.fields.path.startsWith('signature/')), 'the signatures first')
+  assert.deepEqual((await keptSignatures(eve, [host])).map((k) => k.signature.key), [OTHER.key], 'the other key’s signature stays')
+  assert.deepEqual(await proofsThere(), [atKey(OTHER.key)], 'the other key’s proof stays')
+
+  // Again: nothing left to delete, nothing sent.
+  const again = reachOf()
+  assert.deepEqual(await takeOffFace(eve, memoryKeeper(), offer, [host], again.reach), { signatures: [], proofs: [] })
+  assert.equal(again.sent.filter((r) => r.method === 'POST' && r.path === '/v1/entries').length, 0)
+
+  // A device that keeps nothing: the verifier still holds the face signature, which is never kept again.
+  const turn = takingTurns()
+  let text: string | null = null
+  const at = { offer, hosts: [host], keeper: { get: () => text, set: (t: string | null) => void (text = t), turn }, returnUrl: `${APP_ORIGIN}/` }
+  assert.equal((await continueChecks(eve, at)).face.at === 'kept', false)
+  assert.equal((await checksState(eve, at)).face.at === 'kept', false)
+  assert.deepEqual((await keptSignatures(eve, [host])).map((k) => k.signature.key), [OTHER.key])
 })

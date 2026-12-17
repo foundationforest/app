@@ -1,24 +1,27 @@
-// Getting in. Start: the mark, the name, Start and I already use Forest. Start asks for a passkey
-// this device used, or, knowing none, makes a Forest passkey in the one tap. I already use Forest
-// asks for any Forest passkey, a phone's through its QR code too. A passkey window closed with
-// nothing picked leads to Already: Use my passkey asks again, Use my 24 words opens Forest with the
-// words and a backup passkey made for them (flows/words.ts). A passkey that answers takes the person
-// in (flows/enter.ts). In a browser where passkeys cannot work, the screen says so, with the page's
-// address to copy.
+// Getting in. Start: the mark, the name and one button, Start, which offers this browser's saved
+// Forest passkeys in its own picker (look). One picked takes the person in, setup going on where
+// they stand (flows/enter.ts). None there, or the picker closed, which a browser does not tell
+// apart: the screen changes to one line, that this makes a new Forest, so a person who closed the
+// picker by mistake sees it before making a second one, and one button that makes a new Forest
+// passkey, a press of its own since a browser makes one only from a fresh press; the back arrow
+// goes to Start, and one small link opens Forest with the 24 words and a backup passkey made for
+// them (flows/words.ts). A line Start was given as the device was forgotten shows once above the
+// button. In a browser where passkeys cannot work, the screen says so, with the page's address to
+// copy.
 
 import { useEffect, useState } from 'react'
 
-import { NoAnswer, type Passkey, ask, browserRefusal, make } from '../../inside/index.ts'
+import { NoAnswer, type Passkey, browserRefusal, look, make } from '../../inside/index.ts'
 import { known } from '../../test-page/known.ts'
 import { enter } from '../flows/enter.ts'
 import { backupFromWords } from '../flows/words.ts'
 import { Mark } from '../mark.tsx'
 import { sentence } from '../said.ts'
-import { enterWith } from '../session.ts'
+import { enterWith, takeFarewell } from '../session.ts'
 import { Act, Back, Note, useAction, useCopy } from '../ui.tsx'
 import { Wordmark } from '../wordmark.tsx'
 
-type At = 'start' | 'already' | 'words'
+type At = 'start' | 'new' | 'words'
 
 /** The mark and the name, in the middle. */
 export function Brand({ size = 84 }: { size?: number }) {
@@ -33,67 +36,73 @@ export function Brand({ size = 84 }: { size?: number }) {
 export function Start() {
   const [at, setAt] = useState<At>('start')
   const [refused, setRefused] = useState<string | null>(null)
+  const [said] = useState(takeFarewell)
   useEffect(() => {
     void browserRefusal().then((r) => r && setRefused(sentence(r)))
   }, [])
 
   const inWith = async (answer: Passkey) => enter(await enterWith(answer))
-  /** A passkey window that closed with nothing picked leads to Already. */
-  const orAlready = async (asking: () => Promise<Passkey>) => {
+  const start = useAction(async () => {
     let answer: Passkey
     try {
-      answer = await asking()
+      answer = await look()
     } catch (err) {
-      if (err instanceof NoAnswer) return setAt('already')
+      if (err instanceof NoAnswer) return setAt('new')
       throw err
     }
     await inWith(answer)
-  }
-
-  const start = useAction(() => orAlready(() => (known().length ? ask({ allow: known() }) : make())))
-  const already = useAction(() => orAlready(() => ask()))
+  })
 
   if (refused) return <NoPasskeys />
-  if (at === 'words') return <Words onBack={() => setAt('already')} inWith={inWith} />
-  if (at === 'already') return <Already onBack={() => setAt('start')} inWith={inWith} onWords={() => setAt('words')} />
+  if (at === 'words') return <Words onBack={() => setAt('new')} inWith={inWith} />
+  if (at === 'new') return <MakeNew onBack={() => setAt('start')} onWords={() => setAt('words')} inWith={inWith} />
 
-  const busy = start.busy || already.busy
   return (
     <main className="screen roomy open-top start-screen">
       <Brand />
       <div className="actions">
-        <Note text={start.note ?? already.note} />
-        <Act busy={start.busy} disabled={busy} onClick={() => start.run()}>
+        {said && !start.note && (
+          <p className="soft said" role="status">
+            {said}
+          </p>
+        )}
+        <Note text={start.note} />
+        <Act busy={start.busy} onClick={() => start.run()}>
           Start
-        </Act>
-        <Act kind="quiet" busy={already.busy} disabled={busy} onClick={() => already.run()}>
-          I already use Forest
         </Act>
       </div>
     </main>
   )
 }
 
-/** After a passkey window closed: ask again, or come in with the 24 words. */
-export function Already({ onBack, onWords, inWith }: { onBack: () => void; onWords: () => void; inWith: (answer: Passkey) => Promise<void> }) {
-  const use = useAction(async () => {
+/**
+ * No Forest passkey picked: one line, that this makes a new Forest, and the button that makes its
+ * passkey, every passkey this device used excluded, so a password manager that keeps one refuses
+ * (SameManager) and the person goes back to use it. The 24 words, one small link.
+ */
+export function MakeNew({ onBack, onWords, inWith }: { onBack: () => void; onWords: () => void; inWith: (answer: Passkey) => Promise<void> }) {
+  const go = useAction(async () => {
+    let answer: Passkey
     try {
-      await inWith(await ask())
+      answer = await make({ exclude: known().map((k) => k.id) })
     } catch (err) {
-      // Closed again: the screen stays as it is.
-      if (!(err instanceof NoAnswer)) throw err
+      // Closed: the screen stays as it is.
+      if (err instanceof NoAnswer) return
+      throw err
     }
+    await inWith(answer)
   })
   return (
     <main className="screen roomy start-screen">
       <Back to={onBack} />
       <Brand />
       <div className="actions">
-        <Note text={use.note} />
-        <Act busy={use.busy} onClick={() => use.run()}>
-          Use my passkey
+        <p className="soft said">This makes a new Forest.</p>
+        <Note text={go.note} />
+        <Act busy={go.busy} onClick={() => go.run()}>
+          Make a new Forest passkey
         </Act>
-        <Act kind="quiet" disabled={use.busy} onClick={onWords}>
+        <Act kind="quiet" disabled={go.busy} onClick={onWords}>
           Use my 24 words
         </Act>
       </div>

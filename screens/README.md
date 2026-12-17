@@ -20,9 +20,15 @@ setup, stands beside the brand, drawn in the other mode, the one place the brand
 tab icon is the landing page's (`test-page/README.md`).
 
 **The screens in it:**
-- Getting in: Start, which makes a Forest passkey in one tap, and I already use Forest, which asks
-  for one, then offers it again or the 24 words; the words make a backup passkey and open Forest
-  with it, starting the Profiles folder where the hosts hold none (`inside/README.md`, The backup).
+- Getting in: Start, one button, which offers this browser's saved Forest passkeys in its own picker
+  and makes none (`inside/README.md`, Getting in); one picked gets in, setup going on where the
+  person stands. None, or the picker closed: one line, "This makes a new Forest.", so a picker closed
+  by mistake is seen before a second Forest is made, then Make a new Forest passkey, Back to Start,
+  and Use my 24 words, a small link; the words make a backup passkey and open Forest with it,
+  starting the Profiles folder where the hosts hold none (`inside/README.md`, The backup). Wherever
+  a press asks the passkey in use and it gives no answer (gone from its password manager, or the
+  window closed), the line under it offers Start again, which forgets this device and shows Start
+  (`ui.tsx`), so a passkey that is gone traps nobody.
 - Get verified (`screens/pages/verify/`): the face check and the ID check, each after the verifier's
   own text, word for word and in full, and the one tick, labelled with its `agree`, empty, the
   button working only once it is ticked; the ID check's country, the way that also confirms it where
@@ -37,23 +43,26 @@ tab icon is the landing page's (`test-page/README.md`).
   icon, Face, Free and Take a selfie, and after it, Face and Verified. Where the seed is not held, it
   is drawn from what the device remembers (Coming back), asking nothing; only a press asks the
   passkey, then reads where the checks stand before it acts. While the verifier's `GET /` says the
-  ID check is not for sale, none can be started: setup shows the face card alone, and Your checks
-  shows Face + ID, with none paid for, dimmed, "Not live yet" where its price would be, with nothing
-  to press; a face refusal's sheet says in its quiet line that the ID check opens at the real
+  ID check is not for sale, none can be started: setup and Your checks show Face + ID, with none
+  paid for, dimmed, "Not live yet" where its price would be, with nothing to press; a face refusal's sheet says in its quiet line that the ID check opens at the real
   launch, in place of its button. Out of setup, the Face card, once kept, ends with Delete your
   face: a sheet with the verifier's `face.deletion` word for word, asking nothing, and Delete my
   face, which asks the passkey only where the seed is not held. The face is deleted at once, and
-  nothing offers to undo it: one line then says "Your face is deleted.", or, where the verifier's
-  provider did not answer at once, "Your face is being deleted.", which asks nothing of the person.
-  Read with the seed, Your checks shows that line from what the verifier holds; drawn from what the
-  device remembers, it shows the link, and a press on a face deleted before gets the same line from
-  what the verifier says.
+  nothing offers to undo it. A face deleted is no face check: the app takes it off the person's
+  folders and this device (`inside/README.md`, The checks), then forgets this device, as Forget
+  this device does, and Start shows one line once, "Your face is deleted.", or, where the
+  verifier's provider did not answer at once, "Your face is being deleted." (`flows/deletion.ts`).
+  Nothing is forgotten till all of it is done: where taking it off fails, the sheet says the face
+  is deleted and why, and its button tries again. Read with the seed, a Face card the folders still
+  show while the verifier says the face is deleted says so, with Finish deleting, which does the
+  rest.
 - Setup, once a check is kept: Your first profiles, then Connect your AI; after it, Home. Nothing
   else is offered on the way: the backup passkey waits in Passkeys.
 - The shell: Home, Messages and You, as tabs on a phone and a rail on a laptop, the rail listing no
   profiles. Home lists the market profiles started, and New profile, as Your first profiles, shows
   each market a person can start a profile in, the 8 of `SHOWN_MARKETS` (`flows/profiles.ts`) of
-  the shapes' 12, its roles in a sheet, where Start starts one. People is no market, so no screen
+  the shapes' 12, its roles in a sheet, where Start starts one, with one quiet line under them while
+  it does, "This can take up to 30 seconds.", as its proofs are made on the device. People is no market, so no screen
   shows it: not Home, Messages' chips nor the profiles an AI app is offered; the app keeps it underneath for its proof on the index's
   reports list (`inside/README.md`, Trust), read from the list of started folders, and connections
   have no screen yet. Search Forest, one link on the mark's row, Home's top on a phone and the
@@ -67,15 +76,19 @@ tab icon is the landing page's (`test-page/README.md`).
   set; About Forest, links to the site and the source, and Write to us, the support address, which a
   press copies; and Appearance, Auto, Light (Paper)
   or Dark (Night), applied at once. Forget this device at the foot.
-- Your AI, from You, and Connect your AI, setup's last step, with Skip: one page in the column of
-  the You pages. In setup, one line, "Ask your AI to" and what it can then do; from You, each AI app
-  connected, its name, how many profiles it has and End. Then Add to Claude, which opens in a new tab
-  Claude's own link to its Add custom connector dialog, Forest's name and the connector's address
-  filled in for the person to review and add; Add to ChatGPT, three steps and the address to copy,
-  since ChatGPT has no such link; and Another AI, the address to copy, one line, and Claude Code's
-  command to copy, the one other app named (`pages/ConnectAi.tsx` says why). And the screen an AI app's
-  sign-in lands on, where the person picks the market profiles it can use; a passkey new to that
-  browser reads where the person stands there as Start does.
+- Connect your AI, setup's last step: Skip at the top right, then one centred group, the title,
+  "Ask your AI to" and what it can then do, big, rolling, and the ways to add one. Your AI, from
+  You, in the column of the You pages, plain, no examples: each AI app connected, its name, how many
+  profiles it has and End, then the ways. The ways: Add to Claude, which opens in a new tab Claude's
+  own link to its Add custom connector dialog, Forest's name and the connector's address filled in
+  for the person to review and add; Add to ChatGPT, three steps and the address to copy, since
+  ChatGPT has no such link; and Another AI, the address to copy and one line, "This is Forest's
+  address for AI apps. In your AI's settings, add a new connector with it." (`pages/ConnectAi.tsx`
+  says why no other app is named). And the screen an AI app's sign-in lands on, where the person
+  picks the market profiles it can use, Show my profiles asking the passkey; a passkey new to that
+  browser reads where the person stands there as Start does. Connected, it shows one prompt to
+  copy into the AI app, with Copy (`prompt.ts`), and Back to the AI app, which goes by itself after
+  45 seconds, as the code it carries lasts a minute at our connector.
 - Passkeys, from You: one card of two rows. Backup passkey, None or the day each was added, with Add
   or Remove, and Add another under them; read as the page opens when the seed is held, and otherwise
   by the first press of Add, which adds nothing yet. 24 words, with Show: the words under the row,
@@ -84,7 +97,8 @@ tab icon is the landing page's (`test-page/README.md`).
   the backup added, its folder funded from the stock where the host asks (`screens/flows/backup.ts`;
   `inside/README.md`, The backup). A stock too short says so: "You need more credits to add a backup
   passkey."
-- Email, from You: one line, the field and Turn on; then, waiting for its link or on, the email and
+- Email, from You: one line, "One email in the morning when something new is waiting. It says only
+  that.", as notify sends it, the field and Turn on; then, waiting for its link or on, the email and
   Turn off.
 - A profile (`screens/pages/profile/`): its head in its market's colour, its rating, which opens
   its Reviews, and its listings, each its first photo, title and price. New offer, or New request
@@ -120,7 +134,7 @@ tab icon is the landing page's (`test-page/README.md`).
   never on a row: the inside keeps which they are only as hashes.
 
 You and the pages under it are in the old look still (`screens/look/old.css`), inside the new
-shell, and so is Connect your AI, outside it. Home shows no ratings on purpose: the app
+shell; Connect your AI, in setup, is in the new one (`screens/look/connect.css`). Home shows no ratings on purpose: the app
 never asks an index about several of one person's profiles at once, which would tell it they are one
 person's; a profile's own page, and the other person's, ask about that one profile alone.
 

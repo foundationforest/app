@@ -45,8 +45,8 @@ export function sentence(err: unknown): string {
   if (err instanceof Said) return err.message
   if (err instanceof NoAnswer) return 'Nothing was picked. Try again.'
   if (err instanceof MadeBeforeRebuild) return 'This passkey is from the old app and no longer works. Pick another one, or make a new one.'
-  if (err instanceof MadeNotOpened) return 'Your new passkey was made but did not open. Tap I already use Forest to open it.'
-  if (err instanceof SameManager) return 'This password manager already keeps your Forest passkey. Tap I already use Forest to use it.'
+  if (err instanceof MadeNotOpened) return 'Your new passkey was made but did not open. Go back and press Start to open it.'
+  if (err instanceof SameManager) return 'This password manager already keeps your Forest passkey. Go back and press Start to use it.'
   if (err instanceof NoPrf) return 'This browser or password manager cannot keep a Forest passkey. Try another password manager or device.'
   if (err instanceof NoKind) return 'This passkey is not one Forest can use. Pick another one.'
   if (err instanceof InAppBrowser) return 'This page is open inside another app, where passkeys cannot work. Open it in your browser.'

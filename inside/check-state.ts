@@ -51,9 +51,19 @@ const giftShown = (g: GiftCame): GiftState => (g.came === 'waiting' ? { check: g
 /** What the checks need: the verifier's offer, the person's hosts, where the device keeps their steps, the one page every check and payment sends the person back to, and how to reach them. */
 export type ChecksAt = { offer: Offer; hosts: readonly string[]; keeper: CheckKeeper; returnUrl: string; reach?: Reach }
 
+/**
+ * What the verifier holds, as the app takes it: once the person's face is deleted, done or asked, the
+ * face signature the verifier still holds is none, so nothing keeps it again. The app takes a face
+ * deleted as no face check (README.md, Deleting a face).
+ */
+export const heldNow = (holds: VerifierHolds): VerifierHolds => (holds.deletion ? { ...holds, face: null } : holds)
+
+/** What the verifier holds for the person, as the app takes it (heldNow). */
+export const holdsNow = async (seed: Uint8Array, at: Pick<ChecksAt, 'offer' | 'reach'>): Promise<VerifierHolds> => heldNow(await verifierHolds(seed, at.offer, at.reach))
+
 /** What the folder and the verifier hold, read together. */
 export async function readHeld(seed: Uint8Array, at: ChecksAt): Promise<{ folder: VerifierSignature[]; holds: VerifierHolds }> {
-  const [kept, holds] = await Promise.all([keptSignatures(seed, at.hosts, at.reach), verifierHolds(seed, at.offer, at.reach)])
+  const [kept, holds] = await Promise.all([keptSignatures(seed, at.hosts, at.reach), holdsNow(seed, at)])
   return { folder: kept.map((k) => k.signature), holds }
 }
 
