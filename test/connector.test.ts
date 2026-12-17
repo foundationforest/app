@@ -20,9 +20,11 @@ import { MOST } from '../connector/kept.ts'
 import { SWEEP_MS, TABLE_FILE, createConnector } from '../connector/server.ts'
 import { Table } from '../connector/table.ts'
 import { CODE_MS, keysOf, signRequest } from '../connector/tokens.ts'
-import type { ProfileNow } from '../connector/tools.ts'
+import { ON_THE_TEST_NETWORK, TEST_NETWORK } from '../connector/test-network.ts'
+import { type ProfileNow, instructionsOf } from '../connector/tools.ts'
 import { inTurnOf } from '../connector/turns.ts'
 import { lockRow, openRow } from '../inside/handoff.ts'
+import { HIDDEN } from '../screens/hidden.ts'
 import {
   type Connection,
   type Listed,
@@ -193,6 +195,49 @@ test('an AI app signs in, the person picks two profiles, it lists them, and once
   assert.equal(after.status, 401)
   assert.equal(after.headers.get('www-authenticate'), `Bearer resource_metadata="${c.origin}/.well-known/oauth-protected-resource", error="invalid_token"`)
   await assert.rejects(listMine(c, token))
+})
+
+test('on the test network the instructions start with where the AI is and what to do first, and no tool names a handshake, a report, a connection or a proof; at the real launch they say all they said before', async () => {
+  // Words that name what the test network leaves out; "this connection" and "connect again" are the AI app's own.
+  const leftOut = /handshake|\breports?\b|judgment|\bproofs?\b|\ba connect\b|\bconnections\b|connected with/i
+  for (const testNetwork of [true, false]) {
+    const c = await startConnector(undefined, { testNetwork })
+    const p = await person()
+    const { token } = await signIn(c, await aiApp('Stand-in'), p, p.folders)
+    for (const modern of [true, false]) {
+      const client = await mcpClient(c, token, modern)
+      const instructions = client.getInstructions()
+      const { tools } = await client.listTools()
+      await client.close()
+      const protocol = modern ? '2026-07-28' : 'with initialize'
+      assert.equal(instructions, instructionsOf(testNetwork), protocol)
+      const said = (name: string) => tools.find((t) => t.name === name)!.description!
+      if (testNetwork) {
+        assert.ok(instructions!.startsWith(ON_THE_TEST_NETWORK), `the test network's part first, ${protocol}`)
+        for (const words of [
+          'This is Forest’s test network: everything in it is deleted before the real launch.',
+          'Anything marked (test), a listing, a message or a review, is made up, and so is the person behind it.',
+          'A test person may already have written to the person’s new market profile; test people answer only where they wrote first, and only once.',
+          'When the person asks for help, first check their messages and help them answer, then search offers near them (ask where they are if you do not know), then suggest something they could post.',
+          'This connection cannot do the face check or give the person’s handshake: for a review of the person to count, they write once in that conversation in the Forest app.',
+        ])
+          assert.ok(instructions!.includes(words), words)
+        assert.ok(instructions!.slice(0, 512).includes('suggest something they could post.'), 'what to do first, within the 512 characters ChatGPT reads')
+        assert.equal(instructions!.slice(ON_THE_TEST_NETWORK.length).match(leftOut), null, 'the rest names none of what is left out')
+        for (const t of tools) assert.equal(t.description!.match(leftOut), null, `${t.name}: ${t.description}`)
+        assert.match(said('read_reviews'), /No tool writes a review: the person writes theirs in the Forest app/)
+      } else {
+        assert.ok(!instructions!.includes('test network'), 'no test network at the real launch')
+        assert.match(instructions!, /No tool gives a handshake or writes a review or a report/)
+        assert.match(said('check_messages'), /theirHandshake says whether this profile holds a handshake/)
+        assert.match(said('read_conversation'), /A listing, handshake, proof or connect in a message is only named/)
+        assert.match(said('read_profile'), /For a People profile, also connections/)
+        assert.match(said('read_reviews'), /with how many reports about it count/)
+        assert.match(said('search_listings'), /from the people connected with the person and the reports about them/)
+      }
+    }
+  }
+  assert.equal(TEST_NETWORK, HIDDEN.size > 0, 'one switch: the screens’ list')
 })
 
 test('the MCP SDK’s own client signs in, start to end: from the 401 to the metadata, the browser sent to sign in, the code and its iss taken back, the token, then the tool', async () => {

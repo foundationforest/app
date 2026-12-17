@@ -27,8 +27,9 @@ import { base58, base64urlnopad as b64u } from '@scure/base'
 
 import { MOST, RowKept, type Waiting } from '../connector/kept.ts'
 import { connectorKey } from '../connector/key.ts'
-import { type News, knockNamed, namesOf } from '../connector/messages.ts'
+import { type News, alsoIn, knockNamed, namesOf } from '../connector/messages.ts'
 import { TABLE_FILE } from '../connector/server.ts'
+import { givesOf } from '../connector/test-network.ts'
 import { Table } from '../connector/table.ts'
 import { keysOf, openToken } from '../connector/tokens.ts'
 import { lockRow, openRow } from '../inside/handoff.ts'
@@ -153,9 +154,10 @@ afterEach(() => void (tamper.now = null))
 /**
  * A person who connects an AI app to their profiles `labels`, each with `credits` at the host, their
  * Profiles folder there too: what the AI app calls with. With `email`, morning emails on to it, its
- * link pressed, before they connect.
+ * link pressed, before they connect. The connector as at the real launch, unless `testNetwork`
+ * (connector/test-network.ts).
  */
-async function person(labels = ['market/ana'], credits = 10, email?: string) {
+async function person(labels = ['market/ana'], credits = 10, email?: string, testNetwork = false) {
   const seed = newSeed()
   const profiles = await newMain('', seed)
   await hosts.gift(folderIdOf(profiles.publicKey), 10, [host])
@@ -172,7 +174,7 @@ async function person(labels = ['market/ana'], credits = 10, email?: string) {
     await turnOnEmails(seed, { service: notify.url, email, zone: ZONE, lang: 'en', folders }, [host], reachOf().reach)
     assert.equal(await notify.press(email), 200)
   }
-  const c = await startConnector(undefined, { verifierUrl: verifier.address, verifierName: VERIFIER_NAME })
+  const c = await startConnector(undefined, { verifierUrl: verifier.address, verifierName: VERIFIER_NAME, testNetwork })
   const { token, connection } = await signIn(c, await aiApp('Stand-in'), seed, folders, [host])
   const folderOf = async (label: string) => folderIdOf((await mainKey(seed, label)).publicKey)
   secrets.push(...(await Promise.all(labels.map(folderOf))), ...connection.profiles.map((p) => p.key))
@@ -214,7 +216,7 @@ async function person(labels = ['market/ana'], credits = 10, email?: string) {
 
 type Checked = { news: News[]; notChecked: unknown[] }
 type Said = { number: number; from: string; time: string; text?: string; place?: unknown; also?: string; new?: true }
-type Read = { profile: string; conversation: string; with: { label: string | null; checks: string[] }; theirHandshake: boolean; messages: Said[]; earlier: number; later: number; hidden: number }
+type Read = { profile: string; conversation: string; with: { label: string | null; checks: string[] }; theirHandshake?: boolean; messages: Said[]; earlier: number; later: number; hidden: number }
 
 /** A conversation `from` starts with the profile `to`, its first message `text`, paid with pieces bought here. */
 async function started(from: Speaker, to: string, text: string): Promise<Conversation> {
@@ -312,6 +314,38 @@ test('a conversation with news stays listed until it is read; read_conversation 
   // Names it does not know, in plain words.
   assert.match(await p.refused('read_conversation', { profile: 'market/ana', conversation: 'nothing1' }), /no conversation named "nothing1": check_messages names them/)
   assert.match(await p.refused('read_conversation', { profile: 'market/nobody', conversation: name }), /No profile shared with this connection is labelled "market\/nobody"/)
+})
+
+test('on the test network no answer says whether a handshake is held, and a message names its listing but no handshake, connect or proof', async () => {
+  const p = await person(['market/ana'], 10, undefined, true)
+  const ana = await p.folderOf('market/ana')
+  const conversation = await started(bea, ana, 'Hello Ana (test)')
+  const name = await nameIn(conversation, ana)
+  const news = { profile: 'market/ana', conversation: name, with: { label: 'market/bea', checks: ['face'] }, new: true, unread: 1 }
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [news], 'no theirHandshake')
+  const first = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
+  assert.equal('theirHandshake' in first, false)
+
+  await writeMessage(bea, conversation, { text: 'This one', listing: { folder: bea.folder, id: 'flat' } }, {}, reachOf().reach)
+  await giveHandshake(bea, await mainKey(beaSeed, 'market/bea'), conversation, { text: 'Deal' }, { [host]: await hosts.pieces(host, 3) }, reachOf().reach)
+  assert.deepEqual((await p.ok<Checked>('check_messages')).news, [{ ...news, new: false, unread: 2 }], 'held now, and still not said')
+  const read = await p.ok<Read>('read_conversation', { profile: 'market/ana', conversation: name })
+  assert.equal('theirHandshake' in read, false)
+  assert.deepEqual(
+    read.messages.map(({ time, number, ...m }) => m),
+    [
+      { from: 'the other', text: 'This one', also: 'a listing: open the Forest app to see it', new: true },
+      { from: 'the other', text: 'Deal', new: true },
+    ],
+    'the listing named, the handshake not',
+  )
+})
+
+test('also names a listing, a handshake, a connect and a proof at the real launch, and on the test network only the listing', () => {
+  const m = { shown: { listing: { folder: 'f', id: 'i' } }, handshake: {}, unchecked: { connect: {}, verificationProof: {} } } as unknown as Parameters<typeof alsoIn>[0]
+  assert.equal(alsoIn(m, givesOf(false)), 'a listing, a handshake, a connect and a proof: open the Forest app to see them')
+  assert.equal(alsoIn(m, givesOf(true)), 'a listing: open the Forest app to see it')
+  assert.equal(alsoIn({ ...m, shown: {} }, givesOf(true)), undefined, 'nothing to name')
 })
 
 test('51 unread arrive whole over two calls, none skipped; before reaches back, and marks nothing', async () => {

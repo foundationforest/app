@@ -21,8 +21,10 @@
 // app, counts as having read what came before it.
 //
 // Each conversation says whether the profile holds a handshake from the other member that holds, as a
-// review or a report about them needs (inside/handshakes.ts). No tool gives one, or writes a review
-// or a report: what a person says about another, they say themselves in the Forest app.
+// review or a report about them needs (inside/handshakes.ts), but on the test network, which leaves
+// handshakes out, as it leaves out a handshake, a connect or a proof named in a message
+// (test-network.ts). No tool gives one, or writes a review or a report: what a person says about
+// another, they say themselves in the Forest app.
 //
 // Morning emails: where the row carries a profile's push address, its news is cleared at the notify
 // service once a check, its knocks listed whole and each conversation on its list opened, leaves
@@ -46,6 +48,7 @@ import type { Reach } from '../inside/send.ts'
 import { type Opened, type Other, RowGone, type RowKept, type Waiting, addNews, dropNews, mark, markOf } from './kept.ts'
 import { MaybeSent, NotSent, OutOfCredits, writePaying } from './paying.ts'
 import { shortOfCredits } from './short.ts'
+import type { Left } from './test-network.ts'
 
 export type { Other }
 
@@ -56,8 +59,8 @@ export const MOST_MESSAGES = 50
 /** The most conversations check_messages opens in one call: the rest wait on the list for the next. */
 export const MOST_OPENS = 20
 
-/** What one call's tools act with: the row's profiles and what it keeps, the reach for their hosts and the index, the verifiers trusted, read once a call, and the index's origin. */
-export type Asks = { shared: readonly Shared[]; row: RowKept; reach: Reach; offers: () => Promise<Offer[]>; index: string }
+/** What one call's tools act with: the row's profiles and what it keeps, the reach for their hosts and the index, the verifiers trusted, read once a call, the index's origin, and whether the tools give what the test network leaves out (test-network.ts). */
+export type Asks = { shared: readonly Shared[]; row: RowKept; reach: Reach; offers: () => Promise<Offer[]>; index: string; gives: (what: Left) => boolean }
 
 /** What the AI is told, in plain words that hold no folder id, host or key. */
 export class Plain extends Error {
@@ -68,7 +71,17 @@ export class Plain extends Error {
 }
 
 /** A conversation on the list of news, as check_messages gives it: what it held when last opened; or that it could not be read now; or that no call has opened it yet. */
-export type News = { profile: string; conversation: string } & (Opened | { notReadableNow: true } | { notOpenedYet: true })
+export type News = { profile: string; conversation: string } & (Given | { notReadableNow: true } | { notOpenedYet: true })
+
+/** A conversation as it was when last opened, as the AI is given it: with no theirHandshake where the tools give no handshake (test-network.ts). */
+export type Given = Omit<Opened, 'theirHandshake'> & { theirHandshake?: boolean }
+
+/** `seen`, as the AI is given it. */
+function givenOf(a: Asks, seen: Opened): Given {
+  if (a.gives('handshakes')) return seen
+  const { theirHandshake: _, ...given } = seen
+  return given
+}
 
 /** A message as the AI sees it. */
 export type Said = { number: number; from: 'this profile' | 'the other'; time: string; text?: string; place?: PlaceValue; also?: string; new?: true }
@@ -155,17 +168,22 @@ function readUpTo(seen: Seen, me: Speaker, at: number | null): number {
   return upTo
 }
 
-/** What a message's other fields are, by name only: what the AI cannot see here. */
-function alsoIn(m: Message): string | undefined {
-  const named = [m.shown.listing && 'a listing', m.handshake && 'a handshake', m.unchecked.connect && 'a connect', (m.unchecked.verificationProof || m.unchecked.factsProof) && 'a proof'].filter((n): n is string => !!n)
+/** What a message's other fields are, by name only: what the AI cannot see here. On the test network, only those the screens show (test-network.ts). */
+export function alsoIn(m: Pick<Message, 'shown' | 'handshake' | 'unchecked'>, gives: Asks['gives']): string | undefined {
+  const named = [
+    m.shown.listing && 'a listing',
+    m.handshake && gives('handshakes') && 'a handshake',
+    m.unchecked.connect && gives('connections') && 'a connect',
+    (m.unchecked.verificationProof || m.unchecked.factsProof) && gives('proofs') && 'a proof',
+  ].filter((n): n is string => !!n)
   if (!named.length) return undefined
   const list = named.length === 1 ? named[0] : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`
   return `${list}: open the Forest app to see ${named.length === 1 ? 'it' : 'them'}`
 }
 
 /** A message as the AI sees it; `upTo`, where the profile had read up to before this read, makes the ones past it new. */
-function saidOf(m: Message, me: Speaker, upTo: number): Said {
-  const also = alsoIn(m)
+function saidOf(a: Asks, m: Message, me: Speaker, upTo: number): Said {
+  const also = alsoIn(m, a.gives)
   return {
     number: m.number,
     from: m.folder === me.folder ? 'this profile' : 'the other',
@@ -257,7 +275,7 @@ export async function checkMessages(a: Asks, label?: string): Promise<{ news: Ne
   const news = profiles.flatMap((s) => {
     const listing = now.news[s.folder] ?? []
     const names = namesOf(listing.map((w) => w.knock))
-    return listing.map((w): News => ({ profile: s.label, conversation: names.get(w.knock)!, ...(w.seen ?? (failed.has(w.knock) ? { notReadableNow: true as const } : { notOpenedYet: true as const })) }))
+    return listing.map((w): News => ({ profile: s.label, conversation: names.get(w.knock)!, ...(w.seen ? givenOf(a, w.seen) : failed.has(w.knock) ? { notReadableNow: true as const } : { notOpenedYet: true as const }) }))
   })
   return { news, notChecked }
 }
@@ -286,7 +304,7 @@ export async function readMessages(
   label: string,
   name: string,
   before?: number,
-): Promise<{ profile: string; conversation: string; with: Other; theirHandshake: boolean; messages: Said[]; earlier: number; later: number; hidden: number }> {
+): Promise<{ profile: string; conversation: string; with: Other; theirHandshake?: boolean; messages: Said[]; earlier: number; later: number; hidden: number }> {
   const s = sharedOf(a.shared, label)
   const me = await speakerOf(s)
   const lead = await leadOf(me, name, a.reach).catch((err: unknown) => (err instanceof NotFound ? offList(a, s, (knocks) => knockNamed(knocks, name), err) : Promise.reject(err)))
@@ -315,8 +333,8 @@ export async function readMessages(
     profile: s.label,
     conversation: name,
     with: seen.with,
-    theirHandshake: theirsHeld(seen),
-    messages: given.map((m) => saidOf(m, me, upTo)),
+    ...(a.gives('handshakes') && { theirHandshake: theirsHeld(seen) }),
+    messages: given.map((m) => saidOf(a, m, me, upTo)),
     earlier: shown.filter((m) => m.number < first).length,
     later: shown.filter((m) => m.number > after).length,
     hidden: seen.read.messages.length - shown.length,

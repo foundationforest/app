@@ -15,6 +15,7 @@ import { type Ctx, authorize, challenge, connect, denied, end, opened, request, 
 import { MAX_ROWS, MAX_WAITING, Table } from './table.ts'
 import { keysOf } from './tokens.ts'
 import { INDEX_URL } from './index-api.ts'
+import { TEST_NETWORK } from './test-network.ts'
 import { type Call, TOOL_CALL_MS, forCall, mcpHandler } from './tools.ts'
 import { inTurnOf } from './turns.ts'
 
@@ -48,6 +49,8 @@ export type Settings = {
   now?: () => number
   /** For tests alone, never from the environment: lets loopback through the guard, and http on loopback in the two addresses. */
   loopback?: boolean
+  /** For tests alone, never from the environment: whether Forest is a test network, TEST_NETWORK unless given (test-network.ts). */
+  testNetwork?: boolean
 }
 
 export type Connector = { origin: string; handle(req: Request): Promise<Response>; close(): Promise<void> }
@@ -81,6 +84,7 @@ export async function createConnector(settings: Settings): Promise<Connector> {
   const appOrigin = settings.appUrl === undefined ? undefined : addressOf('APP_URL', settings.appUrl, loopback).origin
   const verifier = { address: addressOf('VERIFIER_URL', settings.verifierUrl ?? VERIFIER_URL, loopback).origin, ...(settings.verifierName !== undefined && { name: settings.verifierName }) }
   const index = addressOf('INDEX_URL', settings.indexUrl ?? INDEX_URL, loopback).origin
+  const testNetwork = settings.testNetwork ?? TEST_NETWORK
   const caps = { waiting: capOf('MAX_WAITING', settings.maxWaiting ?? MAX_WAITING), rows: capOf('MAX_ROWS', settings.maxRows ?? MAX_ROWS) }
   mkdirSync(settings.dataDir, { recursive: true, mode: 0o700 })
   chmodSync(settings.dataDir, 0o700)
@@ -134,7 +138,7 @@ export async function createConnector(settings: Settings): Promise<Connector> {
       return inTurnOf(t.row, async () => {
         const got = await opened(ctx, t)
         if (got instanceof Response) return got
-        const call: Call = { shared: got.shared, row: new RowKept(table, got.row, got.secret, got.shared), get: forCall(ctx.get.hosts, req.signal), verifier, index, found: { noKeyCounts: false } }
+        const call: Call = { shared: got.shared, row: new RowKept(table, got.row, got.secret, got.shared), get: forCall(ctx.get.hosts, req.signal), verifier, index, testNetwork, found: { noKeyCounts: false } }
         const answer = await mcp.fetch(req, { authInfo: { token: '', clientId: '', scopes: [], extra: { call } } })
         // No key it shares counts any more, every host having answered: the row goes, and the AI app is asked to connect again.
         if (call.found.noKeyCounts) {
