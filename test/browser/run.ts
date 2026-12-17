@@ -208,19 +208,22 @@
 //    the waitlist, its line, the field and Let me know, nothing asked; the notify service with no
 //    waitlist leaves one line; a bad address one line under the field; a good one the thanks, kept
 //    after a reload, and never the email.
-// 28a2. Start, on a device of its own: one button, which makes nothing; with no Forest passkey in
-//    the browser, one line that the next press makes a new Forest, its button, Back to Start, Use a
-//    saved passkey and the 24 words as small links; made, Get verified. The remembered passkey removed from the
-//    authenticator: Take a selfie's Start gets no answer, its line offers Start again, which forgets
-//    this device and shows Start. A new passkey made, the device forgotten, and Start picks it, makes
-//    nothing, and goes on at Get verified.
+// 28a2. Start, on a device of its own: one button and one quiet link, I already use Forest; with no
+//    Forest passkey in the browser, the link's window finds none and makes none, its screen with
+//    Use a saved passkey, the 24 words and Back; Start makes a new Forest from the same press, Get
+//    verified. The remembered passkey removed from the authenticator: Take a selfie's Start gets no
+//    answer, its line offers Start again, which forgets this device and shows Start. A new passkey
+//    made, the device forgotten, and Start offers it quietly, makes nothing, and goes on at Get
+//    verified.
 // 28a3. Setup's way out, on a phone with the notice's strip on top: Get verified, Your first
 //    profiles and Connect your AI each have a back arrow at the top left, under the strip and covered
 //    by nothing, which forgets this device and shows Start, with one short sheet first only where a
-//    check is not finished. Start's window names no passkey and is never quiet; closed, the
-//    new-Forest screen, whose Use a saved passkey opens it again; a manager that keeps a Forest
-//    passkey refuses the first Make a new Forest passkey, which says so, and the second makes one;
-//    with two Forest passkeys, Start's window still names none, and one picked gets in.
+//    check is not finished. Start looks quietly, naming no passkey; none there, it makes one; one
+//    there, it is picked; the window closed, nothing is made, the line says the next press makes a
+//    new Forest, I already use Forest opens the browser's own window and one is picked, and the next
+//    press does make one; a manager that keeps one the quiet look did not show refuses the first
+//    make, which says so, and the next press makes one; with three Forest passkeys, I already use
+//    Forest still names none, and one picked gets in.
 // 28b. The app's shell: Home, Messages and You, the one shown marked as the current page; on You,
 //    Appearance applied at once, kept and set again before the first paint, Auto keeping nothing;
 //    Search Forest one link on the mark's row, nothing to type, the index's front opening in a new
@@ -254,7 +257,9 @@
 //    Report under it, carries the buyer's handshake, as the test page lists it, then opens filled
 //    in and is removed; the report's address opens the review, and Written by you lists none; the
 //    buyer's page shows the check they hold, Review and Tell Forest, a sheet with the address and
-//    the line naming it, and no mail link, and no Report. With proofs and
+//    the line naming it, and no mail link, and no Report. Back from that page and the conversation is
+//    Messages at All, the filter the seller was on; a chip picked is carried through both and back,
+//    and the Messages tab opens on All. With proofs and
 //    reports shown, as at the real launch, a proof of a first name is sent and checked by itself
 //    for the other, and a report sent, listed with Tell Forest and removed, in their place. On a
 //    phone from the start, New offer's Post stays in view at its foot, scrolled or not.
@@ -2815,7 +2820,7 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     assert.equal(d.asked, askedThen + 1, 'the passkey asked on the press')
     assert.equal(sent.filter((r) => r === `POST ${VERIFIER}/delete`).length, 1)
     assert.equal(await page.evaluate(() => localStorage.getItem('forest/app')), null, 'this device forgotten')
-    assert.deepEqual(await page.locator('main.start-screen button').allTextContents(), ['Start'], 'Start, and nothing else')
+    assert.deepEqual(await page.locator('main.start-screen button').allTextContents(), ['Start', 'I already use Forest'], 'Start and its link, and nothing else')
     const facesLeft = (await stored()).filter((e) => e.name.startsWith('forest/checks/'))
     // The browser told this passkey is gone, by its id and the app's relying party, and this device names it no more.
     const signalled = await page.evaluate(() => (globalThis as unknown as { signalled: unknown[] }).signalled)
@@ -2836,12 +2841,17 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     await page.getByRole('heading', { name: 'Your first profiles' }).waitFor()
     assert.equal(await page.getByLabel('Started').count(), 0, 'no old profile')
     assert.deepEqual(await page.evaluate(() => (JSON.parse(localStorage.getItem('forest/app')!) as { profiles: unknown }).profiles), [])
-    // The browser's own call, with what the app sent: the passkey goes from the password manager, and Start finds none.
+    // The browser's own call, with what the app sent: the passkey goes from the password manager, and Start finds none, so
+    // its press makes a new Forest.
     await page.evaluate((o) => (PublicKeyCredential as unknown as { signalUnknownCredential: (o: unknown) => Promise<void> }).signalUnknownCredential(o), signalled[0])
     assert.equal((await d.cdp.send('WebAuthn.getCredentials', { authenticatorId: d.authenticator })).credentials.length, 0, 'dropped')
     await page.getByRole('button', { name: 'Back to Start' }).click()
+    const madeBefore = d.made
     await page.getByRole('button', { name: 'Start', exact: true }).click()
-    await page.getByText('This makes a new Forest.', { exact: true }).waitFor()
+    await page.waitForURL(at('app.forest.foundation', '/verify'))
+    await page.getByRole('heading', { name: 'Get verified' }).waitFor()
+    assert.equal(d.made, madeBefore + 1, 'none found, a new Forest made')
+    await page.waitForLoadState('networkidle')
 
     // What stays after each check opens to what its gift came to, and nothing else: no session, payment or signature.
     for (const [left, check] of [[afterFace, 'face'], [afterId, 'id']] as const) {
@@ -2928,22 +2938,23 @@ test('the app’s screens while the verifier’s ID check is not for sale: setup
   }
 })
 
-test('Start: one button, which makes nothing; with no Forest passkey in this browser, one line that the next press makes a new Forest, its button, and the 24 words as a small link; made, Get verified; the remembered passkey gone, a press that asks it offers Start again, which shows Start; and Start picks the passkey this browser keeps and goes on where the person stands', async () => {
+test('Start: one button and the quiet link I already use Forest; with no Forest passkey in this browser, the link finds none and makes none, its screen with Use a saved passkey and the 24 words; Start makes one from the same press, Get verified; the remembered passkey gone, a press that asks it offers Start again, which shows Start; and Start offers the passkey this browser keeps, makes nothing and goes on where the person stands', async () => {
   const s = await services()
   const d = await newDevice()
   const { page } = d
   const buttons = () => page.locator('main.start-screen button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') ?? b.textContent))
   try {
     await openRoot(page)
-    assert.deepEqual(await buttons(), ['Start'], 'one button')
-    await page.getByRole('button', { name: 'Start', exact: true }).click()
-    await page.getByText('This makes a new Forest.', { exact: true }).waitFor()
-    assert.equal(d.made, 0, 'Start makes nothing')
-    assert.deepEqual(await buttons(), ['Back', 'Make a new Forest passkey', 'Use a saved passkey', 'Use my 24 words'])
+    assert.deepEqual(await buttons(), ['Start', 'I already use Forest'], 'one button and one quiet link')
+    // I already use Forest, with none here: the window finds none, nothing is made, and its screen.
+    await page.getByRole('button', { name: 'I already use Forest' }).click()
+    await page.getByText('Nothing was picked.', { exact: true }).waitFor()
+    assert.equal(d.made, 0, 'the link makes nothing')
+    assert.deepEqual(await buttons(), ['Back', 'Use a saved passkey', 'Use my 24 words'])
     await page.getByRole('button', { name: 'Back', exact: true }).click()
-    assert.deepEqual(await buttons(), ['Start'], 'back at Start')
+    assert.deepEqual(await buttons(), ['Start', 'I already use Forest'], 'back at Start')
+    // Start, with none here: a new Forest passkey from the same press.
     await page.getByRole('button', { name: 'Start', exact: true }).click()
-    await page.getByRole('button', { name: 'Make a new Forest passkey' }).click()
     await page.waitForURL(at('app.forest.foundation', '/verify'))
     await page.getByRole('heading', { name: 'Get verified' }).waitFor()
     assert.equal(d.made, 1)
@@ -2961,11 +2972,10 @@ test('Start: one button, which makes nothing; with no Forest passkey in this bro
     await page.getByRole('button', { name: 'Start again' }).click()
     await page.locator('main.start-screen').waitFor()
     assert.equal(await page.evaluate(() => localStorage.getItem('forest/app')), null, 'this device forgotten')
-    assert.deepEqual(await buttons(), ['Start'])
+    assert.deepEqual(await buttons(), ['Start', 'I already use Forest'])
 
-    // A new one made; this device forgotten by hand; Start picks it from this browser, makes nothing, and setup goes on at Get verified.
+    // A new one made by Start; this device forgotten by hand; Start offers it from this browser, makes nothing, and setup goes on at Get verified.
     await page.getByRole('button', { name: 'Start', exact: true }).click()
-    await page.getByRole('button', { name: 'Make a new Forest passkey' }).click()
     await page.waitForURL(at('app.forest.foundation', '/verify'))
     assert.equal(d.made, 2)
     await page.waitForLoadState('networkidle')
@@ -2974,7 +2984,7 @@ test('Start: one button, which makes nothing; with no Forest passkey in this bro
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     await page.waitForURL(at('app.forest.foundation', '/verify'))
     await page.getByRole('heading', { name: 'Get verified' }).waitFor()
-    assert.equal(d.made, 2, 'picked, nothing made')
+    assert.equal(d.made, 2, 'offered and picked, nothing made')
     await page.waitForLoadState('networkidle')
   } finally {
     await d.context.close()
@@ -2982,26 +2992,29 @@ test('Start: one button, which makes nothing; with no Forest passkey in this bro
   }
 })
 
-test('setup’s way out, on a phone under the notice: Get verified, Your first profiles and Connect your AI each with a back arrow at the top left, in view, under the strip and covered by nothing, that forgets this device and shows Start, asking once only where a check is not finished; Start’s window names no passkey, so the browser offers every Forest passkey it keeps, two here, and one is picked; closed, the new-Forest screen, whose Use a saved passkey opens the window again; a manager that keeps one refuses the first press, and the second makes a new Forest', async () => {
+test('setup’s way out, on a phone under the notice: Get verified, Your first profiles and Connect your AI each with a back arrow at the top left, in view, under the strip and covered by nothing, that forgets this device and shows Start, asking once only where a check is not finished; Start looks quietly, naming no passkey: none, it makes one; one, it is picked; the window closed, nothing made, the line says the next press makes a new Forest, I already use Forest opens the browser’s own window and one is picked, and the next press makes one; a manager that keeps one refuses the first make, and the next press makes a new Forest', async () => {
   const s = await services()
   const d = await newDevice(browser, true, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   const { page } = d
   await page.route(`${INDEX}/`, (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, json: { name: 'index', notice: 'Test network. Everything made here is deleted before the real launch.' } }))
-  // Each ask of the browser's passkeys, as the app made it; `closeNext` answers the next one as a window closed.
+  // Each ask of the browser's passkeys, as the app made it; `closeNext` answers the next one with no passkey after `ms`:
+  // a window a person closed, or, at once, a quiet look that shows nothing.
   await page.addInitScript(() => {
-    const w = globalThis as unknown as { asks: { named: number; quiet: boolean }[]; closeNext: boolean }
+    const w = globalThis as unknown as { asks: { named: number; quiet: boolean }[]; closeNext: number | null }
     w.asks = []
-    w.closeNext = false
+    w.closeNext = null
     const get = navigator.credentials.get.bind(navigator.credentials)
     navigator.credentials.get = (options?: CredentialRequestOptions) => {
       w.asks.push({ named: options?.publicKey?.allowCredentials?.length ?? 0, quiet: (options as { uiMode?: string } | undefined)?.uiMode === 'immediate' })
-      if (!w.closeNext) return get(options)
-      w.closeNext = false
-      return Promise.reject(new DOMException('closed', 'NotAllowedError'))
+      const ms = w.closeNext
+      if (ms === null) return get(options)
+      w.closeNext = null
+      return new Promise((_, reject) => setTimeout(() => reject(new DOMException('closed', 'NotAllowedError')), ms))
     }
   })
+  const asked = () => page.evaluate(() => (globalThis as unknown as { asks: unknown[] }).asks.length)
   const lastAsk = () => page.evaluate(() => (globalThis as unknown as { asks: unknown[] }).asks.at(-1))
-  const closeNext = () => page.evaluate(() => void ((globalThis as unknown as { closeNext: boolean }).closeNext = true))
+  const closeNext = (ms: number) => page.evaluate((ms) => void ((globalThis as unknown as { closeNext: number }).closeNext = ms), ms)
   const startScreen = page.locator('main.start-screen')
   /** The back arrow out of setup: at the top left, under the strip, in view and covered by nothing; pressed, Start, the device forgotten. */
   const backToStart = async () => {
@@ -3023,48 +3036,62 @@ test('setup’s way out, on a phone under the notice: Get verified, Your first p
     await page.waitForLoadState('networkidle')
   }
   try {
-    // No Forest passkey here: Start's window names none, is never quiet, and closes with nothing; the new-Forest screen.
+    // No Forest passkey here: Start looks quietly, naming none, finds none, and makes one from the same press.
     await openRoot(page)
     await page.getByRole('button', { name: 'Start', exact: true }).click()
-    await page.getByText('This makes a new Forest.', { exact: true }).waitFor()
-    assert.deepEqual(await lastAsk(), { named: 0, quiet: false })
-    await page.getByRole('button', { name: 'Make a new Forest passkey' }).click()
     await inAt('/verify', 'Get verified')
+    assert.deepEqual(await lastAsk(), { named: 0, quiet: true })
     assert.equal(d.made, 1)
 
-    // Get verified, in setup: back to Start, asking nothing, as no check is under way. Start's window offers the one passkey, picked.
+    // Get verified, in setup: back to Start, asking nothing, as no check is under way. Start's quiet look offers the one passkey, picked.
     await backToStart()
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     await inAt('/verify', 'Get verified')
-    assert.deepEqual(await lastAsk(), { named: 0, quiet: false })
-
-    // The window closed: the new-Forest screen; Use a saved passkey opens it again, and the passkey picked gets in, nothing made.
-    await backToStart()
-    await closeNext()
-    await page.getByRole('button', { name: 'Start', exact: true }).click()
-    await page.getByText('This makes a new Forest.', { exact: true }).waitFor()
-    await page.getByRole('button', { name: 'Use a saved passkey' }).click()
-    await inAt('/verify', 'Get verified')
+    assert.deepEqual(await lastAsk(), { named: 0, quiet: true })
     assert.equal(d.made, 1, 'picked, nothing made')
 
-    // A new Forest beside it: the manager that keeps one refuses the first press and says so; the second press makes one.
+    // The window shown and closed: nothing made, and the line says the next press makes a new Forest. I already use Forest
+    // opens the browser's own window, naming none, and the passkey picked gets in.
+    const closed = 'Nothing was picked. Tap Start again to make a new Forest.'
     await backToStart()
-    await closeNext()
+    await closeNext(1_200)
     await page.getByRole('button', { name: 'Start', exact: true }).click()
-    await page.getByRole('button', { name: 'Make a new Forest passkey' }).click()
-    await page.getByText('This password manager already keeps a Forest passkey. Use a saved passkey, or tap again to make a new Forest passkey.', { exact: true }).waitFor()
+    await page.getByText(closed, { exact: true }).waitFor()
     assert.equal(d.made, 1)
-    await page.getByRole('button', { name: 'Make a new Forest passkey' }).click()
-    await inAt('/verify', 'Get verified')
-    assert.equal(d.made, 2)
-    assert.deepEqual((await passkeys(d)).map((p) => p.rpId), ['app.forest.foundation', 'app.forest.foundation'], 'two Forest passkeys here')
-
-    // Two Forest passkeys: Start's window names neither, so the browser offers both, and one picked gets in.
-    await backToStart()
-    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await page.getByRole('button', { name: 'I already use Forest' }).click()
     await inAt('/verify', 'Get verified')
     assert.deepEqual(await lastAsk(), { named: 0, quiet: false })
+    assert.equal(d.made, 1, 'picked, nothing made')
+
+    // Closed again, then the next press: a new Forest beside the one kept, asking nothing first.
+    await backToStart()
+    await closeNext(1_200)
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await page.getByText(closed, { exact: true }).waitFor()
+    const asks = await asked()
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await inAt('/verify', 'Get verified')
     assert.equal(d.made, 2)
+    assert.equal(await asked(), asks, 'the press after the line makes, looking for nothing first')
+
+    // A quiet look that shows nothing where the manager keeps one this device used: the first make is refused and says so;
+    // the next press makes a new Forest.
+    await backToStart()
+    await closeNext(0)
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await page.getByText('This password manager already keeps a Forest passkey. Tap Start again to make a new Forest.', { exact: true }).waitFor()
+    assert.equal(d.made, 2)
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await inAt('/verify', 'Get verified')
+    assert.equal(d.made, 3)
+    assert.deepEqual((await passkeys(d)).map((p) => p.rpId), ['app.forest.foundation', 'app.forest.foundation', 'app.forest.foundation'], 'three Forest passkeys here')
+
+    // Three Forest passkeys: I already use Forest names none, so the browser offers all three, and one picked gets in.
+    await backToStart()
+    await page.getByRole('button', { name: 'I already use Forest' }).click()
+    await inAt('/verify', 'Get verified')
+    assert.deepEqual(await lastAsk(), { named: 0, quiet: false })
+    assert.equal(d.made, 3)
 
     // Your first profiles and Connect your AI: the same arrow, asking nothing.
     for (const [setup, path, heading] of [['profiles', '/start/profiles', 'Your first profiles'], ['ai', '/start/ai', 'Connect your AI']] as const) {
@@ -3694,6 +3721,33 @@ test('the app’s screens for a profile, posting and Messages: an offer posted w
     await page.getByRole('link', { name: 'Message', exact: true }).waitFor()
     await page.getByRole('link', { name: 'Review', exact: true }).waitFor()
     assert.equal(await page.getByRole('link', { name: 'Report this profile' }).count(), shows('reports') ? 1 : 0, 'Report only where reports show')
+
+    // Messages keeps its filter: opened at All, a conversation and their page, then Back twice, is All again, never the
+    // conversation's own profile chip; a chip picked is carried through both and back; the Messages tab opens on All.
+    const chips = page.locator('.talk-chips a')
+    const picked = /\?p=goods-selling%2Fseller$/
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await page.waitForURL(thread)
+    await page.locator('.thread-head').getByRole('button', { name: 'Back', exact: true }).click()
+    await page.waitForURL(at('app.forest.foundation', '/messages'))
+    assert.deepEqual(await chips.evaluateAll((as) => as.map((a) => a.getAttribute('aria-current'))), ['page', null], 'All, as Ada left it')
+    await chips.nth(1).click()
+    await page.waitForURL(picked)
+    await page.locator('.talk-row').first().click()
+    await page.waitForURL(/\/messages\/goods-selling%2Fseller\/[^/?]+\?p=goods-selling%2Fseller$/)
+    await page.locator('.who').click()
+    await page.waitForURL(/\/person\?p=goods-selling%2Fseller$/)
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await page.waitForURL(/\/messages\/goods-selling%2Fseller\/[^/?]+\?p=goods-selling%2Fseller$/)
+    await page.locator('.thread-head').getByRole('button', { name: 'Back', exact: true }).click()
+    await page.waitForURL(at('app.forest.foundation', '/messages?p=goods-selling%2Fseller'))
+    assert.deepEqual(await chips.evaluateAll((as) => as.map((a) => a.getAttribute('aria-current'))), [null, 'page'], 'the chip Ada picked')
+    await places.getByRole('link', { name: /^Messages/ }).click()
+    await page.waitForURL(at('app.forest.foundation', '/messages'))
+    assert.deepEqual(await chips.evaluateAll((as) => as.map((a) => a.getAttribute('aria-current'))), ['page', null], 'the tab opens on All')
+    // The tab reads the conversations again: let it finish before the devices close.
+    await page.locator('.talk-row').first().waitFor()
+    await page.waitForLoadState('networkidle')
   } finally {
     await ada.context.close()
     await bea.context.close()

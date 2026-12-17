@@ -21,6 +21,7 @@ import { sentence } from '../../said.ts'
 import { Act, Back, Link, Note, TellForest, Waiting, useAction } from '../../ui.tsx'
 import { dayWords } from '../profile/Reviews.tsx'
 import { Avatar } from './Avatar.tsx'
+import { filterQuery, threadAt, usePicked } from './filter.ts'
 import { Locked, useOpened } from './Locked.tsx'
 import { type Opened as Shown, PlusSheet, ProofSheet } from './Sheets.tsx'
 
@@ -138,12 +139,14 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
     end.current?.scrollIntoView({ block: 'end' })
   }, [t?.c.messages.length])
 
-  const at = `/messages/${encodeURIComponent(label)}/${encodeURIComponent(knock)}`
+  // Back goes to the filter the person was on, carried in the address (filter.ts).
+  const picked = usePicked()
+  const list = `/messages${filterQuery(picked)}`
   if (!held || !t) {
     return (
       <main className="screen thread-screen">
         <div className="title-row">
-          <Back to="/messages" />
+          <Back to={list} />
         </div>
         {!held ? (
           <Locked busy={open.busy} note={open.note} onOpen={() => open.run()} />
@@ -168,13 +171,13 @@ export function Thread({ label, knock }: { label: string; knock: string }) {
   return (
     <main className="screen thread-screen">
       <div className="thread-head">
-        <Back to={`/messages?p=${encodeURIComponent(label)}`} />
-        <Link className="who" to={`${at}/person`}>
+        <Back to={list} />
+        <Link className="who" to={threadAt(label, knock, picked, '/person')}>
           <Avatar id={other} label={labelOf(c, other) ?? label} size="small" />
           <strong>{name}</strong>
         </Link>
         {theyShookHands(c) && (
-          <Link className="btn small ghost" to={`${at}/review`}>
+          <Link className="btn small ghost" to={threadAt(label, knock, picked, '/review')}>
             <Icon name="star" size={14} fill /> Review
           </Link>
         )}

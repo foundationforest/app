@@ -18,6 +18,7 @@ import { ifHeld, withSeed } from '../../session.ts'
 import { Act, Back, Link, Note, useAction, useTwoTap } from '../../ui.tsx'
 import type { Opened } from '../../../inside/index.ts'
 import { Avatar } from './Avatar.tsx'
+import { threadAt, usePicked } from './filter.ts'
 import { ListingChip } from './Messages.tsx'
 
 type Kind = 'review' | 'report'
@@ -109,7 +110,9 @@ function Closed({ title, back, load }: { title: string; back: string; load: Retu
 }
 
 export function ReviewPage({ label, knock }: { label: string; knock: string }) {
-  const thread = `/messages/${encodeURIComponent(label)}/${encodeURIComponent(knock)}`
+  // The filter Messages was on, carried on (filter.ts).
+  const picked = usePicked()
+  const thread = threadAt(label, knock, picked)
   const { t, written, load } = useWritten(label, knock, 'review')
   const [score, setScore] = useState<number | null>(null)
   const [text, setText] = useState('')
@@ -162,7 +165,7 @@ export function ReviewPage({ label, knock }: { label: string; knock: string }) {
       <Words text={text} onChange={setText} />
       <Foot kind="review" written={written !== null} busy={post.busy || remove.busy} ready={score !== null} note={post.note ?? remove.note} onPost={() => void post.run()} onRemove={() => void remove.run()}>
         {shows('reports') && (
-          <Link className="text-link plain" to={`${thread}/report`}>
+          <Link className="text-link plain" to={threadAt(label, knock, picked, '/report')}>
             <Icon name="flag" size={16} /> Report this profile
           </Link>
         )}
@@ -172,8 +175,10 @@ export function ReviewPage({ label, knock }: { label: string; knock: string }) {
 }
 
 export function ReportPage({ label, knock }: { label: string; knock: string }) {
-  const thread = `/messages/${encodeURIComponent(label)}/${encodeURIComponent(knock)}`
-  const back = `${thread}/review`
+  // The filter Messages was on, carried on (filter.ts).
+  const picked = usePicked()
+  const thread = threadAt(label, knock, picked)
+  const back = threadAt(label, knock, picked, '/review')
   const { t, written, load } = useWritten(label, knock, 'report')
   const [text, setText] = useState('')
   useEffect(() => void (written && setText(written.text)), [written])

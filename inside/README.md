@@ -56,14 +56,18 @@ The screens (`screens/`) call it through `index.ts`; the connector (`connector/`
   - `make` excludes every passkey the device knows, so a manager that keeps one refuses, and the
     person is told to pick another password manager or device. A manager that gives no secret, or
     one that is not 32 bytes, has its new passkey dropped.
-- **Start asks, and makes nothing** (`look`), one call for Start, from the person's press: the
-  browser's own window for any Forest passkey of this relying party, naming none, so the browser
-  offers every Forest passkey it or its password manager keeps, and a passkey on another device
-  through its QR code where it can. One picked gets in. None there, or the window closed, is
-  `NoAnswer`, which a browser does not tell apart, and nothing is made: making one is the person's
-  next press (`make`), on a screen that says it makes a new Forest. Chrome's quiet look
-  (`uiMode: 'immediate'`) is not used: it showed nothing where this browser's own managers held
-  none, and never a phone, so a person with a Forest elsewhere could not pick it.
+- **Start looks quietly, then makes** (`lookQuietly`), from the person's press. Where the browser
+  can look without a window (Chrome's `uiMode: 'immediate'`, as `getClientCapabilities` says
+  `immediateGet`), it asks for any Forest passkey of this relying party, naming none, and the
+  browser shows its window only where it or its password manager keeps one. One picked gets in.
+  None kept answers null at once, and so does a browser that cannot look quietly (Safari, Firefox):
+  the same press then makes a new one (`make`). A window shown and closed with none picked is
+  `NoAnswer`, and nothing is made. The browser gives the same refusal for none kept and a window
+  closed, so the time tells them apart: under `QUIET_MS` (0.8 s) is none kept.
+- **I already use Forest asks, and makes nothing** (`look`): the browser's own window for any
+  Forest passkey of this relying party, naming none, so the browser offers every Forest passkey it
+  or its password manager keeps, and a passkey on another device through its QR code where it can.
+  One picked gets in. None there, or the window closed, is `NoAnswer`, and nothing is made.
 - **Two kinds of passkey, said in its user handle,** which every sign-in gives back: 17 bytes, the
   kind's byte (1 for a main passkey, 2 for a backup), then 16 random bytes. The handle says it so a
   device that never saw the passkey knows its kind before it uses the secret.

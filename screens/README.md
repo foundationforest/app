@@ -20,15 +20,19 @@ setup, stands beside the brand, drawn in the other mode, the one place the brand
 tab icon is the landing page's (`test-page/README.md`).
 
 **The screens in it:**
-- Getting in: Start, one button, which opens the browser's own window with every Forest passkey it
-  or its password manager keeps, naming none, and a phone where the browser offers one, and makes
-  none (`inside/README.md`, Getting in); one picked gets in, setup going on where the person stands.
-  None, or the window closed: one line, "This makes a new Forest.", so a window closed by mistake is
-  seen before a second Forest is made, then Make a new Forest passkey, Back to Start, and two small
-  links, Use a saved passkey, which opens the window again, and Use my 24 words. Where the password
-  manager already keeps a Forest passkey, the first press says so and the next makes a new Forest
-  there all the same. The words make a backup passkey and open Forest with it,
-  starting the Profiles folder where the hosts hold none (`inside/README.md`, The backup). Wherever
+- Getting in: Start, one button, and under it one quiet link, I already use Forest. Most people
+  pressing Start are new, so Start makes a new Forest passkey from the same press, then setup. Where
+  the browser can tell without a window that it keeps a Forest passkey (Chrome), Start offers those
+  first in its window (`inside/README.md`, Getting in); one picked gets in, setup going on where the
+  person stands; closed with none picked, nothing is made, and one line says "Nothing was picked.
+  Tap Start again to make a new Forest." Where the browser cannot tell (Safari, Firefox), Start
+  makes one at once. Where the password manager already keeps a Forest passkey this device used, it
+  refuses the first make, the line says so, and the next press makes a new Forest there all the
+  same. I already use Forest opens the browser's own window with every Forest passkey it or its
+  password manager keeps, and a phone where the browser offers one, and makes none; closed, a
+  screen with Use a saved passkey, which opens it again, Use my 24 words, and Back to Start. The
+  words make a backup passkey and open Forest with it, starting the Profiles folder where the hosts
+  hold none (`inside/README.md`, The backup). Wherever
   a press asks the passkey in use and it gives no answer (gone from its password manager, or the
   window closed), the line under it offers Start again, which forgets this device and shows Start
   (`ui.tsx`), so a passkey that is gone traps nobody.
@@ -143,8 +147,11 @@ tab icon is the landing page's (`test-page/README.md`).
   A listing pressed opens filled in, as Edit offer, with Save and, tapped twice, Remove offer.
 - Messages (`screens/pages/talk/`): chips for All and each market profile, then the conversations,
   each the other person as one of seven animals, picked from their folder id so a person is always
-  the same one. Only while the seed is held: opened without it, Messages, or a conversation, asks the passkey
-  at once, from the press that opened it, and where there was none, or the person cancels, it is one
+  the same one. It opens on All. A chip picked stays in the address, and the pages opened from the
+  list (a conversation, the other person's page, a review) carry it on, so Back comes to the filter
+  the person was on, All unless they picked a chip (`talk/filter.ts`). Only while the seed is held:
+  opened without it, Messages, or a conversation, asks the passkey at once, from the press that
+  opened it, and where there was none, or the person cancels, it is one
   cue alone, a lock and Open your messages, whose button only waits, its words kept and no mark,
   while the passkey's window is up; once the seed is held, the list. In a conversation, the person's
   first message carries their handshake by itself, signed by the profile's main key

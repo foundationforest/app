@@ -22,9 +22,12 @@ import { ifHeld, withSeed } from '../../session.ts'
 import { Act, Link, Note, TellForest, useAction } from '../../ui.tsx'
 import { ReviewCard } from '../profile/Reviews.tsx'
 import { Avatar } from './Avatar.tsx'
+import { threadAt, usePicked } from './filter.ts'
 
 export function Person({ label, knock }: { label: string; knock: string }) {
-  const thread = `/messages/${encodeURIComponent(label)}/${encodeURIComponent(knock)}`
+  // The filter Messages was on, carried on (filter.ts).
+  const picked = usePicked()
+  const thread = threadAt(label, knock, picked)
   const [t, setT] = useState(() => talkOf(label, knock))
   const [theirs, setTheirs] = useState<Theirs | null>(null)
   const [index, setIndex] = useState<{ standing: IndexProfile | null; reviews: ReviewsPage } | null>(null)
@@ -80,7 +83,7 @@ export function Person({ label, knock }: { label: string; knock: string }) {
           </button>
           <span className="space" />
           {shows('reports') && (
-            <Link className="ring" to={`${thread}/report`}>
+            <Link className="ring" to={threadAt(label, knock, picked, '/report')}>
               <Icon name="flag" size={20} label="Report this profile" />
             </Link>
           )}
@@ -135,7 +138,7 @@ export function Person({ label, knock }: { label: string; knock: string }) {
             Message
           </Link>
           {theyShookHands(t.c) && (
-            <Link className="btn ghost" to={`${thread}/review`}>
+            <Link className="btn ghost" to={threadAt(label, knock, picked, '/review')}>
               Review
             </Link>
           )}

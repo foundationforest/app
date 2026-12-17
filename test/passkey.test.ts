@@ -1,8 +1,9 @@
 // Getting in (inside/passkey.ts), against a stand-in for the browser's WebAuthn: the relying party,
 // the salt, what every ask and every make requires, the browsers refused, every way a second
-// passkey could be made without the person choosing it, that asking never looks quietly, that Start
-// asks for any Forest passkey in the browser's own window, naming none, and never makes one (look),
-// and each passkey's kind.
+// passkey could be made without the person choosing it, that asking never looks quietly, that I
+// already use Forest asks for any Forest passkey in the browser's own window, naming none, and never
+// makes one (look), that Start's quiet look tells none from a window closed and makes nothing
+// (lookQuietly), and each passkey's kind.
 // The browser test runs the same against Chromium's own virtual passkey (test/browser/run.ts).
 
 import assert from 'node:assert/strict'
@@ -17,6 +18,7 @@ import {
   NoKind,
   NoPrf,
   OldBrowser,
+  QUIET_MS,
   SALT,
   SameManager,
   ask,
@@ -24,6 +26,7 @@ import {
   inAppBrowser,
   kindOfHandle,
   look,
+  lookQuietly,
   make,
   passkeyName,
   rpId,
@@ -330,9 +333,9 @@ test('make: a manager that keeps one of the passkeys excluded refuses another; o
   await assert.rejects(make(), NoAnswer)
 })
 
-// Start's one call (look): the browser's own window for any Forest passkey, naming none, and nothing made.
+// I already use Forest (look): the browser's own window for any Forest passkey, naming none, and nothing made.
 
-test('Start asks for any Forest passkey in the browser’s own window, even where the browser could look quietly, naming none, after the device’s unlock; one picked answers, and nothing is made', async () => {
+test('I already use Forest asks for any Forest passkey in the browser’s own window, even where the browser could look quietly, naming none, after the device’s unlock; one picked answers, and nothing is made', async () => {
   for (const said of [{}, { immediateGet: false }, { immediateGet: true }] as Array<Record<string, boolean>>) {
     calls = []
     capabilities = said
@@ -348,7 +351,7 @@ test('Start asks for any Forest passkey in the browser’s own window, even wher
   }
 })
 
-test('Start: "none", at once or after a window the person closed, is NoAnswer, and nothing is made; it refuses what every passkey function refuses', async () => {
+test('I already use Forest: "none", at once or after a window the person closed, is NoAnswer, and nothing is made; it refuses what every passkey function refuses', async () => {
   capabilities = { immediateGet: true }
   for (const answer of [refused('NotAllowedError'), closedAfter(50)]) {
     calls = []
@@ -362,11 +365,57 @@ test('Start: "none", at once or after a window the person closed, is NoAnswer, a
   assert.equal(calls.length, 0)
 })
 
-test('Start finds a passkey made before the rebuild: refused, named, and dropped where the browser can', async () => {
+test('I already use Forest finds a passkey made before the rebuild: refused, named, and dropped where the browser can', async () => {
   answers = [async () => credential(7, secret(1), { handle: new Uint8Array(16).fill(3) })]
   const err = (await look().catch((e: unknown) => e)) as MadeBeforeRebuild
   assert.ok(err instanceof MadeBeforeRebuild)
   assert.equal(err.dropped, true)
   assert.deepEqual(dropped.map((d) => d.credentialId), ['BwcH'])
   assert.equal(made(), 0)
+})
+
+// Start's first call (lookQuietly): Chrome's quiet look, which shows its window only where it keeps a Forest passkey.
+
+const pressedNow = (isActive: boolean | undefined) =>
+  Object.defineProperty(globalThis.navigator, 'userActivation', { value: isActive === undefined ? undefined : { isActive }, configurable: true })
+
+test('Start looks quietly where the browser can, naming no passkey, after the device’s unlock; one picked answers, and nothing is made', async () => {
+  capabilities = { immediateGet: true }
+  answers = [async () => credential(4, secret(6))]
+  assert.deepEqual(await lookQuietly(), { secret: secret(6), id: 'BAQE', kind: 'main' })
+  assert.deepEqual(calls.map((c) => c.kind), ['get'])
+  const { options } = calls[0]!
+  assert.equal(options.uiMode, 'immediate', 'quiet: shown only where the browser keeps one')
+  assert.equal(options.publicKey!.allowCredentials, undefined, 'naming none, as Chrome takes none with it')
+  assert.equal(options.publicKey!.userVerification, 'required')
+  assert.deepEqual(prfSalt(options), SALT)
+  assert.equal(made(), 0)
+})
+
+test('Start: none kept, answered at once, is null, so the press makes a new Forest; a window shown and closed is NoAnswer; neither makes anything here', async () => {
+  capabilities = { immediateGet: true }
+  answers = [refused('NotAllowedError')]
+  assert.equal(await lookQuietly(), null)
+  answers = [closedAfter(QUIET_MS + 100)]
+  await assert.rejects(lookQuietly(), NoAnswer)
+  assert.deepEqual(calls.map((c) => c.kind), ['get', 'get'])
+  assert.equal(made(), 0)
+})
+
+test('Start: where the browser cannot look quietly, or not from a press, it asks nothing and answers null; it refuses what every passkey function refuses', async () => {
+  for (const said of [{}, { immediateGet: false }] as Array<Record<string, boolean>>) {
+    capabilities = said
+    assert.equal(await lookQuietly(), null)
+  }
+  capabilities = { immediateGet: true }
+  pressedNow(false)
+  try {
+    assert.equal(await lookQuietly(), null)
+  } finally {
+    Reflect.deleteProperty(globalThis.navigator, 'userActivation')
+  }
+  assert.equal(calls.length, 0, 'nothing asked')
+  capabilities = { 'extension:prf': false, immediateGet: true }
+  await assert.rejects(lookQuietly(), OldBrowser)
+  assert.equal(calls.length, 0)
 })
