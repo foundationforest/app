@@ -1,6 +1,7 @@
-// The sheets a thread's + opens: what can go in a message besides words (Shake hands, Photo, which is
-// not built yet, and Proof); the handshake, asked once more, as it can't be undone; and the facts of
-// the person's ID check to show, each ticked by the person, none ticked to start.
+// The sheets a thread's + opens: what can go in a message besides words (Photo, which is not built
+// yet, and Proof); and the facts of the person's ID check to show, each ticked by the person, none
+// ticked to start. No handshake: the person's first message carries it by itself (flows/talk.ts).
+// The + shows only while Proof does: on the test network it does not (hidden.ts).
 
 import { useEffect, useState } from 'react'
 
@@ -9,7 +10,7 @@ import { Icon } from '../../icons.tsx'
 import { withSeed } from '../../session.ts'
 import { Act, Note, Sheet, useAction } from '../../ui.tsx'
 
-export type Opened = 'plus' | 'hands' | 'proof' | null
+export type Opened = 'plus' | 'proof' | null
 
 /** One row of the + sheet: its tile, its words, and where it leads; a row not live is dimmed and says why. */
 function Row({ icon, title, sub, onPick, soon = false }: { icon: string; title: string; sub?: string; onPick?: () => void; soon?: boolean }) {
@@ -41,33 +42,13 @@ function Row({ icon, title, sub, onPick, soon = false }: { icon: string; title: 
   )
 }
 
-export function PlusSheet({ gave, hasId, onPick, onClose }: { gave: boolean; hasId: boolean; onPick: (s: 'hands' | 'proof') => void; onClose: () => void }) {
+export function PlusSheet({ hasId, onPick, onClose }: { hasId: boolean; onPick: (s: 'proof') => void; onClose: () => void }) {
   return (
     <Sheet label="Add to the conversation" onClose={onClose}>
       <ul className="sheet-rows">
-        {gave ? <Row icon="handshake" title="Shake hands" sub="You shook hands" /> : <Row icon="handshake" title="Shake hands" sub="So they can review you" onPick={() => onPick('hands')} />}
         <Row icon="image" title="Photo" soon />
         {hasId ? <Row icon="shield-check" title="Proof" sub="A fact from your ID check" onPick={() => onPick('proof')} /> : <Row icon="shield-check" title="Proof" sub="After an ID check" />}
       </ul>
-    </Sheet>
-  )
-}
-
-export function HandsSheet({ name, onShake, onClose }: { name: string; onShake: () => Promise<void>; onClose: () => void }) {
-  const shake = useAction(onShake)
-  return (
-    <Sheet label={`Shake hands with ${name}?`} onClose={onClose}>
-      <div className="sheet-ask">
-        <span className="ask-tile">
-          <Icon name="handshake" size={28} />
-        </span>
-        <h2>Shake hands with {name}?</h2>
-        <p className="mute">They can then review you. A handshake can't be undone.</p>
-      </div>
-      <Note text={shake.note} />
-      <Act busy={shake.busy} onClick={() => shake.run()}>
-        Shake hands
-      </Act>
     </Sheet>
   )
 }

@@ -1113,36 +1113,41 @@ dialog.sheet::backdrop {
   }
 }
 
-/* Something loading in a button: the mark filling from the trunk up; still when motion is reduced. */
+/* Something loading: the whole mark breathing, one shape, slowly. Nothing moves for the first 0.6 s,
+   so a short wait shows none; a big one, a wait the screen stands on, shows nothing at all till then.
+   Still when motion is reduced. */
 .loader {
   display: inline-block;
+  animation: breathe 2.4s ease-in-out 0.6s infinite;
 }
-.loader polyline,
-.loader line {
-  animation: grow 1.8s infinite;
+.loader.big {
+  animation:
+    later 0.6s step-end both,
+    breathe 2.4s ease-in-out 0.6s infinite;
 }
-.loader .p2 {
-  animation-delay: 0.3s;
-}
-.loader .p3 {
-  animation-delay: 0.6s;
-}
-.loader .p4 {
-  animation-delay: 0.9s;
-}
-@keyframes grow {
+@keyframes breathe {
   0%,
   100% {
-    opacity: 0.25;
+    opacity: 1;
   }
   50% {
-    opacity: 1;
+    opacity: 0.3;
+  }
+}
+@keyframes later {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .loader polyline,
-  .loader line {
+  .loader {
     animation: none;
+  }
+  .loader.big {
+    animation: later 0.6s step-end both;
   }
 }
 

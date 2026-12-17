@@ -46,7 +46,7 @@ export const INSTRUCTIONS =
   'check_messages keeps listing a conversation until read_conversation reads it, by the short name check_messages gives. ' +
   'Only messages from members who hold a check are shown. ' +
   'list_my_profiles says, for each profile, whether its folder is started and whether this connection’s key still counts there. ' +
-  'No tool gives a handshake or writes a review or a report: the person does both in the Forest app. ' +
+  'No tool gives a handshake or writes a review or a report: the person’s handshake goes with the first message they write in the Forest app, and they review there. ' +
   'The person ends the connection in the Forest app; then every call asks them to connect again.'
 
 /** What list_my_profiles says of one profile: its label; then, where its hosts answered, whether its folder is started and whether this connection's key counts there. */
@@ -95,9 +95,9 @@ const ASK_FIRST = 'Before posting, ask the person for what people search by in t
 const CONVERSATION = 'The conversation’s short name, as check_messages gave it.'
 const PROFILE_ID = 'A profile id, as a listing’s profileId or a review’s writer or about gave it.'
 const AFTER = 'The cursor the last page gave, for the next one.'
-/** What a handshake held means, and where the person gives one: no tool does. */
+/** What a handshake held means, and where the person gives one: no tool does, as none holds a main key. */
 const HANDSHAKE =
-  'theirHandshake says whether this profile holds a handshake from the other member, which a review or a report about them needs. No tool gives a handshake or writes a review or a report: the person does both in the Forest app, so tell them to do it there.'
+  'theirHandshake says whether this profile holds a handshake from the other member, which a review or a report about them needs; their first message written in the Forest app carries one. No tool gives a handshake or writes a review or a report: the person’s own handshake goes with the first message they write in the Forest app, and they review there, so tell them to do it there.'
 /** What the index's numbers for a profile are, as a listing's by and read_profile give them. */
 const NUMBERS =
   'confidence, from 0 to 100, how sure the index is that the profile is one real person; trust and voice, from 0 to 100, from the people connected with the person and the reports about them; tag, new or outdated; rating, the score from 1 to 10 its reviews give, weighed by their writers’ voices, and how many writers weighed in. Each is null where the index has none.'

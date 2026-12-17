@@ -1,15 +1,17 @@
 // Your review of the other person in a conversation, and the report behind it. The review: a score
 // out of 10 that starts empty, with Post review off until the person sets one, and words if they
-// want; under it, "Report this profile", the report's door. The report says what the app writes,
-// "This profile is fake or a scam", with words if the person wants. Either one written before opens
-// filled in, with Save and a quiet Remove. The inside writes neither without the other person's
-// handshake (flows/feedback.ts).
+// want; under it, where the screens show reports (hidden.ts), "Report this profile", the report's
+// door. The report says what the app writes, "This profile is fake or a scam", with words if the
+// person wants. Either one written before opens filled in, with Save and a quiet Remove. The inside
+// writes neither without the other person's handshake (flows/feedback.ts), which their first message
+// from the Forest app carries, so no screen names it.
 
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { MAX_TEXT } from '../../../inside/index.ts'
 import { postReport, postReview, removeWritten, writtenAbout } from '../../flows/feedback.ts'
 import { type Talks, labelOf, otherOf, readTalks, talkOf, theyShookHands } from '../../flows/talk.ts'
+import { shows } from '../../hidden.ts'
 import { Icon } from '../../icons.tsx'
 import { go } from '../../router.ts'
 import { ifHeld, withSeed } from '../../session.ts'
@@ -132,7 +134,7 @@ export function ReviewPage({ label, knock }: { label: string; knock: string }) {
     return (
       <main className="screen feedback-screen">
         <Top title="Your review" back={thread} talks={t.talks} c={t.c} />
-        <p className="sub">You can review them once they shake hands with you.</p>
+        <p className="sub">You can review them once they write to you.</p>
       </main>
     )
   }
@@ -159,9 +161,11 @@ export function ReviewPage({ label, knock }: { label: string; knock: string }) {
       </div>
       <Words text={text} onChange={setText} />
       <Foot kind="review" written={written !== null} busy={post.busy || remove.busy} ready={score !== null} note={post.note ?? remove.note} onPost={() => void post.run()} onRemove={() => void remove.run()}>
-        <Link className="text-link plain" to={`${thread}/report`}>
-          <Icon name="flag" size={16} /> Report this profile
-        </Link>
+        {shows('reports') && (
+          <Link className="text-link plain" to={`${thread}/report`}>
+            <Icon name="flag" size={16} /> Report this profile
+          </Link>
+        )}
       </Foot>
     </main>
   )

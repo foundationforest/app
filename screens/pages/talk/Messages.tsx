@@ -14,6 +14,7 @@ import { seen } from '../../flows/notify.ts'
 import { marketLabels, named } from '../../flows/profiles.ts'
 import { type Talks, labelOf, lastAt, lastTalks, listingAtOf, listingOf, otherOf, readTalks } from '../../flows/talk.ts'
 import { countUnread } from '../../flows/unread.ts'
+import { shows } from '../../hidden.ts'
 import { Icon } from '../../icons.tsx'
 import { go, useQuery } from '../../router.ts'
 import { sentence } from '../../said.ts'
@@ -26,11 +27,11 @@ import { Locked, useOpened } from './Locked.tsx'
 export const listTime = (t: number): string =>
   new Date(t).toDateString() === new Date().toDateString() ? new Date(t).toLocaleTimeString(undefined, { timeStyle: 'short' }) : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 
-/** A conversation's last message in a row: the person's own after "You: ". */
+/** A conversation's last message in a row: the person's own after "You: ". A handshake is never named: it goes by itself with a first message. */
 function lastWords(c: Opened, me: string): string {
   const m = c.messages.at(-1)
   if (!m) return 'No message yet'
-  const what = m.shown.text ?? (m.handshake ? 'Shook hands' : m.unchecked.factsProof || m.unchecked.verificationProof ? 'Sent a proof' : 'A message')
+  const what = m.shown.text ?? (shows('proofs') && (m.unchecked.factsProof || m.unchecked.verificationProof) ? 'Sent a proof' : 'A message')
   return m.folder === me ? `You: ${what}` : what
 }
 

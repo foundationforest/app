@@ -834,6 +834,16 @@ handshake is about 23,000 characters, so its message takes more of the conversat
 a line of text. Given again after its answer was lost, with the same text or none, it is the
 handshake signed the first time, so the same message, written and paid once (Write).
 
+**The app gives it by itself** (`writeWithHandshake`): a message the person writes on their device,
+their main key at hand, is written with `giveHandshake` where it is this profile's first in the
+conversation, and with `writeMessage` after. First by the conversation as last read, where a message
+of this profile's carrying a handshake is one given, and by what the process gave since, so two
+messages sent before the conversation is read again give one. The screens write every message this
+way, and have no other way to give one. So anyone the person writes to can review them, and report
+them, and our index counts it: writing to someone is the handshake. Someone who writes to the person
+cannot, until the person answers. An AI app's messages, through the connector, carry none, as it
+holds no main key: where it wrote first, the person's first message in the app gives it.
+
 - **Reading checks each one by itself,** as an index will
   ([What each index checks](https://github.com/foundationforest/shapes/blob/ec73e829b6d41ed3bf5371771813586ce9b9d399/format/README.md#what-each-index-checks)):
   it fits the format, so one signed by an access key, as before, does not hold; the folder in its
@@ -1467,9 +1477,9 @@ ids, hosts or keys it holds, though text that people wrote can hold anything. Wh
 publishes, other people's listings with their folder ids and photo links, it gives as the index
 gives it. Only conversations of two, and no message from a member with no check (`memberChecks`),
 except the profile's own, which always show; each says whether the profile holds the other member's
-handshake. No tool gives a handshake or writes a review or a report: the person gives a handshake on
-the Messages screen, and writes a review or a report on the test page till the screens have it
-(Reviews and reports). What it writes is paid from that profile's own credits, never the
+handshake. No tool gives a handshake or writes a review or a report: the person's handshake goes with
+the first message they write in the conversation in the app (Handshakes), and they write a review on
+its screens (Reviews and reports). What it writes is paid from that profile's own credits, never the
 connector's, which has none (`connector/README.md`, Its tools); the app tops each shared profile up
 to 1 credit when it is low, once a day (Credits, Top-ups).
 
@@ -1728,6 +1738,8 @@ for up to a year, as long as it chooses to (`test-page/README.md`, The proofs pa
 - **A folder whose profile entry another app deleted cannot be started here.** After a delete no
   host holds the counts, so a start at folder key 1 and knock key 1 would be open to keys of an
   earlier life that held them (the hosts README, Limits). No app deletes one today.
+- **A conversation where only the person's AI app wrote holds no handshake of theirs** until they
+  write in it in the app: the connector holds no main key (Handshakes).
 - **A review or a report tried again after the other member gave a newer handshake pays again,**
   since the entry changes; so does one whose subject changed between the tries, where their folder
   shows a profile id by then that it did not before.

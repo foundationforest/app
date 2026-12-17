@@ -8,7 +8,8 @@ last words (below).
 **The look** follows the boards in Forest's design system. Two modes from one set of tokens
 (`screens/look/tokens.css`), which every screen uses alone: Night, cream on green, and Paper, green
 on cream, following the device's own setting unless You's Appearance picks one. Figtree throughout; the name Forest drawn from Fraunces
-(`screens/wordmark.tsx`) and the mark from the old app (`screens/mark.tsx`); Phosphor's icons
+(`screens/wordmark.tsx`) and the mark from the old app (`screens/mark.tsx`), which is also what
+loads: the whole mark breathing as one, only once a wait passes 0.6 s; Phosphor's icons
 (`screens/icons.tsx`). Each market has a colour of its own (`screens/colours.ts`): deep with cream
 text for a profile that offers, light with green text for one that looks; three are darker than the
 boards draw them, so cream on them reads at 4.5 to 1. One main button a screen. A warning is a sheet
@@ -81,15 +82,24 @@ tab icon is the landing page's (`test-page/README.md`).
   each the other person as one of seven animals, picked from their folder id so a person is always
   the same one. Only while the seed is held: opened without it, Messages, or a conversation, asks the passkey
   at once, from the press that opened it, and where there was none, or the person cancels, it is one
-  cue alone, a lock and Open your messages. In a conversation, the + gives Shake hands, Proof (a fact from the person's ID check, every
-  tick empty, Send proof working once one is ticked) and Photo, not there yet. A proof received is
-  checked by itself when the conversation opens, and a fact shows only once its check holds; the
-  sender's own says what it showed ("You showed your first name"). Once their handshake holds,
-  Review: its score empty till set; a review or report already written opens filled in, with Save
-  and a Remove. The other person's page shows the strongest check their folder holds, a test
-  person's as "Forest test people, not real", and their rating, with Report. Tell Forest, a mail to support naming what it is about, the way to report that
-  Forest's online safety record lists, is at the foot of that page, on each review and report shown,
-  and on the other person's listing in a conversation.
+  cue alone, a lock and Open your messages, whose button only waits, its words kept and no mark,
+  while the passkey's window is up; once the seed is held, the list. In a conversation, the person's
+  first message carries their handshake by itself, signed by the profile's main key
+  (`inside/README.md`, Handshakes), and no screen names handshakes: anyone the person writes to can
+  then review them. Once the other person's handshake holds, which their first message from the app
+  carries, Review: its score empty till set; a review already written opens filled in, with Save and
+  a Remove. The other person's page shows the strongest check their folder holds, a test person's
+  as "Forest test people, not real", and their rating.
+  Tell Forest, a mail to support naming what it is about, the way to report that Forest's online
+  safety record lists, is at the foot of that page, on each review shown, and on the other person's
+  listing in a conversation.
+- Hidden on the test network (`screens/hidden.ts`, one list, emptied at the real launch): proofs, so
+  no + in a conversation, which gives Proof (a fact from the person's ID check, every tick empty, Send
+  proof working once one is ticked) and Photo, not there yet, and no proof received, which is
+  otherwise checked by itself when the conversation opens and shown only once its check holds;
+  reports, so no Report on the other person's page or under a review, and none in Written by you;
+  payments in a conversation and connections, which no screen draws yet. The app still makes the
+  proofs on the index's lists by itself (below).
 - On a laptop, Home shows each profile's first two listings, and Messages the list beside the
   conversation. How many conversations have news shows on the Messages tab and on each profile,
   never on a row: the inside keeps which they are only as hashes.

@@ -1,11 +1,13 @@
 // A profile's conversations as Messages and a thread show them, through the inside: read with the
 // profile's own key, each the other member, the listing it is about, and whether that member's
-// handshake holds; a message written, a handshake given. The last read of each profile is kept for
-// this page's life, so a thread opens on it at once and reads again behind it.
+// handshake holds, so a review of them counts; a message written, the person's first in a
+// conversation carrying their handshake by itself (inside/conversations.ts, writeWithHandshake). The
+// last read of each profile is kept for this page's life, so a thread opens on it at once and reads
+// again behind it.
 
 import { mainKey } from '@foundationforest/keys'
 
-import { type Opened, type Speaker, giveHandshake, readConversations, readListingsAt, withStock, writeMessage, writerAt } from '../../inside/index.ts'
+import { type MessageBody, type Opened, type Speaker, readConversations, readListingsAt, withStock, writeWithHandshake, writerAt } from '../../inside/index.ts'
 import { HOST, HOSTS } from '../config.ts'
 import { shownOf } from './listings.ts'
 import { nameIn } from './names.ts'
@@ -28,7 +30,7 @@ export function labelOf(c: Opened, folder: string): string | null {
 /** When a conversation's last message was written, for the list's order. */
 export const lastAt = (c: Opened): number => c.messages.at(-1)?.time ?? 0
 
-/** Whether the other member's handshake holds in it: one is checked for this profile, so only theirs can. A review and a report need one. */
+/** Whether the other member's handshake holds in it: one is checked for this profile, so only theirs can. A review and a report need one, and their first message from the Forest app carries it. */
 export const theyShookHands = (c: Opened): boolean => c.handshakes.length > 0
 
 /** The listing a conversation is about: the last one a message named. */
@@ -82,13 +84,12 @@ export function listingOf(c: Opened, at: ListingAt): Promise<{ title: string; pr
   return got
 }
 
-/** A message written in `c`, paid from the stock as the inside asks. */
-export async function say(seed: Uint8Array, me: Speaker, c: Opened, body: Parameters<typeof writeMessage>[2]): Promise<void> {
-  await withStock(seed, await keeper(seed), (pieces, reach) => writeMessage(me, c, body, pieces, reach))
-}
-
-/** This profile's handshake given to the other member of `c`. */
-export async function shakeHands(seed: Uint8Array, label: string, me: Speaker, c: Opened): Promise<void> {
+/**
+ * A message the person wrote in `c`, from `label`'s profile, paid from the stock as the inside asks:
+ * their first there carries their handshake, signed by the profile's main key, so the other member
+ * can review them (writeWithHandshake); any later one is a message alone.
+ */
+export async function say(seed: Uint8Array, label: string, me: Speaker, c: Opened, body: Omit<MessageBody, 'handshake'>): Promise<void> {
   const main = await mainKey(seed, label)
-  await withStock(seed, await keeper(seed), (pieces, reach) => giveHandshake(me, main, c, {}, pieces, reach))
+  await withStock(seed, await keeper(seed), (pieces, reach) => writeWithHandshake(me, main, c, body, pieces, reach))
 }

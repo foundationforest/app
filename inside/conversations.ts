@@ -486,14 +486,15 @@ export async function writeMessage(me: Speaker, conversation: Conversation, body
 }
 
 /**
- * A handshake given to the other member of a conversation, sent as a message's handshake, with
- * `text` if given: signed by `main`, this profile's main key, behind the person's unlock, for the
- * other member's folder. The main key signs it, so no access key's rights stand behind it; the
- * message itself is written as writeMessage writes, by this access key. Nothing is written to any
- * folder: the conversation holds it. Paid and flagged as writeMessage writes. Given again with the
- * same `text` after its host did not answer, the same handshake is sent again as it was signed.
+ * A handshake given to the other member of a conversation, sent as a message's handshake, with the
+ * rest of `body` if given, the main way `{ text }`: signed by `main`, this profile's main key, behind
+ * the person's unlock, for the other member's folder. The main key signs it, so no access key's
+ * rights stand behind it; the message itself is written as writeMessage writes, by this access key.
+ * Nothing is written to any folder: the conversation holds it. Paid and flagged as writeMessage
+ * writes. Given again with the same body after its host did not answer, the same handshake is sent
+ * again as it was signed.
  */
-export async function giveHandshake(me: Speaker, main: Pick<MainKey, 'publicKey' | 'secretKey'>, conversation: Conversation, body: { text?: string } = {}, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
+export async function giveHandshake(me: Speaker, main: Pick<MainKey, 'publicKey' | 'secretKey'>, conversation: Conversation, body: Omit<MessageBody, 'handshake'> = {}, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[] }> {
   if (folderIdOf(main.publicKey) !== me.folder) throw new Error("The main key is not this profile's.")
   const other = conversation.members.find((m) => m !== me.folder)
   if (!other || !conversation.members.includes(me.folder)) throw new NotMember()
@@ -502,6 +503,25 @@ export async function giveHandshake(me: Speaker, main: Pick<MainKey, 'publicKey'
   const { handshake: given, ...rest } = unsettledBody(me, conversation.address) ?? {}
   const again = given !== undefined && canonical(rest) === canonical(Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined)))
   return writeMessage(me, conversation, { ...body, handshake: again ? given : handshakeFrom(main, other, nowOf(reach)) }, pieces, reach)
+}
+
+/** The conversations this process gave a profile's handshake in, by profile and address: so a message written before the conversation is read again gives none twice. */
+const shaken = new Set<string>()
+
+/**
+ * A message the person writes on their own device, where their main key is at hand: the first one
+ * this profile writes in a conversation carries its handshake, as giveHandshake gives one, so the
+ * other member can review it; any later one is written as writeMessage writes. First by the
+ * conversation as last read, a message of this profile's there carrying a handshake being one given,
+ * and by what this process gave since. So a conversation where this profile wrote only through a key
+ * that holds no main key, an AI app's, gets its handshake with the person's first message here.
+ */
+export async function writeWithHandshake(me: Speaker, main: Pick<MainKey, 'publicKey' | 'secretKey'>, conversation: Opened, body: Omit<MessageBody, 'handshake'>, pieces: Pieces = {}, reach: Reach = {}): Promise<{ number: number; flags: Knocked[]; handshake: boolean }> {
+  const at = `${me.folder} ${conversation.address}`
+  if (shaken.has(at) || conversation.messages.some((m) => m.folder === me.folder && m.handshake !== undefined)) return { ...(await writeMessage(me, conversation, body, pieces, reach)), handshake: false }
+  const written = await giveHandshake(me, main, conversation, body, pieces, reach)
+  shaken.add(at)
+  return { ...written, handshake: true }
 }
 
 /**

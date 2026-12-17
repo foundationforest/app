@@ -1,8 +1,9 @@
 // Reviews and reports in the inside (inside/feedback.ts, subject.ts), against hosts on loopback
 // (test/host.ts): a review carrying a handshake that holds, written and read back, its subject named
 // by profile id where a trusted verification proof backs it and by folder where none does; written
-// again, it replaces; removed, it goes, and removing it again writes nothing. Nothing written with no
-// handshake. A review across two markets refused, a report across them written; a review from People
+// again, it replaces; removed, it goes, and removing it again writes nothing. A person's first
+// message from the app carries their handshake by itself (writeWithHandshake), a later one none, and a
+// review of them carries it. Nothing written with no handshake. A review across two markets refused, a report across them written; a review from People
 // refused in the format's words, a report from there written; a review about a role the shapes do not
 // hold refused, a report about it written. Refused with nothing read: a score or words that cannot
 // fit. Refused with nothing written: a listing in a third folder, the person's own profile, by folder
@@ -44,6 +45,7 @@ import {
   writeEntries,
   writeReport,
   writeReview,
+  writeWithHandshake,
 } from '../inside/index.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { checkEverySent, memoryKeeper, newMain, reachOf } from './world.ts'
@@ -160,6 +162,34 @@ test('a review carrying a handshake that holds is written and read back, naming 
   assert.equal(removed.entries.length, 1)
   assert.deepEqual((await readFeedback(student.seed, STUDENT, [h1], reach)).reviews.map((r) => r.folder), [folderOf(verified)])
   assert.deepEqual((await removeFeedback(student.seed, student.w.credits, STUDENT, 'review', folderOf(plain), [h1], reach)).entries, [], 'removing it again writes nothing')
+})
+
+test('a person who answers from the app gives their handshake with their first message, so a review of them carries it and counts; their later message gives none', async () => {
+  const { reach } = reachOf()
+  const student = await profile(STUDENT)
+  const tutor = await profile(TUTOR)
+  const conversation = await deal(student, tutor, reach, false)
+  const pieces = async () => ({ [h1]: await hosts.pieces(h1, 3) })
+  // The student wrote first with no handshake, as an AI app writes: nothing to carry yet.
+  await assert.rejects(writeReview(student.w, conversation, { score: '9' }, reach), refused('no handshake from them holds, and a review without one would not count'))
+
+  const atTutor = (await readConversations(tutor.w.me, {}, reach)).conversations.find((c) => c.address === conversation.address)!
+  const first = await writeWithHandshake(tutor.w.me, tutor.main, atTutor, { text: 'Deal.' }, await pieces(), reach)
+  const later = await writeWithHandshake(tutor.w.me, tutor.main, atTutor, { text: 'See you Thursday.' }, await pieces(), reach)
+  assert.deepEqual([first.handshake, later.handshake], [true, false], 'the first carries it; the later one, before the conversation is read again, does not')
+
+  const read = await readConversation(student.w.me, conversation, {}, reach)
+  const [deal1, deal2] = read.messages.slice(-2)
+  assert.deepEqual([deal1!.shown.text, deal1!.handshake?.holds, deal2!.shown.text, deal2!.handshake], ['Deal.', true, 'See you Thursday.', undefined])
+  const review = await writeReview(student.w, conversation, { score: '9', text: 'Clear and on time.' }, reach)
+  assert.equal(review.handshake.handshake, (deal1!.handshake as { handshake: string }).handshake, 'the review carries the handshake the first message gave')
+  const [written] = (await readFeedback(student.seed, STUDENT, [h1], reach)).reviews
+  assert.equal((written!.body as { handshake?: string }).handshake, review.handshake.handshake)
+  assert.equal(written!.why, null, 'it fits')
+
+  // Read again by the tutor, with their own message there carrying one, a message gives none.
+  const again = await readConversation(tutor.w.me, conversation, {}, reach)
+  assert.equal((await writeWithHandshake(tutor.w.me, tutor.main, again, { text: 'Thanks.' }, await pieces(), reach)).handshake, false)
 })
 
 test('with no handshake from the other member that holds, nothing is written: it would not count', async () => {
