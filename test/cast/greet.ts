@@ -180,7 +180,8 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
       if (!page?.links.length) return
       for (const link of page.links) {
         const known = memory.seen[link.profileId] ?? memory.greeted[link.profileId] ?? memory.skipped[link.profileId]
-        if (known || link.ended !== null || !isMarket(link.label) || castFolders.has(link.folder)) continue
+        // A market the test network drops is passed over here, the cast's old profiles there among them.
+        if (known || link.ended !== null || !isMarket(link.label) || notGreeted(link.label) || castFolders.has(link.folder)) continue
         memory.seen[link.profileId] = { folder: link.folder, label: link.label, at: now() }
       }
       memory.links = page.cursor
@@ -198,8 +199,6 @@ export async function startGreeter(setup: Setup): Promise<Greeter> {
   // A profile due: looked at once more, and greeted, or skipped for good.
   async function consider(profileId: string): Promise<void> {
     const seen = memory.seen[profileId]!
-    const dropped = notGreeted(seen.label)
-    if (dropped) return skip(profileId, dropped)
     const folder = await atIndex<FolderAnswer>(index, `/v1/folders/${seen.folder}`)
     if (!folder?.profile || !folder.counts) return skip(profileId, 'it does not count now')
     if (!folder.proofs.some((p) => p.why === null && p.key !== setup.testKey)) return skip(profileId, 'it counts only under the test key')

@@ -3,7 +3,7 @@
 // so the profiles and their reviews stay; the index shows a market only while it lists something, so
 // a market with nothing left listed is gone from it. Removing a listing that is not there writes
 // nothing, so a run can be played again to finish what a stop left undone. Playing `people` again
-// would list them again.
+// lists them again, but in a market the cast no longer plays (DROPPED, recipe.ts).
 
 import { NeedsPieces, refillStock, removeListing } from '../../inside/index.ts'
 import type { Live } from './live.ts'

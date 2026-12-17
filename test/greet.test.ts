@@ -52,7 +52,7 @@ import { type Greeter, WAIT, startGreeter } from './cast/greet.ts'
 import type { Live } from './cast/live.ts'
 import { VERIFIER_NAME as CAST_NAME } from './cast/live.ts'
 import { bringIn } from './cast/person.ts'
-import { type Person, castOf } from './cast/recipe.ts'
+import { DROPPED, EVERY, type Person, castOf } from './cast/recipe.ts'
 import { unlist } from './cast/unlist.ts'
 import { type Hosts, startHosts } from './host.ts'
 import { type TestIndex, startIndex } from './index.ts'
@@ -375,22 +375,30 @@ test('9. a restart greets, answers and reviews nobody again, also where it stopp
 
 test('10. unlist removes only the cast’s listings in the markets named, and nothing the second time', async () => {
   const rosa = s.rosa!
-  // A local of the cast, with its two listings, in two markets, and only those two profiles.
-  const recipe = cast.find((p) => p.id.endsWith('/local-1'))!
+  // A local as the cast was first played, with its two listings, one in a market since dropped, and
+  // only those two profiles; unlisted, as ./cast.sh unlist does, from the cast of that market alone.
+  const market = (label: string) => label.split('/')[0]!
+  const recipe = castOf(1, () => PLACE, new Date(), EVERY).people.find((p) => p.id.endsWith('/local-1'))!
   const local: Person = { ...recipe, labels: [...new Set(recipe.listings.map((l) => l.label))] }
   assert.equal(local.labels.length, 2)
   await bringIn(live, local)
-  const [named, other] = local.labels.map((l) => l.split('/')[0]!) as [string, string]
+  const named = local.listings.map((l) => market(l.label)).find((m) => DROPPED.includes(m))!
+  const other = local.listings.map((l) => market(l.label)).find((m) => m !== named)!
+  assert.ok(named && other && !DROPPED.includes(other), local.labels.join(' '))
+  assert.equal(cast.find((p) => p.id === local.id)?.listings.some((l) => market(l.label) === named), false, 'the cast played now lists nothing there')
+  const unlisting = castOf(1, () => PLACE, new Date(), [named]).people.find((p) => p.id === local.id)!
+  assert.deepEqual(unlisting.listings.map((l) => l.id), local.listings.filter((l) => market(l.label) === named).map((l) => l.id), 'the cast of that market finds the listing as it was')
   const listed = async (who: Person | Real, label: string) => {
     const seed = 'id' in who ? await live.seedOf(who.id) : who.seed
     return (await readListings(seed, label, [host])).listings.map((l) => l.id)
   }
 
-  assert.equal(await unlist(live, local, [named]), 1)
+  const labelIn = (m: string) => local.labels.find((l) => market(l) === m)!
+  assert.equal(await unlist(live, unlisting, [named]), 1)
   assert.equal(await unlist(live, student, ['tutoring']), 1)
-  assert.deepEqual(await listed(local, local.labels[0]!), [])
-  assert.deepEqual(await listed(local, local.labels[1]!), local.listings.filter((l) => l.label.startsWith(`${other}/`)).map((l) => l.id), 'its listing in a market not named stays')
+  assert.deepEqual(await listed(local, labelIn(named)), [])
+  assert.deepEqual(await listed(local, labelIn(other)), local.listings.filter((l) => market(l.label) === other).map((l) => l.id), 'its listing in a market not named stays')
   assert.deepEqual(await listed(student, student.labels[0]!), [])
   assert.deepEqual(await listed(rosa, rosa.label), [rosa.listing], 'a real person’s listing in a market named stays')
-  assert.deepEqual([await unlist(live, local, [named]), await unlist(live, student, ['tutoring'])], [0, 0])
+  assert.deepEqual([await unlist(live, unlisting, [named]), await unlist(live, student, ['tutoring'])], [0, 0])
 })

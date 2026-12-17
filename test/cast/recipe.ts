@@ -3,6 +3,7 @@
 // a person's id, never from chance, so the same number always gives the same cast: a second run
 // writes the same listings at the same paths and the same reviews between the same pairs.
 //
+// - It plays every market but the four the test network drops (DROPPED).
 // - In each city, for each market that takes a place: one offer, in person, by its own person; for
 //   language-exchange, which has only requests, one request. And two locals, who hold the asking
 //   side's profile in every one of those markets, post a request in two of them, and review the
@@ -60,13 +61,17 @@ function roles(market: string): { offers: string | null; asks: string } {
   return { offers: m.roles.find((r) => r.listings === 'offers')?.role ?? null, asks: m.roles.find((r) => r.listings === 'requests')!.role }
 }
 
-/** The markets whose listings take a place, in the directory's order. */
-export const PLACED: string[] = shapes.directory.markets
-  .map((m) => m.name)
-  .filter((name) => shapes.ask(`${name}/${roles(name).asks}`, 'listing').some((f) => f.type === 'place'))
-
 /** Every market the shapes hold. */
-export const MARKETS: string[] = shapes.directory.markets.map((m) => m.name)
+export const EVERY: string[] = shapes.directory.markets.map((m) => m.name)
+
+/** Markets the test network drops: the cast plays none of them, the greeter greets no profile in them, and `./cast.sh unlist` takes down what the cast listed there before. */
+export const DROPPED: readonly string[] = ['home-cleaning', 'home-gardening', 'stays-free', 'volunteering']
+
+/** The markets the cast plays. */
+export const MARKETS: string[] = EVERY.filter((m) => !DROPPED.includes(m))
+
+/** The markets whose listings take a place, in the directory's order, those dropped too: a local draws from them all (castOf). */
+export const PLACED: string[] = EVERY.filter((name) => shapes.ask(`${name}/${roles(name).asks}`, 'listing').some((f) => f.type === 'place'))
 
 /** A field's own starting radius for a role, as the format's ask gives it. */
 function radiusOf(label: string, field: string): number {
@@ -212,11 +217,17 @@ const two = (n: number) => String(n).padStart(2, '0')
 /**
  * The cast of `size` cities, 1 to 100: the first of CITIES, each at its place as `placeOf` gives it,
  * and online people in proportion. `today` sets the stays' dates, from the first of next month.
+ *
+ * It plays `markets`, MARKETS unless given: `./cast.sh unlist` gives the ones it takes down, to find
+ * what the cast listed there. A local draws its two markets from every one that takes a place, as
+ * before any was dropped, and posts only in those played: so every listing it keeps keeps its id and
+ * path, and a local whose draw fell in a dropped market posts one request, or none.
  */
-export function castOf(size: number, placeOf: (city: City) => Place, today: Date): Cast {
+export function castOf(size: number, placeOf: (city: City) => Place, today: Date, markets: readonly string[] = MARKETS): Cast {
   if (!Number.isInteger(size) || size < 1 || size > CITIES.length) throw new Error(`The cast's size is a number of cities, 1 to ${CITIES.length}.`)
   const people: Person[] = []
   const reviews: CastReview[] = []
+  const played = PLACED.filter((m) => markets.includes(m))
   for (const city of CITIES.slice(0, size)) {
     const key = cityKey(city)
     const [currency, perUsd] = [city.currency, city.perUsd]
@@ -225,18 +236,20 @@ export function castOf(size: number, placeOf: (city: City) => Place, today: Date
       const id = `${key}/local-${n}`
       // Two markets to post in, the same every time: the two that draw lowest.
       const posts = [...PLACED].sort((a, b) => draw(id, a) - draw(id, b)).slice(0, 2)
-      return { id, kind: 'local', labels: PLACED.map((m) => `${m}/${roles(m).asks}`), listings: posts.map((m, i) => listingOf(id, i, m, 'requests', where, today)) }
+      const listings = posts.flatMap((m, i) => (markets.includes(m) ? [listingOf(id, i, m, 'requests', where, today)] : []))
+      return { id, kind: 'local', labels: played.map((m) => `${m}/${roles(m).asks}`), listings }
     })
-    for (const market of PLACED) {
+    for (const market of played) {
       const id = `${key}/${market}`
       const offers = roles(market).offers !== null
       const person: Person = { id, kind: 'offer', labels: [`${market}/${offers ? roles(market).offers : roles(market).asks}`], listings: [listingOf(id, 0, market, offers ? 'offers' : 'requests', where, today)] }
       people.push(person)
       if (offers) reviews.push(...reviewsOf(person, locals, `${market}/${roles(market).asks}`))
     }
-    people.push(...locals)
+    if (played.length) people.push(...locals)
   }
   const online = (market: string, offerer: string, asker: string, offering: number, asking: number) => {
+    if (!markets.includes(market)) return
     const where = (id: string): Where => {
       const [currency, perUsd] = pick(id, 'currency', [['USD', 1], ['EUR', 0.9], ['GBP', 0.8]] as const)
       return { city: null, place: null, currency, perUsd, languages: ['en'] }

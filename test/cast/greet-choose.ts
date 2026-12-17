@@ -15,13 +15,10 @@ import { createHash } from 'node:crypto'
 import type { Body } from '@foundationforest/hosts'
 
 import { shapes } from '../../inside/markets.ts'
-import type { Person, Place } from './recipe.ts'
+import { DROPPED, type Person, type Place } from './recipe.ts'
 
 /** How many greetings a test person sends while a farther one in the same market has sent fewer. */
 export const CAP = 3
-
-/** Markets the test network drops: their profiles are not greeted, and the cast's listings there are taken down (./cast.sh unlist). */
-export const DROPPED: readonly string[] = ['home-cleaning', 'home-gardening', 'stays-free', 'volunteering']
 
 /** Why a profile labelled `label` is not greeted whoever holds it, or null where it may be. */
 export function notGreeted(label: string): string | null {

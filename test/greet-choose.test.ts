@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { CAP, DROPPED, type Found, WORDS, chooseSender, notGreeted, scoreFor } from './cast/greet-choose.ts'
-import { MARKETS } from './cast/recipe.ts'
+import { CAP, type Found, WORDS, chooseSender, notGreeted, scoreFor } from './cast/greet-choose.ts'
+import { DROPPED, EVERY, MARKETS } from './cast/recipe.ts'
 import type { Person, Place } from './cast/recipe.ts'
 
 const PLACES: { [city: string]: Place } = { 'mexico-city': { lat: '19.4326', lon: '-99.1332' }, guadalajara: { lat: '20.6597', lon: '-103.3496' } }
@@ -63,7 +63,7 @@ test('no choice for a label of no market, or a market with no test person on the
 
 test('a profile in a market the test network drops is not greeted; one in any other market may be', () => {
   assert.deepEqual([...DROPPED].sort(), ['home-cleaning', 'home-gardening', 'stays-free', 'volunteering'])
-  for (const market of DROPPED) assert.ok(MARKETS.includes(market), market)
+  for (const market of DROPPED) assert.ok(EVERY.includes(market) && !MARKETS.includes(market), `${market}: the shapes hold it, the cast does not play it`)
   assert.equal(notGreeted('stays-free/host'), 'the test network drops stays-free')
   assert.equal(notGreeted('volunteering/volunteer'), 'the test network drops volunteering')
   assert.equal(notGreeted('tutoring/tutor'), null)

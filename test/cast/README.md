@@ -1,13 +1,14 @@
 # The cast
 
 Made-up test people on the live host (https://host.forest.foundation), so the index
-(https://index.forest.foundation) has something in every market until launch. Everything Forest
-holds before launch is wiped then; the cast can be played again after a wipe.
+(https://index.forest.foundation) has something in every market it plays until launch. Everything
+Forest holds before launch is wiped then; the cast can be played again after a wipe.
 
 ## What it is
 
 A recipe, not a list (`recipe.ts`). One number, the size, is how many of the 100 cities in
-`cities.ts` it fills, spread across the world. For each city:
+`cities.ts` it fills, spread across the world. It plays every market but the four the test network
+drops: stays-free, home-gardening, home-cleaning and volunteering. For each city:
 
 - one offer in each market that takes a place, and one request in language-exchange;
 - two locals, each holding the asking side in every market that takes a place, posting a request
@@ -18,7 +19,11 @@ students in tutoring. Clients and students post requests and review.
 
 Reviews score mostly 7 to 10, some 4 to 6; about 1 offer in 5 gets none, and about 1 in 3 reviews a
 local back. Offers in markets with a photo field carry one drawn photo that says "test". Size 100
-is 1,400 people.
+is 1,000 people.
+
+It was first played with those four too: 1,400 people. A local still draws its two markets from all
+of them, and posts only in those it plays, so every listing the cast keeps has the id and path it
+had; a local whose draw fell in a dropped market posts one request, or none.
 
 Each listing title and each review text ends " (test)": that is the only mark. Every listing is
 checked against its shape before it is written.
@@ -44,7 +49,9 @@ Node 24, `./standard.sh` and `npm ci` first. Then, with `CAST_SECRET` in the env
 ```
 
 The index shows a market only while it lists something, so a market unlisted is gone from it. The
-profiles and their reviews stay. Playing `people` again would list them again.
+profiles and their reviews stay. `unlist` finds the cast's listings from the recipe of the markets
+named alone, the four dropped included, as they were first played. Playing `people` again lists
+nothing in those four, but it would list again a market the cast still plays.
 
 Each step runs 6 workers, proofs 3 as they share the cores (`--workers n`), and skips what is already there: run it again to finish
 what a stop left undone. Each person's stock is kept in `.cast/keepers/` (not committed); a

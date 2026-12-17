@@ -1,9 +1,11 @@
 // The cast's recipe (test/cast/recipe.ts), with no network: places stand in for the index's picker.
-// The full cast of 100 cities is 1,400 people; every listing fits its market by the shapes' own
+// The full cast of 100 cities is 1,000 people, in every market but the four the test network drops;
+// as first played, with those four, it was 1,400, and all it keeps is as it was then, so the cast of
+// the four alone is just what it listed there; every listing fits its market by the shapes' own
 // check, its photo named; every title is at most 60 characters and ends " (test)", as every review
 // text does; every review fits as the writer's market profile writes it, but for the handshake only
-// the live run signs; every market has listings; no pair reviews twice; each photo is a PNG under
-// 20 KB that carries nothing but its picture; and the same size gives the same cast.
+// the live run signs; every market it plays has listings; no pair reviews twice; each photo is a PNG
+// under 20 KB that carries nothing but its picture; and the same size gives the same cast.
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -13,20 +15,41 @@ import { base64urlnopad as b64u } from '@scure/base'
 import { shapes } from '../inside/markets.ts'
 import { photoWrong } from '../inside/photo-details.ts'
 import { CITIES } from './cast/cities.ts'
-import { MARKETS, type Place, castOf, provingOrder, written } from './cast/recipe.ts'
+import { DROPPED, EVERY, MARKETS, type Place, castOf, provingOrder, written } from './cast/recipe.ts'
 
 const today = new Date('2026-12-16T12:00:00Z')
 const place = (): Place => ({ lat: '40.7128', lon: '-74.006' })
 const cast = castOf(CITIES.length, place, today)
 
-test('the full cast is 1,400 people, in every market, and the same every time', () => {
-  assert.equal(cast.people.length, 1400)
-  const markets = new Set(cast.people.flatMap((p) => p.listings.map((l) => l.label.split('/')[0])))
+const marketOf = (label: string) => label.split('/')[0]!
+
+test('the full cast is 1,000 people, in every market but the four dropped, and the same every time', () => {
+  assert.equal(cast.people.length, 1000)
+  assert.deepEqual([...DROPPED].sort(), ['home-cleaning', 'home-gardening', 'stays-free', 'volunteering'])
+  assert.deepEqual(MARKETS, EVERY.filter((m) => !DROPPED.includes(m)))
+  const markets = new Set(cast.people.flatMap((p) => [...p.labels, ...p.listings.map((l) => l.label)].map(marketOf)))
   assert.deepEqual([...markets].sort(), [...MARKETS].sort())
   assert.deepEqual(castOf(CITIES.length, place, today), cast)
   assert.equal(new Set(cast.people.map((p) => p.id)).size, cast.people.length)
   const order = provingOrder(cast)
   assert.equal(order.first.length + order.back.length + order.rest.length, cast.people.length)
+})
+
+test('as first played, with the four since dropped, it was 1,400; all it keeps is as it was, and the four alone are the rest', () => {
+  const whole = castOf(CITIES.length, place, today, EVERY)
+  const dropped = castOf(CITIES.length, place, today, DROPPED)
+  assert.equal(whole.people.length, 1400)
+  const key = (id: string, l: { id: string; label: string }) => `${id} ${l.label} ${l.id}`
+  const listings = (c: typeof cast) => new Map(c.people.flatMap((p) => p.listings.map((l) => [key(p.id, l), l] as const)))
+  const [was, kept, gone] = [listings(whole), listings(cast), listings(dropped)]
+  for (const [k, listing] of kept) assert.deepEqual(was.get(k), listing, `${k} keeps its id, path and body`)
+  for (const [k, listing] of gone) {
+    assert.deepEqual(was.get(k), listing, `${k} is found as it was listed`)
+    assert.ok(DROPPED.includes(marketOf(listing.label)) && !kept.has(k), k)
+  }
+  assert.equal(kept.size + gone.size, was.size)
+  const reviews = new Set(whole.reviews.map((r) => JSON.stringify(r)))
+  for (const review of cast.reviews) assert.ok(reviews.has(JSON.stringify(review)), `${review.by} on ${review.about}`)
 })
 
 test('every listing fits its market, its title marked and short', () => {
@@ -70,7 +93,7 @@ test('about one offer in five has no review, and most scores are 7 or more', () 
 
 test('each photo is a PNG under 20 KB that carries nothing but its picture', () => {
   const photos = cast.people.flatMap((p) => p.listings).filter((l) => l.photo)
-  assert.ok(photos.length >= 700, String(photos.length))
+  assert.ok(photos.length >= 350, String(photos.length))
   for (const listing of photos.slice(0, 50)) {
     const { files } = written(listing)
     const [file] = files

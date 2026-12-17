@@ -25,7 +25,7 @@ import { startGreeter } from './greet.ts'
 import { sponsorOf } from './greet-credits.ts'
 import { FACE_KEY, INDEX, SPONSOR, STATE, castSecret, startLive } from './live.ts'
 import { lookUpPlaces, placeOf } from './places.ts'
-import { MARKETS, castOf, provingOrder } from './recipe.ts'
+import { EVERY, MARKETS, castOf, provingOrder } from './recipe.ts'
 
 const args = process.argv.slice(2)
 const flag = args.indexOf('--workers')
@@ -235,11 +235,12 @@ switch (step) {
   }
   case 'unlist': {
     const markets = rest
-    const unknown = markets.filter((m) => !MARKETS.includes(m))
-    if (!markets.length || unknown.length) throw new Error(`unlist takes markets of the cast: ${unknown.join(', ') || 'none given'} is not one (${MARKETS.join(', ')}).`)
+    const unknown = markets.filter((m) => !EVERY.includes(m))
+    if (!markets.length || unknown.length) throw new Error(`unlist takes markets the shapes hold: ${unknown.join(', ') || 'none given'} is not one (${EVERY.join(', ')}).`)
     const size = CITIES.length
     await lookUpPlaces(INDEX, CITIES)
-    const ids = castOf(size, placeOf, today).people.filter((p) => p.listings.some((l) => markets.includes(l.label.split('/')[0]!))).map((p) => p.id)
+    // The cast of those markets alone, the dropped ones too: everyone in it with a listing there.
+    const ids = castOf(size, placeOf, today, markets).people.filter((p) => p.listings.length).map((p) => p.id)
     console.log(`unlist ${markets.join(' ')}: ${ids.length} people`)
     // Read by each worker (play.ts).
     process.env.CAST_UNLIST = markets.join(',')
