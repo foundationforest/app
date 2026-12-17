@@ -6,9 +6,9 @@
 //
 //   node test/cast/play.ts <step> <size> <k> <n> [ids, comma-separated]
 //
-// Steps: people, reviews, prove-people, prove-markets, close, unlist (the markets in CAST_UNLIST,
-// comma-separated). The ids, where given, are the step's list; else it is everyone in the cast of
-// `size` cities (people, reviews).
+// Steps: people, reviews, refresh, prove-people, prove-markets, close, unlist (the markets in
+// CAST_UNLIST, comma-separated). The ids, where given, are the step's list; else it is everyone in
+// the cast of `size` cities (people, reviews, refresh).
 
 import { closePerson } from './close.ts'
 import { type Live, startLive } from './live.ts'
@@ -16,6 +16,7 @@ import { bringIn } from './person.ts'
 import { placeOf } from './places.ts'
 import { provePeople, proveMarkets } from './prove.ts'
 import { MARKETS, castOf } from './recipe.ts'
+import { refresh } from './refresh.ts'
 import { writeReviews } from './reviews.ts'
 import { unlist } from './unlist.ts'
 
@@ -26,7 +27,7 @@ const today = new Date(process.env.CAST_TODAY ?? Date.now())
 // The cast itself only where the step needs it: closing and proving take ids alone. Unlisting takes
 // the cast of the markets named, which may be ones it no longer plays.
 const unlisting = (process.env.CAST_UNLIST ?? '').split(',').filter(Boolean)
-const cast = !given || step === 'people' || step === 'reviews' || step === 'unlist' ? castOf(size, (city) => placeOf(city), today, step === 'unlist' ? unlisting : MARKETS) : null
+const cast = !given || step === 'people' || step === 'reviews' || step === 'refresh' || step === 'unlist' ? castOf(size, (city) => placeOf(city), today, step === 'unlist' ? unlisting : MARKETS) : null
 const byId = new Map(cast?.people.map((p) => [p.id, p]))
 const ids = (given ? given.split(',') : cast!.people.map((p) => p.id)).filter((_, i) => i % n === k)
 
@@ -40,6 +41,10 @@ const work: { [step: string]: (live: Live, id: string) => Promise<Did> } = {
     return `${b.checked ? 'checked ' : ''}started ${b.started.length} listed ${b.listed}`
   },
   reviews: async (live, id) => `wrote ${await writeReviews(live, cast!, id)}`,
+  async refresh(live, id) {
+    const done = await refresh(live, byId.get(id)!)
+    return `refreshed ${done.written} same ${done.same} missing ${done.missing}`
+  },
   async 'prove-people'(live, id) {
     const proved = await provePeople(live, id)
     if (proved) console.log(`people ${id} ${Date.now()}`)
@@ -56,7 +61,7 @@ const work: { [step: string]: (live: Live, id: string) => Promise<Did> } = {
 
 const run = work[step]
 if (!run || !Number.isInteger(k) || !Number.isInteger(n) || k < 0 || k >= n) {
-  console.error('usage: node test/cast/play.ts <people|reviews|prove-people|prove-markets|close|unlist> <size> <k> <n> [ids]')
+  console.error('usage: node test/cast/play.ts <people|reviews|refresh|prove-people|prove-markets|close|unlist> <size> <k> <n> [ids]')
   process.exit(2)
 }
 
