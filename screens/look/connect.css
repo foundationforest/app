@@ -1,7 +1,8 @@
 /* Connect your AI in setup, centred, its examples rolling big; Your AI (YourAi.tsx), in the column of
    the You pages (old.css's .page): the rows of the AI apps connected, and the ways to add one;
    ChatGPT's steps and Another AI (ConnectAi.tsx); Passkeys' card (Passkeys.tsx); the profiles an AI
-   app is given, as the board ConnectPick draws them, and the prompt once it is connected. */
+   app is given, as the board ConnectPick draws them, and the prompt once it is connected; what to
+   press in Claude, and setup once an AI app connects. */
 
 /* Connect your AI in setup: Skip at the top right, then one group, centred in the space left. */
 .connect-ai {
@@ -221,17 +222,92 @@ input.pick:checked::after {
   transform: rotate(45deg);
 }
 
-/* An AI app connected: the prompt to copy into it, in a card, Copy under it. */
+/* An AI app connected: a check over the title, one line, then the prompt read as a quote, a rule at
+   its left and no box, with Copy beside it; Back right under it, in the sign-in's compact column. */
+.done-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--good-bg);
+  color: var(--good);
+}
+.done-mark.big {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 8px;
+}
 .connected .prompt {
   margin: 0;
   display: grid;
+  gap: 10px;
+}
+.connected .prompt .quote {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
   gap: 14px;
 }
 .connected .prompt blockquote {
   margin: 0;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--good);
   font-size: 17px;
   line-height: 1.45;
 }
-.connected .prompt .btn {
-  justify-self: start;
+
+/* Setup, once an AI app connects: "Claude is connected" with its check, centred over Next. */
+.ai-done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* After Add to Claude: what to press there, two numbered lines, no box. */
+.claude-next {
+  display: grid;
+  gap: 8px;
+  margin: 2px 0;
+  padding: 0;
+  list-style: none;
+}
+.claude-next li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+.claude-next li > span:first-child {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+/* Your AI: Connect another AI, the last row, and the ways as rows, each its name and an arrow at its right. */
+main.your-ai .row.another {
+  min-height: 52px;
+}
+main.your-ai .ways .row {
+  min-height: 52px;
+  justify-content: space-between;
+  color: inherit;
+  text-decoration: none;
+}
+main.your-ai .ways .row svg {
+  color: var(--mute);
 }

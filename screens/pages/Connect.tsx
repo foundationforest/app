@@ -9,8 +9,9 @@
 // (FirstProfile.tsx) and comes back with it ticked, the request asked again of its connector, so
 // one past its ten minutes says so. Connect hands the AI app a key of each profile ticked, which
 // ends setup if it was still open, and the device remembers the AI app at once, so Your AI lists it
-// in every open tab. Then the done state: one prompt to copy into the AI app (prompt.ts), with Copy,
-// and Back to the AI app, which goes back with its code. That code lasts a minute at our connector
+// in every open tab. Then the done state, in the same compact column: a check, "Claude is
+// connected", one line, the prompt to paste in a new chat (prompt.ts), read as a quote with Copy
+// beside it, and Back to the AI app, which goes back with its code. That code lasts a minute at our connector
 // (`CODE_MS`, connector/tokens.ts), so the page goes back by itself after BACK_BY_MS if nobody
 // presses. Not now goes back through the connector, which tells the AI app no.
 
@@ -208,27 +209,33 @@ export function PickProfiles({ name, started, picked, onToggle, unlock, connect,
 /** How long the done state waits for Back before going back by itself: under the minute the connector's code lasts. */
 export const BACK_BY_MS = 45_000
 
-/** Done: the prompt to copy into the AI app, with Copy, and Back to it, which goes by itself after BACK_BY_MS. */
+/** Done: a check, "{name} is connected", the prompt to paste as a quote with Copy beside it, and Back, which goes by itself after BACK_BY_MS. */
 export function Connected({ name, back }: { name: string; back: string }) {
   const { copied, copy } = useCopy(FIRST_PROMPT)
   useEffect(() => {
     const t = setTimeout(() => location.assign(back), BACK_BY_MS)
     return () => clearTimeout(t)
   }, [back])
+  const known = name !== 'An AI app'
   return (
     <main className="screen open-pick connected">
       <div className="heading">
+        <span className="done-mark big" aria-hidden>
+          <Icon name="check" size={24} bold />
+        </span>
         <h1>{name} is connected</h1>
-        <span className="sub">Copy this into it to start.</span>
       </div>
-      <figure className="prompt card">
-        <blockquote>{FIRST_PROMPT}</blockquote>
-        <Act kind="small outline" onClick={() => void copy()}>
-          {copied ? 'Copied' : 'Copy'}
-        </Act>
+      <figure className="prompt">
+        <figcaption className="sub">{known ? `Paste this in a new ${name} chat:` : 'Paste this in a new chat:'}</figcaption>
+        <div className="quote">
+          <blockquote>{FIRST_PROMPT}</blockquote>
+          <Act kind="small outline" onClick={() => void copy()}>
+            {copied ? 'Copied' : 'Copy'}
+          </Act>
+        </div>
       </figure>
       <div className="foot">
-        <Act onClick={() => location.assign(back)}>Back to {name === 'An AI app' ? 'your AI app' : name}</Act>
+        <Act onClick={() => location.assign(back)}>Back to {known ? name : 'your AI app'}</Act>
       </div>
     </main>
   )

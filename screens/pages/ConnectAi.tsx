@@ -1,14 +1,20 @@
 // The ways to add Forest to an AI app, under Your AI and Connect your AI (YourAi.tsx), and the pages
 // of the two that have them. Add to Claude opens, in a new tab, Claude's own link to its Add custom
 // connector dialog with Forest's name and address filled in, which the person reviews and adds (a
-// person signed out of Claude signs in first). ChatGPT has no such link, so Add to ChatGPT opens its
-// steps with the address to copy. Another AI opens the address to copy and one line. No other app is
-// named: Gemini needs registration by request, and Grok's and Le Chat's custom connectors are
-// unproven with the connector's sign-in. When the AI app asks, Forest opens to pick the profiles it
-// may use (Connect.tsx).
+// person signed out of Claude signs in first); this screen then says, in two lines, what to press
+// there. Claude documents no way for that link to start the sign-in by itself: after Add, its own
+// Connect does, and it opens Forest to pick the profiles (Connect.tsx). ChatGPT has no such link, so
+// Add to ChatGPT opens its steps with the address to copy. Another AI opens the address to copy and
+// one line. No other app is named: Gemini needs registration by request, and Grok's and Le Chat's
+// custom connectors are unproven with the connector's sign-in. Setup shows the ways as two big
+// buttons; Your AI as rows, offering only the named apps not connected yet.
+
+import { useState } from 'react'
 
 import { CONNECTOR } from '../config.ts'
+import { connectedTo } from '../flows/ai-apps.ts'
 import { Icon } from '../icons.tsx'
+import type { AiApp } from '../session.ts'
 import { CopyBox, Link, Top } from '../ui.tsx'
 
 /** Claude's link to its Add custom connector dialog, Forest's name and the connector's address filled in. */
@@ -32,13 +38,30 @@ const APPS: Record<string, { title: string; steps: Array<Array<string | { text: 
 /** Where the ways and their steps live: under Your AI, or setup's step. */
 const baseOf = (setup: boolean) => (setup ? '/start/ai' : '/you/ai')
 
-/** The ways to add one, in this order: Claude's link, ChatGPT's steps, and Another AI, quietly. */
-export function Ways({ setup }: { setup: boolean }) {
-  const base = baseOf(setup)
+/** What to do in Claude once its dialog is open: two numbered lines, shown here once Add to Claude is pressed. */
+export function ClaudeNext() {
+  return (
+    <ol className="claude-next" aria-label="In Claude">
+      <li>
+        <span aria-hidden>1</span>
+        <span>In Claude, press Add.</span>
+      </li>
+      <li>
+        <span aria-hidden>2</span>
+        <span>Then press Connect: you'll come back here to pick your profiles.</span>
+      </li>
+    </ol>
+  )
+}
+
+/** Setup's ways, in this order: Claude's link and ChatGPT's steps, two big buttons, and Another AI, quietly. */
+export function Ways() {
+  const [pressed, setPressed] = useState(false)
+  const base = baseOf(true)
   return (
     <>
       <div className="two-up">
-        <a className="btn" href={CLAUDE_ADD} target="_blank" rel="noopener noreferrer">
+        <a className="btn" href={CLAUDE_ADD} target="_blank" rel="noopener noreferrer" onClick={() => setPressed(true)}>
           Add to Claude
           <Icon name="arrow-up-right" size={18} />
         </a>
@@ -46,9 +69,46 @@ export function Ways({ setup }: { setup: boolean }) {
           Add to ChatGPT
         </Link>
       </div>
+      {pressed && <ClaudeNext />}
       <Link className="text-link" to={`${base}/other`}>
         Another AI
       </Link>
+    </>
+  )
+}
+
+/** Your AI's ways, as rows: Add to Claude and Add to ChatGPT only where that app is not connected, then Another AI. */
+export function WayRows({ ai }: { ai: AiApp[] | null }) {
+  const [pressed, setPressed] = useState(false)
+  const base = baseOf(false)
+  const claude = !connectedTo(ai, 'Claude')
+  return (
+    <>
+      <ul className="rows card ways">
+        {claude && (
+          <li>
+            <a className="row link" href={CLAUDE_ADD} target="_blank" rel="noopener noreferrer" onClick={() => setPressed(true)}>
+              <strong>Add to Claude</strong>
+              <Icon name="arrow-up-right" size={18} />
+            </a>
+          </li>
+        )}
+        {!connectedTo(ai, 'ChatGPT') && (
+          <li>
+            <Link className="row link" to={`${base}/chatgpt`}>
+              <strong>Add to ChatGPT</strong>
+              <Icon name="caret-right" size={18} />
+            </Link>
+          </li>
+        )}
+        <li>
+          <Link className="row link" to={`${base}/other`}>
+            <strong>Another AI</strong>
+            <Icon name="caret-right" size={18} />
+          </Link>
+        </li>
+      </ul>
+      {claude && pressed && <ClaudeNext />}
     </>
   )
 }

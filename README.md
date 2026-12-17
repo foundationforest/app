@@ -68,7 +68,8 @@ npm test                       # node:test: getting in, the hold, the keys, the 
                                # renewed and spaced against the index and the host on loopback,
                                # and the connector with a stand-in AI app, its message tools,
                                # its listing tools against the index there, and its guard;
-                               # the index's notice read, and each answer that is none
+                               # the index's notice read, and each answer that is none; which AI
+                               # apps a screen counts as connected
 npm run build                  # the app at the root and the test pages, into test-page/dist/
 npm run test:browser           # Chromium with a virtual passkey that gives a PRF secret, the
                                # message bodies by the shapes' check as Node reads them, the
@@ -88,12 +89,14 @@ npm run test:browser           # Chromium with a virtual passkey that gives a PR
                                # lists of 10,000 lines taken in, and connecting an AI app end to
                                # end, through the connector behind a TLS front on loopback
                                # (needs openssl), the app's screen asking the passkey as it
-                               # opens, then showing the prompt to copy, Your AI listing it, and
+                               # opens, then showing the prompt as a quote with Copy beside it,
+                               # Your AI listing it with Connect another AI, and
                                # a first profile made from it, morning emails turned on and off in the
                                # app's screens, against notify and the host there, the index
                                # asked there once the seed is held, Your AI and Connect your AI
-                               # with Claude's own link opened in a new tab, ChatGPT's steps and
-                               # Another AI's address copied, Write to us copied and no mail
+                               # with Claude's own link opened in a new tab and what to press
+                               # there, setup noticing an AI app connected in another tab,
+                               # ChatGPT's steps and Another AI's address copied, Write to us copied and no mail
                                # link, Passkeys reading its backups on the first press of Add,
                                # the 24 words shown and hidden, and Add undone where the backup's
                                # folder has no credits, a face

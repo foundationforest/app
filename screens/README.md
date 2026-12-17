@@ -86,12 +86,21 @@ tab icon is the landing page's (`test-page/README.md`).
   press copies; and Appearance, Auto, Light (Paper)
   or Dark (Night), applied at once. Forget this device at the foot.
 - Connect your AI, setup's last step: Skip at the top right, then one centred group, the title,
-  "Ask your AI to" and what it can then do, big, rolling, and the ways to add one. Your AI, from
-  You, in the column of the You pages, plain, no examples: each AI app connected, its name, how many
-  profiles it has and End, then the ways; read from the Profiles folder each time it opens, the
+  "Ask your AI to" and what it can then do, big, rolling, and the ways to add one, Add to Claude and
+  Add to ChatGPT as two big buttons. Once an AI app connects, the group says so by itself, "Claude is
+  connected" with a check, in place of the ways, and Next, going home, is its one button, Skip gone:
+  the sign-in screen remembers the AI app at once, which every open tab of that browser takes, and
+  where the seed is held the Profiles folder is read again when the tab is back in view
+  (`flows/ai-apps.ts`). Your AI, from You, in the column of the You pages, no examples: each AI app
+  connected as a row, its name, how many profiles it has and End, then one row, Connect another AI,
+  which opens the ways as rows: Add to Claude only while Claude is not connected, Add to ChatGPT
+  only while ChatGPT is not, each known by the name its own client document gives, and Another AI.
+  With none connected, the ways show at once. It is read from the Profiles folder each time it opens, the
   passkey asked as it opens where the seed is not held, and again when its tab is back in view. The ways: Add to Claude, which opens in a new tab Claude's
   own link to its Add custom connector dialog, Forest's name and the connector's address filled in
-  for the person to review and add; Add to ChatGPT, three steps and the address to copy, since
+  for the person to review and add, and then says on this screen, in two numbered lines, "In Claude,
+  press Add." and "Then press Connect: you'll come back here to pick your profiles.", since Claude
+  documents no way for its link to start the sign-in by itself; Add to ChatGPT, three steps and the address to copy, since
   ChatGPT has no such link; and Another AI, the address to copy and one line, "This is Forest's
   address for AI apps. In your AI's settings, add a new connector with it." (`pages/ConnectAi.tsx`
   says why no other app is named). And the screen an AI app's sign-in lands on: one compact column,
@@ -102,9 +111,11 @@ tab icon is the landing page's (`test-page/README.md`).
   Start does. With no market profile yet, "No profiles yet." and Make your first profile, which
   starts one on the same screen and comes back with it ticked, the sign-in asked again of its
   connector, so one past its ten minutes says to start again from the AI app. Connected, the device
-  remembers the AI app at once, so Your AI lists it in every open tab; the screen shows one prompt
-  to copy into the AI app, with Copy (`prompt.ts`), and Back to the AI app, which goes by itself
-  after 45 seconds, as the code it carries lasts a minute at our connector. Wherever a screen shows
+  remembers the AI app at once, so Your AI and setup's step show it in every open tab; the same
+  column shows a check, "Claude is connected" (the AI app's name), "Paste this in a new Claude
+  chat:", the one prompt, which names the Forest connector so the AI app uses it, as a quote with
+  Copy beside it (`prompt.ts`), and Back to the AI app, which goes by itself after 45 seconds, as
+  the code it carries lasts a minute at our connector. Wherever a screen shows
   nothing without the seed, it asks the passkey as it opens, as this one does: Your AI, and Home
   where this device never read the profiles (`asking.ts`); Start again shows only under a press
   that got no answer.

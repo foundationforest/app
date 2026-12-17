@@ -44,9 +44,12 @@
 //    listed among the started folders, the app's own screen for a sign-in offers the market profile
 //    alone, the passkey asked as the screen opens, Not now right under them, and Not now goes back
 //    with access_denied; connected there, the device remembers the AI app at once, its done state
-//    shows the one prompt to copy, Copy copies it, and Back goes to the AI app with a code. Your AI,
-//    on a device that remembered none and holds no seed, asks the passkey as it opens and lists it
-//    from the Profiles folder, with End. Someone with no market profile sees "No profiles yet.";
+//    shows a check, "Stand-in AI is connected", one line to paste it in a new chat and the one
+//    prompt as a quote, no card, with Copy beside it, which copies it, and Back right under it goes
+//    to the AI app with a code. Your AI, on a device that remembered none and holds no seed, asks
+//    the passkey as it opens and lists it from the Profiles folder, with End, then one row, Connect
+//    another AI, which opens the three ways as rows, Stand-in AI being neither Claude nor ChatGPT.
+//    Someone with no market profile sees "No profiles yet.";
 //    Make your first profile starts one and comes back to the same sign-in, it ticked, and connects.
 // 8. The hold, on the page's own clock: the first word asks nothing while the seed is held, and
 //    asks the passkey again once 15 minutes pass.
@@ -162,12 +165,15 @@
 //    more.
 // 27a. Your AI, Connect your AI and Passkeys, in the app's own screens, on a device through the
 //    first run: Your AI never read and the seed not held, the passkey asked as it opens, none
-//    shown, and no examples; Add to Claude opens Claude's own Add custom connector link,
-//    Forest's name and the connector's address in it, in a new tab (answered here), the app's tab
-//    left as it is; Add to ChatGPT opens its three steps and the address, and the back arrow comes
-//    back; Another AI, the address, copied, and one line, no Claude Code. In setup, Connect your AI
-//    in its own look, centred, "Ask your AI to" and the example big, rolling, only the back arrow to
-//    Start, and Skip goes home, setup done. About Forest's Write to us copies the support address, and no screen links a mail app.
+//    shown, no examples, and the ways as rows at once; Add to Claude opens Claude's own Add custom
+//    connector link, Forest's name and the connector's address in it, in a new tab (answered here),
+//    the app's tab left as it is, saying in two numbered lines what to press in Claude; Add to
+//    ChatGPT opens its three steps and the address, and the back arrow comes back; Another AI, the
+//    address, copied, and one line, no Claude Code. In setup, Connect your AI in its own look,
+//    centred, "Ask your AI to" and the example big, rolling, only the back arrow to Start, and Skip
+//    goes home, setup done; there, Add to Claude says the same two lines, and once another tab
+//    remembers Claude connected, the screen says "Claude is connected" by itself, the ways and Skip
+//    gone, and its one button, Next, goes home, setup done. About Forest's Write to us copies the support address, and no screen links a mail app.
 //    Passkeys, the seed not held: Backup passkey with Add and no detail, whose
 //    first press asks the passkey and shows None, making nothing; Show gives the 24 words and the
 //    one line, Hide takes them off; Add makes a backup passkey and adds it, the host refusing its
@@ -1027,6 +1033,15 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
     await page.locator('.pick-list input').first().check()
     await page.getByRole('button', { name: 'Connect', exact: true }).click()
     await page.getByRole('heading', { name: 'Stand-in AI is connected' }).waitFor()
+    // A check, one line naming the AI app, the prompt as a quote and no card, Copy beside it, Back right under it.
+    assert.equal(await page.locator('main.connected .done-mark').count(), 1, 'a check')
+    await page.getByText('Paste this in a new Stand-in AI chat:', { exact: true }).waitFor()
+    assert.equal(await page.locator('main.connected .card').count(), 0, 'no card around the prompt')
+    const quote = (await page.locator('main.connected blockquote').boundingBox())!
+    const copyAt = (await page.getByRole('button', { name: 'Copy', exact: true }).boundingBox())!
+    assert.ok(copyAt.x >= quote.x + quote.width - 1 && copyAt.y < quote.y + quote.height, `Copy beside the quote: ${JSON.stringify({ quote, copyAt })}`)
+    const backAt = (await page.getByRole('button', { name: 'Back to Stand-in AI' }).boundingBox())!
+    assert.ok(backAt.y - (quote.y + quote.height) < 120, `Back right under the prompt: ${backAt.y - (quote.y + quote.height)}px`)
     // Remembered at once, so Your AI lists it in every tab: its name and its one profile.
     const rememberedAi = () => page.evaluate(() => (JSON.parse(localStorage.getItem('forest/app')!) as { ai: { name: string; profiles: number }[] | null }).ai)
     await page.waitForFunction(() => (JSON.parse(localStorage.getItem('forest/app')!) as { ai: unknown[] | null }).ai?.length === 1)
@@ -1049,10 +1064,19 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
     })
     const askedBefore = d.asked
     await page.goto(`${app}/you/ai`)
-    const row = page.locator('main.your-ai .rows .row')
+    const row = page.locator('main.your-ai .rows:not(.ways) .row').first()
     await row.waitFor()
     assert.equal((await row.innerText()).replace(/\s+/g, ' ').trim(), 'Stand-in AI 1 profile End')
     assert.equal(d.asked, askedBefore + 1, 'the passkey asked once, as Your AI opened')
+    // One connected: no big buttons, one row more, Connect another AI, which opens the ways as rows.
+    assert.equal(await page.locator('main.your-ai .two-up').count(), 0, 'not setup’s big buttons')
+    assert.equal(await page.getByRole('link', { name: 'Add to Claude' }).count(), 0, 'the ways closed')
+    const another = page.getByRole('button', { name: 'Connect another AI' })
+    assert.equal(await another.getAttribute('aria-expanded'), 'false')
+    await another.click()
+    assert.deepEqual(await page.locator('main.your-ai .ways .row').allInnerTexts(), ['Add to Claude', 'Add to ChatGPT', 'Another AI'], 'Stand-in AI is neither Claude nor ChatGPT')
+    await another.click()
+    assert.equal(await page.locator('main.your-ai .ways').count(), 0, 'closed again')
 
     // Someone with no market profile yet: "No profiles yet." and Make your first profile, which starts one and comes
     // back to the same sign-in with it ticked; Connect, and done.
@@ -2487,7 +2511,7 @@ test('morning emails in the app’s screens: turned on, the passkey asked and th
   }
 })
 
-test('Your AI and Connect your AI: the passkey asked as Your AI opens, Add to Claude opening Claude’s own link with Forest filled in, in a new tab, Add to ChatGPT its steps, Another AI the address and one line, no Claude Code; in setup its own look, centred, the examples big, with only the back arrow to Start and Skip going home; Write to us copied; Passkeys: Add’s first press reading, Show and Hide the 24 words, a backup added, its folder funded from the stock, its day shown, and removed by two presses', async () => {
+test('Your AI and Connect your AI: the passkey asked as Your AI opens, the ways as rows with none connected, Add to Claude opening Claude’s own link with Forest filled in, in a new tab, and two lines here on what to press there, Add to ChatGPT its steps, Another AI the address and one line, no Claude Code; in setup its own look, centred, the examples big, with only the back arrow to Start and Skip going home, and Claude connected in another tab noticed by itself, with Next; Write to us copied; Passkeys: Add’s first press reading, Show and Hide the 24 words, a backup added, its folder funded from the stock, its day shown, and removed by two presses', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
@@ -2515,8 +2539,15 @@ test('Your AI and Connect your AI: the passkey asked as Your AI opens, Add to Cl
     await page.waitForFunction(() => Array.isArray((JSON.parse(localStorage.getItem('forest/app')!) as { ai: unknown }).ai))
     assert.equal(await page.getByRole('button', { name: 'Show my AI apps' }).count(), 0)
     assert.equal(d.asked, asked + 1, 'the passkey asked once')
-    assert.equal(await page.locator('main.your-ai .rows').count(), 0, 'no AI app listed')
+    assert.equal(await page.locator('main.your-ai .rows:not(.ways)').count(), 0, 'no AI app listed')
     assert.equal(await page.getByText('Ask your AI to').count(), 0, 'the examples are setup’s alone')
+    // None connected: the ways as rows at once, not setup's big buttons, and no Connect another AI to press first.
+    assert.deepEqual(await page.locator('main.your-ai .ways .row').allInnerTexts(), ['Add to Claude', 'Add to ChatGPT', 'Another AI'])
+    assert.equal(await page.locator('main.your-ai .two-up').count(), 0)
+    assert.equal(await page.getByRole('button', { name: 'Connect another AI' }).count(), 0)
+    const claudeNext = ['In Claude, press Add.', "Then press Connect: you'll come back here to pick your profiles."]
+    const inClaude = page.getByRole('list', { name: 'In Claude' })
+    assert.equal(await inClaude.count(), 0, 'the two lines wait for the press')
 
     // Add to Claude: Claude's own link, Forest's name and the connector's address filled in, in a new tab; this one left as it is.
     const claude = 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Forest&connectorUrl=https%3A%2F%2Fmcp.forest.foundation'
@@ -2529,6 +2560,8 @@ test('Your AI and Connect your AI: the passkey asked as Your AI opens, Add to Cl
     assert.equal(tab.url(), claude)
     await tab.close()
     assert.equal(page.url(), at('app.forest.foundation', '/you/ai'))
+    // This tab says what to press in Claude, in two numbered lines.
+    assert.deepEqual((await inClaude.locator('li').allInnerTexts()).map((t) => t.replace(/^\d\s*/, '').trim()), claudeNext)
 
     // Add to ChatGPT: its three steps and the address to copy; the back arrow goes back to Your AI.
     await page.getByRole('link', { name: 'Add to ChatGPT' }).click()
@@ -2577,6 +2610,31 @@ test('Your AI and Connect your AI: the passkey asked as Your AI opens, Add to Cl
     await page.getByRole('button', { name: 'Back', exact: true }).click()
     await page.waitForURL(at('app.forest.foundation', '/start/ai'))
     await page.getByRole('button', { name: 'Skip' }).click()
+    await page.waitForURL(at('app.forest.foundation', '/'))
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('forest/app')!).setup), 'done')
+
+    // In setup again: Add to Claude says the two lines here too; then Claude connects, which the
+    // sign-in screen remembers in its own tab, and this screen says so by itself, with Next.
+    await remember('ai')
+    await page.goto(at('app.forest.foundation', '/start/ai'))
+    const setupTab = d.context.waitForEvent('page')
+    await page.getByRole('link', { name: 'Add to Claude' }).click()
+    await (await setupTab).close()
+    assert.deepEqual((await inClaude.locator('li').allInnerTexts()).map((t) => t.replace(/^\d\s*/, '').trim()), claudeNext)
+    assert.equal(await page.getByRole('button', { name: 'Next' }).count(), 0, 'no Next before an AI app connects')
+    const signIn = await d.context.newPage()
+    await signIn.goto(at('app.forest.foundation', '/test'))
+    await signIn.evaluate(() => {
+      const kept = JSON.parse(localStorage.getItem('forest/app')!) as Record<string, unknown>
+      localStorage.setItem('forest/app', JSON.stringify({ ...kept, setup: 'done', ai: [{ id: 'c'.repeat(32), name: 'Claude', profiles: 1, ending: false }] }))
+    })
+    await signIn.close()
+    await page.getByText('Claude is connected', { exact: true }).waitFor()
+    assert.equal(await page.locator('main.connect-ai .done-mark').count(), 1, 'with a check')
+    assert.equal(await page.getByRole('button', { name: 'Skip' }).count(), 0, 'Skip gone')
+    assert.equal(await page.getByRole('link', { name: 'Add to Claude' }).count(), 0, 'the ways gone')
+    assert.equal(await page.locator('main.connect-ai .connect-group button.btn').count(), 1, 'Next the one main button')
+    await page.getByRole('button', { name: 'Next' }).click()
     await page.waitForURL(at('app.forest.foundation', '/'))
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('forest/app')!).setup), 'done')
 
