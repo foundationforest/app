@@ -3,8 +3,8 @@
 // nothing opens from it), Your AI, Passkeys, Email
 // (only where the notify service is set), About Forest, and Appearance, whose three buttons apply at
 // once. The details are what the device remembers, read again while You is open and the seed is held
-// (flows/you.ts); one never read shows none. At the foot, Forget this device, which asks again in its
-// own place.
+// (flows/you.ts); one never read shows none. Last, in a small card of its own, Forget this device, a
+// row in the danger colour, which asks once in a sheet before it forgets.
 
 import { useEffect, useState } from 'react'
 
@@ -16,7 +16,7 @@ import { Icon } from '../icons.tsx'
 import { pickAppearance } from '../mode.ts'
 import { go } from '../router.ts'
 import { forgetDevice, useSession } from '../session.ts'
-import { Act, Top } from '../ui.tsx'
+import { Act, Sheet, Top } from '../ui.tsx'
 
 /** A row's icon on its square. */
 function RowIcon({ name }: { name: string }) {
@@ -116,10 +116,18 @@ export function You() {
         <RowLink icon="info" name="About Forest" onClick={() => go('/you/about')} />
         <AppearanceRow />
       </ul>
-      <div className="fill" />
-      {forgetting ? (
-        <section className="panel">
-          <h2>Forget this device?</h2>
+      <ul className="rows card forget-group">
+        <li>
+          <button type="button" className="row link forget" onClick={() => setForgetting(true)}>
+            <strong>Forget this device</strong>
+          </button>
+        </li>
+      </ul>
+      {forgetting && (
+        <Sheet label="Forget this device?" onClose={() => setForgetting(false)}>
+          <div className="sheet-title">
+            <h2>Forget this device?</h2>
+          </div>
           <p className="soft">Your profiles stay. You get back in with your passkey.</p>
           <Act
             kind="danger"
@@ -133,11 +141,7 @@ export function You() {
           <Act kind="quiet" onClick={() => setForgetting(false)}>
             Cancel
           </Act>
-        </section>
-      ) : (
-        <Act kind="quiet" onClick={() => setForgetting(true)}>
-          Forget this device
-        </Act>
+        </Sheet>
       )}
     </main>
   )

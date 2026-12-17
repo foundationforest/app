@@ -45,8 +45,8 @@
 //    alone, the passkey asked as the screen opens, Not now right under them, and Not now goes back
 //    with access_denied; connected there, the device remembers the AI app at once, its done state
 //    shows a check, "Stand-in AI is connected", one line to paste it in a new chat and the one
-//    prompt as a quote, no card, with Copy beside it, which copies it, and Back right under it goes
-//    to the AI app with a code. Your AI, on a device that remembered none and holds no seed, asks
+//    prompt as a quote, no card, with Copy beside it, which copies it, and Back right under it opens
+//    the AI app with a code in a new tab, this tab going home. Your AI, on a device that remembered none and holds no seed, asks
 //    the passkey as it opens and lists it from the Profiles folder, with End, then one row, Connect
 //    another AI, which opens the three ways as rows, Stand-in AI being neither Claude nor ChatGPT.
 //    Someone with no market profile sees "No profiles yet.";
@@ -184,8 +184,8 @@
 //    under the app's own line that this is a test network, its tick empty
 //    and its button working only once ticked, no passkey asked before Start's press; the face check
 //    in a frame of the app's page, then the page reloaded at the root mid-check, which takes the
-//    person to Get verified as the device remembers it, the face check not finished, where Continue
-//    your check asks the passkey and the check's answer is waited for; the ID check paid on the
+//    person to Get verified, where the face card says "Checking your result…" while the passkey is
+//    asked once by itself and the check's answer waited for, then Verified; the ID check paid on the
 //    verifier's own page in a frame and taken in another; while under way the device keeps the
 //    check locked, and once kept, nothing of it but what its gift came to, locked, which opens with
 //    the seed to that alone; both show Verified, no backup offered, no Delete your face in setup, and Continue
@@ -921,7 +921,7 @@ async function standInAiApp() {
   }
 }
 
-test('connecting in the browser, end to end: a made-up link shows and writes nothing, No goes back, then unlock, tick, Connect, back at the AI app, its preflights really sent; End, and the AI app’s next call answers 401; the app’s own screen asks the passkey as it opens, offers the market profiles alone, never People, in one compact column, and once connected shows the prompt to copy, then goes back with a code; Your AI then lists it, read from the Profiles folder on a device that remembered none; and with no profile yet, Make your first profile comes back to the same sign-in with it ticked', async () => {
+test('connecting in the browser, end to end: a made-up link shows and writes nothing, No goes back, then unlock, tick, Connect, back at the AI app, its preflights really sent; End, and the AI app’s next call answers 401; the app’s own screen asks the passkey as it opens, offers the market profiles alone, never People, in one compact column, and once connected shows the prompt to copy, then opens the AI app with a code in a new tab and goes home; Your AI then lists it, read from the Profiles folder on a device that remembered none; and with no profile yet, Make your first profile comes back to the same sign-in with it ticked', async () => {
   const CONNECTOR = CONNECTORS[0]!
   const app = at('localhost', '')
   const hosts = await startHosts(1, [], [HOST])
@@ -1060,9 +1060,15 @@ test('connecting in the browser, end to end: a made-up link shows and writes not
     await page.getByRole('button', { name: 'Copy', exact: true }).click()
     await page.getByRole('button', { name: 'Copied', exact: true }).waitFor()
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), FIRST_PROMPT)
-    await Promise.all([backAtAiApp(), page.getByRole('button', { name: 'Back to Stand-in AI' }).click()])
-    assert.equal(new URL(page.url()).searchParams.get('iss'), CONNECTOR)
-    assert.ok(new URL(page.url()).searchParams.get('code'), 'a code to redeem')
+    // Back opens the AI app's own address with its code in a new tab, and this tab goes home: never left on a blank page.
+    const [aiTab] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('button', { name: 'Back to Stand-in AI' }).click()])
+    await aiTab.waitForURL((u) => u.origin === ai.origin && u.pathname === '/callback')
+    assert.equal(new URL(aiTab.url()).searchParams.get('iss'), CONNECTOR)
+    assert.ok(new URL(aiTab.url()).searchParams.get('code'), 'a code to redeem')
+    await aiTab.close()
+    // Home, or the setup step the person is at: the sign-in's request gone from the address.
+    await page.waitForURL((u) => u.origin === app && !u.searchParams.has('request'))
+    assert.equal(await page.getByRole('heading', { name: 'Stand-in AI is connected' }).count(), 0, 'this tab is home, the done state gone')
 
     // Your AI on a device that read none before this AI app connected, the seed not held: the passkey
     // asked as it opens, and the AI app listed from the Profiles folder, with End.
@@ -2681,7 +2687,7 @@ test('Your AI and Connect your AI: the passkey asked as Your AI opens, the ways 
   }
 })
 
-test('the app’s screens through a face check and an ID check, each in a frame of the app’s page once its tick is ticked, the ID check paid in one too; reloaded at the root mid-check, the root takes the person to Get verified, which asks the passkey and waits for the check; out of setup, the face deleted at once from Your checks, after the app’s line and the verifier’s own text, with no undo, then taken off the folders, every folder closed and their list taken out, the passkey signalled gone and this device forgotten, Start saying so once; the same passkey, where it stays, in with no old profile, and dropped, Start finding none; what the checks keep locked on the device, and once kept nothing of it but what its gift came to', async () => {
+test('the app’s screens through a face check and an ID check, each in a frame of the app’s page once its tick is ticked, the ID check paid in one too; reloaded at the root mid-check, the root takes the person to Get verified, which asks the passkey by itself and waits for the check, Checking your result meanwhile; out of setup, the face deleted at once from Your checks, after the app’s line and the verifier’s own text, with no undo, then taken off the folders, every folder closed and their list taken out, the passkey signalled gone and this device forgotten, Start saying so once; the same passkey, where it stays, in with no old profile, and dropped, Start finding none; what the checks keep locked on the device, and once kept nothing of it but what its gift came to', async () => {
   const s = await services()
   const d = await withPasskey('app.forest.foundation')
   const { page } = d
@@ -2725,14 +2731,17 @@ test('the app’s screens through a face check and an ID check, each in a frame 
     assert.match(kept[0]!.value, /^[\w-]+$/, 'kept locked')
     assert.ok(!JSON.stringify(await stored()).includes(faceSession), 'the check’s session is kept in the clear')
 
-    // Reloaded at the root mid-check, the check passed at Didit: Get verified, the face check not finished as the device
-    // remembers it; Continue your check asks the passkey and waits for the answer.
+    // Reloaded at the root mid-check, as back from the check's own page, the check passed at Didit: Get verified, the
+    // face card saying "Checking your result…" alone while the passkey is asked once by itself and the answer waited
+    // for, then Verified with no press.
     s.verifier.face(faceSession, 'ada')
+    const askedOnReturn = d.asked
     await page.goto(at('app.forest.foundation', '/'))
     await page.waitForURL(at('app.forest.foundation', '/verify'))
-    await page.getByRole('region', { name: 'Face', exact: true }).getByText('Not finished yet', { exact: true }).waitFor()
-    await page.getByRole('button', { name: 'Continue your check' }).click()
+    await page.getByRole('region', { name: 'Face', exact: true }).getByText('Checking your result…', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Continue your check' }).count(), 0, 'nothing to press while it waits')
     await page.getByText('Verified', { exact: true }).waitFor()
+    assert.equal(d.asked, askedOnReturn + 1, 'the passkey asked once, by itself')
     // A check kept: Your checks, with no line under it, and no backup offered in setup.
     await page.getByRole('heading', { name: 'Your checks' }).waitFor()
     assert.equal(await page.getByText("So people know you're real.", { exact: true }).count(), 0, 'no line once a check is kept')

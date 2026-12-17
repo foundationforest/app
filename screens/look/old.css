@@ -451,6 +451,18 @@ main.page.with-tabs {
   background: var(--ground);
 }
 
+/* Forget this device: the one row of its own card at the end of You, its words in the danger colour, no fill. */
+.page .row.forget {
+  min-height: 52px;
+  padding-left: 14px;
+  cursor: pointer;
+}
+
+.page .row.forget strong {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 /* A plain row's value at its right: Credits' number. */
 .page .row-end {
   flex: none;

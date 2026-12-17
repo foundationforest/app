@@ -1,10 +1,12 @@
 // Get verified, as one place with its steps: the hub (/verify), the face check's consent
 // (/verify/face) and the one screen before the ID check (/verify/id); a check's page or the payment
-// in a frame of the app's page; Checking while the verifier answers; a refusal's sheet over the hub,
-// or Under 18. It reads where the checks stand with the seed where the seed is held; where it is not
-// (a reload, back from a check's own page, or the hold ended), it draws what the device remembers,
-// and only a press asks the passkey: it reads where the checks stand first, then acts on that,
-// waiting for a check's answer where the person came back from its page. In setup, on a laptop, the
+// in a frame of the app's page; a refusal's sheet over the hub, or Under 18. Back from a check's
+// page, framed or its own, the hub stays and the check's card says "Checking your result…" while the
+// app asks the verifier for its answer (flows/result.ts), then Verified by itself. It reads where the
+// checks stand with the seed where the seed is held; where it is not (a reload, or the hold ended),
+// it draws what the device remembers, and only a press asks the passkey, but for one case: back from
+// a check's own page, a page load that holds no seed, it asks the passkey once by itself to read the
+// result; where the browser or the person says no, Continue your check does the same. In setup, on a laptop, the
 // brand stands beside it in the other mode, and nowhere else; once set up, it is Your checks, a page
 // under You, in the shell.
 
@@ -12,13 +14,14 @@ import { useEffect, useRef, useState } from 'react'
 
 import { type FrameEnd, NoAnswer, type Offer, ask } from '../../../inside/index.ts'
 import { type ChecksState, type IdChoice, type Step, away, cameBack, cancelId, carryOn, lastKnown, markBack, openFace, openId, settle, theOffer } from '../../flows/checks.ts'
+import { awaitedOnReturn } from '../../flows/result.ts'
 import { enter } from '../../flows/enter.ts'
 import { dropPayment, payAway, payHere } from '../../flows/pay.ts'
 import { go, usePath } from '../../router.ts'
 import { sentence } from '../../said.ts'
-import { type Check, change, enterWith, ifHeld, useSession, withSeed } from '../../session.ts'
+import { type Check, change, enterWith, ifHeld, remembered, useSession, withSeed } from '../../session.ts'
 import { Shell } from '../../shell.tsx'
-import { Checking, Waiting, useAction } from '../../ui.tsx'
+import { Waiting, useAction } from '../../ui.tsx'
 import { Split, Unreached } from './Around.tsx'
 import { Consent } from './Consent.tsx'
 import { CheckFrame, PayFrame } from './Frame.tsx'
@@ -26,8 +29,8 @@ import { Hub } from './Hub.tsx'
 import { IdStart } from './IdStart.tsx'
 import { Refused, type Sheeted, Under18, toldOf } from './Refusals.tsx'
 
-/** What shows over the step the path names: a check's page or the payment framed, or Checking. */
-type View = { at: 'step' } | { at: 'check'; which: Check; page: string } | { at: 'pay'; url: string; choice: IdChoice } | { at: 'checking' }
+/** What shows over the step the path names: a check's page or the payment framed. */
+type View = { at: 'step' } | { at: 'check'; which: Check; page: string } | { at: 'pay'; url: string; choice: IdChoice }
 
 export function Verify() {
   const path = usePath()
@@ -45,6 +48,9 @@ export function Verify() {
   const [told, setTold] = useState<Sheeted | null>(null)
   const [under18, setUnder18] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  // The check whose result is being waited for: its card says "Checking your result…", with nothing to press.
+  // Back from a check's own page, from the first draw, so "Not finished yet" never flashes first.
+  const [waitingOn, setWaitingOn] = useState<Check | null>(() => (cameBack() ? awaitedOnReturn(remembered().stands) : null))
 
   /** A state read: shown, and where `fresh` names the check just run, its refusal told. */
   const show = (s: ChecksState, fresh?: Check) => {
@@ -64,13 +70,37 @@ export function Verify() {
     const s = await carryOn(seed)
     const waiting = (['face', 'id'] as const).find((c) => s[c].at === 'under_way' && back)
     if (!waiting) {
+      setWaitingOn(null)
       show(s)
       return { s, waited: false }
     }
-    setView({ at: 'checking' })
-    const settled = await settle(seed, waiting)
-    show(settled, waiting)
+    show(s)
+    const settled = await waitFor(seed, waiting)
     return { s: settled, waited: true }
+  }
+
+  /** `which` waited for, its card saying so, then shown with its refusal told. */
+  const waitFor = async (seed: Uint8Array, which: Check): Promise<ChecksState> => {
+    setWaitingOn(which)
+    try {
+      const settled = await settle(seed, which)
+      show(settled, which)
+      return settled
+    } finally {
+      setWaitingOn(null)
+    }
+  }
+
+  /** Back from a check's own page with no seed held: the passkey asked once by itself, to read the result. A browser that refuses a window not pressed for, or a person who closes it, leaves Continue your check. */
+  const readOnReturn = async (which: Check) => {
+    setWaitingOn(which)
+    try {
+      await withSeed(load)
+    } catch (err) {
+      if (!(err instanceof NoAnswer)) setFailed(sentence(err))
+    } finally {
+      setWaitingOn(null)
+    }
   }
 
   /** The state a press acts on: as read with the seed, or read now where the screen showed what the device remembers. */
@@ -82,8 +112,15 @@ export function Verify() {
     if (!first.current) return
     first.current = false
     theOffer().then(setOffer, () => setUnreached(true))
-    // Not held, what the device remembers stays, and nothing asks the passkey.
-    ifHeld(load).catch((err: unknown) => setFailed(sentence(err)))
+    // Not held, what the device remembers stays, and nothing asks the passkey, but back from a check's own page.
+    ifHeld(load).then(
+      (done) => {
+        const which = done === undefined && cameBack() ? awaitedOnReturn(remembered().stands) : null
+        if (which) void readOnReturn(which)
+        else if (done === undefined) setWaitingOn(null)
+      },
+      (err: unknown) => (setWaitingOn(null), setFailed(sentence(err))),
+    )
   }, [])
 
   /** One step at a time: `which` names it for the button that shows it busy. */
@@ -114,10 +151,7 @@ export function Verify() {
       // Read only now: what it found shows, the answer waited for already, and only a check still open goes on.
       if (waited || (now && s.at !== 'under_way' && s.at !== 'paid')) return
       // Signed and not kept yet: carried on here, with no page.
-      if (s.at === 'under_way' && !s.page) {
-        setView({ at: 'checking' })
-        return show(await settle(seed, which), which)
-      }
+      if (s.at === 'under_way' && !s.page) return void (await waitFor(seed, which))
       follow(which, which === 'face' ? await openFace(seed) : await openId(seed))
     })
   const tryId = () => {
@@ -156,9 +190,10 @@ export function Verify() {
       go('/verify', true)
       return void step.run(which, async (seed) => show(await carryOn(seed)))
     }
-    setView({ at: 'checking' })
+    setView({ at: 'step' })
     go('/verify', true)
-    void step.run(which, async (seed) => show(await settle(seed, which), which))
+    setWaitingOn(which)
+    void step.run(which, async (seed) => void (await waitFor(seed, which))).finally(() => setWaitingOn(null))
   }
 
   /** The payment's frame ended: done, the check opened; left, the payment dropped; at the door, Stripe's own page. */
@@ -200,7 +235,6 @@ export function Verify() {
           }}
         />
       )
-    if (view.at === 'checking') return <Checking />
     if (!offer) return <Waiting />
     if (view.at === 'check')
       return <CheckFrame key={view.page} page={view.page} bar={view.which === 'face' ? 'Selfie' : 'ID check'} title={view.which === 'face' ? 'Your face check' : 'Your ID check'} onEnd={checkEnded(view.which, view.page)} />
@@ -217,6 +251,7 @@ export function Verify() {
           state={state}
           inSetup={inSetup}
           busy={busy}
+          waiting={waitingOn}
           note={told ? null : (step.note ?? failed)}
           acts={{ takeSelfie: () => go('/verify/face'), verifyId, goOn, cancelPaid, tryId, onContinue }}
         />

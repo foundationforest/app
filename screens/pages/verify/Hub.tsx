@@ -2,11 +2,13 @@
 // is, or out of setup, Your checks, with no line under it, since You's row of that name opens it.
 // Then two cards, Face and Face + ID, each as its check stands: offered, with its price and its
 // button (Face: Free and Take a selfie alone; Face + ID: what it gives too); not finished yet, with
-// Continue your check (and, for a payment that can still be released, Cancel, you won't be charged);
+// Continue your check (and, for a payment that can still be released, Cancel, you won't be charged),
+// or, while the app waits for its result, "Checking your result…" alone;
 // refused, with a quiet line, and for an ID check whose payment has tries left, Continue your check
 // still; or Verified. No word of credits here. In setup the back arrow leads to Start
-// (LeaveSetup.tsx), asking once where a check is not finished, and once a check is kept, Continue
-// shows under the cards; the backup passkey waits in Passkeys, under You. While the
+// (LeaveSetup.tsx), asking once where a check is not finished, with a quiet Skip at the top right, on
+// to the first profiles, while no check is kept; once one is, Continue shows under the cards instead;
+// the backup passkey waits in Passkeys, under You. While the
 // verifier sells no ID check, setup and Your checks show Face + ID, with nothing under way, dimmed,
 // Not live yet where its price would be, with nothing to press; on sale again, it comes back whole
 // by itself. While free face checks are not open, the Face card, before a check, is its icon and Face
@@ -36,7 +38,10 @@ export type HubActs = {
 /** ID refusals no other try or payment changes. */
 const ENDED = ['under_18', 'known_document', 'known_person', 'known_face', 'known_name']
 
-type Props = { offer: Offer; state: ChecksState; inSetup: boolean; acts: HubActs; busy: string | null; note: string | null }
+type Props = { offer: Offer; state: ChecksState; inSetup: boolean; acts: HubActs; busy: string | null; waiting?: 'face' | 'id' | null; note: string | null }
+
+/** What a check's card says while the app waits for its result. */
+export const CHECKING_RESULT = 'Checking your result…'
 
 function Gives({ items }: { items: string[] }) {
   return items.length ? (
@@ -80,7 +85,7 @@ function Head({ icon, name, sub, end }: { icon: 'face' | 'id'; name: string; sub
   )
 }
 
-export function Hub({ offer, state, inSetup, acts, busy, note }: Props) {
+export function Hub({ offer, state, inSetup, acts, busy, waiting = null, note }: Props) {
   const face = state.face
   const id = state.id
   const faceQuiet = quietOf(state, 'face')
@@ -97,6 +102,7 @@ export function Hub({ offer, state, inSetup, acts, busy, note }: Props) {
 
   const faceCard = (() => {
     if (face.at === 'kept') return <Head icon="face" name="Face" end={<Verified />} />
+    if (face.at === 'under_way' && waiting === 'face') return <Head icon="face" name="Face" sub={<span role="status">{CHECKING_RESULT}</span>} />
     if (face.at === 'under_way')
       return (
         <>
@@ -136,6 +142,7 @@ export function Hub({ offer, state, inSetup, acts, busy, note }: Props) {
 
   const idCard = (() => {
     if (id.at === 'kept') return <Head icon="id" name="Face + ID" end={<Verified />} />
+    if (id.at === 'under_way' && waiting === 'id') return <Head icon="id" name="Face + ID" sub={<span role="status">{CHECKING_RESULT}</span>} />
     if (id.at === 'paid' || id.at === 'under_way')
       return (
         <>
@@ -205,7 +212,18 @@ export function Hub({ offer, state, inSetup, acts, busy, note }: Props) {
 
   return (
     <main className="screen">
-      {inSetup ? <LeaveSetup unfinished={face.at === 'under_way' || id.at === 'paid' || id.at === 'under_way'} /> : <Back to="/you" />}
+      {inSetup ? (
+        <div className="skip-row">
+          <LeaveSetup unfinished={face.at === 'under_way' || id.at === 'paid' || id.at === 'under_way'} />
+          {!kept && (
+            <button type="button" className="text-link" onClick={acts.onContinue}>
+              Skip
+            </button>
+          )}
+        </div>
+      ) : (
+        <Back to="/you" />
+      )}
       <div className="heading">
         <h1>{yours ? 'Your checks' : 'Get verified'}</h1>
         {!yours && <span className="sub">So people know you're real.</span>}

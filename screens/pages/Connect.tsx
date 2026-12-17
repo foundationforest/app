@@ -11,9 +11,12 @@
 // ends setup if it was still open, and the device remembers the AI app at once, so Your AI lists it
 // in every open tab. Then the done state, in the same compact column: a check, "Claude is
 // connected", one line, the prompt to paste in a new chat (prompt.ts), read as a quote with Copy
-// beside it, and Back to the AI app, which goes back with its code. That code lasts a minute at our connector
-// (`CODE_MS`, connector/tokens.ts), so the page goes back by itself after BACK_BY_MS if nobody
-// presses. Not now goes back through the connector, which tells the AI app no.
+// beside it, and Back to the AI app, which opens the AI app's own address with its code in a new tab
+// and takes this tab home (flows/hand-back.ts), or to setup's next step. That code lasts a minute at
+// our connector (`CODE_MS`, connector/tokens.ts), so the page goes back by itself after BACK_BY_MS if
+// nobody presses: in this tab, since a browser opens no new tab without a press. Not now goes back
+// through the connector, which tells the AI app no. A sign-in Forest cannot take says why, with Go to
+// Home under it.
 
 import { useCallback, useEffect, useState } from 'react'
 
@@ -24,8 +27,10 @@ import { paintOf } from '../colours.ts'
 import { CONNECTORS, HOSTS } from '../config.ts'
 import { standing } from '../flows/enter.ts'
 import { marketLabels, named } from '../flows/profiles.ts'
+import { handBack } from '../flows/hand-back.ts'
 import { aiApp, readAi } from '../flows/you.ts'
 import { Icon } from '../icons.tsx'
+import { go as goTo } from '../router.ts'
 import { Said } from '../said.ts'
 import { change, enterWith, ifHeld, remembered, useSession, withSeed } from '../session.ts'
 import { FIRST_PROMPT } from '../prompt.ts'
@@ -118,6 +123,11 @@ export function Connect({ request }: { request: string }) {
     return (
       <main className="screen open-pick">
         <p className="sub">{wrong}</p>
+        <div className="foot">
+          <Act kind="quiet" onClick={() => goTo('/', true)}>
+            Go to Home
+          </Act>
+        </div>
       </main>
     )
   }
@@ -235,7 +245,9 @@ export function Connected({ name, back }: { name: string; back: string }) {
         </div>
       </figure>
       <div className="foot">
-        <Act onClick={() => location.assign(back)}>Back to {known ? name : 'your AI app'}</Act>
+        <Act onClick={() => void handBack(back, { open: (url) => window.open(url, '_blank'), assign: (url) => location.assign(url), home: () => goTo('/', true) })}>
+          Back to {known ? name : 'your AI app'}
+        </Act>
       </div>
     </main>
   )
